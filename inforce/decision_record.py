@@ -14,6 +14,7 @@ from inforce.browser_config import (
     CAP_BYTES,
     BrowserConfig,
     decide,
+    download_parts,
     explain,
 )
 
@@ -76,6 +77,19 @@ METRICS = [
     ("S3", "LI2", ["encode30_maxsim_ms", "top10_overlap_vs_fp32"]),
 ]
 QUALITY = ("cosine", "fraction", "logit")
+ROLE_OF = {"E1": "embedder", "E2": "embedder_alt", "S2": "reranker", "S3": "colbert"}
+
+
+def _file(r: dict, results: dict) -> str:
+    """How a row's file stands now: pinned, the role's WebGPU file, or a variant. A row measured
+    as a WebGPU file that the lock no longer pins as one (fix round 1 (a)) is a variant."""
+    file = r.get("file") or ("variant" if r.get("variant") else "pinned")
+    if file == "webgpu":
+        role = ROLE_OF.get(r["option"]) or ROLE_OF.get(r["gate"])
+        bf = results.get("backend_files", {}).get(role or "", {})
+        if bf.get("webgpu") != r.get("dtype"):
+            return "variant"
+    return file
 
 
 def _name(backend: str, isolated: bool) -> str:
@@ -159,10 +173,7 @@ def _measurements_table(results: dict) -> list[str]:
         for c in cols:
             for r in rows_by[c]:
                 if r["gate"] == gate and r["option"] == option:
-                    key = (
-                        r.get("dtype"),
-                        r.get("file") or ("variant" if r.get("variant") else "pinned"),
-                    )
+                    key = (r.get("dtype"), _file(r, results))
                     if key not in dtypes:
                         dtypes.append(key)
         for dtype, file in dtypes:
@@ -176,7 +187,7 @@ def _measurements_table(results: dict) -> list[str]:
                         and r["option"] == option
                         and r["metric"] == metric
                         and r.get("dtype") == dtype
-                        and (r.get("file") or ("variant" if r.get("variant") else "pinned")) == file
+                        and _file(r, results) == file
                     ]
                     cells.append(_cell(hit[0]) if hit else "–")
                 if all(c == "–" for c in cells):
@@ -190,40 +201,29 @@ def _measurements_table(results: dict) -> list[str]:
 
 def _sizes(results: dict, cfg: BrowserConfig) -> list[str]:
     mb = results.get("model_bytes", {})
-    bf = results.get("backend_files", {})
     out = ["| Model file | Bytes | MB |", "|---|---|---|"]
     for k in sorted(mb):
         out.append(f"| {k} | {mb[k]:,} | {mb[k] / 1e6:.1f} |")
-    out += ["", "| Data file (gzip -9) | Bytes |", "|---|---|"]
+    out += ["", "| Runtime, data and page JS (gzip -9) | Bytes |", "|---|---|"]
     for k, v in results.get("sizes", {}).items():
         out.append(f"| {k} | {v:,} |")
     out += [
         "",
         (
-            "Per-visit automatic download for evidence mode, as decided (ruling 2: embedder + "
-            "reranker + late-interaction files; cap 100 MB = 100,000,000 bytes):"
+            "Per-visit automatic download for evidence mode, as decided (fix round 1 (a): models, "
+            "the ORT runtime, the data and index files and the page JS; the answer page's JS is "
+            "loaded only after the consent click; cap 100 MB = 100,000,000 bytes):"
         ),
         "",
-        "| Backend | Embedder | Reranker | Late interaction | Total | Under cap |",
-        "|---|---|---|---|---|---|",
+        "| Backend | Model files | Runtime | Data | Page JS | Total | Under cap |",
+        "|---|---|---|---|---|---|---|",
     ]
     for b in BACKENDS:
-        e = f"{cfg.embedder_role}@{bf[cfg.embedder_role][b]}"
-        r = f"reranker@{bf['reranker'][b]}"
-        li = 0
-        li_label = "none (offline)"
-        if cfg.late_interaction != "offline":
-            c = f"colbert@{bf['colbert'][b]}"
-            li = mb[c]
-            li_label = c
-            if cfg.late_interaction == "browser-1bit":
-                li += results["sizes"]["colbert_1bit.bin"]
-                li_label += " + colbert_1bit.bin"
-        total = mb[e] + mb[r] + li
+        p = download_parts(results, b, cfg.embedder_role, cfg.late_interaction)
+        models = " + ".join(f"{k} {v:,}" for k, v in p["models"])
         out.append(
-            f"| {b} | {e} {mb[e] / 1e6:.1f} MB | {r} {mb[r] / 1e6:.1f} MB | {li_label}"
-            f"{f' {li / 1e6:.1f} MB' if li else ''} | {total / 1e6:.1f} MB | "
-            f"{'yes' if total <= CAP_BYTES else 'no'} |"
+            f"| {b} | {models} | {p['runtime']:,} | {p['data']:,} | {p['page_js']:,} | "
+            f"{p['total']:,} ({p['total'] / 1e6:.1f} MB) | {'yes' if p['total'] <= CAP_BYTES else 'no'} |"
         )
     return out
 
@@ -236,15 +236,15 @@ def _answers(results: dict) -> list[str]:
         (
             "| Model | Cold download | Cold load | Warm load | Prompt tokens (max) | Output tokens "
             "(max) | First token p50 / p95 | Total p50 / p95 | Schema-valid | Stopped at 400 | "
-            "load1 flagged |"
+            "load1 flagged | Claims | Quotes exact in cited chunk / in any of the 6 / loose |"
         ),
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for role, m in a.get("models", {}).items():
         cold, warm, s = m.get("cold") or {}, m.get("warm") or {}, m.get("summary") or {}
         if not cold.get("ok") or not warm.get("ok"):
             err = cold.get("error") or warm.get("error")
-            out.append(f"| {role} ({m.get('model_id')}) | load failure: {err} |" + " |" * 9)
+            out.append(f"| {role} ({m.get('model_id')}) | load failure: {err} |" + " |" * 11)
             continue
         cb = cold.get("bytes")
         cms = cold.get("ms")
@@ -257,7 +257,9 @@ def _answers(results: dict) -> list[str]:
             f"{ft.get('p50', 0) / 1000:.2f} / {ft.get('p95', 0) / 1000:.2f} s | "
             f"{tt.get('p50', 0) / 1000:.2f} / {tt.get('p95', 0) / 1000:.2f} s | "
             f"{s.get('schema_valid')}/{s.get('n')} | {s.get('finish_length')} | "
-            f"{s.get('load_flagged')} |"
+            f"{s.get('load_flagged')} | {s.get('claims', '–')} | "
+            f"{s.get('quotes_verbatim', '–')} / {s.get('quotes_verbatim_any', '–')} / "
+            f"{s.get('quotes_loose', '–')} |"
         )
     return out
 
@@ -332,12 +334,17 @@ def render(results: dict, cfg: BrowserConfig | None = None) -> str:
         "",
         "### Hosts",
         "",
-        f"- Evidence mode: {', '.join(cfg.evidence_hosts) or '–'}",
         (
-            f"- Opt-in answer models: {', '.join(cfg.llm_hosts) or '–'}"
+            "CSP `connect-src` sources, from the CSP the spike ran under (no violations), for each "
+            "host family contacted. The loader must check every file's sha256 from models.lock.json."
+        ),
+        "",
+        f"- Evidence mode: {', '.join(f'`{h}`' for h in cfg.evidence_hosts) or '–'}",
+        (
+            f"- Opt-in answer models: {', '.join(f'`{h}`' for h in cfg.llm_hosts) or '–'}"
             if cfg.llm_offer
             else "- Answer-model downloads (recorded; not used, no answer model is offered): "
-            f"{', '.join(cfg.llm_hosts) or '–'}"
+            f"{', '.join(f'`{h}`' for h in cfg.llm_hosts) or '–'}"
         ),
         "",
         GENERATED_END,

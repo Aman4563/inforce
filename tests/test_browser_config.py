@@ -1,9 +1,10 @@
 """G1 decision table (inforce.browser_config.decide), driven by results dicts.
 
 The fixture mirrors the shape spike/run.spec.ts and spike/answer.spec.ts write: one session per
-(backend, isolated), rows tagged with the session's invocation_id, the WebGPU file rows marked
-`variant: true` with the per-backend dtype, `backend_files`, `cross_dtype`, `model_bytes`, `sizes`,
-`hosts` and an `answers` section. Every base value passes; each test moves one value to an edge.
+(backend, isolated), rows tagged with the session's invocation_id, the reranker's WebGPU file rows
+marked `variant: true` with the per-backend dtype (`file: "webgpu"`), other variants `file:
+"variant"`, `backend_files`, `model_bytes`, `sizes`, `method.csp`, per-session `hosts` and an
+`answers` section. Every base value passes; each test moves one value to an edge.
 """
 
 import copy
@@ -25,13 +26,14 @@ ROLE_OF = {
     "LI1": "colbert",
     "LI2": "colbert",
 }
+# Fix round 1, ruling (a): only the reranker has a per-backend (WebGPU) file.
 BACKEND_FILES = {
-    "embedder": {"wasm": "q8", "webgpu": "fp16", "webgpu_requires": ["shader-f16"]},
-    "embedder_alt": {"wasm": "q8", "webgpu": "fp16", "webgpu_requires": ["shader-f16"]},
+    "embedder": {"wasm": "q8", "webgpu": "q8", "webgpu_requires": []},
+    "embedder_alt": {"wasm": "q8", "webgpu": "q8", "webgpu_requires": []},
     "reranker": {"wasm": "q8", "webgpu": "fp16", "webgpu_requires": ["shader-f16"]},
     "colbert": {"wasm": "int8", "webgpu": "int8", "webgpu_requires": []},
 }
-# Small enough that embedder + reranker + ColBERT + the 1-bit file fit under 100 MB everywhere.
+# Small enough that everything (models, runtime, data, JS) fits under 100 MB everywhere.
 SMALL_BYTES = {
     "embedder@q8": 20 * MB,
     "embedder@fp16": 30 * MB,
@@ -55,6 +57,40 @@ MEASURED_BYTES = {
 }
 
 
+# Gzip sizes of the runtime, data and page JS (`sizes`): small, and as measured.
+SMALL_SIZES = {
+    "chunks.json": 700_000,
+    "bm25.bin": 800_000,
+    "bm25-vocab.json": 40_000,
+    "dense_embedder.bin": 500_000,
+    "dense_embedder_alt.bin": 500_000,
+    "colbert_1bit.bin": 848_970,
+    "spike_js": 160_000,
+    "answer_js": 2_200_000,
+    "ort/ort-wasm-simd-threaded.asyncify.mjs": 20_000,
+    "ort/ort-wasm-simd-threaded.asyncify.wasm": 6_600_000,
+}
+MEASURED_SIZES = {
+    "chunks.json": 706_208,
+    "bm25.bin": 836_891,
+    "bm25-vocab.json": 39_083,
+    "dense_embedder.bin": 517_902,
+    "dense_embedder_alt.bin": 526_250,
+    "colbert_1bit.bin": 848_970,
+    "spike_js": 161_524,
+    "answer_js": 2_175_032,
+    "ort/ort-wasm-simd-threaded.asyncify.mjs": 19_285,
+    "ort/ort-wasm-simd-threaded.asyncify.wasm": 6_596_786,
+}
+CSP = (
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src "
+    "'self' https://huggingface.co https://*.huggingface.co https://*.hf.co "
+    "https://raw.githubusercontent.com; img-src 'self' data:; style-src 'self'; object-src "
+    "'none'; base-uri 'none'; frame-ancestors 'none'"
+)
+HF_SOURCES = ["https://huggingface.co", "https://*.huggingface.co", "https://*.hf.co"]
+
+
 def _sid(backend, isolated):
     return f"inv-{backend}{'-iso' if isolated else ''}"
 
@@ -71,6 +107,7 @@ def _row(
     n=30,
     dtype=None,
     variant=False,
+    file=None,
     unit="ms",
 ):
     return {
@@ -86,6 +123,7 @@ def _row(
         "unit": unit,
         "dtype": dtype,
         "variant": variant,
+        "file": file or ("variant" if variant else "pinned"),
         "invocation_id": _sid(backend, isolated),
         "load1": 1.5,
         "load_flag": False,
@@ -96,13 +134,21 @@ def _rows_for(backend, isolated):
     rows = []
     gpu = backend == "webgpu"
     for option, role in (("E1", "embedder"), ("E2", "embedder_alt")):
+        # The embedder's fp16 file is only a variant now (ruling (a)); the pinned q8 file decides.
         files = [("q8", False)] + ([("fp16", True)] if gpu else [])
         for dtype, variant in files:
-            slow = gpu and dtype == "q8"  # pinned q8 on WebGPU misses, as measured
             kw = {"dtype": dtype, "variant": variant}
             rows += [
                 _row("S1", option, "load_ms", backend, isolated, 3000, n=1, **kw),
-                _row("S1", option, "query_embed_ms", backend, isolated, 85 if slow else 20, **kw),
+                _row(
+                    "S1",
+                    option,
+                    "query_embed_ms",
+                    backend,
+                    isolated,
+                    30 if dtype == "q8" else 15,
+                    **kw,
+                ),
                 _row(
                     "S1",
                     option,
@@ -122,8 +168,8 @@ def _rows_for(backend, isolated):
     )
     files = [("q8", False)] + ([("fp16", True)] if gpu else [])
     for dtype, variant in files:
-        slow = gpu and dtype == "q8"
-        kw = {"dtype": dtype, "variant": variant}
+        slow = gpu and dtype == "q8"  # pinned q8 on WebGPU misses, as measured
+        kw = {"dtype": dtype, "variant": variant, "file": "webgpu" if variant else "pinned"}
         wasm_r30 = 3000 if isolated else 8000
         wasm_r20 = 1600 if isolated else 5000
         rows += [
@@ -263,9 +309,12 @@ def make_results():
                 "invocation_id": _sid(backend, isolated),
                 "load1_basis": "block_start",
                 "model_source": "network" if isolated else "disk",
+                "hosts": ["huggingface.co", "us.aws.cdn.hf.co"] if isolated else ["huggingface.co"],
                 "gates": ["S1", "S2", "S3"],
                 "cross_origin_isolated": isolated,
                 "load_max": 4,
+                "start_max": 4,
+                "load1_start": 3.0,
             }
         )
         rows += _rows_for(backend, isolated)
@@ -273,14 +322,12 @@ def make_results():
         "sessions": sessions,
         "runs": rows,
         "errors": [],
-        "sizes": {"colbert_1bit.bin": 848_970},
+        "method": {"csp": CSP},
+        "sizes": dict(SMALL_SIZES),
         "backend_files": copy.deepcopy(BACKEND_FILES),
-        "cross_dtype": {
-            "embedder": {"chunk_cosine": {"mean": 0.9974, "min": 0.9949, "n": 200}},
-            "embedder_alt": {"chunk_cosine": {"mean": 0.9983, "min": 0.9973, "n": 200}},
-        },
         "model_bytes": dict(SMALL_BYTES),
         "hosts": ["huggingface.co", "us.aws.cdn.hf.co"],
+        "csp_violations": [],
         "answers": {
             "backend": "webgpu",
             "models": {
@@ -391,12 +438,9 @@ def test_both_llms_fail():
     )
     c = cfg(r)
     assert c["llm"] == {"offer": [], "default": None}
-    # Ruling 6: the hosts the LLM loads contacted are recorded even when nothing is offered.
-    assert c["allowed_hosts"]["llm"] == [
-        "cas-bridge.xethub.hf.co",
-        "huggingface.co",
-        "raw.githubusercontent.com",
-    ]
+    # Ruling 6: the hosts the LLM loads contacted are recorded even when nothing is offered,
+    # as the CSP sources that allowed them (fix round 1, ruling (c)).
+    assert c["allowed_hosts"]["llm"] == [*HF_SOURCES, "https://raw.githubusercontent.com"]
 
 
 @pytest.mark.parametrize(
@@ -504,35 +548,93 @@ def test_both_embedders_failing_is_no_go():
 # --- controller rulings -----------------------------------------------------------------------
 
 
-def test_cap_e1_fp16_plus_reranker_fp16_is_over_100mb():
-    """Ruling 2: 67.46 + 46.32 = 113.8 MB on WebGPU, so E1 cannot fit and E2 follows."""
+def _gate(c, gate):
+    return next(g for g in c.gates if g["gate"] == gate)
+
+
+def _checks(c, gate, option, backend):
+    o = next(
+        x for x in _gate(c, gate)["options"] if (x["option"], x["backend"]) == (option, backend)
+    )
+    return " | ".join(ch["detail"] for ch in o["checks"])
+
+
+def test_measured_totals_and_e1_rejected_on_its_q8_webgpu_query():
+    """Fix round 1, ruling (a): the cap counts models, runtime, data and page JS. With the
+    measured sizes E2 totals 78.9 MB on WebGPU and 56.4 MB on WASM; E1 fits (89.9 MB) but its q8
+    WebGPU query embed (66.1 ms, measured) misses 50 ms."""
     r = make_results()
     r["model_bytes"] = dict(MEASURED_BYTES)
-    c = cfg(r)
-    assert c["embedder"] == {"role": "embedder_alt"}
-    # E2 fp16 + reranker fp16 = 92.3 MB; adding ColBERT int8 (20.8 MB) breaks the cap.
-    assert c["late_interaction"] == "offline"
+    r["sizes"] = dict(MEASURED_SIZES)
+    setv(r, "S1", "E1", "query_embed_ms", "webgpu", p50=66.105)
+    c = decide(r)
+    assert c.embedder_role == "embedder_alt"
+    e1 = _checks(c, "S1", "E1", "webgpu")
+    assert "query embed p50 66.1 ms (<= 50)" in e1 and "= 89.9 MB" in e1
+    assert "= 78.9 MB" in _checks(c, "S1", "E2", "webgpu")
+    assert "= 56.4 MB" in _checks(c, "S1", "E2", "wasm")
+    # LI1 adds ColBERT int8 (20.8 MB) and the 1-bit file (0.85 MB): 100.6 MB, over the cap on
+    # WebGPU; LI2 adds only ColBERT: 99.7 MB, under it (and its fixture timings pass).
+    assert "= 100.6 MB" in _checks(c, "S3", "LI1", "webgpu")
+    assert c.late_interaction == "browser-onthefly"
 
 
-def test_cap_exactly_100mb_passes():
+def test_cap_counts_runtime_data_and_page_js():
     r = make_results()
-    r["model_bytes"]["embedder@fp16"] = 100 * MB - r["model_bytes"]["reranker@fp16"]
+    sizes = r["sizes"]
+    rest = (
+        r["model_bytes"]["reranker@fp16"]
+        + sizes["ort/ort-wasm-simd-threaded.asyncify.mjs"]
+        + sizes["ort/ort-wasm-simd-threaded.asyncify.wasm"]
+        + sizes["chunks.json"]
+        + sizes["bm25.bin"]
+        + sizes["bm25-vocab.json"]
+        + sizes["dense_embedder.bin"]
+        + sizes["spike_js"]
+    )
+    r["model_bytes"]["embedder@q8"] = 100 * MB - rest  # exactly 100 MB on WebGPU passes
     assert cfg(r)["embedder"] == {"role": "embedder"}
-    r["model_bytes"]["embedder@fp16"] += 1
+    sizes["dense_embedder.bin"] += 1
     assert cfg(r)["embedder"] == {"role": "embedder_alt"}
 
 
-def test_webgpu_uses_the_per_backend_file_for_embedder_and_reranker():
-    """Ruling 1: the fp16 rows decide WebGPU for these roles; the slow q8 rows do not."""
-    c = cfg(make_results())  # q8 WebGPU rows miss (85 ms, 8.7 s); fp16 rows pass
-    assert c["embedder"] == {"role": "embedder"} and c["reranker"]["depth"] == 30
-
-
-def test_webgpu_ignores_pinned_rows_when_a_per_backend_file_exists():
+def test_cap_ignores_the_answer_page_and_the_other_embedders_index():
     r = make_results()
-    setv(r, "S1", "E1", "query_embed_ms", "webgpu", p50=60)  # the fp16 row misses
-    setv(r, "S1", "E1", "query_embed_ms", "webgpu", dtype="q8", p50=40)  # the q8 row passes
-    assert cfg(r)["embedder"] == {"role": "embedder_alt"}
+    r["sizes"]["answer_js"] = 60 * MB  # loaded only after the consent click
+    r["sizes"]["dense_embedder_alt.bin"] = 60 * MB  # E1 does not download E2's index
+    assert cfg(r)["embedder"] == {"role": "embedder"}
+
+
+def test_a_missing_runtime_size_is_a_measurement_error():
+    r = make_results()
+    del r["sizes"]["ort/ort-wasm-simd-threaded.asyncify.wasm"]
+    r["sizes"] = {k: v for k, v in r["sizes"].items() if not k.startswith("ort/")}
+    with pytest.raises(MeasurementError, match="runtime"):
+        decide(r)
+
+
+def test_webgpu_uses_the_per_backend_file_for_the_reranker_only():
+    """Ruling 1 as amended by fix round 1 (a): the reranker's fp16 rows decide WebGPU (its q8
+    rows take 8.7 s); the embedder is judged on its pinned q8 file, so a fast fp16 variant row
+    cannot rescue it."""
+    r = make_results()
+    assert cfg(r)["reranker"]["depth"] == 30
+    setv(r, "S1", "E1", "query_embed_ms", "webgpu", p50=60)  # the q8 row misses
+    assert cfg(r)["embedder"] == {"role": "embedder_alt"}  # the fp16 variant (15 ms) is ignored
+
+
+def test_webgpu_ignores_pinned_reranker_rows():
+    r = make_results()
+    setv(r, "S2", "R30", "pairs_ms", "webgpu", p50=1200)  # the fp16 row misses
+    setv(r, "S2", "R30", "pairs_ms", "webgpu", dtype="q8", p50=300)  # the q8 row passes
+    assert cfg(r)["reranker"] == {"depth": 20, "progressive": False}
+
+
+def test_a_per_backend_embedder_file_is_refused():
+    r = make_results()
+    r["backend_files"]["embedder"].update(webgpu="fp16", webgpu_requires=["shader-f16"])
+    with pytest.raises(MeasurementError, match="reranker"):
+        decide(r)
 
 
 def test_colbert_variant_rows_never_count():
@@ -541,19 +643,6 @@ def test_colbert_variant_rows_never_count():
     r["sizes"]["colbert_1bit.bin"] = 4_500_000  # LI1 out
     setv(r, "S3", "LI2", "encode30_maxsim_ms", "webgpu", p50=3181)  # int8 misses 500 ms
     assert cfg(r)["late_interaction"] == "offline"
-
-
-def test_cross_dtype_cosine_under_099_fails_the_per_backend_embedder():
-    r = make_results()
-    r["cross_dtype"]["embedder"]["chunk_cosine"]["mean"] = 0.989
-    assert cfg(r)["embedder"] == {"role": "embedder_alt"}
-
-
-def test_cross_dtype_cosine_missing_is_a_measurement_error():
-    r = make_results()
-    del r["cross_dtype"]["embedder"]
-    with pytest.raises(MeasurementError, match="cross_dtype"):
-        decide(r)
 
 
 def test_mixed_load_bases_are_refused():
@@ -633,6 +722,44 @@ def test_flagged_rows_outside_the_decision_do_not_count():
     assert cfg(r)["provisional"] is False
 
 
+def test_flagged_quality_and_load_rows_do_not_count():
+    """Fix round 1: only timing rows count; cosines, overlaps and load_ms are not load-bound."""
+    r = make_results()
+    flag = {"load1": 5.6, "load_flag": True}
+    setv(r, "S1", "E1", "chunk_cosine_python", "wasm", isolated=True, **flag)
+    setv(r, "S2", "R30", "top8_overlap_python", "wasm", isolated=True, **flag)
+    setv(r, "S3", "model", "query_token_cosine_pylate", "wasm", isolated=True, **flag)
+    setv(r, "S3", "model", "load_ms", "wasm", isolated=True, **flag)
+    assert cfg(r)["provisional"] is False
+
+
+def _session(r, backend, isolated):
+    return next(s for s in r["sessions"] if (s["backend"], s["isolated"]) == (backend, isolated))
+
+
+def test_a_raised_threshold_with_a_late_start_is_provisional():
+    """Controller amendment: a session may raise load_max above 4 only if it started below
+    start_max; one that started at or above it makes the decision provisional."""
+    r = make_results()
+    s = _session(r, "wasm", True)
+    s.update(load_max=5, start_max=4, load1_start=4.2)
+    c = cfg(r)
+    assert c["provisional"] is True
+    assert "wasm-iso" in c["provisional_reason"] and "4.2" in c["provisional_reason"]
+
+
+def test_a_raised_threshold_with_a_quiet_start_is_not_provisional():
+    r = make_results()
+    _session(r, "webgpu", True).update(load_max=5.5, start_max=4, load1_start=3.73)
+    assert cfg(r)["provisional"] is False
+
+
+def test_a_late_start_at_threshold_4_is_not_provisional_by_itself():
+    r = make_results()
+    _session(r, "wasm", True).update(load_max=4, start_max=4, load1_start=4.6)
+    assert cfg(r)["provisional"] is False
+
+
 def test_flagged_llm_questions_make_the_decision_provisional():
     r = make_results()
     r["answers"]["models"]["llm_small"]["questions"][3]["load_flag"] = True
@@ -647,11 +774,88 @@ def test_llm_needs_ten_questions():
 
 
 def test_allowed_hosts():
+    """Fix round 1, ruling (c): the CSP sources (from method.csp) of each observed host family."""
     c = cfg(make_results())
     assert c["allowed_hosts"] == {
-        "evidence": ["huggingface.co", "us.aws.cdn.hf.co"],
-        "llm": ["cas-bridge.xethub.hf.co", "huggingface.co", "raw.githubusercontent.com"],
+        "evidence": HF_SOURCES,
+        "llm": [*HF_SOURCES, "https://raw.githubusercontent.com"],
     }
+
+
+def test_evidence_hosts_come_from_the_accepted_isolated_network_session():
+    r = make_results()
+    r["hosts"].append("cdn.example.net")  # top-level union: ignored
+    gpu = _session(r, "webgpu", True)
+    gpu.update(model_source="disk", hosts=["huggingface.co", "cdn.example.net"])  # not accepted
+    assert cfg(r)["allowed_hosts"]["evidence"] == HF_SOURCES
+
+
+def test_an_evidence_host_outside_the_csp_is_refused():
+    r = make_results()
+    _session(r, "webgpu", True)["hosts"].append("cdn.example.net")
+    with pytest.raises(MeasurementError, match="cdn.example.net"):
+        decide(r)
+
+
+# --- threshold edges (fix round 1) ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("backend", "budget"),
+    [("webgpu", 150), ("wasm", 300)],
+)
+def test_fusion_edges(backend, budget):
+    r = make_results()
+    setv(r, "S1", "E1", "retrieval_fusion_ms", backend, p50=budget)
+    assert cfg(r)["embedder"] == {"role": "embedder"}
+    setv(r, "S1", "E1", "retrieval_fusion_ms", backend, p50=budget + 0.1)
+    assert cfg(r)["embedder"] == {"role": "embedder_alt"}
+
+
+@pytest.mark.parametrize("backend", ["webgpu", "wasm"])
+def test_reranker_overlap_at_exactly_0_9_passes(backend):
+    r = make_results()
+    setv(r, "S2", "R30", "top8_overlap_python", backend, isolated=True, p50=0.9)
+    assert cfg(r)["reranker"] == {"depth": 30, "progressive": False}
+    setv(r, "S2", "R30", "top8_overlap_python", backend, isolated=True, p50=0.8999)
+    assert cfg(r)["reranker"] == {"depth": 20, "progressive": False}
+
+
+def test_li1_overlap_at_exactly_0_8_passes():
+    r = make_results()
+    setv(r, "S3", "LI1", "top10_overlap_1bit_vs_fp32", "webgpu", p50=0.8)
+    setv(r, "S3", "LI1", "top10_overlap_1bit_vs_fp32", "wasm", p50=0.8)
+    assert cfg(r)["late_interaction"] == "browser-1bit"
+    setv(r, "S3", "LI1", "top10_overlap_1bit_vs_fp32", "wasm", p50=0.7999)
+    assert cfg(r)["late_interaction"] == "browser-onthefly"
+
+
+def test_token_cosine_at_exactly_0_98_passes():
+    r = make_results()
+    for b in ("webgpu", "wasm"):
+        setv(r, "S3", "model", "query_token_cosine_pylate", b, mean=0.98)
+    assert cfg(r)["late_interaction"] == "browser-1bit"
+    setv(r, "S3", "model", "query_token_cosine_pylate", "wasm", mean=0.9799)
+    assert cfg(r)["late_interaction"] == "offline"
+
+
+@pytest.mark.parametrize(("backend", "budget"), [("webgpu", 150), ("wasm", 500)])
+def test_li1_latency_edges(backend, budget):
+    r = make_results()
+    setv(r, "S3", "LI1", "encode_maxsim50_ms", backend, p50=budget)
+    assert cfg(r)["late_interaction"] == "browser-1bit"
+    setv(r, "S3", "LI1", "encode_maxsim50_ms", backend, p50=budget + 0.1)
+    assert cfg(r)["late_interaction"] == "browser-onthefly"
+
+
+@pytest.mark.parametrize(("backend", "budget"), [("webgpu", 500), ("wasm", 2000)])
+def test_li2_latency_edges(backend, budget):
+    r = make_results()
+    setv(r, "S3", "LI1", "top10_overlap_1bit_vs_fp32", "webgpu", p50=0.5)  # LI1 out
+    setv(r, "S3", "LI2", "encode30_maxsim_ms", backend, p50=budget)
+    assert cfg(r)["late_interaction"] == "browser-onthefly"
+    setv(r, "S3", "LI2", "encode30_maxsim_ms", backend, p50=budget + 0.1)
+    assert cfg(r)["late_interaction"] == "offline"
 
 
 def test_output_shape_and_load_round_trip(tmp_path):

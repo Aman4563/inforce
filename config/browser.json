@@ -14,13 +14,15 @@
   "isolation": true,
   "allowed_hosts": {
     "evidence": [
-      "huggingface.co",
-      "us.aws.cdn.hf.co"
+      "https://huggingface.co",
+      "https://*.huggingface.co",
+      "https://*.hf.co"
     ],
     "llm": [
-      "huggingface.co",
-      "raw.githubusercontent.com",
-      "us.aws.cdn.hf.co"
+      "https://huggingface.co",
+      "https://*.huggingface.co",
+      "https://*.hf.co",
+      "https://raw.githubusercontent.com"
     ]
   },
   "provisional": false,

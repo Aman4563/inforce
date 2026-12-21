@@ -23,6 +23,9 @@
  *   each question the page waits up to SPIKE_BLOCK_WAIT_S for load1 < SPIKE_LOAD_MAX; each answer
  *   records load1 and load_flag.
  * - SPIKE_OUT (default ../docs/decisions/0001-browser-spike.json).
+ * - ANSWER_OUTPUTS_DIR (default ../data/cache/spike-answers, gitignored): the models' full outputs
+ *   go to <dir>/<invocation_id>.json. The results JSON keeps only each output's sha256 and length,
+ *   since outputs quote (and sometimes alter) RBI text (G1 fix round 1).
  */
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -38,6 +41,7 @@ const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = path.resolve(WEB, "..");
 const LOCK = JSON.parse(fs.readFileSync(path.join(REPO, "models.lock.json"), "utf8")) as Record<string, Record<string, unknown>>;
 const PROFILE = path.join(REPO, ".models", "chrome-profile-webllm");
+const OUTPUTS_DIR = process.env.ANSWER_OUTPUTS_DIR ?? path.join(REPO, "data", "cache", "spike-answers");
 const OUT = path.resolve(WEB, process.env.SPIKE_OUT ?? "../docs/decisions/0001-browser-spike.json");
 const ROLES = (process.env.ANSWER_ROLES ?? "llm_small,llm_main").split(",").map((r) => r.trim());
 const N = Number(process.env.ANSWER_N ?? 10);
@@ -93,6 +97,21 @@ function writeAnswers(answers: Record<string, unknown>): void {
   all.answers = answers;
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(all, null, 1) + "\n");
+}
+/** Full outputs, kept out of the results JSON (written to OUTPUTS_DIR). */
+const outputs: Record<string, { warmup: { id: string; output: string } | null; questions: { id: string; output: string }[] }> = {};
+/** A row without its output text: the output's sha256 (UTF-8) and length (code points) instead. */
+function withoutOutput(row: Record<string, any>): Record<string, any> {
+  const { output, ...rest } = row as { output?: string };
+  return {
+    ...rest,
+    output_sha256: output === undefined ? null : crypto.createHash("sha256").update(output, "utf8").digest("hex"),
+    output_len: output === undefined ? null : [...output].length,
+  };
+}
+function writeOutputs(): void {
+  fs.mkdirSync(OUTPUTS_DIR, { recursive: true });
+  fs.writeFileSync(path.join(OUTPUTS_DIR, `${INVOCATION_ID}.json`), JSON.stringify({ invocation_id: INVOCATION_ID, models: outputs }, null, 1) + "\n");
 }
 const p50 = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -153,6 +172,9 @@ test("on-device answer models on WebGPU", async () => {
       bytes: "response body bytes of every non-localhost request during the cold step, from Playwright's network events",
       load_rule: `before the warm load and each question the page waits up to ${BLOCK_WAIT_S} s for load1 < ${LOAD_MAX}; load_flag when load1 >= ${LOAD_MAX}`,
       statistic: "S4 is judged on the p50 of the timed questions",
+      quotes:
+        "diagnostics for Task 21 / G3, not G1 criteria; cited chunk ids are looked up without their square brackets. quotes_verbatim: the quote is an exact substring of the chunk its claim cites; quotes_verbatim_any: of any of the question's 6 chunks; quotes_loose: of any of them after NFKC, plain quotes and dashes and collapsed whitespace on both sides (the rest were altered)",
+      outputs: "each output is replaced by output_sha256 (SHA-256 of its UTF-8 bytes) and output_len (Unicode code points); the full outputs are kept outside the repo",
     },
     models: { ...(prev.models ?? {}) },
   };
@@ -218,14 +240,19 @@ test("on-device answer models on WebGPU", async () => {
       page = await open();
       phase = newPhase(`warm:${role}`);
       const w = await call<Record<string, any>>(page, "warm", role, N);
-      const qs: Record<string, any>[] = (w.questions as Record<string, any>[]).map((q) => ({ ...q, load_flag: q.load1 === null || q.load1 >= LOAD_MAX }));
+      outputs[role] = {
+        warmup: w.warmup ? { id: w.warmup.id, output: w.warmup.output } : null,
+        questions: (w.questions as Record<string, any>[]).map((q) => ({ id: q.id, output: q.output })),
+      };
+      writeOutputs();
+      const qs: Record<string, any>[] = (w.questions as Record<string, any>[]).map((q) => withoutOutput({ ...q, load_flag: q.load1 === null || q.load1 >= LOAD_MAX }));
       rec.warm = {
         ok: w.ok, ms: w.ms, load1: w.load1, error: w.error, error_kind: w.error_kind,
         network_bytes: phase.bytes, hosts: [...phase.hosts].sort(), invocation_id: INVOCATION_ID,
         measured_at: new Date().toISOString(), code_rev: CODE_REV, code_dirty: CODE_DIRTY, load_max: LOAD_MAX,
         start_max: START_MAX, ...quiet,
       };
-      rec.warmup = w.warmup;
+      rec.warmup = w.warmup ? withoutOutput(w.warmup) : null;
       rec.questions = qs;
       const first = qs.map((q) => q.first_token_ms).filter((x) => x !== null);
       const total = qs.map((q) => q.total_ms);
@@ -239,6 +266,11 @@ test("on-device answer models on WebGPU", async () => {
         schema_valid: qs.filter((q) => q.schema_valid).length,
         finish_length: qs.filter((q) => q.finish_reason === "length").length,
         load_flagged: qs.filter((q) => q.load_flag).length,
+        claims: qs.reduce((a, q) => a + (q.claims ?? 0), 0),
+        quotes_verbatim: qs.reduce((a, q) => a + (q.quotes_verbatim ?? 0), 0),
+        quotes_verbatim_any: qs.reduce((a, q) => a + (q.quotes_verbatim_any ?? 0), 0),
+        quotes_loose: qs.reduce((a, q) => a + (q.quotes_loose ?? 0), 0),
+        chunk_ids_known: qs.filter((q) => q.chunk_ids_known === true).length,
       };
       answers.csp_violations = w.violations;
       await page.close();

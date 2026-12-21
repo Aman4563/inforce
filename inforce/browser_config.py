@@ -8,21 +8,29 @@ with the controller's rulings:
 - p50 decides timings and overlaps; G1 names the mean for cosines.
 - Isolation is decided first, because it applies site-wide; S1-S3 are then judged on the sessions
   served that way (isolated sessions if isolation passes, plain ones if not).
-- Ruling 1: on WebGPU the embedder and reranker roles are judged on their per-backend file
-  (`backend_files`, from models.lock.json `webgpu`); every other row must be the pinned file
-  (`variant` false). The ColBERT role has no per-backend file. A per-backend embedder file must
-  agree with the pinned one (Python chunk cosine >= 0.99, `cross_dtype`), since the offline index
-  is built from the pinned file.
-- Ruling 2: the automatic download for evidence mode (embedder + reranker + late-interaction files,
-  per backend, `model_bytes`) must stay at or under 100 MB (1e6 bytes each); options are tried in
-  table order and one that pushes the total over fails. The opt-in LLMs are outside the cap.
+- Ruling 1, as amended by fix round 1 (a): only the reranker has a per-backend file
+  (`backend_files`, from models.lock.json `webgpu`: fp16, used on WebGPU with shader-f16); on
+  WebGPU it is judged on that file. Every other row must be the pinned file (`variant` false): the
+  embedders use their pinned q8 file on both backends (so the query and the offline q8 index come
+  from one file), and ColBERT its int8 file. A per-backend file for any other role is refused.
+- Cap (fix round 1 (a), replacing ruling 2's narrower list): everything evidence mode downloads
+  automatically per visit counts against 100 MB (1e6 bytes each): the model files
+  (`model_bytes`), the ORT runtime (`sizes` "ort/..."), the data and index files (`sizes`: chunks,
+  BM25, the chosen embedder's dense index, the 1-bit file for LI1) and the page JS (`sizes`
+  "spike_js", standing in for the app's). Options are tried in table order and one that pushes the
+  total over fails. The opt-in answer models (and their page JS) are outside the cap.
 - Ruling 4: only rows of the session of record (same invocation_id) count; sessions judged together
   must share one load1_basis; cosine rows are not assumed to have 30 runs.
-- Controller amendment (load): rows measured at load1 >= the session's threshold (`load_flag`) are
-  kept, and the decision is marked provisional with the reason.
-- allowed_hosts: `evidence` is every model host the retrieval sessions contacted; `llm` is every
-  host the on-device answer models' downloads contacted (ruling 6), recorded even under W0, when
-  no answer model is offered and those hosts are not needed.
+- Controller amendment (load), enforced in fix round 1: the decision is provisional if a deciding
+  timing row ran at load1 >= its session's threshold (`load_flag`; cosines, overlaps and the
+  load_ms presence check do not count, since load does not move them), or if any session of record
+  raised load_max above 4 but started at load1 >= its start_max.
+- allowed_hosts (fix round 1 (c)): CSP `connect-src` sources, taken from the CSP the spike ran
+  under (`method.csp`, zero violations): every source in the family (registrable domain) of a host
+  that was contacted. `evidence` uses the hosts of the isolated network session that the isolation
+  host check accepts; `llm` the hosts the answer models' downloads contacted (ruling 6), recorded
+  even under W0. Wildcard sources are broad, so the loader must check each file's sha256 from
+  models.lock.json.
 
 Data that cannot support a decision (a missing row with no recorded error, too few runs, mixed
 load bases) raises MeasurementError rather than falling back silently. S1 with every option
@@ -44,15 +52,20 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config" / "browser.json"
 
 BACKENDS = ("webgpu", "wasm")
-CAP_BYTES = 100_000_000  # ruling 2: 100 MB per visit, automatic, evidence mode
-WEBGPU_FILE_ROLES = {"embedder", "embedder_alt", "reranker"}  # ruling 1
+CAP_BYTES = 100_000_000  # 100 MB per visit, automatic, evidence mode (fix round 1 (a))
+WEBGPU_FILE_ROLES = {"reranker"}  # ruling 1 as amended by fix round 1 (a)
+# What else evidence mode downloads on every visit (keys of results["sizes"], gzip bytes).
+RUNTIME_PREFIX = "ort/"
+DATA_FILES = ("chunks.json", "bm25.bin", "bm25-vocab.json")  # + dense_<embedder>.bin
+APP_JS = "spike_js"
+# TODO(Task 15): the build-time test_size_cap enforces this same full total on the real app build
+# (its JS, runtime and the Task 8 corpus's data files), which will grow past the spike's numbers.
 
 # S1 embedder
 EMBEDDERS = (("E1", "embedder"), ("E2", "embedder_alt"))
 COSINE_MIN = 0.99
 QUERY_EMBED_MS = {"webgpu": 50, "wasm": 150}
 FUSION_MS = {"webgpu": 150, "wasm": 300}
-CROSS_DTYPE_MIN = 0.99
 # S2 reranker
 PAIRS_MS = {"webgpu": 1000, "wasm": 4000}
 RERANK_OVERLAP_MIN = 0.9
@@ -88,6 +101,16 @@ MIN_N = {
     "top10_overlap_1bit_vs_fp32": 30,
     "encode30_maxsim_ms": 30,
     "load_ms": 1,
+}
+
+
+# Rows whose value load can move: only these count towards a provisional decision.
+TIMING_METRICS = {
+    "query_embed_ms",
+    "retrieval_fusion_ms",
+    "pairs_ms",
+    "encode_maxsim50_ms",
+    "encode30_maxsim_ms",
 }
 
 
@@ -184,6 +207,12 @@ class _Results:
         self.backend_files = results.get("backend_files")
         if not self.backend_files:
             raise MeasurementError("results lack backend_files; re-run web/spike/run.spec.ts")
+        for role, files in self.backend_files.items():
+            if files["webgpu"] != files["wasm"] and role not in WEBGPU_FILE_ROLES:
+                raise MeasurementError(
+                    f"{role} has a per-backend file ({files['webgpu']}); only "
+                    f"{sorted(WEBGPU_FILE_ROLES)} may (fix round 1, ruling (a))"
+                )
 
     def session(self, backend: str, isolated: bool) -> dict:
         hits = [
@@ -279,6 +308,43 @@ def _mb(b: int) -> str:
     return f"{b / 1e6:.1f} MB"
 
 
+def download_parts(results: dict, backend: str, embedder: str, late: str = "offline") -> dict:
+    """What evidence mode downloads automatically per visit on `backend` (fix round 1 (a)):
+    {"models": [(role@dtype, bytes)], "runtime", "data", "page_js", "total"} in bytes."""
+    sizes = results.get("sizes", {})
+    runtime = sum(int(v) for k, v in sizes.items() if k.startswith(RUNTIME_PREFIX))
+    if not runtime:
+        raise MeasurementError("no runtime sizes (sizes 'ort/...') in the results")
+    data = [*DATA_FILES, f"dense_{embedder}.bin", *([LI1_FILE] if late == "browser-1bit" else [])]
+    missing = [f for f in [*data, APP_JS] if f not in sizes]
+    if missing:
+        raise MeasurementError(f"the results' sizes lack {missing}")
+    models = []
+    for role in [embedder, "reranker", *(["colbert"] if late != "offline" else [])]:
+        key = f"{role}@{results['backend_files'][role][backend]}"
+        b = results.get("model_bytes", {}).get(key)
+        if b is None:
+            raise MeasurementError(f"no model_bytes for {key}")
+        models.append((key, int(b)))
+    parts = {
+        "models": models,
+        "runtime": runtime,
+        "data": sum(int(sizes[f]) for f in data),
+        "page_js": int(sizes[APP_JS]),
+    }
+    parts["total"] = sum(b for _, b in models) + parts["runtime"] + parts["data"] + parts["page_js"]
+    return parts
+
+
+def _download(res: _Results, backend: str, embedder: str, late: str = "offline") -> tuple[int, str]:
+    p = download_parts(res.r, backend, embedder, late)
+    files = " + ".join(f"{k} {_mb(b)}" for k, b in p["models"])
+    return p["total"], (
+        f"download {files} + runtime {_mb(p['runtime'])} + data {_mb(p['data'])} + page JS "
+        f"{_mb(p['page_js'])} = {_mb(p['total'])} (<= {_mb(CAP_BYTES)})"
+    )
+
+
 class _Gate:
     """Collects one gate's per-option, per-backend outcomes."""
 
@@ -319,8 +385,9 @@ def _run_checks(fn) -> list[tuple[bool, str]]:
 # --- the gates ------------------------------------------------------------------------------
 
 
-def _hosts_load(res: _Results) -> tuple[bool, str]:
-    """Isolation's second test: every model host still loads under COOP + COEP."""
+def _network_session(res: _Results, isolated: bool) -> dict | None:
+    """The first session of record with this isolation that loaded every model it measured from
+    the network (its load_ms rows are present), or None."""
     roles_of = {"S1": ("embedder", "embedder_alt"), "S2": ("reranker",), "S3": ("colbert",)}
     load_row = {
         "embedder": ("S1", "E1"),
@@ -328,26 +395,35 @@ def _hosts_load(res: _Results) -> tuple[bool, str]:
         "reranker": ("S2", "model"),
         "colbert": ("S3", "model"),
     }
-    evidence = None
     for s in res.r.get("sessions", []):
-        if not s["isolated"] or s.get("model_source") != "network":
+        if s["isolated"] != isolated or s.get("model_source") != "network":
             continue
-        missing = []
-        for gate in s.get("gates", ["S1", "S2", "S3"]):
-            for role in roles_of.get(gate, ()):
-                g, opt = load_row[role]
-                try:
+        try:
+            for gate in s.get("gates", ["S1", "S2", "S3"]):
+                for role in roles_of.get(gate, ()):
+                    g, opt = load_row[role]
                     res.row(s, g, opt, "load_ms", role)
-                except (_Failed, MeasurementError) as e:
-                    missing.append(str(e))
-        if not missing:
-            evidence = s
-            break
+        except (_Failed, MeasurementError):
+            continue
+        return s
+    return None
+
+
+def _hosts_load(res: _Results) -> tuple[bool, str]:
+    """Isolation's second test: every model host still loads under COOP + COEP."""
+    evidence = _network_session(res, True)
     if evidence is None:
         return False, "no isolated session loaded every retrieval model from the network"
+    violations = [
+        v
+        for v in res.r.get("csp_violations", [])
+        if v.get("invocation_id") in (None, evidence["invocation_id"])
+    ]
+    if violations:
+        return False, f"{len(violations)} CSP violations in the isolated network session"
     detail = (
         f"{_name(evidence['backend'], True)} (invocation {evidence['invocation_id']}) loaded "
-        f"every retrieval model from the network under COOP + COEP"
+        f"every retrieval model from the network under COOP + COEP, with no CSP violation"
     )
     for _, role in LLMS:
         m = res.r.get("answers", {}).get("models", {}).get(role)
@@ -365,6 +441,39 @@ def _hosts_load(res: _Results) -> tuple[bool, str]:
     if llm_ok:
         detail += f"; {', '.join(llm_ok)} downloaded under isolation too"
     return True, detail
+
+
+def _connect_src(csp: str | None) -> list[str]:
+    for directive in (csp or "").split(";"):
+        parts = directive.split()
+        if parts and parts[0] == "connect-src":
+            return [x for x in parts[1:] if x.startswith("https://")]
+    raise MeasurementError("the results lack the spike's CSP (method.csp) with a connect-src")
+
+
+def _family(host: str) -> str:
+    """Registrable domain of the hosts seen (all are <name>.<tld>): the last two labels."""
+    return ".".join(host.split(".")[-2:])
+
+
+def _csp_sources(csp: str | None, hosts: list[str], what: str) -> tuple[str, ...]:
+    """The CSP connect-src sources in the family of each contacted host (fix round 1 (c))."""
+    sources = _connect_src(csp)
+
+    def allows(src: str, host: str) -> bool:
+        d = src.removeprefix("https://")
+        return host.endswith(d[1:]) if d.startswith("*.") else host == d
+
+    hosts = [h for h in hosts if not h.startswith("localhost")]
+    for h in hosts:
+        if not any(allows(src, h) for src in sources):
+            raise MeasurementError(f"{what} host {h} is not allowed by the spike's CSP connect-src")
+    families = {_family(h) for h in hosts}
+    return tuple(
+        src
+        for src in sources
+        if _family(src.removeprefix("https://").removeprefix("*.")) in families
+    )
 
 
 def _isolation(res: _Results) -> tuple[bool, _Gate]:
@@ -393,7 +502,6 @@ def _isolation(res: _Results) -> tuple[bool, _Gate]:
 
 def _s1(res: _Results, sessions: dict[str, dict]) -> tuple[str, _Gate]:
     g = _Gate("S1")
-    rerank_bytes = {b: res.bytes("reranker", b) for b in BACKENDS}
     for option, role in EMBEDDERS:
         ok_all = True
         for b in BACKENDS:
@@ -421,31 +529,8 @@ def _s1(res: _Results, sessions: dict[str, dict]) -> tuple[str, _Gate]:
                         f"retrieval + fusion p50 {f['p50']:.1f} ms (<= {FUSION_MS[b]})",
                     ),
                 ]
-                if res.per_backend(role, b):
-                    xd = res.r.get("cross_dtype", {}).get(role)
-                    if not xd:
-                        raise MeasurementError(f"no cross_dtype for {role}")
-                    m = xd["chunk_cosine"]["mean"]
-                    out.append(
-                        (
-                            m >= CROSS_DTYPE_MIN,
-                            (
-                                f"{dt} vs pinned {res.file_dtype(role, 'wasm')} chunk cosine "
-                                f"(Python) mean {m:.4f} (>= {CROSS_DTYPE_MIN})"
-                            ),
-                        )
-                    )
-                total = res.bytes(role, b) + rerank_bytes[b]
-                out.append(
-                    (
-                        total <= CAP_BYTES,
-                        (
-                            f"download {role}@{dt} {_mb(res.bytes(role, b))} + reranker@"
-                            f"{res.file_dtype('reranker', b)} {_mb(rerank_bytes[b])} = "
-                            f"{_mb(total)} (<= {_mb(CAP_BYTES)})"
-                        ),
-                    )
-                )
+                total, detail = _download(res, b, role)
+                out.append((total <= CAP_BYTES, detail))
                 return out
 
             ok_all &= g.judge(option, b, _run_checks(checks))
@@ -492,14 +577,13 @@ def _s2(res: _Results, sessions: dict[str, dict]) -> tuple[int, bool, _Gate]:
 
 def _s3(res: _Results, sessions: dict[str, dict], embedder: str) -> tuple[str, _Gate]:
     g = _Gate("S3")
-    base = {b: res.bytes(embedder, b) + res.bytes("reranker", b) for b in BACKENDS}
     gz = res.r.get("sizes", {}).get(LI1_FILE)
     for option, name in (("LI1", "browser-1bit"), ("LI2", "browser-onthefly")):
         ok_all = True
         for b in BACKENDS:
             s = sessions[b]
 
-            def checks(s=s, b=b, option=option):
+            def checks(s=s, b=b, option=option, name=name):
                 tok = res.row(s, "S3", "model", "query_token_cosine_pylate", "colbert")
                 dt = res.file_dtype("colbert", b)
                 out = [
@@ -511,13 +595,11 @@ def _s3(res: _Results, sessions: dict[str, dict], embedder: str) -> tuple[str, _
                         ),
                     )
                 ]
-                files = res.bytes("colbert", b)
                 if option == "LI1":
                     if gz is None:
                         raise MeasurementError(f"no size for {LI1_FILE}")
                     ov = res.row(s, "S3", "LI1", "top10_overlap_1bit_vs_fp32", "colbert")
                     ms = res.row(s, "S3", "LI1", "encode_maxsim50_ms", "colbert")
-                    files += int(gz)
                     out += [
                         (
                             gz <= LI1_FILE_MAX,
@@ -543,16 +625,8 @@ def _s3(res: _Results, sessions: dict[str, dict], embedder: str) -> tuple[str, _
                             f"encode 30 + MaxSim p50 {ms['p50']:.0f} ms (<= {LI2_MS[b]})",
                         )
                     )
-                total = base[b] + files
-                out.append(
-                    (
-                        total <= CAP_BYTES,
-                        (
-                            f"download {embedder} + reranker {_mb(base[b])} + late-interaction "
-                            f"files {_mb(files)} = {_mb(total)} (<= {_mb(CAP_BYTES)})"
-                        ),
-                    )
-                )
+                total, detail = _download(res, b, embedder, name)
+                out.append((total <= CAP_BYTES, detail))
                 return out
 
             ok_all &= g.judge(option, b, _run_checks(checks))
@@ -614,29 +688,38 @@ def _s4(res: _Results) -> tuple[list[str], list[dict], _Gate]:
     return offer, used, g
 
 
-def _provisional(used_rows: list[dict], used_answers: list[dict]) -> str | None:
-    flagged = []
-    seen = set()
-    for x in used_rows:
-        key = id(x)
-        if key in seen or not x.get("load_flag"):
-            continue
-        seen.add(key)
-        flagged.append(
-            f"{x['gate']} {x['option']} {x['metric']} {_name(x['backend'], x['isolated'])} "
-            f"(load1 {x.get('load1')})"
+def _provisional(
+    sessions: list[dict], used_rows: list[dict], used_answers: list[dict]
+) -> str | None:
+    """Controller amendment, enforced (fix round 1). Returns the reason, or None."""
+    parts = []
+    for s in sessions:
+        load_max, start_max = s.get("load_max") or 4, s.get("start_max") or 4
+        start = s.get("load1_start")
+        if load_max > 4 and start is not None and start >= start_max:
+            parts.append(
+                f"session {_name(s['backend'], s['isolated'])} raised its load threshold to "
+                f"{load_max} but started at load1 {start} (start threshold {start_max})"
+            )
+    timing = {id(x): x for x in used_rows if x["metric"] in TIMING_METRICS}
+    flagged = [
+        f"{x['gate']} {x['option']} {x['metric']} {_name(x['backend'], x['isolated'])} "
+        f"(load1 {x.get('load1')})"
+        for x in timing.values()
+        if x.get("load_flag")
+    ]
+    flagged += [
+        f"S4 {q['role']} {q['id']} (load1 {q.get('load1')})"
+        for q in used_answers
+        if q.get("load_flag")
+    ]
+    if flagged:
+        shown = "; ".join(flagged[:8]) + ("; ..." if len(flagged) > 8 else "")
+        parts.append(
+            f"{len(flagged)} of {len(timing) + len(used_answers)} deciding timing measurements "
+            f"ran at load1 at or above the session threshold on a shared machine: {shown}"
         )
-    for q in used_answers:
-        if q.get("load_flag"):
-            flagged.append(f"S4 {q['role']} {q['id']} (load1 {q.get('load1')})")
-    if not flagged:
-        return None
-    n_used = len({id(x) for x in used_rows}) + len(used_answers)
-    shown = "; ".join(flagged[:8]) + ("; ..." if len(flagged) > 8 else "")
-    return (
-        f"{len(flagged)} of {n_used} deciding measurements ran at load1 at or above the "
-        f"session threshold on a shared machine: {shown}"
-    )
+    return "; ".join(parts) if parts else None
 
 
 def decide(results: dict) -> BrowserConfig:
@@ -650,18 +733,28 @@ def decide(results: dict) -> BrowserConfig:
     late, g3 = _s3(res, sessions, embedder)
     offer, used_answers, g4 = _s4(res)
     default = "llm_main" if "llm_main" in offer else (offer[0] if offer else None)
-    evidence = sorted(h for h in results.get("hosts", []) if not h.startswith("localhost"))
+    # Fix round 1 (c): evidence hosts from the isolated network session the host check accepts
+    # (else a plain network session; else, with no network evidence at all, the hosts the judged
+    # sessions contacted), as the CSP sources the spike ran under.
+    src = _network_session(res, True) or _network_session(res, False)
+    seen = (
+        src.get("hosts", [])
+        if src
+        else sorted({h for x in sessions.values() for h in x.get("hosts", [])})
+    )
+    csp = results.get("method", {}).get("csp")
+    evidence = _csp_sources(csp, seen, "evidence")
     # Ruling 6: the hosts WebLLM's own downloads contacted (every measured model, offered or
     # not). They are needed only when llm.offer is non-empty; under W0 no LLM is downloaded.
-    llm_hosts = sorted(
+    llm_seen = sorted(
         {
             h
             for m in results["answers"]["models"].values()
             for h in (m.get("cold") or {}).get("hosts", [])
-            if not h.startswith("localhost")
         }
     )
-    reason = _provisional(res.used, used_answers)
+    llm_hosts = _csp_sources(results["answers"].get("csp") or csp, llm_seen, "answer-model")
+    reason = _provisional(results.get("sessions", []), res.used, used_answers)
     return BrowserConfig(
         embedder_role=embedder,
         reranker_depth=depth,

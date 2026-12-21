@@ -1,17 +1,21 @@
 # 0001: Browser spike (gate G1)
 
-Status: decided on 2026-12-22 (Task 3). Not provisional: every deciding measurement ran below its session's load threshold. The thresholds and the one re-run session are explained under "Load on a shared machine".
+**Status: decided 2026-12-22 (Task 3), revised in fix round 1 the same day.** The config did not change; the revision changed how parts of it are worked out. It is not provisional, and `decide()` now enforces the load amendment itself (see "Load on a shared machine").
 
-**S4 chose W0: there are no on-device answers in release 1.** Per G1, Task 26 is skipped and the owner is told. Neither answer model gets its first token within 3 s. The first token arrives within 10 ms of WebLLM finishing prefill, and the 6-chunk prompts are 2,031–2,415 tokens long. On this machine that takes 4.5–5.7 s for the 1B model and 7.2–8.6 s for the 1.7B model. Both models fail this check, whatever the JSON results.
+**S4 chose W0: there are no on-device answers in release 1.** Per G1, Task 26 is skipped and the owner is told; the controller confirmed W0 in fix round 1.
+- **Why both models fail.** Neither gets its first token within 3 s. The first token arrives within 10 ms of WebLLM finishing prefill, and the 6-chunk prompts are 2,031–2,415 tokens long. On this machine that takes 4.5–5.7 s for the 1B model and 7.2–8.6 s for the 1.7B model.
+- **For later.** A top-3 prompt and a cap on quote length are design changes, not G1 options.
+
+RBI text appears in this record and its results file only as contents-table headings (used as queries) and chunk ids. Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI.
 
 ## Decision
 
 | Gate | Chosen | Measured reason |
 |---|---|---|
-| Isolation | **on** (COOP `same-origin` + COEP `credentialless`) | The WASM cross-encoder takes 7,819 ms for 30 pairs (p50) without isolation and 2,169 ms with it, 72.3% faster (20% needed). Every retrieval model loaded from the network under isolation, and both answer models downloaded under it too. |
-| S1 embedder | **E2** `embedder_alt` (snowflake-arctic-embed-xs) | E1 passes every quality and latency check on both backends. On WebGPU, though, its fp16 file (67.5 MB) plus the reranker's fp16 file (46.3 MB) comes to 113.8 MB, over the 100 MB cap. E2 comes to 92.3 MB on WebGPU and 47.5 MB on WASM. Its chunk cosine against Python is 1.0000 (fp16) and 0.9997 (q8). Query embedding takes 8.2 ms on WebGPU and 4.3 ms on WASM; retrieval plus fusion takes 1.5–1.8 ms. |
-| S2 reranker | **R30**: depth 30, no progressive rendering | 30 pairs take 303 ms on WebGPU (fp16) and 2,169 ms on WASM with isolation. Top-8 overlap with Python has p50 1.0 on both. |
-| S3 late interaction | **LI0, offline only** (`"offline"`) | LI1 fails the 1-bit vs fp32 top-10 overlap on both backends: p50 0.50, mean 0.457, against 0.8 needed. The same scheme in Python gives 0.45, so the browser is not the cause. LI1 also fails the cap on WebGPU (114.0 MB). LI2 fails on WebGPU: encoding 30 and MaxSim take 1,230 ms against 500 ms, because ColBERT has no per-backend file and runs int8. It also fails the cap there (113.2 MB). LI2 passes on WASM (1,059 ms), but R11 needs both backends. As pre-flight M5 requires, the app never uses the term. |
+| Isolation | **on** (COOP `same-origin` + COEP `credentialless`) | The WASM cross-encoder takes 7,819 ms for 30 pairs (p50) without isolation and 2,169 ms with it, 72.3% faster (20% needed). Under isolation, every retrieval model loaded from the network with no CSP violation, and both answer models downloaded too. |
+| S1 embedder | **E2** `embedder_alt` (snowflake-arctic-embed-xs) | **E1 is rejected on its q8 WebGPU query embed: 66.1 ms against 50 ms, measured at load1 4.55.** It passes everything else on both backends, and fits the cap at 89.9 MB. A quiet re-check would be worth doing later: a run 1.32× faster would flip S1 to E1. E2 uses its pinned q8 file on both backends. Its chunk cosine against Python is 0.9995 on WebGPU and 0.9997 on WASM. Query embedding takes 26.9 ms and 4.3 ms; retrieval plus fusion takes 1.9 ms and 1.8 ms. The per-visit download totals 78.9 MB and 56.4 MB. |
+| S2 reranker | **R30**: depth 30, no progressive rendering | 30 pairs take 303 ms on WebGPU (its fp16 file) and 2,169 ms on WASM with isolation. Top-8 overlap with Python has p50 1.0 on both. |
+| S3 late interaction | **LI0, offline only** (`"offline"`) | LI1 fails the 1-bit vs fp32 top-10 overlap on both backends: p50 0.50, mean 0.457, against 0.8 needed. The same scheme in Python gives 0.45, so the browser is not the cause. LI1 also fails the cap on WebGPU (100.6 MB). LI2 fails on WebGPU: encoding 30 and MaxSim take 1,230 ms against 500 ms, because ColBERT has no per-backend file and runs int8. It fits the cap there (99.7 MB) and passes on WASM (1,059 ms), but R11 needs both backends. As pre-flight M5 requires, the app never uses the term. |
 | S4 on-device answers | **W0** | W1 (`llm_main`): first token 8.28 s and total 19.52 s (p50), 9 of 10 schema-valid. W2 (`llm_small`): first token 5.19 s, total 13.33 s, 3 of 10 schema-valid; 7 of 10 answers stopped at the 400-token limit. |
 
 `config/browser.json`, written by `uv run python -m inforce.browser_config --results docs/decisions/0001-browser-spike.json --write config/browser.json --record docs/decisions/0001-browser-spike.md`:
@@ -24,46 +28,49 @@ Status: decided on 2026-12-22 (Task 3). Not provisional: every deciding measurem
   "llm": {"offer": [], "default": null},
   "isolation": true,
   "allowed_hosts": {
-    "evidence": ["huggingface.co", "us.aws.cdn.hf.co"],
-    "llm": ["huggingface.co", "raw.githubusercontent.com", "us.aws.cdn.hf.co"]
+    "evidence": ["https://huggingface.co", "https://*.huggingface.co", "https://*.hf.co"],
+    "llm": ["https://huggingface.co", "https://*.huggingface.co", "https://*.hf.co", "https://raw.githubusercontent.com"]
   },
   "provisional": false,
   "provisional_reason": null
 }
 ```
 
-CI checks that this file is exactly `decide()` of the committed results and that the generated block below is exactly `render()` of them (`tests/test_decision_record.py`).
+CI checks that this file is exactly `decide()` of the committed results, and that the generated block below is exactly `render()` of them (`tests/test_decision_record.py`).
 
-## Model files per backend (controller ruling 1)
+## Model files per backend (ruling 1, as amended by fix round 1 (a))
 
-- **Embedder and reranker.** On WebGPU, when the adapter reports `shader-f16`, these load the `webgpu` file pinned in `models.lock.json` (fp16). Otherwise they load the pinned q8 file on WASM. ColBERT has no per-backend file and uses its hosted int8 file everywhere.
-  - The q8 files are dynamically quantised (`MatMulInteger`). On WebGPU they are 3–8× slower than fp16 (E2 query embedding: 26.9 vs 8.2 ms; 30 reranker pairs: 2,406 vs 303 ms), which is why the per-backend file exists.
-- **Offline index.** It is built with the pinned q8 file, so on WebGPU an fp16 query is compared with q8 chunk vectors. The cross-dtype cosine below was computed in Python from `web/spike/data/py_dense.json`; it must be at least 0.99:
+- **The reranker** is the only role with a per-backend file. On WebGPU, when the adapter reports `shader-f16`, it loads the fp16 file pinned under `webgpu` in `models.lock.json`; otherwise it loads the pinned q8 file. The q8 file is dynamically quantised (`MatMulInteger`) and takes 2,406 ms for 30 pairs on WebGPU, against 303 ms in fp16.
+- **WebGPU devices without `shader-f16`** should route to isolated WASM. There the q8 reranker took 2,169 ms, faster than the 2,406 ms it took on WebGPU.
+- **The embedders** use their pinned q8 file on both backends. The offline dense index is built from that same file, so queries and index no longer mix fp16 and q8. Their fp16 files stay in the lock as variants: measured, not shipped. Against the q8 files, those fp16 files gave a mean chunk cosine of 0.9974 (E1) and 0.9983 (E2) in Python (`cross_dtype`, now context only).
+- **ColBERT** uses its hosted int8 file everywhere.
 
-  | Role | Chunk cosine, fp16 vs q8 (n = 200) | Query cosine, fp16 vs q8 (n = 30) |
-  |---|---|---|
-  | embedder (E1) | mean 0.9974, min 0.9949 | mean 0.9960, min 0.9943 |
-  | embedder_alt (E2) | mean 0.9983, min 0.9973 | mean 0.9975, min 0.9954 |
+## The 100 MB cap (fix round 1 (a), replacing ruling 2's narrower list)
 
-  The browser agrees: in the `query_cosine_python_pinned` rows, a browser fp16 query against the Python q8 query has p50 0.9961 for E1 and 0.9976 for E2.
+The cap covers everything evidence mode downloads automatically per visit, for the backend in use:
+- the model files;
+- the ORT runtime (6,616,071 bytes gzip);
+- the data and index files: chunks, BM25 and the chosen embedder's dense index, plus the 1-bit file for LI1;
+- the page JS (161,524 bytes gzip, the spike's page standing in for the app's).
 
-## The 100 MB cap (controller ruling 2)
+MB means 10^6 bytes, and exactly 100 MB passes. The answer models and their page JS (2,175,032 bytes gzip) load only after a consent click, so they are outside the cap. `decide()` tries the options in table order:
 
-The per-visit automatic download for evidence mode is the embedder, reranker and late-interaction files for the backend in use. MB means 10^6 bytes, and exactly 100 MB passes. The answer models are outside the cap because they sit behind a consent click. `decide()` tries the options in table order:
-
-| Option | WebGPU (fp16 where pinned) | WASM (q8 / int8) |
+| Option | WebGPU | WASM |
 |---|---|---|
-| E1 + reranker | 67,461,657 + 46,322,775 = **113.8 MB (over)** | 34,726,871 + 23,856,961 = 58.6 MB |
-| E2 + reranker | 46,011,705 + 46,322,775 = **92.3 MB** | 23,686,811 + 23,856,961 = **47.5 MB** |
-| E2 + reranker + LI1 (ColBERT int8 + 1-bit file 848,970 gzip) | 114.0 MB (over) | 69.2 MB |
-| E2 + reranker + LI2 (ColBERT int8 20,834,421) | 113.2 MB (over) | 68.4 MB |
+| E1 (q8) + reranker | 34,726,871 + 46,322,775 (fp16) + 6,616,071 + 2,100,084 + 161,524 = 89.9 MB | 34,726,871 + 23,856,961 (q8) + 6,616,071 + 2,100,084 + 161,524 = 67.5 MB |
+| **E2 (q8) + reranker** | 23,686,811 + 46,322,775 + 6,616,071 + 2,108,432 + 161,524 = **78.9 MB** | 23,686,811 + 23,856,961 + 6,616,071 + 2,108,432 + 161,524 = **56.4 MB** |
+| E2 + LI1 (ColBERT int8 20,834,421 + 1-bit file 848,970) | 100.6 MB (over) | 78.1 MB |
+| E2 + LI2 (ColBERT int8) | 99.7 MB | 77.3 MB |
 
-Not counted by ruling 2, but downloaded on every first visit as well: the self-hosted onnxruntime-web WASM (6,596,786 bytes gzip), the spike's data files (2,108,432 bytes gzip for the chunks, BM25 and the E2 index), and the page's JS. On WebGPU, 92.3 MB plus the ORT WASM comes to 98.9 MB, and adding the data files makes 101.0 MB. Whether the cap includes the runtime and data is not settled by ruling 2. If it does, the WebGPU path is already about 1 MB over, and Task 8's full corpus will grow the indexes.
+The spike's data covers 1,717 research chunks. Task 15's build-time `test_size_cap` will enforce this same full total on the real app build once Task 8 grows the corpus (`TODO(Task 15)` in `inforce/browser_config.py`).
 
-## Load on a shared machine (controller ruling 5 and its amendment)
+## Load on a shared machine (ruling 5 and its amendment)
 
 - **Calibration.** One idle run covered all four sessions with N = 5 and no per-block wait, holding the shared measure lock throughout. The load average before each session, after its wait, was below 4 every time: webgpu 3.52 (waited 1.5 min), wasm 3.51 (7 min), webgpu+iso 3.41 (0 min) and wasm+iso 3.94 (0.5 min). Raising the threshold was therefore allowed. Within the sessions, load1 rose to 9.04 on webgpu (mean 6.78, with ambient load from other projects at the same time), 4.18 on wasm (1 ORT thread), 5.42 on webgpu+iso and 4.98 on wasm+iso.
 - **Thresholds chosen.** Every session waits for load1 below 4 before it starts (`SPIKE_START_MAX=4`, 30 min budget). Each block then waits up to 90 s for load1 below the session's `SPIKE_LOAD_MAX`, which sits just above that session's own calibrated peak: 5.5 for webgpu+iso, 5 for wasm+iso and 4.5 for plain wasm. With a flat threshold of 4, 64 of 67, 29 of 32 and 3 of 8 rows in those sessions would have been flagged. Each session, and the answer run, held the shared lock from start to finish.
+- **The amendment, enforced.** `decide()` marks the decision provisional in two cases:
+  - a session of record raised `load_max` above 4 but started at load1 at or above its `start_max`. The three raised sessions started at 3.73, 3.50 and 3.53.
+  - a deciding timing row ran at load1 at or above its session's `load_max`. None did. Cosines, overlaps and the `load_ms` presence check do not count, because load does not move them.
 - **Sessions of record.**
 
   | Session | Invocation | load1 before session (waited) | load1 over its blocks | Flagged rows |
@@ -76,25 +83,39 @@ Not counted by ruling 2, but downloaded on every first visit as well: the self-h
   | answers: llm_small cold / warm | 20261221T225255Z-0762 | 3.78 (2 min) / 3.60 (0.5 min) | 2.73–3.94 (threshold 4) | 0 of 10 |
   | answers: llm_main cold / warm | 20261221T225255Z-0762 | 2.86 (0 min) / 3.18 (0.5 min) | 2.41–3.86 (threshold 4) | 0 of 10 |
 
-- **The re-run.** Ruling 5(c) asks for one network session, and it was run twice. In the first run, all 5 flagged rows came from the ColBERT model block, at load1 5.57–5.66: `load_ms`, `load_bytes`, `query_encode_ms`, `query_token_cosine_pylate` and `query_token_id_mismatch`. Two of these are deciding inputs, `load_ms` and the cosine, and load affects neither (the cosine is 0.9947 in both runs). The session was re-run once, with 0 flagged rows. The re-run is of record because the harness always keeps the latest session, and the first run is kept under `replaced`. Their deciding timings agree within 7%: R30 2,042 vs 2,169 ms, R20 1,358 vs 1,338 ms, LI2 1,030 vs 1,059 ms, E2 query 4.25 vs 4.33 ms. Retrieval plus fusion was 1.5 vs 1.8 ms. Network load times differed several-fold with CDN speed, but no threshold applies to them. The disk session (b2) agrees as well, with R30 at 2,030 ms. Using the first run would have made the decision provisional but would not have changed it.
-- **Robustness.** No gate flips unless a timing moves by at least 1.7×. The closest are W2's first token (5.19 s against 3 s) and R30 on WASM (2,169 ms against 4,000 ms, 1.84×). The isolation gain is 72% against the 20% needed. The tightest margin anywhere is the byte cap (92.3 MB against 100 MB), and load cannot change it.
+- **The re-run (approved in fix round 1).** The first network session had 5 flagged rows, all in the ColBERT model block at load1 5.57–5.66, and none of them a timing that decides a gate. It was re-run once, with 0 flagged rows. The re-run is of record. The first run stays under `replaced` with a `replaced_reason`. The deciding timings agree within 7%: R30 2,042 vs 2,169 ms, R20 1,358 vs 1,338 ms, LI2 1,030 vs 1,059 ms, E2 query 4.25 vs 4.33 ms. The disk session agrees too, with R30 at 2,030 ms. With either run of record, the decision is the same.
+- **Robustness.** One gate is within reach of a modest timing change:
+  - **S1 could flip.** If E1's q8 WebGPU query embed came in 1.32× faster (66.1 → 50 ms), S1 would choose E1.
+  - **S4 cannot flip on timing alone.** W2 also fails schema validity (3 of 10), which does not depend on load, and W1 would need a first token 2.76× faster.
+  - **The rest have wide margins.** R30 on WASM has 1.84×, LI2 on WebGPU 2.46×, and the isolation gain is 72% against 20%. On WebGPU the cap total is 78.9 MB against 100 MB.
 
 ## Scope additions and what was not re-measured
 
 - **A plain-WASM S2 session** (20261221T222723Z-8fae) gives the isolation gate a baseline on the same `block_start` basis. Ruling 4 forbids comparing new rows with Task 2's `block_end` rows.
 - **The network wasm+iso session was run twice** (see above).
 - **The plain WebGPU session is still Task 2's** (`legacy-1`, `block_end`, every row flagged). Isolation is on, so no gate reads it and it was not re-measured; its column is context only.
+- **Fix round 1 measured nothing new.** It changed the lock, `decide()`, the record and the harness, and transformed the results file without changing any measured value. The changes are listed in the results' `revisions`:
+  - the embedders' WebGPU file;
+  - `replaced_reason`;
+  - recomputed quote counts;
+  - outputs replaced by their sha256 and length.
 
 ## On-device answers: method and observations
 
 - **Setup.** WebLLM 0.2.89 with its prebuilt `v0_2_87` model libraries. The weights, the libraries (commit-pinned on raw.githubusercontent.com) and every file are pinned in `models.lock.json`. Settings: context window 4096, temperature 0, `max_tokens` 400, `response_format` `json_object` with the draft claims schema `{claims:[{text, chunk_id, quote}], refuse, need_more}`, and Qwen3 with `enable_thinking: false`. Each run is under `/iso/` (COOP + COEP) in a persistent Chrome profile, with weights in the Cache API.
 - **Questions.** The first 10 spike queries, each given its top-6 chunks by the Python cross-encoder score. One uncounted warm-up question runs before the 10 timed ones.
 - **Cold download.** `llm_small` downloaded 704.4 MB in 78.2 s and `llm_main` 986.6 MB in 93.3 s. Hosts: huggingface.co and us.aws.cdn.hf.co for the weights, raw.githubusercontent.com for the model library. Warm loads took 1.9 s and 2.2 s.
-- **Speed.** Prefill runs at about 430 tokens/s for the 1B model and about 290 tokens/s for the 1.7B model (p50); decode runs at about 48 and 24 tokens/s. A 3 s first token would need prompts of roughly 850–1,300 tokens, well short of 6 chunks. That would be a design change, not a G1 option.
-- **Observations for Task 21, Task 26 and G3 (none of these decides G1):**
-  - None of the claims' quotes passed the strict verbatim check. In one inspected case, the model changed a sentence's final ":" to ".".
-  - The models often copied chunk ids with their square brackets, because that is how the prompt writes them.
-  - Qwen3 emits an empty `<think></think>` block even with thinking off. It is stripped before parsing, but its tokens count towards the output.
+- **Speed.** Prefill runs at about 430 tokens/s for the 1B model and about 290 tokens/s for the 1.7B model (p50); decode runs at about 48 and 24 tokens/s. A 3 s first token would need prompts of roughly 850–1,300 tokens.
+- **Outputs.** The model outputs are not in the repo. The results keep each output's `output_sha256` and `output_len`, and the full outputs are kept outside the repo.
+- **Quotes, corrected in fix round 1** (for Task 21, Task 26 and G3; none of this decides G1). The first count looked up the cited chunk id with the square brackets the prompt writes around it. 15 of W1's 21 claims copied those brackets, so the count read 0. Recomputed with the brackets stripped:
+
+  | Model | Claims (schema-valid answers) | Cite one of the 6 given chunks | Exact in the cited chunk | Exact in a different given chunk | Exact anywhere | Match after loosening | Altered |
+  |---|---|---|---|---|---|---|---|
+  | W1 `llm_main` | 21 (9) | 20 | 7 | 6 | 13 | 16 | 5 |
+  | W2 `llm_small` | 3 (3) | 0 | 0 | 0 | 0 | 0 | 3 |
+
+  "Loosening" means NFKC, plain quotes and dashes, and collapsed whitespace on both sides. The altered quotes include a final ":" changed to ".", a quote cut short with "...", and reworded sentences. Some quotes are exact but cite the wrong chunk, so a verifier that checks only the cited chunk would reject them.
+- **Qwen3's empty think block.** Qwen3 emits an empty `<think></think>` block even with thinking off. It is stripped before parsing, but its tokens count towards the output.
 
 ## Licences and attribution
 
@@ -107,8 +128,11 @@ Not counted by ruling 2, but downloaded on every first visit as well: the self-h
 
 ## Hosts and open points
 
-- **Evidence mode.** The hosts are huggingface.co and us.aws.cdn.hf.co. The second is the regional CDN host that Hugging Face's redirect picked for the measuring machine. Visitors elsewhere may be redirected to a different CDN host, which a strict `connect-src` built from this list would block. The CSP task should either allow the CDN host family or serve the model files from the site's own origin.
-- **Answer-model hosts.** `allowed_hosts.llm` lists every host the answer models' downloads contacted (ruling 6). It is recorded even though `llm.offer` is empty, and the app should add these hosts only when an answer model is offered.
+- **Hosts (fix round 1 (c)).** `allowed_hosts` lists CSP `connect-src` sources taken from the CSP the spike ran under (`method.csp`), which recorded zero violations. It includes every source in the family of a host that was contacted.
+  - Evidence mode uses the hosts of the isolated network session that the isolation check accepted: huggingface.co, and us.aws.cdn.hf.co, the regional CDN host picked for the measuring machine. This gives `https://huggingface.co`, `https://*.huggingface.co` and `https://*.hf.co`, so visitors redirected to another region's CDN host are allowed too.
+  - The model files are not self-hosted. The wildcards are broad, so **the loader must verify each file's sha256 from `models.lock.json`** before use.
+- **Answer-model hosts.** `allowed_hosts.llm` adds `https://raw.githubusercontent.com` (ruling 6). It is recorded even though `llm.offer` is empty; the app should add these sources only when an answer model is offered.
+- **Re-check E1 later.** A quiet re-measure of E1's q8 WebGPU query embed could change S1 (see "Robustness").
 - **Re-checking the 1-bit file.** If Task 8's corpus re-measure changes the 1-bit file size, S3's size check runs again. LI1 already fails on overlap, so S3 stays offline whatever the size.
 
 The tables below are generated from `docs/decisions/0001-browser-spike.json`; do not edit them by hand.
@@ -145,40 +169,26 @@ Cells: timings `p50 / p95` (ms), quality `p50 / p95 / mean`, then `[n; load1]`, 
 | S1 | E1 | q8 (pinned) | retrieval_fusion_ms | 2.1 / 4.9 [n=30; 10.13 ⚑] | – | 1.9 / 4.9 [n=30; 5.35] | 1.8 / 3.0 [n=30; 4.68] |
 | S1 | E1 | q8 (pinned) | chunk_embed_ms | 474 / 522 [n=200; 10.13 ⚑] | – | 209 / 233 [n=200; 4.55] | 125 / 152 [n=200; 4.85] |
 | S1 | E1 | q8 (pinned) | load_ms | 7,269 [n=1; 23.99 ⚑] | – | 2,244 [n=1; 3.73] | 27,201 [n=1; 3.53] |
-| S1 | E1 | fp16 (variant) | query_embed_ms | 15.1 / 31.2 [n=30; 9.81 ⚑] | – | – | – |
-| S1 | E1 | fp16 (variant) | chunk_cosine_python | 1.0000 / 1.0000 / mean 1.0000 [n=200; 9.91 ⚑] | – | – | – |
-| S1 | E1 | fp16 (variant) | query_cosine_python | 1.0000 / 1.0000 / mean 1.0000 [n=30; 9.81 ⚑] | – | – | – |
-| S1 | E1 | fp16 (variant) | query_cosine_python_pinned | 0.9961 / 0.9969 / mean 0.9959 [n=30; 9.81 ⚑] | – | – | – |
-| S1 | E1 | fp16 (variant) | retrieval_fusion_ms | 1.8 / 4.3 [n=30; 9.91 ⚑] | – | – | – |
-| S1 | E1 | fp16 (variant) | chunk_embed_ms | 30.3 / 33.8 [n=200; 9.91 ⚑] | – | – | – |
-| S1 | E1 | fp16 (variant) | load_ms | 8,243 [n=1; 9.81 ⚑] | – | – | – |
-| S1 | E1 | fp16 (webgpu) | query_embed_ms | – | – | 15.0 / 21.3 [n=30; 5.08] | – |
-| S1 | E1 | fp16 (webgpu) | chunk_cosine_python | – | – | 1.0000 / 1.0000 / mean 1.0000 [n=200; 5.08] | – |
-| S1 | E1 | fp16 (webgpu) | query_cosine_python | – | – | 1.0000 / 1.0000 / mean 1.0000 [n=30; 5.08] | – |
-| S1 | E1 | fp16 (webgpu) | query_cosine_python_pinned | – | – | 0.9961 / 0.9969 / mean 0.9959 [n=30; 5.08] | – |
-| S1 | E1 | fp16 (webgpu) | retrieval_fusion_ms | – | – | 1.6 / 2.6 [n=30; 4.76] | – |
-| S1 | E1 | fp16 (webgpu) | chunk_embed_ms | – | – | 30.6 / 33.0 [n=200; 5.08] | – |
-| S1 | E1 | fp16 (webgpu) | load_ms | – | – | 1,404 [n=1; 5.35] | – |
+| S1 | E1 | fp16 (variant) | query_embed_ms | 15.1 / 31.2 [n=30; 9.81 ⚑] | – | 15.0 / 21.3 [n=30; 5.08] | – |
+| S1 | E1 | fp16 (variant) | chunk_cosine_python | 1.0000 / 1.0000 / mean 1.0000 [n=200; 9.91 ⚑] | – | 1.0000 / 1.0000 / mean 1.0000 [n=200; 5.08] | – |
+| S1 | E1 | fp16 (variant) | query_cosine_python | 1.0000 / 1.0000 / mean 1.0000 [n=30; 9.81 ⚑] | – | 1.0000 / 1.0000 / mean 1.0000 [n=30; 5.08] | – |
+| S1 | E1 | fp16 (variant) | query_cosine_python_pinned | 0.9961 / 0.9969 / mean 0.9959 [n=30; 9.81 ⚑] | – | 0.9961 / 0.9969 / mean 0.9959 [n=30; 5.08] | – |
+| S1 | E1 | fp16 (variant) | retrieval_fusion_ms | 1.8 / 4.3 [n=30; 9.91 ⚑] | – | 1.6 / 2.6 [n=30; 4.76] | – |
+| S1 | E1 | fp16 (variant) | chunk_embed_ms | 30.3 / 33.8 [n=200; 9.91 ⚑] | – | 30.6 / 33.0 [n=200; 5.08] | – |
+| S1 | E1 | fp16 (variant) | load_ms | 8,243 [n=1; 9.81 ⚑] | – | 1,404 [n=1; 5.35] | – |
 | S1 | E2 | q8 (pinned) | query_embed_ms | 35.9 / 40.4 [n=30; 9.27 ⚑] | – | 26.9 / 32.1 [n=30; 4.76] | 4.3 / 9.4 [n=30; 4.75] |
 | S1 | E2 | q8 (pinned) | chunk_cosine_python | 0.9995 / 0.9998 / mean 0.9995 [n=200; 6.86 ⚑] | – | 0.9995 / 0.9998 / mean 0.9995 [n=200; 4.76] | 0.9997 / 1.0000 / mean 0.9997 [n=200; 4.75] |
 | S1 | E2 | q8 (pinned) | query_cosine_python | 1.0000 / 1.0000 / mean 0.9998 [n=30; 9.27 ⚑] | – | 1.0000 / 1.0000 / mean 0.9998 [n=30; 4.76] | 1.0000 / 1.0000 / mean 0.9999 [n=30; 4.75] |
 | S1 | E2 | q8 (pinned) | retrieval_fusion_ms | 1.7 / 3.6 [n=30; 6.86 ⚑] | – | 1.9 / 3.9 [n=30; 5.45] | 1.8 / 3.0 [n=30; 4.69] |
 | S1 | E2 | q8 (pinned) | chunk_embed_ms | 235 / 257 [n=200; 6.86 ⚑] | – | 105 / 121 [n=200; 4.76] | 62.6 / 71.9 [n=200; 4.75] |
 | S1 | E2 | q8 (pinned) | load_ms | 3,247 [n=1; 9.27 ⚑] | – | 573 [n=1; 4.76] | 14,099 [n=1; 4.68] |
-| S1 | E2 | fp16 (variant) | query_embed_ms | 8.6 / 10.4 [n=30; 6.43 ⚑] | – | – | – |
-| S1 | E2 | fp16 (variant) | chunk_cosine_python | 1.0000 / 1.0000 / mean 1.0000 [n=200; 6.43 ⚑] | – | – | – |
-| S1 | E2 | fp16 (variant) | query_cosine_python | 1.0000 / 1.0000 / mean 1.0000 [n=30; 6.43 ⚑] | – | – | – |
-| S1 | E2 | fp16 (variant) | query_cosine_python_pinned | 0.9976 / 0.9981 / mean 0.9974 [n=30; 6.43 ⚑] | – | – | – |
-| S1 | E2 | fp16 (variant) | retrieval_fusion_ms | 1.6 / 4.2 [n=30; 6.43 ⚑] | – | – | – |
-| S1 | E2 | fp16 (variant) | chunk_embed_ms | 16.0 / 17.6 [n=200; 6.43 ⚑] | – | – | – |
-| S1 | E2 | fp16 (variant) | load_ms | 5,390 [n=1; 6.43 ⚑] | – | – | – |
-| S1 | E2 | fp16 (webgpu) | query_embed_ms | – | – | 8.2 / 12.8 [n=30; 5.45] | – |
-| S1 | E2 | fp16 (webgpu) | chunk_cosine_python | – | – | 1.0000 / 1.0000 / mean 1.0000 [n=200; 5.45] | – |
-| S1 | E2 | fp16 (webgpu) | query_cosine_python | – | – | 1.0000 / 1.0000 / mean 1.0000 [n=30; 5.45] | – |
-| S1 | E2 | fp16 (webgpu) | query_cosine_python_pinned | – | – | 0.9976 / 0.9981 / mean 0.9974 [n=30; 5.45] | – |
-| S1 | E2 | fp16 (webgpu) | retrieval_fusion_ms | – | – | 1.5 / 2.3 [n=30; 5.33] | – |
-| S1 | E2 | fp16 (webgpu) | chunk_embed_ms | – | – | 16.1 / 17.5 [n=200; 5.45] | – |
-| S1 | E2 | fp16 (webgpu) | load_ms | – | – | 995 [n=1; 5.45] | – |
+| S1 | E2 | fp16 (variant) | query_embed_ms | 8.6 / 10.4 [n=30; 6.43 ⚑] | – | 8.2 / 12.8 [n=30; 5.45] | – |
+| S1 | E2 | fp16 (variant) | chunk_cosine_python | 1.0000 / 1.0000 / mean 1.0000 [n=200; 6.43 ⚑] | – | 1.0000 / 1.0000 / mean 1.0000 [n=200; 5.45] | – |
+| S1 | E2 | fp16 (variant) | query_cosine_python | 1.0000 / 1.0000 / mean 1.0000 [n=30; 6.43 ⚑] | – | 1.0000 / 1.0000 / mean 1.0000 [n=30; 5.45] | – |
+| S1 | E2 | fp16 (variant) | query_cosine_python_pinned | 0.9976 / 0.9981 / mean 0.9974 [n=30; 6.43 ⚑] | – | 0.9976 / 0.9981 / mean 0.9974 [n=30; 5.45] | – |
+| S1 | E2 | fp16 (variant) | retrieval_fusion_ms | 1.6 / 4.2 [n=30; 6.43 ⚑] | – | 1.5 / 2.3 [n=30; 5.33] | – |
+| S1 | E2 | fp16 (variant) | chunk_embed_ms | 16.0 / 17.6 [n=200; 6.43 ⚑] | – | 16.1 / 17.5 [n=200; 5.45] | – |
+| S1 | E2 | fp16 (variant) | load_ms | 5,390 [n=1; 6.43 ⚑] | – | 995 [n=1; 5.45] | – |
 | S1 | bm25 | – | bm25_top30_match_python | 1.0000 / 1.0000 / mean 1.0000 [n=30; 24.69 ⚑] | – | 1.0000 / 1.0000 / mean 1.0000 [n=30; 3.73] | 1.0000 / 1.0000 / mean 1.0000 [n=30; 3.53] |
 | S2 | R30 | q8 (pinned) | pairs_ms | 8,730 / 9,364 [n=30; 20.48 ⚑] | 7,819 / 8,020 [n=30; 3.7] | 2,406 / 2,658 [n=30; 5.33] | 2,169 / 2,511 [n=30; 4.47] |
 | S2 | R30 | q8 (pinned) | top8_overlap_python | 1.0000 / 1.0000 / mean 0.9750 [n=30; 20.48 ⚑] | 1.0000 / 1.0000 / mean 0.9750 [n=30; 3.7] | 1.0000 / 1.0000 / mean 0.9750 [n=30; 5.33] | 1.0000 / 1.0000 / mean 0.9750 [n=30; 4.47] |
@@ -222,10 +232,10 @@ Cells: timings `p50 / p95` (ms), quality `p50 / p95 / mean`, then `[n; load1]`, 
 
 ### On-device answers (WebGPU)
 
-| Model | Cold download | Cold load | Warm load | Prompt tokens (max) | Output tokens (max) | First token p50 / p95 | Total p50 / p95 | Schema-valid | Stopped at 400 | load1 flagged |
-|---|---|---|---|---|---|---|---|---|---|---|
-| llm_small (Llama-3.2-1B-Instruct-q4f16_1-MLC) | 704.4 MB | 78.2 s | 1.9 s | 2318 | 400 | 5.19 / 5.50 s | 13.33 / 13.82 s | 3/10 | 7 | 0 |
-| llm_main (Qwen3-1.7B-q4f16_1-MLC) | 986.6 MB | 93.3 s | 2.2 s | 2415 | 396 | 8.28 / 8.52 s | 19.52 / 24.88 s | 9/10 | 1 | 0 |
+| Model | Cold download | Cold load | Warm load | Prompt tokens (max) | Output tokens (max) | First token p50 / p95 | Total p50 / p95 | Schema-valid | Stopped at 400 | load1 flagged | Claims | Quotes exact in cited chunk / in any of the 6 / loose |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| llm_small (Llama-3.2-1B-Instruct-q4f16_1-MLC) | 704.4 MB | 78.2 s | 1.9 s | 2318 | 400 | 5.19 / 5.50 s | 13.33 / 13.82 s | 3/10 | 7 | 0 | 3 | 0 / 0 / 0 |
+| llm_main (Qwen3-1.7B-q4f16_1-MLC) | 986.6 MB | 93.3 s | 2.2 s | 2415 | 396 | 8.28 / 8.52 s | 19.52 / 24.88 s | 9/10 | 1 | 0 | 21 | 7 / 13 / 16 |
 
 ### Sizes and the 100 MB cap
 
@@ -240,7 +250,7 @@ Cells: timings `p50 / p95` (ms), quality `p50 / p95 / mean`, then `[n; load1]`, 
 | reranker@fp16 | 46,322,775 | 46.3 |
 | reranker@q8 | 23,856,961 | 23.9 |
 
-| Data file (gzip -9) | Bytes |
+| Runtime, data and page JS (gzip -9) | Bytes |
 |---|---|
 | chunks.json | 706,208 |
 | bm25.bin | 836,891 |
@@ -253,12 +263,12 @@ Cells: timings `p50 / p95` (ms), quality `p50 / p95 / mean`, then `[n; load1]`, 
 | ort/ort-wasm-simd-threaded.asyncify.mjs | 19,285 |
 | ort/ort-wasm-simd-threaded.asyncify.wasm | 6,596,786 |
 
-Per-visit automatic download for evidence mode, as decided (ruling 2: embedder + reranker + late-interaction files; cap 100 MB = 100,000,000 bytes):
+Per-visit automatic download for evidence mode, as decided (fix round 1 (a): models, the ORT runtime, the data and index files and the page JS; the answer page's JS is loaded only after the consent click; cap 100 MB = 100,000,000 bytes):
 
-| Backend | Embedder | Reranker | Late interaction | Total | Under cap |
-|---|---|---|---|---|---|
-| webgpu | embedder_alt@fp16 46.0 MB | reranker@fp16 46.3 MB | none (offline) | 92.3 MB | yes |
-| wasm | embedder_alt@q8 23.7 MB | reranker@q8 23.9 MB | none (offline) | 47.5 MB | yes |
+| Backend | Model files | Runtime | Data | Page JS | Total | Under cap |
+|---|---|---|---|---|---|---|
+| webgpu | embedder_alt@q8 23,686,811 + reranker@fp16 46,322,775 | 6,616,071 | 2,108,432 | 161,524 | 78,895,613 (78.9 MB) | yes |
+| wasm | embedder_alt@q8 23,686,811 + reranker@q8 23,856,961 | 6,616,071 | 2,108,432 | 161,524 | 56,429,799 (56.4 MB) | yes |
 
 ### Decision per gate
 
@@ -266,16 +276,16 @@ Per-visit automatic download for evidence mode, as decided (ruling 2: embedder +
 
 | Option | Backend | Pass | Checks |
 |---|---|---|---|
-| COOP+COEP | wasm | yes | ✓ cross-encoder R30 p50 7819 ms plain -> 2169 ms isolated (+72.3% faster; needs >= 20%)<br>✓ wasm-iso (invocation 20261221T230743Z-f644) loaded every retrieval model from the network under COOP + COEP; llm_main, llm_small downloaded under isolation too |
+| COOP+COEP | wasm | yes | ✓ cross-encoder R30 p50 7819 ms plain -> 2169 ms isolated (+72.3% faster; needs >= 20%)<br>✓ wasm-iso (invocation 20261221T230743Z-f644) loaded every retrieval model from the network under COOP + COEP, with no CSP violation; llm_main, llm_small downloaded under isolation too |
 
 #### S1: embedder_alt
 
 | Option | Backend | Pass | Checks |
 |---|---|---|---|
-| E1 | webgpu | no | ✓ [fp16] chunk cosine vs Python mean 1.0000 (>= 0.99; n=200)<br>✓ query embed p50 15.0 ms (<= 50)<br>✓ retrieval + fusion p50 1.6 ms (<= 150)<br>✓ fp16 vs pinned q8 chunk cosine (Python) mean 0.9974 (>= 0.99)<br>✗ download embedder@fp16 67.5 MB + reranker@fp16 46.3 MB = 113.8 MB (<= 100.0 MB) |
-| E1 | wasm | yes | ✓ [q8] chunk cosine vs Python mean 0.9989 (>= 0.99; n=200)<br>✓ query embed p50 12.4 ms (<= 150)<br>✓ retrieval + fusion p50 1.8 ms (<= 300)<br>✓ download embedder@q8 34.7 MB + reranker@q8 23.9 MB = 58.6 MB (<= 100.0 MB) |
-| E2 | webgpu | yes | ✓ [fp16] chunk cosine vs Python mean 1.0000 (>= 0.99; n=200)<br>✓ query embed p50 8.2 ms (<= 50)<br>✓ retrieval + fusion p50 1.5 ms (<= 150)<br>✓ fp16 vs pinned q8 chunk cosine (Python) mean 0.9983 (>= 0.99)<br>✓ download embedder_alt@fp16 46.0 MB + reranker@fp16 46.3 MB = 92.3 MB (<= 100.0 MB) |
-| E2 | wasm | yes | ✓ [q8] chunk cosine vs Python mean 0.9997 (>= 0.99; n=200)<br>✓ query embed p50 4.3 ms (<= 150)<br>✓ retrieval + fusion p50 1.8 ms (<= 300)<br>✓ download embedder_alt@q8 23.7 MB + reranker@q8 23.9 MB = 47.5 MB (<= 100.0 MB) |
+| E1 | webgpu | no | ✓ [q8] chunk cosine vs Python mean 0.9986 (>= 0.99; n=200)<br>✗ query embed p50 66.1 ms (<= 50)<br>✓ retrieval + fusion p50 1.9 ms (<= 150)<br>✓ download embedder@q8 34.7 MB + reranker@fp16 46.3 MB + runtime 6.6 MB + data 2.1 MB + page JS 0.2 MB = 89.9 MB (<= 100.0 MB) |
+| E1 | wasm | yes | ✓ [q8] chunk cosine vs Python mean 0.9989 (>= 0.99; n=200)<br>✓ query embed p50 12.4 ms (<= 150)<br>✓ retrieval + fusion p50 1.8 ms (<= 300)<br>✓ download embedder@q8 34.7 MB + reranker@q8 23.9 MB + runtime 6.6 MB + data 2.1 MB + page JS 0.2 MB = 67.5 MB (<= 100.0 MB) |
+| E2 | webgpu | yes | ✓ [q8] chunk cosine vs Python mean 0.9995 (>= 0.99; n=200)<br>✓ query embed p50 26.9 ms (<= 50)<br>✓ retrieval + fusion p50 1.9 ms (<= 150)<br>✓ download embedder_alt@q8 23.7 MB + reranker@fp16 46.3 MB + runtime 6.6 MB + data 2.1 MB + page JS 0.2 MB = 78.9 MB (<= 100.0 MB) |
+| E2 | wasm | yes | ✓ [q8] chunk cosine vs Python mean 0.9997 (>= 0.99; n=200)<br>✓ query embed p50 4.3 ms (<= 150)<br>✓ retrieval + fusion p50 1.8 ms (<= 300)<br>✓ download embedder_alt@q8 23.7 MB + reranker@q8 23.9 MB + runtime 6.6 MB + data 2.1 MB + page JS 0.2 MB = 56.4 MB (<= 100.0 MB) |
 
 #### S2: depth 30
 
@@ -289,10 +299,10 @@ LI0: measured offline only; the app never names it (pre-flight M5).
 
 | Option | Backend | Pass | Checks |
 |---|---|---|---|
-| LI1 | webgpu | no | ✓ [int8] runs in Transformers.js; query-token cosine vs PyLate mean 0.9938 (>= 0.98)<br>✓ 1-bit file 0.85 MB gzip (<= 4 MB)<br>✗ 1-bit vs fp32 top-10 overlap p50 0.500 (mean 0.457; >= 0.8)<br>✓ encode + MaxSim over 50 p50 36.9 ms (<= 150)<br>✗ download embedder_alt + reranker 92.3 MB + late-interaction files 21.7 MB = 114.0 MB (<= 100.0 MB) |
-| LI1 | wasm | no | ✓ [int8] runs in Transformers.js; query-token cosine vs PyLate mean 0.9938 (>= 0.98)<br>✓ 1-bit file 0.85 MB gzip (<= 4 MB)<br>✗ 1-bit vs fp32 top-10 overlap p50 0.500 (mean 0.457; >= 0.8)<br>✓ encode + MaxSim over 50 p50 3.9 ms (<= 500)<br>✓ download embedder_alt + reranker 47.5 MB + late-interaction files 21.7 MB = 69.2 MB (<= 100.0 MB) |
-| LI2 | webgpu | no | ✓ [int8] runs in Transformers.js; query-token cosine vs PyLate mean 0.9938 (>= 0.98)<br>✗ encode 30 + MaxSim p50 1230 ms (<= 500)<br>✗ download embedder_alt + reranker 92.3 MB + late-interaction files 20.8 MB = 113.2 MB (<= 100.0 MB) |
-| LI2 | wasm | yes | ✓ [int8] runs in Transformers.js; query-token cosine vs PyLate mean 0.9938 (>= 0.98)<br>✓ encode 30 + MaxSim p50 1059 ms (<= 2000)<br>✓ download embedder_alt + reranker 47.5 MB + late-interaction files 20.8 MB = 68.4 MB (<= 100.0 MB) |
+| LI1 | webgpu | no | ✓ [int8] runs in Transformers.js; query-token cosine vs PyLate mean 0.9938 (>= 0.98)<br>✓ 1-bit file 0.85 MB gzip (<= 4 MB)<br>✗ 1-bit vs fp32 top-10 overlap p50 0.500 (mean 0.457; >= 0.8)<br>✓ encode + MaxSim over 50 p50 36.9 ms (<= 150)<br>✗ download embedder_alt@q8 23.7 MB + reranker@fp16 46.3 MB + colbert@int8 20.8 MB + runtime 6.6 MB + data 3.0 MB + page JS 0.2 MB = 100.6 MB (<= 100.0 MB) |
+| LI1 | wasm | no | ✓ [int8] runs in Transformers.js; query-token cosine vs PyLate mean 0.9938 (>= 0.98)<br>✓ 1-bit file 0.85 MB gzip (<= 4 MB)<br>✗ 1-bit vs fp32 top-10 overlap p50 0.500 (mean 0.457; >= 0.8)<br>✓ encode + MaxSim over 50 p50 3.9 ms (<= 500)<br>✓ download embedder_alt@q8 23.7 MB + reranker@q8 23.9 MB + colbert@int8 20.8 MB + runtime 6.6 MB + data 3.0 MB + page JS 0.2 MB = 78.1 MB (<= 100.0 MB) |
+| LI2 | webgpu | no | ✓ [int8] runs in Transformers.js; query-token cosine vs PyLate mean 0.9938 (>= 0.98)<br>✗ encode 30 + MaxSim p50 1230 ms (<= 500)<br>✓ download embedder_alt@q8 23.7 MB + reranker@fp16 46.3 MB + colbert@int8 20.8 MB + runtime 6.6 MB + data 2.1 MB + page JS 0.2 MB = 99.7 MB (<= 100.0 MB) |
+| LI2 | wasm | yes | ✓ [int8] runs in Transformers.js; query-token cosine vs PyLate mean 0.9938 (>= 0.98)<br>✓ encode 30 + MaxSim p50 1059 ms (<= 2000)<br>✓ download embedder_alt@q8 23.7 MB + reranker@q8 23.9 MB + colbert@int8 20.8 MB + runtime 6.6 MB + data 2.1 MB + page JS 0.2 MB = 77.3 MB (<= 100.0 MB) |
 
 #### S4: W0 (no on-device answers)
 
@@ -304,7 +314,9 @@ LI0: measured offline only; the app never names it (pre-flight M5).
 
 ### Hosts
 
-- Evidence mode: huggingface.co, us.aws.cdn.hf.co
-- Answer-model downloads (recorded; not used, no answer model is offered): huggingface.co, raw.githubusercontent.com, us.aws.cdn.hf.co
+CSP `connect-src` sources, from the CSP the spike ran under (no violations), for each host family contacted. The loader must check every file's sha256 from models.lock.json.
+
+- Evidence mode: `https://huggingface.co`, `https://*.huggingface.co`, `https://*.hf.co`
+- Answer-model downloads (recorded; not used, no answer model is offered): `https://huggingface.co`, `https://*.huggingface.co`, `https://*.hf.co`, `https://raw.githubusercontent.com`
 
 <!-- end generated -->

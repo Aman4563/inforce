@@ -36,17 +36,18 @@ ALLOWED_LICENSES = {"mit", "apache-2.0"}
 TRANSFORMERS_JS_TYPES = {"bert", "modernbert"}
 TOKENIZER = ["tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"]
 
-# Per-backend file (G1 ruling 1): the embedder and reranker roles also pin an fp16 ONNX file of the
-# same revision under "webgpu". The app loads it on WebGPU when the adapter reports shader-f16 and
-# the pinned q8 file otherwise (WASM, or WebGPU without shader-f16). The pinned q8 files are
-# dynamically quantized (MatMulInteger), and their WebGPU timings miss the G1 budgets. The
-# offline dense index is built from the pinned q8 file. `inforce models fetch` gets these files by
-# default. The ColBERT role gets no per-backend file.
+# Per-backend file (G1 ruling 1, as amended by fix round 1 (a)): only the reranker also pins an fp16
+# ONNX file of the same revision under "webgpu". The app loads it on WebGPU when the adapter reports
+# shader-f16 and the pinned q8 file otherwise (WASM, or WebGPU without shader-f16). The pinned q8
+# reranker is dynamically quantized (MatMulInteger) and takes 2.4 s for 30 pairs on WebGPU against
+# 0.3 s in fp16. `inforce models fetch` gets this file by default. The embedders use their pinned q8
+# file on both backends (the offline dense index is built from the same file; the 100 MB cap counts
+# every automatic download), and keep their fp16 file as a variant. ColBERT has no per-backend file.
 #
 # Variants: other ONNX files of the same pinned revision that the spike can also measure
 # (SPIKE_VARIANTS), recorded under "variants" with their sha256; `inforce models fetch` skips them
 # unless --variants is given.
-WEBGPU_ROLES = {"embedder", "embedder_alt", "reranker"}
+WEBGPU_ROLES = {"reranker"}
 WEBGPU_REQUIRES = ["shader-f16"]
 ROLES: dict[str, dict] = {
     "embedder": {
@@ -55,7 +56,7 @@ ROLES: dict[str, dict] = {
         "onnx": "onnx/model_quantized.onnx",
         "files": ["config.json", *TOKENIZER],
         "pooling": "cls",
-        "webgpu": {"dtype": "fp16", "onnx": "onnx/model_fp16.onnx"},
+        "variants": {"fp16": "onnx/model_fp16.onnx"},
     },
     "embedder_alt": {
         "repo": "Snowflake/snowflake-arctic-embed-xs",
@@ -63,7 +64,7 @@ ROLES: dict[str, dict] = {
         "onnx": "onnx/model_quantized.onnx",
         "files": ["config.json", *TOKENIZER, "1_Pooling/config.json"],
         "pooling": "cls",
-        "webgpu": {"dtype": "fp16", "onnx": "onnx/model_fp16.onnx"},
+        "variants": {"fp16": "onnx/model_fp16.onnx"},
     },
     "reranker": {
         "repo": "Xenova/ms-marco-MiniLM-L-6-v2",

@@ -12,7 +12,10 @@ ROOT = Path(__file__).resolve().parent.parent
 ROLES = {"embedder", "embedder_alt", "reranker", "colbert"}
 LLM_ROLES = {"llm_main", "llm_small"}
 # G1 ruling 1: only the embedder and reranker roles may pin a per-backend (WebGPU) file.
-WEBGPU_ROLES = {"embedder", "embedder_alt", "reranker"}
+# G1 fix round 1 (a): only the reranker pins a per-backend (WebGPU) file; the embedders keep
+# their fp16 file as a variant (measured, not shipped).
+WEBGPU_ROLES = {"reranker"}
+FP16_VARIANT_ROLES = {"embedder", "embedder_alt"}
 
 
 def _sha(data: bytes) -> str:
@@ -157,6 +160,8 @@ def test_committed_lock_shape():
             assert "fp16" not in entry.get("variants", {}), role
         else:
             assert "webgpu" not in entry, role
+        if role in FP16_VARIANT_ROLES:
+            assert entry["variants"]["fp16"]["onnx"] == "onnx/model_fp16.onnx", role
     assert lock["embedder"]["query_prefix"].strip()
 
 

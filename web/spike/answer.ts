@@ -165,6 +165,25 @@ function stripThink(s: string): string {
   return s.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, "");
 }
 
+/** A cited chunk id as the prompt writes it ("[rbi:md:1#0001]") or bare: the bare id. */
+export function chunkKey(id: string): string {
+  const s = id.trim();
+  const m = /^\[(.*)\]$/.exec(s);
+  return (m ? m[1] : s).trim();
+}
+
+/** Loose form of a quote or chunk for the diagnostic count: NFKC, curly quotes and en/em dashes
+ * made plain, whitespace collapsed. Task 21 owns the real verifier. */
+export function looseText(s: string): string {
+  return s
+    .normalize("NFKC")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 // --- engine ---------------------------------------------------------------------------------
 
 let engine: MLCEngine | null = null;
@@ -242,6 +261,8 @@ export interface AnswerRow {
   need_more: boolean | null;
   chunk_ids_known: boolean | null;
   quotes_verbatim: number | null;
+  quotes_verbatim_any: number | null;
+  quotes_loose: number | null;
   output: string;
   load1: number | null;
   block_wait_s: number | null;
@@ -306,9 +327,15 @@ async function ask(role: Role, q: Question): Promise<Omit<AnswerRow, "load1" | "
     claims: claims ? claims.length : null,
     refuse: valid ? (parsed as Claims).refuse : null,
     need_more: valid ? (parsed as Claims).need_more : null,
-    chunk_ids_known: claims ? claims.every((c) => ids.has(c.chunk_id)) : null,
-    // Exact substring only; the real verifier (normalisation, highlight) is Task 21's.
-    quotes_verbatim: claims ? claims.filter((c) => c.quote.length > 0 && (ids.get(c.chunk_id) ?? "").includes(c.quote)).length : null,
+    // Diagnostics for Task 21 / G3 (not G1 criteria). Cited ids are looked up without the square
+    // brackets the prompt writes around them.
+    chunk_ids_known: claims ? claims.every((c) => ids.has(chunkKey(c.chunk_id))) : null,
+    // The quote is an exact substring of the chunk its claim cites.
+    quotes_verbatim: claims ? claims.filter((c) => c.quote.length > 0 && (ids.get(chunkKey(c.chunk_id)) ?? "").includes(c.quote)).length : null,
+    // ... of any of the question's chunks (the cited id may be wrong).
+    quotes_verbatim_any: claims ? claims.filter((c) => c.quote.length > 0 && q.chunks.some((k) => k.text.includes(c.quote))).length : null,
+    // ... of any of them once both are loosened (looseText); the rest were altered.
+    quotes_loose: claims ? claims.filter((c) => c.quote.length > 0 && q.chunks.some((k) => looseText(k.text).includes(looseText(c.quote)))).length : null,
     output: text,
   };
 }
