@@ -12,9 +12,11 @@
  *   only; "1" = every session, isolated ones included; "webgpu" = both WebGPU sessions; "0" = none.
  * - SPIKE_MODELS: "disk" (default) serves the pinned files from .models/ through request routing,
  *   so nothing is downloaded; "network" fetches them from huggingface.co.
- * - SPIKE_LOAD_MAX (default 4), SPIKE_MAX_WAIT_MIN (default 30): each session first waits, up to
- *   its own SPIKE_MAX_WAIT_MIN budget, for the 1-minute load average to drop below SPIKE_LOAD_MAX,
- *   then starts anyway. SPIKE_BLOCK_WAIT_S (default 90): before every block the page waits up to
+ * - SPIKE_START_MAX (default 4), SPIKE_MAX_WAIT_MIN (default 30): each session first waits, up to
+ *   its own SPIKE_MAX_WAIT_MIN budget, for the 1-minute load average to drop below SPIKE_START_MAX,
+ *   then starts anyway.
+ * - SPIKE_LOAD_MAX (default 4): the per-block threshold (set from the idle calibration run, which
+ *   shows how far a session pushes load1 itself). SPIKE_BLOCK_WAIT_S (default 90): before every block the page waits up to
  *   that long for load1 < SPIKE_LOAD_MAX (the spike's own previous block can push it up), then
  *   starts anyway. Every row's load1 is sampled just before its block; the row gets load_flag true
  *   when that value is at or above SPIKE_LOAD_MAX. load1_end is information only.
@@ -68,6 +70,7 @@ const same = (a: SessionKey, b: SessionKey) => a.backend === b.backend && a.isol
 const RUNS = Number(process.env.SPIKE_RUNS ?? 30);
 const OUT = path.resolve(WEB, process.env.SPIKE_OUT ?? "../docs/decisions/0001-browser-spike.json");
 const LOAD_MAX = Number(process.env.SPIKE_LOAD_MAX ?? 4);
+const START_MAX = Number(process.env.SPIKE_START_MAX ?? 4);
 const MAX_WAIT_MIN = Number(process.env.SPIKE_MAX_WAIT_MIN ?? 30);
 const BLOCK_WAIT_S = Number(process.env.SPIKE_BLOCK_WAIT_S ?? 90);
 const FRESH = process.env.SPIKE_FRESH === "1";
@@ -99,15 +102,16 @@ const REQUIRED: [string, string, string][] = (
 const load1 = () => Math.round(os.loadavg()[0] * 100) / 100;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Waits up to this session's own budget for load1 < LOAD_MAX. */
+/** Waits up to this session's own budget for load1 < START_MAX. */
 async function waitForQuietMachine(name: string): Promise<{ load1_start: number; waited_min: number; load_flag: boolean }> {
   const t0 = Date.now();
-  while (load1() >= LOAD_MAX && Date.now() - t0 < MAX_WAIT_MIN * 60_000) {
-    console.log(`[${name}] load1 ${load1()} >= ${LOAD_MAX}; waiting (${((Date.now() - t0) / 60_000).toFixed(1)} min)`);
+  while (load1() >= START_MAX && Date.now() - t0 < MAX_WAIT_MIN * 60_000) {
+    console.log(`[${name}] load1 ${load1()} >= ${START_MAX}; waiting (${((Date.now() - t0) / 60_000).toFixed(1)} min)`);
     await sleep(30_000);
   }
   const l = load1();
-  return { load1_start: l, waited_min: Math.round((Date.now() - t0) / 6_000) / 10, load_flag: l >= LOAD_MAX };
+  console.log(`[${name}] starting at load1 ${l}`);
+  return { load1_start: l, waited_min: Math.round((Date.now() - t0) / 6_000) / 10, load_flag: l >= START_MAX };
 }
 
 /** Before a block: waits up to BLOCK_WAIT_S for load1 < LOAD_MAX, then returns load1 and the wait. */
@@ -237,6 +241,7 @@ test("retrieval models on WebGPU and WASM, plain and isolated", async ({ browser
       gates: GATES,
       runs_per_metric: RUNS,
       load_max: LOAD_MAX,
+      start_max: START_MAX,
       block_wait_max_s: BLOCK_WAIT_S,
       variants_requested: VARIANTS ?? null,
       hosts: [...new Set([...sessionHosts, ...res.hosts])].filter((h) => !h.startsWith("localhost")).sort(),
@@ -326,7 +331,7 @@ test("retrieval models on WebGPU and WASM, plain and isolated", async ({ browser
     method: {
       runs_per_metric: RUNS,
       warmup: 1,
-      load_rule: `each session waits up to ${MAX_WAIT_MIN} min (its own budget) for load1 < ${LOAD_MAX}, then starts anyway; each block waits up to ${BLOCK_WAIT_S} s for load1 < ${LOAD_MAX}; a row is load_flag true when its load1 >= ${LOAD_MAX}. Sessions record their own load_max.`,
+      load_rule: "each session waits up to SPIKE_MAX_WAIT_MIN (its own budget) for load1 < its start_max, then starts anyway; each block waits up to its block_wait_max_s for load1 < its load_max; a row is load_flag true when its load1 >= its session's load_max. Sessions record their own start_max, load_max and block_wait_max_s.",
       load1_note:
         "sessions with load1_basis 'block_start': a row's load1 is the 1-minute load average sampled just before its block (before the warm-up) and load1_end the value when it finished (information only). Rows derived from one block (cosines, overlaps) share its load1. Sessions with load1_basis 'block_end' (measured before this rule) recorded only the end-of-block value, as load1. load1 includes the spike's own earlier CPU use.",
       launch_args: SPIKE_CHROME_ARGS,
