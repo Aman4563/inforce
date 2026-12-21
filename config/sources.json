@@ -1,0 +1,14 @@
+{
+  "rbi": {
+    "redistribute": true,
+    "deepLinks": false,
+    "homeLink": false,
+    "attribution": "Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI."
+  },
+  "sebi": {
+    "redistribute": false,
+    "deepLinks": false,
+    "homeLink": false,
+    "attribution": "Source: Securities and Exchange Board of India."
+  }
+}
