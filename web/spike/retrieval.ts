@@ -41,9 +41,12 @@ export interface Run {
   mean: number;
   n: number;
   unit: string;
+  /** 1-minute load average sampled just before the block started (before its warm-up). */
   load1: number | null;
+  /** 1-minute load average when the block finished (information only). */
+  load1_end: number | null;
   dtype?: string;
-  variant?: boolean;
+  variant: boolean;
   cache?: "cold" | "warm";
   load_attempts?: number;
 }
@@ -99,6 +102,13 @@ async function load1(): Promise<number | null> {
   return f ? Math.round((await f()) * 100) / 100 : null;
 }
 
+// Load average at the start of the current measurement block. Every row records it as `load1`
+// (the runner flags on it); rows derived from the same block (cosines, overlaps) share it.
+let blockLoad1: number | null = null;
+async function beginBlock(): Promise<void> {
+  blockLoad1 = await load1();
+}
+
 // --- stats ----------------------------------------------------------------------------------
 
 function quantile(sorted: number[], q: number): number {
@@ -119,8 +129,9 @@ function summarise(values: number[]): { p50: number; p95: number; mean: number; 
   };
 }
 
-/** One warm-up call (not recorded), then `n` timed calls, call i using item i. */
+/** Starts a block, then one warm-up call (not recorded) and `n` timed calls, call i using item i. */
 async function timed(n: number, fn: (i: number) => Promise<unknown>): Promise<number[]> {
+  await beginBlock();
   await fn(0);
   const out: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -356,7 +367,9 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
   const { backend, isolated } = opts;
   const N = opts.runs ?? RUNS_DEFAULT;
   const gates = new Set(opts.gates ?? ["S1", "S2", "S3"]);
-  // Variants (fp16/fp32 files) are measured on plain WebGPU only, to keep downloads modest.
+  blockLoad1 = null;
+  // Variants (fp16/fp32 files): the runner decides per session (SPIKE_VARIANTS). Without an
+  // explicit choice they are measured on plain WebGPU only.
   const withVariants = opts.variants ?? (backend === "webgpu" && !isolated);
   const runs: Run[] = [];
   const errors: SessionResult["errors"] = [];
@@ -365,10 +378,10 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
   const cache: "cold" | "warm" = localStorage.getItem(coldMark) ? "warm" : "cold";
 
   const info: Record<string, unknown> = {
-    userAgent: navigator.userAgent,
-    crossOriginIsolated: self.crossOriginIsolated,
+    user_agent: navigator.userAgent,
+    cross_origin_isolated: self.crossOriginIsolated,
     gpu_in_navigator: "gpu" in navigator,
-    hardwareConcurrency: navigator.hardwareConcurrency,
+    hardware_concurrency: navigator.hardwareConcurrency,
     transformersjs: env.version,
     cache,
     variants_measured: withVariants,
@@ -385,8 +398,8 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
 
   let current: Choice | null = null; // the ONNX file the rows being added belong to
   const add = async (gate: string, option: string, metric: string, unit: string, values: number[], extra: Partial<Run> = {}) => {
-    const tag = current ? { dtype: current.dtype, variant: current.variant } : {};
-    runs.push({ gate, option, backend, isolated, metric, unit, ...summarise(values), load1: await load1(), ...tag, ...extra });
+    const tag = current ? { dtype: current.dtype, variant: current.variant } : { variant: false };
+    runs.push({ gate, option, backend, isolated, metric, unit, ...summarise(values), load1: blockLoad1, load1_end: await load1(), ...tag, ...extra });
     const last = runs[runs.length - 1];
     log(`${gate} ${option}${current ? ` [${current.dtype}]` : ""} ${metric}: p50 ${last.p50} p95 ${last.p95} mean ${last.mean} (n=${last.n}, load1 ${last.load1})`);
   };
@@ -416,6 +429,7 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
     const bm25 = new Bm25(bm25Buf, vocab.vocab, chunks.length);
     // Browser BM25 must reproduce the Python candidates (same tokenizer and stored scores).
     current = null;
+    await beginBlock();
     const bmMatch = qtexts.map((q, i) => overlap(bm25.search(q, 30), pyRerank.queries[i].candidates));
     await add("S1", "bm25", "bm25_top30_match_python", "fraction", bmMatch);
 
@@ -425,6 +439,7 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
         current = choice;
         await guard("S1", option, async () => {
           const ref = pyDense[choice.variant ? `${role}@${choice.dtype}` : role];
+          await beginBlock();
           const m = await loadModel<AnyModel>(role, backend, AutoModel as never, choice);
           models[`${role}@${choice.dtype}`] = { bytes: m.bytes, files: m.files };
           await add("S1", option, "load_ms", "ms", [m.ms], { cache: m.source === "network" ? "cold" : "warm", load_attempts: m.attempts });
@@ -448,6 +463,7 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
           }
           const ccos: number[] = [];
           const cms: number[] = [];
+          await beginBlock();
           for (let k = 0; k < pyDense.chunk_index.length; k++) {
             const t0 = performance.now();
             const v = await embedOne(chunks[pyDense.chunk_index[k]].text);
@@ -473,6 +489,7 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
       current = choice;
       await guard("S2", "model", async () => {
         const key = (base: "scores" | "scores20") => (choice.variant ? `${base}@${choice.dtype}` : base);
+        await beginBlock();
         const m = await loadModel<AnyModel>("reranker", backend, AutoModelForSequenceClassification as never, choice);
         models[`reranker@${choice.dtype}`] = { bytes: m.bytes, files: m.files };
         await add("S2", "model", "load_ms", "ms", [m.ms], { cache: m.source === "network" ? "cold" : "warm", load_attempts: m.attempts });
@@ -577,6 +594,7 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
     for (const choice of choices("colbert", withVariants)) {
       current = choice;
       await guard("S3", "model", async () => {
+        await beginBlock();
         const m = await loadModel<AnyModel>("colbert", backend, AutoModel as never, choice);
         models[`colbert@${choice.dtype}`] = { bytes: m.bytes, files: m.files };
         await add("S3", "model", "load_ms", "ms", [m.ms], { cache: m.source === "network" ? "cold" : "warm", load_attempts: m.attempts });
@@ -662,7 +680,7 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
   }
 
   localStorage.setItem(coldMark, "1");
-  info.numThreads = env.backends.onnx.wasm?.numThreads ?? null;
+  info.num_threads = env.backends.onnx.wasm?.numThreads ?? null;
   return { backend, isolated, runs, info, hosts: [...hosts].sort(), violations: [...violations], errors, models };
 }
 

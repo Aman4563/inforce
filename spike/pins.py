@@ -27,9 +27,11 @@ ALLOWED_LICENSES = {"mit", "apache-2.0"}
 TRANSFORMERS_JS_TYPES = {"bert", "modernbert"}
 TOKENIZER = ["tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"]
 
-# Variants: other ONNX files of the same pinned revision that the spike measures on WebGPU only,
-# because integer-quantized ops (MatMulInteger) fall back to the CPU there. They are recorded
-# under "variants" with their sha256; `inforce models fetch` skips them unless --variants is given.
+# Variants: other ONNX files of the same pinned revision that the spike can also measure (by
+# default on plain WebGPU only; SPIKE_VARIANTS widens that). The pinned q8/int8 files are
+# dynamically quantized (MatMulInteger), and their slow WebGPU timings are consistent with those
+# ops running on the CPU. Variants are recorded under "variants" with their sha256;
+# `inforce models fetch` skips them unless --variants is given.
 ROLES: dict[str, dict] = {
     "embedder": {
         "repo": "Xenova/bge-small-en-v1.5",

@@ -18,20 +18,28 @@
   ],
   "wasm_backend": "init script deletes Navigator.prototype.gpu; Transformers.js device 'wasm'",
   "isolation": "same origin; /iso/ paths add COOP same-origin + COEP credentialless",
-  "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; img-src 'self' data:; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+  "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; img-src 'self' data:; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  "legacy_note": "invocations legacy-1 and legacy-2 ran before fix round 1: one 30-minute wait budget shared by the whole invocation, load1 sampled when each block finished (load1_basis 'block_end'), models fetched from huggingface.co, no invocation_id or code_rev recorded at the time (tagged afterwards)"
  },
  "sessions": [
   {
    "backend": "webgpu",
    "isolated": false,
+   "invocation_id": "legacy-1",
+   "code_rev": null,
+   "code_dirty": null,
+   "code_note": "measured 2026-12-22 00:30-01:37 IST from an uncommitted tree on 78de977: fb18c7a's code without the load retry and merge mode",
+   "measured_at": null,
+   "model_source": "network",
+   "load1_basis": "block_end",
    "load1_start": 24.69,
    "waited_min": 30,
    "load_flag": true,
    "load1_end": 14.67,
-   "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-   "crossOriginIsolated": false,
+   "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "cross_origin_isolated": false,
    "gpu_in_navigator": true,
-   "hardwareConcurrency": 8,
+   "hardware_concurrency": 8,
    "transformersjs": "4.3.2",
    "cache": "cold",
    "variants_measured": true,
@@ -40,19 +48,26 @@
     "architecture": "metal-3"
    },
    "shader_f16": true,
-   "numThreads": 1
+   "num_threads": 1
   },
   {
    "backend": "webgpu",
    "isolated": true,
+   "invocation_id": "legacy-1",
+   "code_rev": null,
+   "code_dirty": null,
+   "code_note": "measured 2026-12-22 00:30-01:37 IST from an uncommitted tree on 78de977: fb18c7a's code without the load retry and merge mode",
+   "measured_at": null,
+   "model_source": "network",
+   "load1_basis": "block_end",
    "load1_start": 22.26,
    "waited_min": 0,
    "load_flag": true,
    "load1_end": 19.39,
-   "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-   "crossOriginIsolated": true,
+   "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "cross_origin_isolated": true,
    "gpu_in_navigator": true,
-   "hardwareConcurrency": 8,
+   "hardware_concurrency": 8,
    "transformersjs": "4.3.2",
    "cache": "cold",
    "variants_measured": false,
@@ -61,40 +76,53 @@
     "architecture": "metal-3"
    },
    "shader_f16": true,
-   "numThreads": 4
+   "num_threads": 4
   },
   {
    "backend": "wasm",
    "isolated": true,
+   "invocation_id": "legacy-1",
+   "code_rev": null,
+   "code_dirty": null,
+   "code_note": "measured 2026-12-22 00:30-01:37 IST from an uncommitted tree on 78de977: fb18c7a's code without the load retry and merge mode",
+   "measured_at": null,
+   "model_source": "network",
+   "load1_basis": "block_end",
    "load1_start": 19.39,
    "waited_min": 0,
    "load_flag": true,
    "load1_end": 19.55,
-   "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-   "crossOriginIsolated": true,
+   "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "cross_origin_isolated": true,
    "gpu_in_navigator": false,
-   "hardwareConcurrency": 8,
+   "hardware_concurrency": 8,
    "transformersjs": "4.3.2",
    "cache": "warm",
    "variants_measured": false,
-   "numThreads": 4
+   "num_threads": 4
   },
   {
    "backend": "wasm",
    "isolated": false,
+   "invocation_id": "legacy-2",
+   "code_rev": null,
+   "code_dirty": null,
+   "code_note": "measured 2026-12-22 01:38-01:55 IST from an uncommitted tree whose web/spike code is identical to fb18c7a",
    "measured_at": "2026-12-21T20:24:05.795Z",
+   "model_source": "network",
+   "load1_basis": "block_end",
    "load1_start": 3.96,
    "waited_min": 5,
    "load_flag": false,
    "load1_end": 1.63,
-   "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-   "crossOriginIsolated": false,
+   "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "cross_origin_isolated": false,
    "gpu_in_navigator": false,
-   "hardwareConcurrency": 8,
+   "hardware_concurrency": 8,
    "transformersjs": "4.3.2",
    "cache": "cold",
    "variants_measured": false,
-   "numThreads": 1
+   "num_threads": 1
   }
  ],
  "runs": [
@@ -110,7 +138,9 @@
    "mean": 1,
    "n": 30,
    "load1": 24.69,
-   "load_flag": true
+   "load_flag": true,
+   "variant": false,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -127,7 +157,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -144,7 +175,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -160,7 +192,8 @@
    "load1": 22.71,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -176,7 +209,8 @@
    "load1": 22.71,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -192,7 +226,8 @@
    "load1": 10.13,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -208,7 +243,8 @@
    "load1": 10.13,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -224,7 +260,8 @@
    "load1": 10.13,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -241,7 +278,8 @@
    "dtype": "fp16",
    "variant": true,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -258,7 +296,8 @@
    "dtype": "fp16",
    "variant": true,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -274,7 +313,8 @@
    "load1": 9.81,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -290,7 +330,8 @@
    "load1": 9.81,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -306,7 +347,8 @@
    "load1": 9.81,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -322,7 +364,8 @@
    "load1": 9.91,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -338,7 +381,8 @@
    "load1": 9.91,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -354,7 +398,8 @@
    "load1": 9.91,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -371,7 +416,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -388,7 +434,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -404,7 +451,8 @@
    "load1": 9.27,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -420,7 +468,8 @@
    "load1": 9.27,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -436,7 +485,8 @@
    "load1": 6.86,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -452,7 +502,8 @@
    "load1": 6.86,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -468,7 +519,8 @@
    "load1": 6.86,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -485,7 +537,8 @@
    "dtype": "fp16",
    "variant": true,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -502,7 +555,8 @@
    "dtype": "fp16",
    "variant": true,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -518,7 +572,8 @@
    "load1": 6.43,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -534,7 +589,8 @@
    "load1": 6.43,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -550,7 +606,8 @@
    "load1": 6.43,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -566,7 +623,8 @@
    "load1": 6.43,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -582,7 +640,8 @@
    "load1": 6.43,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -598,7 +657,8 @@
    "load1": 6.43,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -615,7 +675,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -632,7 +693,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -648,7 +710,8 @@
    "load1": 20.48,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -664,7 +727,8 @@
    "load1": 20.48,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -680,7 +744,8 @@
    "load1": 20.48,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -696,7 +761,8 @@
    "load1": 12.72,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -712,7 +778,8 @@
    "load1": 12.72,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -728,7 +795,8 @@
    "load1": 12.72,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -745,7 +813,8 @@
    "dtype": "fp16",
    "variant": true,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -762,7 +831,8 @@
    "dtype": "fp16",
    "variant": true,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -778,7 +848,8 @@
    "load1": 9.48,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -794,7 +865,8 @@
    "load1": 9.48,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -810,7 +882,8 @@
    "load1": 9.48,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -826,7 +899,8 @@
    "load1": 9.48,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -842,7 +916,8 @@
    "load1": 9.04,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -858,7 +933,8 @@
    "load1": 9.04,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -874,7 +950,8 @@
    "load1": 9.04,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -890,7 +967,8 @@
    "load1": 9.04,
    "dtype": "fp16",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -907,7 +985,8 @@
    "dtype": "int8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -924,7 +1003,8 @@
    "dtype": "int8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -940,7 +1020,8 @@
    "load1": 6.56,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -956,7 +1037,8 @@
    "load1": 6.56,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -972,7 +1054,8 @@
    "load1": 6.56,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -988,7 +1071,8 @@
    "load1": 6.67,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1004,7 +1088,8 @@
    "load1": 6.67,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1020,7 +1105,8 @@
    "load1": 6.29,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1036,7 +1122,8 @@
    "load1": 6.29,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1053,7 +1140,8 @@
    "dtype": "fp32",
    "variant": true,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1070,7 +1158,8 @@
    "dtype": "fp32",
    "variant": true,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1086,7 +1175,8 @@
    "load1": 13.46,
    "dtype": "fp32",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1102,7 +1192,8 @@
    "load1": 13.46,
    "dtype": "fp32",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1118,7 +1209,8 @@
    "load1": 13.46,
    "dtype": "fp32",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1134,7 +1226,8 @@
    "load1": 13.46,
    "dtype": "fp32",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1150,7 +1243,8 @@
    "load1": 13.46,
    "dtype": "fp32",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1166,7 +1260,8 @@
    "load1": 14.67,
    "dtype": "fp32",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1182,7 +1277,8 @@
    "load1": 14.67,
    "dtype": "fp32",
    "variant": true,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1196,7 +1292,9 @@
    "mean": 1,
    "n": 30,
    "load1": 22.26,
-   "load_flag": true
+   "load_flag": true,
+   "variant": false,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1213,7 +1311,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1230,7 +1329,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1246,7 +1346,8 @@
    "load1": 13.89,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1262,7 +1363,8 @@
    "load1": 13.89,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1278,7 +1380,8 @@
    "load1": 18.36,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1294,7 +1397,8 @@
    "load1": 18.36,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1310,7 +1414,8 @@
    "load1": 18.36,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1327,7 +1432,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1344,7 +1450,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1360,7 +1467,8 @@
    "load1": 18.33,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1376,7 +1484,8 @@
    "load1": 18.33,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1392,7 +1501,8 @@
    "load1": 25.5,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1408,7 +1518,8 @@
    "load1": 25.5,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1424,7 +1535,8 @@
    "load1": 25.5,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -1441,7 +1553,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -1458,7 +1571,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -1474,7 +1588,8 @@
    "load1": 33.06,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -1490,7 +1605,8 @@
    "load1": 33.06,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -1506,7 +1622,8 @@
    "load1": 33.06,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -1522,7 +1639,8 @@
    "load1": 28.63,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -1538,7 +1656,8 @@
    "load1": 28.63,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -1554,7 +1673,8 @@
    "load1": 28.63,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1571,7 +1691,8 @@
    "dtype": "int8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1588,7 +1709,8 @@
    "dtype": "int8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1604,7 +1726,8 @@
    "load1": 17.5,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1620,7 +1743,8 @@
    "load1": 17.5,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1636,7 +1760,8 @@
    "load1": 17.5,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1652,7 +1777,8 @@
    "load1": 17.5,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1668,7 +1794,8 @@
    "load1": 17.5,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1684,7 +1811,8 @@
    "load1": 19.39,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -1700,7 +1828,8 @@
    "load1": 19.39,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1714,7 +1843,9 @@
    "mean": 1,
    "n": 30,
    "load1": 19.39,
-   "load_flag": true
+   "load_flag": true,
+   "variant": false,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1731,7 +1862,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "warm",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1748,7 +1880,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "warm",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1764,7 +1897,8 @@
    "load1": 19.2,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1780,7 +1914,8 @@
    "load1": 19.2,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1796,7 +1931,8 @@
    "load1": 45.87,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1812,7 +1948,8 @@
    "load1": 45.87,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1828,7 +1965,8 @@
    "load1": 45.87,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1845,7 +1983,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "warm",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1862,7 +2001,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "warm",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1878,7 +2018,8 @@
    "load1": 45.87,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1894,7 +2035,8 @@
    "load1": 45.87,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1910,7 +2052,8 @@
    "load1": 68.58,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1926,7 +2069,8 @@
    "load1": 68.58,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -1942,7 +2086,8 @@
    "load1": 68.58,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -1959,7 +2104,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "warm",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -1976,7 +2122,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "warm",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -1992,7 +2139,8 @@
    "load1": 43.32,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -2008,7 +2156,8 @@
    "load1": 43.32,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -2024,7 +2173,8 @@
    "load1": 43.32,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -2040,7 +2190,8 @@
    "load1": 26.54,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -2056,7 +2207,8 @@
    "load1": 26.54,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S2",
@@ -2072,7 +2224,8 @@
    "load1": 26.54,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -2089,7 +2242,8 @@
    "dtype": "int8",
    "variant": false,
    "cache": "warm",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -2106,7 +2260,8 @@
    "dtype": "int8",
    "variant": false,
    "cache": "warm",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -2122,7 +2277,8 @@
    "load1": 26.49,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -2138,7 +2294,8 @@
    "load1": 26.49,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -2154,7 +2311,8 @@
    "load1": 26.49,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -2170,7 +2328,8 @@
    "load1": 26.49,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -2186,7 +2345,8 @@
    "load1": 26.49,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -2202,7 +2362,8 @@
    "load1": 19.55,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S3",
@@ -2218,7 +2379,8 @@
    "load1": 19.55,
    "dtype": "int8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-1"
   },
   {
    "gate": "S1",
@@ -2232,7 +2394,9 @@
    "mean": 1,
    "n": 30,
    "load1": 3.96,
-   "load_flag": false
+   "load_flag": false,
+   "variant": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2250,7 +2414,8 @@
    "variant": false,
    "cache": "cold",
    "load_attempts": 1,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2267,7 +2432,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2283,7 +2449,8 @@
    "load1": 4.78,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2299,7 +2466,8 @@
    "load1": 4.78,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2315,7 +2483,8 @@
    "load1": 6.6,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2331,7 +2500,8 @@
    "load1": 6.6,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2347,7 +2517,8 @@
    "load1": 6.6,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2365,7 +2536,8 @@
    "variant": false,
    "cache": "cold",
    "load_attempts": 1,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2382,7 +2554,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2398,7 +2571,8 @@
    "load1": 6.15,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2414,7 +2588,8 @@
    "load1": 6.15,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2430,7 +2605,8 @@
    "load1": 5.14,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2446,7 +2622,8 @@
    "load1": 5.14,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S1",
@@ -2462,7 +2639,8 @@
    "load1": 5.14,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S2",
@@ -2480,7 +2658,8 @@
    "variant": false,
    "cache": "cold",
    "load_attempts": 1,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S2",
@@ -2497,7 +2676,8 @@
    "dtype": "q8",
    "variant": false,
    "cache": "cold",
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S2",
@@ -2513,7 +2693,8 @@
    "load1": 4.46,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S2",
@@ -2529,7 +2710,8 @@
    "load1": 4.46,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S2",
@@ -2545,7 +2727,8 @@
    "load1": 4.46,
    "dtype": "q8",
    "variant": false,
-   "load_flag": true
+   "load_flag": true,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S2",
@@ -2561,7 +2744,8 @@
    "load1": 2.51,
    "dtype": "q8",
    "variant": false,
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S2",
@@ -2577,7 +2761,8 @@
    "load1": 2.51,
    "dtype": "q8",
    "variant": false,
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S2",
@@ -2593,7 +2778,8 @@
    "load1": 2.51,
    "dtype": "q8",
    "variant": false,
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S3",
@@ -2611,7 +2797,8 @@
    "variant": false,
    "cache": "cold",
    "load_attempts": 1,
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S3",
@@ -2628,7 +2815,8 @@
    "dtype": "int8",
    "variant": false,
    "cache": "cold",
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S3",
@@ -2644,7 +2832,8 @@
    "load1": 2.51,
    "dtype": "int8",
    "variant": false,
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S3",
@@ -2660,7 +2849,8 @@
    "load1": 2.51,
    "dtype": "int8",
    "variant": false,
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S3",
@@ -2676,7 +2866,8 @@
    "load1": 2.51,
    "dtype": "int8",
    "variant": false,
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S3",
@@ -2692,7 +2883,8 @@
    "load1": 2.51,
    "dtype": "int8",
    "variant": false,
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S3",
@@ -2708,7 +2900,8 @@
    "load1": 2.51,
    "dtype": "int8",
    "variant": false,
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S3",
@@ -2724,7 +2917,8 @@
    "load1": 1.63,
    "dtype": "int8",
    "variant": false,
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   },
   {
    "gate": "S3",
@@ -2740,7 +2934,8 @@
    "load1": 1.63,
    "dtype": "int8",
    "variant": false,
-   "load_flag": false
+   "load_flag": false,
+   "invocation_id": "legacy-2"
   }
  ],
  "sizes": {
@@ -2834,33 +3029,511 @@
   {
    "url": "https://huggingface.co/mixedbread-ai/mxbai-edge-colbert-v0-17m/resolve/592c6417c1c6687572043408ed1ae5196bce16b1/onnx/model_int8.onnx",
    "status": 404,
-   "isolated": false
+   "isolated": false,
+   "invocation_id": "legacy-1"
   },
   {
    "url": "https://huggingface.co/mixedbread-ai/mxbai-edge-colbert-v0-17m/resolve/592c6417c1c6687572043408ed1ae5196bce16b1/onnx/model.onnx",
    "status": 404,
-   "isolated": false
+   "isolated": false,
+   "invocation_id": "legacy-1"
   },
   {
    "url": "https://huggingface.co/mixedbread-ai/mxbai-edge-colbert-v0-17m/resolve/592c6417c1c6687572043408ed1ae5196bce16b1/onnx/model_int8.onnx",
    "status": 404,
-   "isolated": false
+   "isolated": false,
+   "invocation_id": "legacy-1"
   },
   {
    "url": "https://huggingface.co/mixedbread-ai/mxbai-edge-colbert-v0-17m/resolve/592c6417c1c6687572043408ed1ae5196bce16b1/onnx/model_int8.onnx",
    "status": 404,
-   "isolated": true
+   "isolated": true,
+   "invocation_id": "legacy-1"
   },
   {
    "url": "https://huggingface.co/mixedbread-ai/mxbai-edge-colbert-v0-17m/resolve/592c6417c1c6687572043408ed1ae5196bce16b1/onnx/model_int8.onnx",
    "status": 404,
-   "isolated": true
+   "isolated": true,
+   "invocation_id": "legacy-1"
   },
   {
    "url": "https://huggingface.co/mixedbread-ai/mxbai-edge-colbert-v0-17m/resolve/592c6417c1c6687572043408ed1ae5196bce16b1/onnx/model_int8.onnx",
    "status": 404,
-   "isolated": false
+   "isolated": false,
+   "invocation_id": "legacy-2"
   }
  ],
- "errors": []
+ "errors": [],
+ "replaced": [
+  {
+   "backend": "wasm",
+   "isolated": false,
+   "invocation_id": "legacy-1",
+   "code_rev": null,
+   "code_dirty": null,
+   "code_note": "measured 2026-12-22 00:30-01:37 IST from an uncommitted tree on 78de977: fb18c7a's code without the load retry and merge mode",
+   "measured_at": null,
+   "model_source": "network",
+   "load1_basis": "block_end",
+   "load1_start": 14.67,
+   "waited_min": 0,
+   "load_flag": true,
+   "load1_end": 22.26,
+   "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "cross_origin_isolated": false,
+   "gpu_in_navigator": false,
+   "hardware_concurrency": 8,
+   "transformersjs": "4.3.2",
+   "cache": "warm",
+   "variants_measured": false,
+   "num_threads": 1,
+   "replaced_by": "legacy-2",
+   "replaced_reason": "a model download failed (net::ERR_CONNECTION_CLOSED -> TypeError: Failed to fetch loading E1)",
+   "runs": [
+    {
+     "gate": "S1",
+     "option": "bm25",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "bm25_top30_match_python",
+     "unit": "fraction",
+     "p50": 1,
+     "p95": 1,
+     "mean": 1,
+     "n": 30,
+     "load1": 13.98,
+     "load_flag": true,
+     "variant": false,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S1",
+     "option": "E2",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "load_ms",
+     "unit": "ms",
+     "p50": 1467.7,
+     "p95": 1467.7,
+     "mean": 1467.7,
+     "n": 1,
+     "load1": 13.98,
+     "dtype": "q8",
+     "variant": false,
+     "cache": "warm",
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S1",
+     "option": "E2",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "load_bytes",
+     "unit": "bytes",
+     "p50": 23686811,
+     "p95": 23686811,
+     "mean": 23686811,
+     "n": 1,
+     "load1": 13.98,
+     "dtype": "q8",
+     "variant": false,
+     "cache": "warm",
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S1",
+     "option": "E2",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "query_embed_ms",
+     "unit": "ms",
+     "p50": 13.3,
+     "p95": 15.93,
+     "mean": 13.4167,
+     "n": 30,
+     "load1": 13.98,
+     "dtype": "q8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S1",
+     "option": "E2",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "query_cosine_python",
+     "unit": "cosine",
+     "p50": 1,
+     "p95": 1,
+     "mean": 0.9999,
+     "n": 30,
+     "load1": 13.98,
+     "dtype": "q8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S1",
+     "option": "E2",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "chunk_cosine_python",
+     "unit": "cosine",
+     "p50": 0.9997,
+     "p95": 1,
+     "mean": 0.9997,
+     "n": 200,
+     "load1": 27.35,
+     "dtype": "q8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S1",
+     "option": "E2",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "chunk_embed_ms",
+     "unit": "ms",
+     "p50": 237.6,
+     "p95": 262.505,
+     "mean": 228.0865,
+     "n": 200,
+     "load1": 27.35,
+     "dtype": "q8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S1",
+     "option": "E2",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "retrieval_fusion_ms",
+     "unit": "ms",
+     "p50": 1.5,
+     "p95": 1.855,
+     "mean": 1.5367,
+     "n": 30,
+     "load1": 27.35,
+     "dtype": "q8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S2",
+     "option": "model",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "load_ms",
+     "unit": "ms",
+     "p50": 427.5,
+     "p95": 427.5,
+     "mean": 427.5,
+     "n": 1,
+     "load1": 27.35,
+     "dtype": "q8",
+     "variant": false,
+     "cache": "warm",
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S2",
+     "option": "model",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "load_bytes",
+     "unit": "bytes",
+     "p50": 23856961,
+     "p95": 23856961,
+     "mean": 23856961,
+     "n": 1,
+     "load1": 27.35,
+     "dtype": "q8",
+     "variant": false,
+     "cache": "warm",
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S2",
+     "option": "R30",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "pairs_ms",
+     "unit": "ms",
+     "p50": 8852.25,
+     "p95": 9466.71,
+     "mean": 8836.1733,
+     "n": 30,
+     "load1": 29.26,
+     "dtype": "q8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S2",
+     "option": "R30",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "top8_overlap_python",
+     "unit": "fraction",
+     "p50": 1,
+     "p95": 1,
+     "mean": 0.975,
+     "n": 30,
+     "load1": 29.26,
+     "dtype": "q8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S2",
+     "option": "R30",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "score_max_abs_diff_python",
+     "unit": "logit",
+     "p50": 0.1686,
+     "p95": 0.2903,
+     "mean": 0.1853,
+     "n": 30,
+     "load1": 29.26,
+     "dtype": "q8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S2",
+     "option": "R20",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "pairs_ms",
+     "unit": "ms",
+     "p50": 5778.8,
+     "p95": 6033.975,
+     "mean": 5783.6633,
+     "n": 30,
+     "load1": 22.36,
+     "dtype": "q8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S2",
+     "option": "R20",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "top8_overlap_python",
+     "unit": "fraction",
+     "p50": 1,
+     "p95": 1,
+     "mean": 0.9833,
+     "n": 30,
+     "load1": 22.36,
+     "dtype": "q8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S2",
+     "option": "R20",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "score_max_abs_diff_python",
+     "unit": "logit",
+     "p50": 0.1641,
+     "p95": 0.3087,
+     "mean": 0.1827,
+     "n": 30,
+     "load1": 22.36,
+     "dtype": "q8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S3",
+     "option": "model",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "load_ms",
+     "unit": "ms",
+     "p50": 5090,
+     "p95": 5090,
+     "mean": 5090,
+     "n": 1,
+     "load1": 25.29,
+     "dtype": "int8",
+     "variant": false,
+     "cache": "warm",
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S3",
+     "option": "model",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "load_bytes",
+     "unit": "bytes",
+     "p50": 20834421,
+     "p95": 20834421,
+     "mean": 20834421,
+     "n": 1,
+     "load1": 25.29,
+     "dtype": "int8",
+     "variant": false,
+     "cache": "warm",
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S3",
+     "option": "model",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "query_encode_ms",
+     "unit": "ms",
+     "p50": 4.25,
+     "p95": 5.865,
+     "mean": 4.39,
+     "n": 30,
+     "load1": 25.29,
+     "dtype": "int8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S3",
+     "option": "model",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "query_token_cosine_pylate",
+     "unit": "cosine",
+     "p50": 0.9947,
+     "p95": 0.9999,
+     "mean": 0.9938,
+     "n": 320,
+     "load1": 25.29,
+     "dtype": "int8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S3",
+     "option": "model",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "query_token_id_mismatch",
+     "unit": "queries",
+     "p50": 0,
+     "p95": 0,
+     "mean": 0,
+     "n": 1,
+     "load1": 25.29,
+     "dtype": "int8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S3",
+     "option": "LI1",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "encode_maxsim50_ms",
+     "unit": "ms",
+     "p50": 6.25,
+     "p95": 8.615,
+     "mean": 6.38,
+     "n": 30,
+     "load1": 25.29,
+     "dtype": "int8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S3",
+     "option": "LI1",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "top10_overlap_1bit_vs_fp32",
+     "unit": "fraction",
+     "p50": 0.5,
+     "p95": 0.755,
+     "mean": 0.4567,
+     "n": 30,
+     "load1": 25.29,
+     "dtype": "int8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S3",
+     "option": "LI2",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "encode30_maxsim_ms",
+     "unit": "ms",
+     "p50": 3939.4,
+     "p95": 4621.67,
+     "mean": 4004.7067,
+     "n": 30,
+     "load1": 22.26,
+     "dtype": "int8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    },
+    {
+     "gate": "S3",
+     "option": "LI2",
+     "backend": "wasm",
+     "isolated": false,
+     "metric": "top10_overlap_vs_fp32",
+     "unit": "fraction",
+     "p50": 0.9,
+     "p95": 1,
+     "mean": 0.85,
+     "n": 30,
+     "load1": 22.26,
+     "dtype": "int8",
+     "variant": false,
+     "load_flag": true,
+     "invocation_id": "legacy-1"
+    }
+   ],
+   "errors": [
+    {
+     "gate": "S1",
+     "option": "E1",
+     "dtype": "q8",
+     "variant": false,
+     "error": "TypeError: Failed to fetch",
+     "backend": "wasm",
+     "isolated": false,
+     "invocation_id": "legacy-1"
+    }
+   ],
+   "csp_violations": []
+  }
+ ]
 }

@@ -3,10 +3,10 @@
 Needs the local research folder (never committed). Set INFORCE_RESEARCH to point elsewhere.
 """
 
-import html
 import json
 import os
 import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -65,28 +65,66 @@ def test_chunk_ids(chunks):
     assert all(re.fullmatch(r"rbi:md:\d+#\d{4}", i) for i in ids)
 
 
-def _contents_tables(page: str) -> list[str]:
-    """Text of each innermost <table> that lists in-page anchors (a contents table)."""
-    out = []
-    for m in re.finditer(
-        r"<table\b[^>]*>((?:(?!<table\b).)*?)</table>", page, re.DOTALL | re.IGNORECASE
-    ):
-        inner = m.group(1)
-        if len(re.findall(r"<a\s[^>]*href=\"#[^\"]+\"", inner, re.IGNORECASE)) < 3:
-            continue
-        text = html.unescape(re.sub(r"<[^>]+>", " ", inner))
-        out.append(re.sub(r"\s+", " ", text.replace("\xa0", " ")).strip())
-    return out
+class _ContentsEntries(HTMLParser):
+    """Entries of a page's contents tables, found with an HTML parser (no regex over markup).
+
+    A contents table is a <table> that contains no other table and has at least three in-page
+    links (<a href="#...">) with text. Each link's text, with entities decoded and whitespace
+    collapsed, is one entry.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.entries: list[str] = []
+        self._tables: list[dict] = []  # open tables, innermost last
+        self._link: list[str] | None = None  # text parts of the open in-page link
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            if self._tables:
+                self._tables[-1]["nested"] = True
+            self._tables.append({"nested": False, "links": []})
+        elif tag == "a" and len(dict(attrs).get("href") or "") > 1 and dict(attrs)["href"][0] == "#":
+            self._link = []
+        elif self._link is not None:
+            self._link.append(" ")  # markup inside a link separates words
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self._link is not None:
+            text = " ".join("".join(self._link).replace("\xa0", " ").split())
+            if text and self._tables:
+                self._tables[-1]["links"].append(text)
+            self._link = None
+        elif tag == "table" and self._tables:
+            t = self._tables.pop()
+            if not t["nested"] and len(t["links"]) >= 3:
+                self.entries += t["links"]
+        elif self._link is not None:
+            self._link.append(" ")
+
+    def handle_data(self, data):
+        if self._link is not None:
+            self._link.append(data)
+
+
+def _contents_entries(page: str) -> set[str]:
+    p = _ContentsEntries()
+    p.feed(page)
+    p.close()
+    return set(p.entries)
 
 
 def test_queries_verbatim_in_contents_tables(prepare):
+    """Each query is exactly one contents-table entry of its own Direction's page."""
     queries = prepare.sample_queries(MD_HTML)
     assert len(queries) == 30
     assert len({q["text"] for q in queries}) == 30
-    tables: list[str] = []
-    for f in sorted(MD_HTML.glob("*.html")):
-        tables += _contents_tables(f.read_text(encoding="utf-8", errors="replace"))
-    missing = [q["text"] for q in queries if not any(q["text"] in t for t in tables)]
+    assert len({q["doc_id"] for q in queries}) == 30
+    missing = []
+    for q in queries:
+        page = MD_HTML / f"md{q['doc_id'].removeprefix('rbi:md:')}.html"
+        if q["text"] not in _contents_entries(page.read_text(encoding="utf-8", errors="replace")):
+            missing.append((q["doc_id"], q["text"]))
     assert missing == []
 
 
