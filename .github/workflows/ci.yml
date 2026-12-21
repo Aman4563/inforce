@@ -14,6 +14,13 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
+      - uses: actions/cache@v4
+        id: models
+        with:
+          path: .models
+          key: models-${{ hashFiles('models.lock.json') }}
+      - if: steps.models.outputs.cache-hit != 'true'
+        run: uv run inforce models fetch
       - run: uv run ruff check .
       - run: uv run pytest -m "not raw and not live and not llm"
 
