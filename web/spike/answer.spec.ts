@@ -16,6 +16,9 @@
  * - ANSWER_N: questions per model (default 10).
  * - ANSWER_ISO: "1" (default) serves the page under /iso/ (COOP same-origin + COEP credentialless),
  *   so the downloads also show the LLM hosts load under isolation; "0" serves it plain.
+ * - SPIKE_START_MAX (default 4), SPIKE_MAX_WAIT_MIN (default 30): before each model's cold and warm
+ *   steps the runner waits up to SPIKE_MAX_WAIT_MIN for load1 < SPIKE_START_MAX, then starts anyway;
+ *   the value is recorded as load1_start.
  * - SPIKE_LOAD_MAX (default 4), SPIKE_BLOCK_WAIT_S (default 90): before the warm load and before
  *   each question the page waits up to SPIKE_BLOCK_WAIT_S for load1 < SPIKE_LOAD_MAX; each answer
  *   records load1 and load_flag.
@@ -41,6 +44,8 @@ const N = Number(process.env.ANSWER_N ?? 10);
 const ISO = (process.env.ANSWER_ISO ?? "1") === "1";
 const LOAD_MAX = Number(process.env.SPIKE_LOAD_MAX ?? 4);
 const BLOCK_WAIT_S = Number(process.env.SPIKE_BLOCK_WAIT_S ?? 90);
+const START_MAX = Number(process.env.SPIKE_START_MAX ?? 4);
+const MAX_WAIT_MIN = Number(process.env.SPIKE_MAX_WAIT_MIN ?? 30);
 for (const r of ROLES) if (LOCK[r]?.source !== "webllm") throw new Error(`ANSWER_ROLES: ${r} is not a WebLLM role in models.lock.json`);
 
 const INVOCATION_ID = `${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z")}-${crypto.randomBytes(2).toString("hex")}`;
@@ -50,6 +55,17 @@ const CODE_DIRTY = git("status", "--porcelain", "--untracked-files=normal", "--"
 
 const load1 = () => Math.round(os.loadavg()[0] * 100) / 100;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Before a step: waits up to MAX_WAIT_MIN for load1 < START_MAX, then starts anyway. */
+async function waitQuietStart(what: string): Promise<{ load1_start: number; waited_min: number }> {
+  const t0 = Date.now();
+  while (load1() >= START_MAX && Date.now() - t0 < MAX_WAIT_MIN * 60_000) {
+    console.log(`[answer] ${what}: load1 ${load1()} >= ${START_MAX}; waiting (${((Date.now() - t0) / 60_000).toFixed(1)} min)`);
+    await sleep(30_000);
+  }
+  console.log(`[answer] ${what}: starting at load1 ${load1()}`);
+  return { load1_start: load1(), waited_min: Math.round((Date.now() - t0) / 6_000) / 10 };
+}
+
 async function waitQuietBlock(): Promise<{ load1: number; waited_s: number }> {
   const t0 = Date.now();
   while (load1() >= LOAD_MAX && Date.now() - t0 < BLOCK_WAIT_S * 1000) await sleep(5_000);
@@ -166,6 +182,7 @@ test("on-device answer models on WebGPU", async () => {
     answers.prompt = await call(page, "config");
     answers.questions = await call(page, "prompt", N);
     if (!(await call<boolean>(page, "cached", role))) {
+      const quiet = await waitQuietStart(`cold ${role}`);
       phase = newPhase(`cold:${role}`);
       const l1 = load1();
       const t0 = Date.now();
@@ -180,6 +197,7 @@ test("on-device answer models on WebGPU", async () => {
         failed_requests: phase.failed,
         isolated: ISO,
         load1: l1,
+        ...quiet,
         invocation_id: INVOCATION_ID,
         measured_at: new Date().toISOString(),
         code_rev: CODE_REV,
@@ -196,6 +214,7 @@ test("on-device answer models on WebGPU", async () => {
 
     // Warm step: a fresh page and engine, loading from the cache.
     if (rec.cold?.ok) {
+      const quiet = await waitQuietStart(`warm ${role}`);
       page = await open();
       phase = newPhase(`warm:${role}`);
       const w = await call<Record<string, any>>(page, "warm", role, N);
@@ -204,6 +223,7 @@ test("on-device answer models on WebGPU", async () => {
         ok: w.ok, ms: w.ms, load1: w.load1, error: w.error, error_kind: w.error_kind,
         network_bytes: phase.bytes, hosts: [...phase.hosts].sort(), invocation_id: INVOCATION_ID,
         measured_at: new Date().toISOString(), code_rev: CODE_REV, code_dirty: CODE_DIRTY, load_max: LOAD_MAX,
+        start_max: START_MAX, ...quiet,
       };
       rec.warmup = w.warmup;
       rec.questions = qs;
