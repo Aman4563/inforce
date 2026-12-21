@@ -1,5 +1,6 @@
 /**
  * Serves pinned model files from `.models/` (written and sha256-checked by `inforce models fetch`)
+ * — each retrieval role's pinned file, its WebGPU file and its variants; never the WebLLM roles —
  * in place of huggingface.co, through Playwright request routing, so a re-measure downloads
  * nothing. Model load time is not a gate metric; the network path was exercised by the first
  * measurement and can be chosen again with SPIKE_MODELS=network.
@@ -19,8 +20,19 @@ import fs from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Route } from "@playwright/test";
 
-type LockEntry = { repo: string; revision: string; files: Record<string, string>; variants?: Record<string, { onnx: string; sha256: string }> };
+type LockEntry = {
+  repo: string;
+  revision: string;
+  files: Record<string, string>;
+  dtype: string;
+  source?: string;
+  webgpu?: { dtype: string; onnx: string; sha256: string; requires: string[] };
+  variants?: Record<string, { onnx: string; sha256: string }>;
+};
 export type Lock = Record<string, LockEntry>;
+
+/** Roles whose files the repo pins and serves: not the on-device answer models (WebLLM). */
+export const retrievalEntries = (lock: Lock): LockEntry[] => Object.values(lock).filter((e) => e.source !== "webllm");
 
 export interface DiskStats {
   served: number;
@@ -30,11 +42,13 @@ export interface DiskStats {
   unpinned_probes: string[];
 }
 
-/** Pinned files of every role: `${repo}@${revision}` -> path -> sha256 (variants optional). */
+/** Pinned files of every retrieval role: `${repo}@${revision}` -> path -> sha256 (the WebGPU file
+ * always, variants optional). */
 function pinned(lock: Lock, withVariants: boolean): Map<string, Map<string, string>> {
   const out = new Map<string, Map<string, string>>();
-  for (const e of Object.values(lock)) {
+  for (const e of retrievalEntries(lock)) {
     const files = new Map(Object.entries(e.files));
+    if (e.webgpu) files.set(e.webgpu.onnx, e.webgpu.sha256);
     if (withVariants) for (const v of Object.values(e.variants ?? {})) files.set(v.onnx, v.sha256);
     out.set(`${e.repo}@${e.revision}`, files);
   }
@@ -60,7 +74,7 @@ const HUB = /^\/([^/]+\/[^/]+)\/resolve\/([^/]+)\/(.+)$/;
 
 export async function serveModelsFromDisk(context: BrowserContext, lock: Lock, modelsDir: string, stats: DiskStats): Promise<void> {
   const files = pinned(lock, true);
-  const revisionOf = new Map(Object.values(lock).map((e) => [e.repo, e.revision]));
+  const revisionOf = new Map(retrievalEntries(lock).map((e) => [e.repo, e.revision]));
   const verified = new Set<string>();
   const cors = {
     "access-control-allow-origin": "*",

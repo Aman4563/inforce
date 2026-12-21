@@ -1,0 +1,230 @@
+/**
+ * Runs the on-device answer spike (G1 S4, WebGPU only) in Chrome and writes an `answers` section
+ * into the results JSON (other sections are kept).
+ *
+ *   cd web && npx playwright test spike/answer.spec.ts --project=spike-chrome
+ *
+ * For each model of models.lock.json (llm_small first, then llm_main): if it is not yet in Cache
+ * Storage, one page downloads and loads it cold (time, bytes per host from the browser's network
+ * events, hosts); a fresh page then loads it from the cache (warm load) and answers ANSWER_N
+ * questions after one uncounted warm-up. Chrome runs with a persistent profile
+ * (.models/chrome-profile-webllm, gitignored), so a re-run reuses the cache and keeps the earlier
+ * cold record instead of downloading again.
+ *
+ * Env:
+ * - ANSWER_ROLES: comma list (default llm_small,llm_main).
+ * - ANSWER_N: questions per model (default 10).
+ * - ANSWER_ISO: "1" (default) serves the page under /iso/ (COOP same-origin + COEP credentialless),
+ *   so the downloads also show the LLM hosts load under isolation; "0" serves it plain.
+ * - SPIKE_LOAD_MAX (default 4), SPIKE_BLOCK_WAIT_S (default 90): before the warm load and before
+ *   each question the page waits up to SPIKE_BLOCK_WAIT_S for load1 < SPIKE_LOAD_MAX; each answer
+ *   records load1 and load_flag.
+ * - SPIKE_OUT (default ../docs/decisions/0001-browser-spike.json).
+ */
+import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { type BrowserContext, chromium, expect, test } from "@playwright/test";
+import { SPIKE_CHROME_ARGS } from "../playwright.config";
+import { SPIKE_CSP } from "../vite.config";
+
+const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = path.resolve(WEB, "..");
+const LOCK = JSON.parse(fs.readFileSync(path.join(REPO, "models.lock.json"), "utf8")) as Record<string, Record<string, unknown>>;
+const PROFILE = path.join(REPO, ".models", "chrome-profile-webllm");
+const OUT = path.resolve(WEB, process.env.SPIKE_OUT ?? "../docs/decisions/0001-browser-spike.json");
+const ROLES = (process.env.ANSWER_ROLES ?? "llm_small,llm_main").split(",").map((r) => r.trim());
+const N = Number(process.env.ANSWER_N ?? 10);
+const ISO = (process.env.ANSWER_ISO ?? "1") === "1";
+const LOAD_MAX = Number(process.env.SPIKE_LOAD_MAX ?? 4);
+const BLOCK_WAIT_S = Number(process.env.SPIKE_BLOCK_WAIT_S ?? 90);
+for (const r of ROLES) if (LOCK[r]?.source !== "webllm") throw new Error(`ANSWER_ROLES: ${r} is not a WebLLM role in models.lock.json`);
+
+const INVOCATION_ID = `${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z")}-${crypto.randomBytes(2).toString("hex")}`;
+const git = (...args: string[]) => execFileSync("git", args, { cwd: REPO }).toString().trim();
+const CODE_REV = git("rev-parse", "HEAD");
+const CODE_DIRTY = git("status", "--porcelain", "--untracked-files=normal", "--", "web", "spike", "models.lock.json") !== "";
+
+const load1 = () => Math.round(os.loadavg()[0] * 100) / 100;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function waitQuietBlock(): Promise<{ load1: number; waited_s: number }> {
+  const t0 = Date.now();
+  while (load1() >= LOAD_MAX && Date.now() - t0 < BLOCK_WAIT_S * 1000) await sleep(5_000);
+  return { load1: load1(), waited_s: Math.round((Date.now() - t0) / 100) / 10 };
+}
+
+type Phase = { name: string; bytes: number; requests: number; byHost: Record<string, number>; hosts: Set<string>; failed: { url: string; status: number }[] };
+const newPhase = (name: string): Phase => ({ name, bytes: 0, requests: 0, byHost: {}, hosts: new Set(), failed: [] });
+
+function readResults(): Record<string, any> {
+  return fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, "utf8")) : {};
+}
+function writeAnswers(answers: Record<string, unknown>): void {
+  const all = readResults(); // re-read: keep every other section as it is on disk now
+  all.answers = answers;
+  fs.mkdirSync(path.dirname(OUT), { recursive: true });
+  fs.writeFileSync(OUT, JSON.stringify(all, null, 1) + "\n");
+}
+const p50 = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? (s[Math.floor((s.length - 1) / 2)] + s[Math.ceil((s.length - 1) / 2)]) / 2 : null;
+};
+const p95 = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  if (!s.length) return null;
+  const pos = (s.length - 1) * 0.95;
+  return s[Math.floor(pos)] + (s[Math.ceil(pos)] - s[Math.floor(pos)]) * (pos - Math.floor(pos));
+};
+
+test("on-device answer models on WebGPU", async () => {
+  test.setTimeout(3 * 60 * 60 * 1000);
+  fs.mkdirSync(PROFILE, { recursive: true });
+  const context: BrowserContext = await chromium.launchPersistentContext(PROFILE, {
+    channel: "chrome",
+    headless: false,
+    viewport: { width: 1000, height: 700 },
+    args: SPIKE_CHROME_ARGS,
+    baseURL: "http://localhost:4173",
+  });
+  let phase = newPhase("setup");
+  context.on("requestfinished", async (req) => {
+    const ph = phase;
+    const host = new URL(req.url()).host;
+    if (host.startsWith("localhost")) return;
+    ph.hosts.add(host);
+    ph.requests++;
+    try {
+      const n = (await req.sizes()).responseBodySize;
+      ph.bytes += n;
+      ph.byHost[host] = (ph.byHost[host] ?? 0) + n;
+    } catch {
+      /* size unavailable */
+    }
+  });
+  context.on("request", (req) => {
+    const host = new URL(req.url()).host;
+    if (!host.startsWith("localhost")) phase.hosts.add(host); // redirect hops included
+  });
+  context.on("response", (r) => {
+    if (r.status() >= 400) phase.failed.push({ url: r.url(), status: r.status() });
+  });
+
+  const prev = readResults().answers ?? {};
+  const answers: Record<string, any> = {
+    ...prev,
+    backend: "webgpu",
+    webllm: JSON.parse(fs.readFileSync(path.join(WEB, "node_modules", "@mlc-ai", "web-llm", "package.json"), "utf8")).version,
+    chrome: `Google Chrome ${context.browser()?.version() ?? "?"} (Playwright channel "chrome", headed, persistent profile)`,
+    isolated: ISO,
+    csp: SPIKE_CSP,
+    method: {
+      questions: `the first ${N} spike queries, each with its top-6 spike chunks by the Python cross-encoder score (py_rerank.json); one uncounted warm-up question (the first) before the ${N} timed ones`,
+      first_token: "wall clock in the page from the request to the first streamed content delta (webllm_ttft_s is WebLLM's prefill time)",
+      total: "wall clock in the page from the request to the end of the stream",
+      bytes: "response body bytes of every non-localhost request during the cold step, from Playwright's network events",
+      load_rule: `before the warm load and each question the page waits up to ${BLOCK_WAIT_S} s for load1 < ${LOAD_MAX}; load_flag when load1 >= ${LOAD_MAX}`,
+      statistic: "S4 is judged on the p50 of the timed questions",
+    },
+    models: { ...(prev.models ?? {}) },
+  };
+  const invocations: Record<string, unknown>[] = [...(prev.invocations ?? [])];
+
+  const open = async () => {
+    const page = await context.newPage();
+    await page.exposeFunction("spikeWaitQuiet", waitQuietBlock);
+    page.on("console", (m) => console.log(`[answer] ${m.text()}`));
+    await page.goto(`${ISO ? "/iso" : ""}/spike/answer.html`);
+    await page.waitForFunction(() => "answerSpike" in window);
+    return page;
+  };
+  const call = <T>(page: Awaited<ReturnType<typeof open>>, fn: string, ...args: unknown[]) =>
+    page.evaluate(([f, a]) => (window as any).answerSpike[f as string](...(a as unknown[])), [fn, args] as const) as Promise<T>;
+
+  for (const role of ROLES) {
+    const e = LOCK[role];
+    const rec: Record<string, any> = { ...(answers.models[role] ?? {}), model_id: e.model_id, size_bytes_lock: e.size_bytes };
+
+    // Cold step: only when the model is not in this profile's Cache Storage.
+    let page = await open();
+    const env = await call<Record<string, unknown>>(page, "adapter");
+    expect(env.webgpu, "WebGPU adapter").toBe(true);
+    expect(env.cross_origin_isolated).toBe(ISO);
+    answers.environment = env;
+    answers.prompt = await call(page, "config");
+    answers.questions = await call(page, "prompt", N);
+    if (!(await call<boolean>(page, "cached", role))) {
+      phase = newPhase(`cold:${role}`);
+      const l1 = load1();
+      const t0 = Date.now();
+      const r = await call<Record<string, any>>(page, "cold", role);
+      rec.cold = {
+        ...r,
+        wall_ms: Date.now() - t0,
+        bytes: phase.bytes,
+        requests: phase.requests,
+        bytes_by_host: phase.byHost,
+        hosts: [...phase.hosts].sort(),
+        failed_requests: phase.failed,
+        isolated: ISO,
+        load1: l1,
+        invocation_id: INVOCATION_ID,
+        measured_at: new Date().toISOString(),
+        code_rev: CODE_REV,
+        code_dirty: CODE_DIRTY,
+        progress: (await call<unknown[]>(page, "progress")).filter((_, i, a) => i % 25 === 0 || i === a.length - 1),
+      };
+      console.log(`[answer] cold ${role}: ok ${r.ok}, ${(phase.bytes / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(1)} s, hosts ${[...phase.hosts].join(" ")}`);
+      answers.models[role] = rec;
+      writeAnswers(answers); // keep the one-time cold record even if a later step fails
+    } else if (!rec.cold) {
+      rec.cold = { ok: true, note: "already in this profile's cache before this run; no cold record", isolated: ISO };
+    }
+    await page.close();
+
+    // Warm step: a fresh page and engine, loading from the cache.
+    if (rec.cold?.ok) {
+      page = await open();
+      phase = newPhase(`warm:${role}`);
+      const w = await call<Record<string, any>>(page, "warm", role, N);
+      const qs: Record<string, any>[] = (w.questions as Record<string, any>[]).map((q) => ({ ...q, load_flag: q.load1 === null || q.load1 >= LOAD_MAX }));
+      rec.warm = {
+        ok: w.ok, ms: w.ms, load1: w.load1, error: w.error, error_kind: w.error_kind,
+        network_bytes: phase.bytes, hosts: [...phase.hosts].sort(), invocation_id: INVOCATION_ID,
+        measured_at: new Date().toISOString(), code_rev: CODE_REV, code_dirty: CODE_DIRTY, load_max: LOAD_MAX,
+      };
+      rec.warmup = w.warmup;
+      rec.questions = qs;
+      const first = qs.map((q) => q.first_token_ms).filter((x) => x !== null);
+      const total = qs.map((q) => q.total_ms);
+      rec.summary = {
+        n: qs.length,
+        first_token_ms: { p50: p50(first), p95: p95(first) },
+        total_ms: { p50: p50(total), p95: p95(total) },
+        prompt_tokens_max: Math.max(...qs.map((q) => q.prompt_tokens ?? 0)),
+        completion_tokens_max: Math.max(...qs.map((q) => q.completion_tokens ?? 0)),
+        json_valid: qs.filter((q) => q.json_valid).length,
+        schema_valid: qs.filter((q) => q.schema_valid).length,
+        finish_length: qs.filter((q) => q.finish_reason === "length").length,
+        load_flagged: qs.filter((q) => q.load_flag).length,
+      };
+      answers.csp_violations = w.violations;
+      await page.close();
+    } else {
+      rec.warm = { ok: false, error: "cold load failed", invocation_id: INVOCATION_ID };
+      rec.questions = [];
+    }
+    answers.models[role] = rec;
+    writeAnswers(answers);
+  }
+
+  invocations.push({ invocation_id: INVOCATION_ID, roles: ROLES, n: N, isolated: ISO, code_rev: CODE_REV, code_dirty: CODE_DIRTY, load_max: LOAD_MAX });
+  answers.invocations = invocations;
+  answers.hosts = [...new Set(Object.values(answers.models as Record<string, any>).flatMap((m) => [...(m.cold?.hosts ?? []), ...(m.warm?.hosts ?? [])]))].sort();
+  writeAnswers(answers);
+  await context.close();
+  console.log(`wrote answers to ${OUT} (invocation ${INVOCATION_ID})`);
+  expect(answers.csp_violations ?? []).toEqual([]);
+});

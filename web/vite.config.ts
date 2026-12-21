@@ -11,11 +11,13 @@ const ORT_DIST = path.join(WEB, "node_modules", "onnxruntime-web", "dist");
 const ORT_FILES = ["ort-wasm-simd-threaded.asyncify.mjs", "ort-wasm-simd-threaded.asyncify.wasm"];
 
 // Production-like CSP. Models load from the Hugging Face CDN, so its hosts are in connect-src only.
+// The on-device answer models (answer.html, WebLLM) also fetch their compiled model library from
+// raw.githubusercontent.com (mlc-ai/binary-mlc-llm-libs, commit-pinned in models.lock.json).
 export const SPIKE_CSP = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
   "worker-src 'self'",
-  "connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co",
+  "connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com",
   "img-src 'self' data:",
   "style-src 'self'",
   "object-src 'none'",
@@ -98,7 +100,9 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     target: "es2022",
-    rollupOptions: { input: { spike: path.join(WEB, "spike", "index.html") } },
+    rollupOptions: {
+      input: { spike: path.join(WEB, "spike", "index.html"), answer: path.join(WEB, "spike", "answer.html") },
+    },
   },
   server: { fs: { allow: [path.join(WEB, "..")] } },
   preview: { port: 4173, strictPort: true },

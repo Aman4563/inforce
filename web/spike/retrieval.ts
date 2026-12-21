@@ -25,6 +25,8 @@ type LockEntry = {
   document_prefix?: string;
   query_length?: number;
   document_length?: number;
+  /** G1 ruling 1: per-backend file (fp16) loaded on WebGPU when the adapter has shader-f16. */
+  webgpu?: { dtype: string; onnx: string; sha256: string; requires: string[] };
   variants?: Record<string, { onnx: string; sha256: string }>;
 };
 const lock = lockJson as unknown as Record<string, LockEntry>;
@@ -45,7 +47,12 @@ export interface Run {
   load1: number | null;
   /** 1-minute load average when the block finished (information only). */
   load1_end: number | null;
+  /** Seconds this block waited for load1 < SPIKE_LOAD_MAX before it started. */
+  block_wait_s?: number | null;
   dtype?: string;
+  /** Which lock file the row measured: the role's pinned file, its WebGPU file, or a variant. */
+  file?: "pinned" | "webgpu" | "variant";
+  /** True for any file other than the role's pinned file (the WebGPU file included). */
   variant: boolean;
   cache?: "cold" | "warm";
   load_attempts?: number;
@@ -104,9 +111,19 @@ async function load1(): Promise<number | null> {
 
 // Load average at the start of the current measurement block. Every row records it as `load1`
 // (the runner flags on it); rows derived from the same block (cosines, overlaps) share it.
+// Before each block the runner waits (up to its per-block budget) for load1 < SPIKE_LOAD_MAX.
 let blockLoad1: number | null = null;
+let blockWait: number | null = null;
 async function beginBlock(): Promise<void> {
-  blockLoad1 = await load1();
+  const wait = (window as unknown as { spikeWaitQuiet?: () => Promise<{ load1: number; waited_s: number }> }).spikeWaitQuiet;
+  if (wait) {
+    const w = await wait();
+    blockLoad1 = Math.round(w.load1 * 100) / 100;
+    blockWait = w.waited_s;
+  } else {
+    blockLoad1 = await load1();
+    blockWait = null;
+  }
 }
 
 // --- stats ----------------------------------------------------------------------------------
@@ -267,14 +284,19 @@ function overlap(a: number[], b: number[]): number {
 
 // --- model loading --------------------------------------------------------------------------
 
-/** One ONNX file of a role: the pinned dtype, or a WebGPU variant recorded in the lock. */
-type Choice = { dtype: string; onnx: string; variant: boolean };
+/** One ONNX file of a role: the pinned file, its WebGPU file, or a variant recorded in the lock. */
+type Choice = { dtype: string; onnx: string; variant: boolean; file: "pinned" | "webgpu" | "variant" };
 
-function choices(role: string, withVariants: boolean): Choice[] {
+/**
+ * Files measured for a role: always the pinned file; on WebGPU with shader-f16, the role's WebGPU
+ * file (production configuration, G1 ruling 1); with `withVariants`, the other ONNX dtypes too.
+ */
+function choices(role: string, withVariants: boolean, webgpuFile: boolean): Choice[] {
   const e = lock[role];
-  const out: Choice[] = [{ dtype: e.dtype, onnx: e.onnx, variant: false }];
+  const out: Choice[] = [{ dtype: e.dtype, onnx: e.onnx, variant: false, file: "pinned" }];
+  if (webgpuFile && e.webgpu) out.push({ dtype: e.webgpu.dtype, onnx: e.webgpu.onnx, variant: true, file: "webgpu" });
   if (withVariants) {
-    for (const [dtype, v] of Object.entries(e.variants ?? {})) out.push({ dtype, onnx: v.onnx, variant: true });
+    for (const [dtype, v] of Object.entries(e.variants ?? {})) out.push({ dtype, onnx: v.onnx, variant: true, file: "variant" });
   }
   return out;
 }
@@ -386,20 +408,23 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
     cache,
     variants_measured: withVariants,
   };
+  let webgpuFile = false; // the per-backend fp16 file needs shader-f16 (G1 ruling 1)
   if (backend === "webgpu") {
     const gpu = (navigator as unknown as { gpu?: { requestAdapter: () => Promise<{ info?: Record<string, string>; features?: Set<string> } | null> } }).gpu;
     const adapter = gpu ? await gpu.requestAdapter() : null;
     if (!adapter) throw new Error("WebGPU requested but no adapter is available");
     info.adapter = adapter.info ? { vendor: adapter.info.vendor, architecture: adapter.info.architecture } : {};
     info.shader_f16 = adapter.features?.has("shader-f16") ?? null;
+    webgpuFile = info.shader_f16 === true;
   } else if ("gpu" in navigator) {
     throw new Error("WASM session, but navigator.gpu is still present");
   }
+  info.webgpu_files_measured = webgpuFile;
 
   let current: Choice | null = null; // the ONNX file the rows being added belong to
   const add = async (gate: string, option: string, metric: string, unit: string, values: number[], extra: Partial<Run> = {}) => {
-    const tag = current ? { dtype: current.dtype, variant: current.variant } : { variant: false };
-    runs.push({ gate, option, backend, isolated, metric, unit, ...summarise(values), load1: blockLoad1, load1_end: await load1(), ...tag, ...extra });
+    const tag = current ? { dtype: current.dtype, file: current.file, variant: current.variant } : { variant: false };
+    runs.push({ gate, option, backend, isolated, metric, unit, ...summarise(values), load1: blockLoad1, block_wait_s: blockWait, load1_end: await load1(), ...tag, ...extra });
     const last = runs[runs.length - 1];
     log(`${gate} ${option}${current ? ` [${current.dtype}]` : ""} ${metric}: p50 ${last.p50} p95 ${last.p95} mean ${last.mean} (n=${last.n}, load1 ${last.load1})`);
   };
@@ -435,7 +460,7 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
 
     for (const [option, role] of [["E1", "embedder"], ["E2", "embedder_alt"]] as const) {
       const dense = new Dense(await getBin(`dense_${role}.bin`));
-      for (const choice of choices(role, withVariants)) {
+      for (const choice of choices(role, withVariants, webgpuFile)) {
         current = choice;
         await guard("S1", option, async () => {
           const ref = pyDense[choice.variant ? `${role}@${choice.dtype}` : role];
@@ -485,7 +510,7 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
   // S2: cross-encoder at depth 30 and 20
   if (gates.has("S2")) {
     const pyRerank = await getJSON<PyRerank>("py_rerank.json");
-    for (const choice of choices("reranker", withVariants)) {
+    for (const choice of choices("reranker", withVariants, webgpuFile)) {
       current = choice;
       await guard("S2", "model", async () => {
         const key = (base: "scores" | "scores20") => (choice.variant ? `${base}@${choice.dtype}` : base);
@@ -591,7 +616,7 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
       cands.map((c, j) => [c, s[j]] as const).sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 10).map(([c]) => c);
     const skip = new Set(pyc.skiplist_ids);
 
-    for (const choice of choices("colbert", withVariants)) {
+    for (const choice of choices("colbert", withVariants, webgpuFile)) {
       current = choice;
       await guard("S3", "model", async () => {
         await beginBlock();

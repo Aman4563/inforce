@@ -2,7 +2,11 @@
 
 Layout on disk: `<dest>/<repo>/<revision>/<file>`. Downloads are anonymous (no token is sent).
 A role marked `"source": "local"` holds files exported on this machine; `fetch` skips it.
-A role's `variants` (other ONNX dtypes measured by the browser spike) are fetched only on request.
+A role marked `"source": "webllm"` (an on-device answer model) is loaded by WebLLM in the visitor's
+browser from its own hosts after a consent click; `fetch` skips it too.
+A role's `webgpu` file (G1 ruling 1: fp16 for the embedder and reranker roles, used on WebGPU when
+the adapter reports shader-f16) is fetched by default. Its `variants` (other ONNX dtypes measured
+by the browser spike) are fetched only on request.
 """
 
 import hashlib
@@ -76,8 +80,18 @@ def download(url: str, target: Path, expected_sha: str | None = None, opener=Non
             os.unlink(tmp)
 
 
+SKIP_SOURCES = {"local", "webllm"}
+
+
+def retrieval_roles(lock: dict) -> list[str]:
+    """Roles whose files this repo pins and serves (not the WebLLM answer models)."""
+    return [r for r, e in lock.items() if e.get("source") != "webllm"]
+
+
 def _pinned_files(entry: dict, variants: bool) -> dict[str, str]:
     files = dict(entry["files"])
+    if "webgpu" in entry:
+        files[entry["webgpu"]["onnx"]] = entry["webgpu"]["sha256"]
     if variants:
         files.update({v["onnx"]: v["sha256"] for v in entry.get("variants", {}).values()})
     return files
@@ -94,8 +108,8 @@ def fetch(
     lock = lock if lock is not None else load_lock()
     out: list[Path] = []
     for role, entry in lock.items():
-        if entry.get("source") == "local":
-            log(f"skip {role}: source local")
+        if entry.get("source") in SKIP_SOURCES:
+            log(f"skip {role}: source {entry['source']}")
             continue
         for file, sha in _pinned_files(entry, variants).items():
             target = path(role, file, dest=dest, lock=lock)

@@ -14,14 +14,18 @@
  *   so nothing is downloaded; "network" fetches them from huggingface.co.
  * - SPIKE_LOAD_MAX (default 4), SPIKE_MAX_WAIT_MIN (default 30): each session first waits, up to
  *   its own SPIKE_MAX_WAIT_MIN budget, for the 1-minute load average to drop below SPIKE_LOAD_MAX,
- *   then starts anyway. Every row's load1 is sampled just before its block; the row gets
- *   load_flag true when that value is at or above SPIKE_LOAD_MAX. load1_end is information only.
+ *   then starts anyway. SPIKE_BLOCK_WAIT_S (default 90): before every block the page waits up to
+ *   that long for load1 < SPIKE_LOAD_MAX (the spike's own previous block can push it up), then
+ *   starts anyway. Every row's load1 is sampled just before its block; the row gets load_flag true
+ *   when that value is at or above SPIKE_LOAD_MAX. load1_end is information only.
  * - SPIKE_OUT (default ../docs/decisions/0001-browser-spike.json). An existing file is merged:
  *   sessions not measured now are kept, and a session measured again moves, with its rows, to
- *   `replaced` instead of being overwritten. SPIKE_FRESH=1 starts a new file.
+ *   `replaced` instead of being overwritten. Top-level sections this runner does not write (such
+ *   as `answers`, from answer.spec.ts) are carried over. SPIKE_FRESH=1 starts a new file.
  * - SPIKE_GATES: comma list of S1, S2, S3 (default all), for quick checks.
  *
- * Every session records invocation_id and code_rev (git HEAD; code_dirty if tracked files differ).
+ * Every session records invocation_id, code_rev (git HEAD; code_dirty if web/, spike/ or
+ * models.lock.json differ from it), its gates, runs, load threshold and the hosts it contacted.
  * Plain and isolated sessions use separate browser contexts.
  */
 import { execFileSync } from "node:child_process";
@@ -65,6 +69,7 @@ const RUNS = Number(process.env.SPIKE_RUNS ?? 30);
 const OUT = path.resolve(WEB, process.env.SPIKE_OUT ?? "../docs/decisions/0001-browser-spike.json");
 const LOAD_MAX = Number(process.env.SPIKE_LOAD_MAX ?? 4);
 const MAX_WAIT_MIN = Number(process.env.SPIKE_MAX_WAIT_MIN ?? 30);
+const BLOCK_WAIT_S = Number(process.env.SPIKE_BLOCK_WAIT_S ?? 90);
 const FRESH = process.env.SPIKE_FRESH === "1";
 const SESSIONS = parseSessions(process.env.SPIKE_SESSIONS ?? "webgpu,wasm,webgpu-iso,wasm-iso");
 const VARIANTS = process.env.SPIKE_VARIANTS;
@@ -75,7 +80,9 @@ const GATES = (process.env.SPIKE_GATES ?? "S1,S2,S3").split(",").map((g) => g.tr
 const INVOCATION_ID = `${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z")}-${crypto.randomBytes(2).toString("hex")}`;
 const git = (...args: string[]) => execFileSync("git", args, { cwd: REPO }).toString().trim();
 const CODE_REV = git("rev-parse", "HEAD");
-const CODE_DIRTY = git("status", "--porcelain", "--untracked-files=no") !== "";
+// Code paths only: the results file this runner writes is tracked too, and must not count.
+const CODE_PATHS = ["web", "spike", "models.lock.json"];
+const CODE_DIRTY = git("status", "--porcelain", "--untracked-files=normal", "--", ...CODE_PATHS) !== "";
 
 const REQUIRED: [string, string, string][] = (
   [
@@ -103,6 +110,44 @@ async function waitForQuietMachine(name: string): Promise<{ load1_start: number;
   return { load1_start: l, waited_min: Math.round((Date.now() - t0) / 6_000) / 10, load_flag: l >= LOAD_MAX };
 }
 
+/** Before a block: waits up to BLOCK_WAIT_S for load1 < LOAD_MAX, then returns load1 and the wait. */
+async function waitQuietBlock(): Promise<{ load1: number; waited_s: number }> {
+  const t0 = Date.now();
+  while (load1() >= LOAD_MAX && Date.now() - t0 < BLOCK_WAIT_S * 1000) await sleep(5_000);
+  return { load1: load1(), waited_s: Math.round((Date.now() - t0) / 100) / 10 };
+}
+
+/** Cosine of the pinned-dtype vs WebGPU-dtype Python vectors (py_dense.json), per embedder role:
+ * what the browser's fp16 query sees against the offline index built from the pinned q8 file. */
+function crossDtype(dataDir: string): Record<string, unknown> {
+  const py = JSON.parse(fs.readFileSync(path.join(dataDir, "py_dense.json"), "utf8")) as Record<string, { chunks: number[][]; queries: number[][] }>;
+  const cos = (a: number[], b: number[]) => {
+    let ab = 0, aa = 0, bb = 0;
+    for (let i = 0; i < a.length; i++) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
+    return ab / Math.sqrt(aa * bb);
+  };
+  const stats = (xs: number[]) => {
+    const s = [...xs].sort((x, y) => x - y);
+    const r = (x: number) => Math.round(x * 1e6) / 1e6;
+    return { mean: r(s.reduce((a, b) => a + b, 0) / s.length), min: r(s[0]), p50: r(s[Math.floor((s.length - 1) / 2)]), n: s.length };
+  };
+  const out: Record<string, unknown> = {};
+  for (const [role, e] of Object.entries(LOCK)) {
+    const w = e.webgpu;
+    const pinnedVecs = py[role];
+    const webgpuVecs = w ? py[`${role}@${w.dtype}`] : undefined;
+    if (!w || !pinnedVecs || !webgpuVecs) continue;
+    out[role] = {
+      pinned_dtype: e.dtype,
+      webgpu_dtype: w.dtype,
+      source: "web/spike/data/py_dense.json (Python onnxruntime, same pinned revision)",
+      chunk_cosine: stats(pinnedVecs.chunks.map((v, i) => cos(v, webgpuVecs.chunks[i]))),
+      query_cosine: stats(pinnedVecs.queries.map((v, i) => cos(v, webgpuVecs.queries[i]))),
+    };
+  }
+  return out;
+}
+
 function gz(file: string): number {
   return zlib.gzipSync(fs.readFileSync(file), { level: 9 }).length;
 }
@@ -119,19 +164,31 @@ function deviceName(): string {
 
 type Row = Record<string, unknown> & SessionKey;
 
+/** Top-level keys this runner writes; any other key in an existing results file is carried over. */
+const OWN_KEYS = new Set([
+  "device", "os", "chrome", "transformersjs", "onnxruntime_web", "webllm", "date", "method", "sessions", "runs",
+  "sizes", "backend_files", "cross_dtype", "model_bytes", "model_files", "hosts", "hosts_detail", "csp_violations",
+  "failed_requests", "errors", "replaced", "invocations",
+]);
+
 test("retrieval models on WebGPU and WASM, plain and isolated", async ({ browser }) => {
   if (MODELS === "disk") {
     checkModelsOnDisk(LOCK, MODELS_DIR, SESSIONS.some((s) => variantsFor(VARIANTS, s) ?? (s.backend === "webgpu" && !s.isolated)));
   }
   const disk: DiskStats = { served: 0, bytes: 0, not_in_lock: [], sha_mismatch: [], unpinned_probes: [] };
   const networkHosts = new Set<string>(); // includes redirect hops, which resource timing hides
+  let sessionHosts = new Set<string>(); // hosts contacted during the current session
   const failedRequests: Record<string, unknown>[] = []; // per context (plain or isolated)
   const contexts = new Map<boolean, Awaited<ReturnType<typeof browser.newContext>>>();
   const contextFor = async (isolated: boolean) => {
     if (!contexts.has(isolated)) {
       const c = await browser.newContext();
       if (MODELS === "disk") await serveModelsFromDisk(c, LOCK, MODELS_DIR, disk);
-      c.on("request", (r) => networkHosts.add(new URL(r.url()).host));
+      c.on("request", (r) => {
+        const h = new URL(r.url()).host;
+        networkHosts.add(h);
+        sessionHosts.add(h);
+      });
       c.on("response", (r) => {
         if (r.status() >= 400) failedRequests.push({ url: r.url(), status: r.status(), isolated, invocation_id: INVOCATION_ID });
       });
@@ -151,6 +208,7 @@ test("retrieval models on WebGPU and WASM, plain and isolated", async ({ browser
 
   for (const s of SESSIONS) {
     const name = sessionName(s);
+    sessionHosts = new Set<string>();
     const quiet = await waitForQuietMachine(name);
     const page = await (await contextFor(s.isolated)).newPage();
     if (s.backend === "wasm") {
@@ -159,6 +217,7 @@ test("retrieval models on WebGPU and WASM, plain and isolated", async ({ browser
       });
     }
     await page.exposeFunction("spikeLoad1", load1);
+    await page.exposeFunction("spikeWaitQuiet", waitQuietBlock);
     page.on("console", (m) => console.log(`[${name}] ${m.text()}`));
     await page.goto(`${s.isolated ? "/iso" : ""}/spike/index.html`);
     await page.waitForFunction(() => "spike" in window);
@@ -175,6 +234,12 @@ test("retrieval models on WebGPU and WASM, plain and isolated", async ({ browser
       measured_at: new Date().toISOString(),
       model_source: MODELS,
       load1_basis: "block_start",
+      gates: GATES,
+      runs_per_metric: RUNS,
+      load_max: LOAD_MAX,
+      block_wait_max_s: BLOCK_WAIT_S,
+      variants_requested: VARIANTS ?? null,
+      hosts: [...new Set([...sessionHosts, ...res.hosts])].filter((h) => !h.startsWith("localhost")).sort(),
       ...quiet,
       load1_end: load1(),
       ...res.info,
@@ -195,15 +260,24 @@ test("retrieval models on WebGPU and WASM, plain and isolated", async ({ browser
   for (const [name, v] of Object.entries(JSON.parse(fs.readFileSync(path.join(data, "sizes.json"), "utf8")) as Record<string, { bytes_gzip: number }>)) {
     sizes[name] = v.bytes_gzip;
   }
-  const assets = path.join(WEB, "dist", "assets");
-  sizes["spike_js"] = fs.readdirSync(assets).filter((f) => f.endsWith(".js")).reduce((a, f) => a + gz(path.join(assets, f)), 0);
+  // JS each built page loads (its module script and preloads), gzip: retrieval page and answer page.
+  const pageJs = (html: string) => {
+    const file = path.join(WEB, "dist", "spike", html);
+    const refs = [...fs.readFileSync(file, "utf8").matchAll(/(?:src|href)="([^"]+\.js)"/g)].map((m) => path.resolve(path.dirname(file), m[1]));
+    return [...new Set(refs)].reduce((a, f) => a + gz(f), 0);
+  };
+  sizes["spike_js"] = pageJs("index.html");
+  sizes["answer_js"] = pageJs("answer.html");
   for (const f of fs.readdirSync(path.join(WEB, "dist", "spike", "ort"))) sizes[`ort/${f}`] = gz(path.join(WEB, "dist", "spike", "ort", f));
 
   // Merge with the existing file: keep sessions not measured now; move re-measured ones to `replaced`.
   let replaced: Row[] = [];
   const invocations: Record<string, unknown>[] = [];
+  let carried: Record<string, unknown> = {}; // top-level sections written by other runners
+  const thisSessions = sessions.slice();
   if (!FRESH && fs.existsSync(OUT)) {
     const prev = JSON.parse(fs.readFileSync(OUT, "utf8"));
+    carried = Object.fromEntries(Object.entries(prev).filter(([k]) => !OWN_KEYS.has(k)));
     const redo = (x: SessionKey) => SESSIONS.some((s) => same(s, x));
     const of = (xs: Row[] | undefined, s: SessionKey) => (xs ?? []).filter((x) => same(x, s));
     replaced = [...(prev.replaced ?? [])];
@@ -234,7 +308,14 @@ test("retrieval models on WebGPU and WASM, plain and isolated", async ({ browser
     ...(MODELS === "disk" ? { disk } : {}),
   });
 
+  const backendFiles: Record<string, { wasm: string; webgpu: string; webgpu_requires: string[] }> = {};
+  for (const [role, e] of Object.entries(LOCK)) {
+    if (e.source === "webllm") continue;
+    backendFiles[role] = { wasm: e.dtype, webgpu: e.webgpu?.dtype ?? e.dtype, webgpu_requires: e.webgpu?.requires ?? [] };
+  }
+
   const results = {
+    ...carried,
     device: deviceName(),
     os: `macOS ${execFileSync("sw_vers", ["-productVersion"]).toString().trim()}`,
     chrome: `Google Chrome ${browser.version()} (Playwright channel "chrome", headed)`,
@@ -245,7 +326,7 @@ test("retrieval models on WebGPU and WASM, plain and isolated", async ({ browser
     method: {
       runs_per_metric: RUNS,
       warmup: 1,
-      load_rule: `each session waits up to ${MAX_WAIT_MIN} min (its own budget) for load1 < ${LOAD_MAX}, then starts anyway; a row is load_flag true when its load1 >= ${LOAD_MAX}`,
+      load_rule: `each session waits up to ${MAX_WAIT_MIN} min (its own budget) for load1 < ${LOAD_MAX}, then starts anyway; each block waits up to ${BLOCK_WAIT_S} s for load1 < ${LOAD_MAX}; a row is load_flag true when its load1 >= ${LOAD_MAX}. Sessions record their own load_max.`,
       load1_note:
         "sessions with load1_basis 'block_start': a row's load1 is the 1-minute load average sampled just before its block (before the warm-up) and load1_end the value when it finished (information only). Rows derived from one block (cosines, overlaps) share its load1. Sessions with load1_basis 'block_end' (measured before this rule) recorded only the end-of-block value, as load1. load1 includes the spike's own earlier CPU use.",
       launch_args: SPIKE_CHROME_ARGS,
@@ -257,6 +338,8 @@ test("retrieval models on WebGPU and WASM, plain and isolated", async ({ browser
     sessions,
     runs,
     sizes,
+    backend_files: backendFiles,
+    cross_dtype: crossDtype(data),
     model_bytes: modelBytes,
     model_files: modelFiles,
     hosts: [...new Set([...pageHosts, ...networkHosts])].filter((h) => !h.startsWith("localhost")).sort(),
@@ -278,10 +361,10 @@ test("retrieval models on WebGPU and WASM, plain and isolated", async ({ browser
   expect(disk.sha_mismatch).toEqual([]);
   expect(errors.filter((e) => !e.variant)).toEqual([]);
   expect(violations).toEqual([]);
-  for (const s of sessions) expect(s.cross_origin_isolated, `cross_origin_isolated ${sessionName(s)}`).toBe(s.isolated);
-  for (const s of sessions) {
+  for (const s of thisSessions) expect(s.cross_origin_isolated, `cross_origin_isolated ${sessionName(s)}`).toBe(s.isolated);
+  for (const s of thisSessions) {
     for (const [gate, option, metric] of REQUIRED) {
-      const hit = runs.find((r) => !r.variant && r.gate === gate && r.option === option && r.metric === metric && same(r, s));
+      const hit = runs.find((r) => !r.variant && r.invocation_id === INVOCATION_ID && r.gate === gate && r.option === option && r.metric === metric && same(r, s));
       expect(hit, `${gate} ${option} ${metric} ${sessionName(s)}`).toBeTruthy();
     }
   }

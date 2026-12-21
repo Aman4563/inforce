@@ -1,19 +1,28 @@
-"""Resolve the retrieval model pins (design §6) and write models.lock.json.
+"""Resolve the model pins (design §6) and write models.lock.json.
 
-For each role this script asks the Hugging Face API for the repo's current revision, checks that
-the files Transformers.js 4.3 needs are present (config.json with a supported model_type,
-tokenizer.json, the ONNX file for the pinned dtype), resolves the licence, downloads every pinned
-file into .models/<repo>/<revision>/ and records its sha256. LFS files are cross-checked against the
-sha256 the API reports. Any licence other than MIT or Apache-2.0 stops the run.
+Retrieval roles: for each role this script asks the Hugging Face API for the repo's current
+revision, checks that the files Transformers.js 4.3 needs are present (config.json with a supported
+model_type, tokenizer.json, the ONNX file for the pinned dtype), resolves the licence, downloads
+every pinned file into .models/<repo>/<revision>/ and records its sha256. LFS files are
+cross-checked against the sha256 the API reports. Any licence other than MIT or Apache-2.0 stops
+the run.
 
-Requests are anonymous: no Hugging Face token is read or sent.
+On-device answer models (llm_main, llm_small; pre-flight M3, M6): WebLLM loads these itself from
+the Hub and from the prebuilt model-library repo. This script pins the Hub revision and the
+library commit, records the download size WebLLM will fetch (for the consent dialog) and the
+licence. They are opt-in downloads behind a consent click, so their licence set is wider:
+Llama 3.2's community licence is allowed (M3), and its attribution notice is recorded verbatim for
+the model-picker label. Nothing is downloaded for them here.
 
-Usage: uv run python spike/pins.py [--write models.lock.json]
+Requests are anonymous: no Hugging Face or GitHub token is read or sent.
+
+Usage: uv run python spike/pins.py [--write models.lock.json] [--roles llm_main,llm_small]
 """
 
 import argparse
 import json
 import re
+import subprocess
 import sys
 import urllib.request
 from pathlib import Path
@@ -27,11 +36,18 @@ ALLOWED_LICENSES = {"mit", "apache-2.0"}
 TRANSFORMERS_JS_TYPES = {"bert", "modernbert"}
 TOKENIZER = ["tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"]
 
-# Variants: other ONNX files of the same pinned revision that the spike can also measure (by
-# default on plain WebGPU only; SPIKE_VARIANTS widens that). The pinned q8/int8 files are
-# dynamically quantized (MatMulInteger), and their slow WebGPU timings are consistent with those
-# ops running on the CPU. Variants are recorded under "variants" with their sha256;
-# `inforce models fetch` skips them unless --variants is given.
+# Per-backend file (G1 ruling 1): the embedder and reranker roles also pin an fp16 ONNX file of the
+# same revision under "webgpu". The app loads it on WebGPU when the adapter reports shader-f16 and
+# the pinned q8 file otherwise (WASM, or WebGPU without shader-f16). The pinned q8 files are
+# dynamically quantized (MatMulInteger), and their WebGPU timings miss the G1 budgets. The
+# offline dense index is built from the pinned q8 file. `inforce models fetch` gets these files by
+# default. The ColBERT role gets no per-backend file.
+#
+# Variants: other ONNX files of the same pinned revision that the spike can also measure
+# (SPIKE_VARIANTS), recorded under "variants" with their sha256; `inforce models fetch` skips them
+# unless --variants is given.
+WEBGPU_ROLES = {"embedder", "embedder_alt", "reranker"}
+WEBGPU_REQUIRES = ["shader-f16"]
 ROLES: dict[str, dict] = {
     "embedder": {
         "repo": "Xenova/bge-small-en-v1.5",
@@ -39,7 +55,7 @@ ROLES: dict[str, dict] = {
         "onnx": "onnx/model_quantized.onnx",
         "files": ["config.json", *TOKENIZER],
         "pooling": "cls",
-        "variants": {"fp16": "onnx/model_fp16.onnx"},
+        "webgpu": {"dtype": "fp16", "onnx": "onnx/model_fp16.onnx"},
     },
     "embedder_alt": {
         "repo": "Snowflake/snowflake-arctic-embed-xs",
@@ -47,14 +63,14 @@ ROLES: dict[str, dict] = {
         "onnx": "onnx/model_quantized.onnx",
         "files": ["config.json", *TOKENIZER, "1_Pooling/config.json"],
         "pooling": "cls",
-        "variants": {"fp16": "onnx/model_fp16.onnx"},
+        "webgpu": {"dtype": "fp16", "onnx": "onnx/model_fp16.onnx"},
     },
     "reranker": {
         "repo": "Xenova/ms-marco-MiniLM-L-6-v2",
         "dtype": "q8",
         "onnx": "onnx/model_quantized.onnx",
         "files": ["config.json", *TOKENIZER],
-        "variants": {"fp16": "onnx/model_fp16.onnx"},
+        "webgpu": {"dtype": "fp16", "onnx": "onnx/model_fp16.onnx"},
     },
     "colbert": {
         "repo": "mixedbread-ai/mxbai-edge-colbert-v0-17m",
@@ -162,7 +178,9 @@ def resolve_role(role: str, spec: dict, dest: str) -> dict:
     siblings = {s["rfilename"]: s for s in info.get("siblings", [])}
     wanted = [*spec["files"], spec["onnx"]]
     variants = spec.get("variants", {})
-    missing = [f for f in [*wanted, *variants.values()] if f not in siblings]
+    webgpu = spec.get("webgpu")
+    extra = [*variants.values(), *([webgpu["onnx"]] if webgpu else [])]
+    missing = [f for f in [*wanted, *extra] if f not in siblings]
     if missing:
         raise SystemExit(f"{role}: {spec['repo']}@{rev} lacks {missing}")
     card = card_text(spec["repo"], rev)
@@ -197,6 +215,15 @@ def resolve_role(role: str, spec: dict, dest: str) -> dict:
         "license_source": lic_src,
         "onnx": spec["onnx"],
     }
+    if webgpu:
+        if role not in WEBGPU_ROLES:
+            raise SystemExit(f"{role}: only {sorted(WEBGPU_ROLES)} may pin a per-backend file")
+        entry["webgpu"] = {
+            "dtype": webgpu["dtype"],
+            "onnx": webgpu["onnx"],
+            "sha256": pin(webgpu["onnx"]),
+            "requires": WEBGPU_REQUIRES,
+        }
     if variants:
         entry["variants"] = {d: {"onnx": f, "sha256": pin(f)} for d, f in variants.items()}
     base = (info.get("cardData") or {}).get("base_model")
@@ -225,17 +252,151 @@ def resolve_role(role: str, spec: dict, dest: str) -> dict:
     return entry
 
 
+# --- on-device answer models (WebLLM) -----------------------------------------------------------
+
+WEBLLM_VERSION = "0.2.89"
+# WebLLM 0.2.89's prebuiltAppConfig: modelVersion "v0_2_87/base" under this library repo.
+WEBLLM_LIB_REPO = "https://github.com/mlc-ai/binary-mlc-llm-libs.git"
+WEBLLM_LIB_RAW = "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs"
+WEBLLM_LIB_DIR = "web-llm-models/v0_2_87/base"
+# Opt-in downloads behind a consent click (M3): Llama 3.2's community licence is allowed here.
+LLM_ALLOWED_LICENSES = {"mit", "apache-2.0", "llama3.2"}
+# Attribution the Llama 3.2 Community License asks for (sections 1.b.i and 1.b.iii), copied
+# verbatim from the licence text at LLAMA32_LICENSE_URL (sha256 LLAMA32_LICENSE_SHA256).
+LLAMA32_LICENSE_URL = (
+    "https://raw.githubusercontent.com/meta-llama/llama-models/"
+    "0e0b8c519242d5833d8c11bffc1232b77ad7f301/models/llama3_2/LICENSE"
+)
+LLAMA32_LICENSE_SHA256 = "8cc15535a8a34b41888f644b339a1a9eb428af793a4f5e24df58a3e5b1487d74"
+LLAMA32_NOTICE = (
+    "Llama 3.2 is licensed under the Llama 3.2 Community License, "
+    "Copyright \u00a9 Meta Platforms, Inc. All Rights Reserved."
+)
+LLAMA32_DISPLAY = "Built with Llama"
+
+# The two ids of the research WebLLM config (and of WebLLM 0.2.89's prebuiltAppConfig).
+# Overrides and VRAM figures are copied from that config's records.
+LLM_ROLES: dict[str, dict] = {
+    "llm_main": {
+        "model_id": "Qwen3-1.7B-q4f16_1-MLC",
+        "repo": "mlc-ai/Qwen3-1.7B-q4f16_1-MLC",
+        "model_lib_file": "Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm",
+        "vram_required_MB": 2036.66,
+        "low_resource_required": True,
+        "overrides": {"context_window_size": 4096},
+        "chat": {"enable_thinking": False},  # Qwen3 runs with thinking off
+    },
+    "llm_small": {
+        "model_id": "Llama-3.2-1B-Instruct-q4f16_1-MLC",
+        "repo": "mlc-ai/Llama-3.2-1B-Instruct-q4f16_1-MLC",
+        "model_lib_file": "Llama-3.2-1B-Instruct-q4f16_1_cs1k-webgpu.wasm",
+        "vram_required_MB": 879.04,
+        "low_resource_required": True,
+        "overrides": {"context_window_size": 4096},
+        "chat": {},
+    },
+}
+
+
+def check_llm_license(lic: str, role: str) -> None:
+    if lic not in LLM_ALLOWED_LICENSES:
+        raise SystemExit(f"{role}: licence {lic!r} is not allowed for an on-device answer model")
+
+
+def webllm_fetches(siblings: dict[str, dict], chat_config: dict) -> list[str]:
+    """Files WebLLM 0.2.89 fetches from a model repo: chat config, tensor cache, weights, and
+    tokenizer.json when the chat config lists it (else every listed tokenizer file)."""
+    shards = sorted(f for f in siblings if re.fullmatch(r"params_shard_\d+\.bin", f))
+    toks = chat_config.get("tokenizer_files", [])
+    toks = ["tokenizer.json"] if "tokenizer.json" in toks else toks
+    files = ["mlc-chat-config.json", "tensor-cache.json", *shards, *toks]
+    missing = [f for f in files if f not in siblings]
+    if missing:
+        raise SystemExit(f"model repo lacks {missing}")
+    return files
+
+
+def _head_length(url: str) -> int:
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": models_lock.USER_AGENT})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return int(r.headers["Content-Length"])
+
+
+def lib_commit() -> str:
+    out = subprocess.run(
+        ["git", "ls-remote", WEBLLM_LIB_REPO, "refs/heads/main"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    return out.split()[0]
+
+
+def resolve_llm(role: str, spec: dict, commit: str) -> dict:
+    info = api_model(spec["repo"])
+    if info["id"] != spec["repo"]:
+        raise SystemExit(f"{role}: {spec['repo']} resolves to {info['id']}; update the candidate")
+    rev = info["sha"]
+    siblings = {s["rfilename"]: s for s in info.get("siblings", [])}
+    chat_config = json.loads(_get(models_lock.file_url(spec["repo"], rev, "mlc-chat-config.json")))
+    files = webllm_fetches(siblings, chat_config)
+    lic, lic_src = resolve_license(info, "")
+    check_llm_license(lic, role)
+    model_lib = f"{WEBLLM_LIB_RAW}/{commit}/{WEBLLM_LIB_DIR}/{spec['model_lib_file']}"
+    lib_bytes = _head_length(model_lib)
+    weights = sum(int(siblings[f]["size"]) for f in files)
+    entry: dict = {
+        "source": "webllm",
+        "webllm": WEBLLM_VERSION,
+        "model_id": spec["model_id"],
+        "repo": spec["repo"],
+        "revision": rev,
+        # A /resolve/<revision>/ URL: WebLLM appends resolve/main/ only when no revision is given.
+        "model_url": f"{models_lock.HF_HOST}/{spec['repo']}/resolve/{rev}/",
+        "model_lib": model_lib,
+        "webllm_files": files,
+        "model_bytes": weights,
+        "model_lib_bytes": lib_bytes,
+        "size_bytes": weights + lib_bytes,
+        "size_mb": round((weights + lib_bytes) / 1e6, 1),
+        "license": lic,
+        "license_source": lic_src,
+        "overrides": spec["overrides"],
+        "vram_required_MB": spec["vram_required_MB"],
+        "low_resource_required": spec["low_resource_required"],
+        "chat": spec["chat"],
+    }
+    base = (info.get("cardData") or {}).get("base_model")
+    if isinstance(base, str):
+        entry["base_model"] = base
+    if lic == "llama3.2":
+        entry["license_text"] = LLAMA32_LICENSE_URL
+        entry["license_text_sha256"] = LLAMA32_LICENSE_SHA256
+        entry["attribution"] = LLAMA32_NOTICE
+        entry["attribution_display"] = LLAMA32_DISPLAY
+    return entry
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", default=str(models_lock.LOCK_PATH))
     ap.add_argument("--dest", default=".models")
+    ap.add_argument("--roles", default=",".join([*ROLES, *LLM_ROLES]), help="comma list")
     args = ap.parse_args()
+    roles = [r.strip() for r in args.roles.split(",") if r.strip()]
+    unknown = [r for r in roles if r not in ROLES and r not in LLM_ROLES]
+    if unknown:
+        raise SystemExit(f"unknown roles {unknown}")
     lock = {}
     out = Path(args.write)
     if out.exists():
-        lock = json.loads(out.read_text(encoding="utf-8"))  # keep roles added by later tasks
-    for role, spec in ROLES.items():
-        lock[role] = resolve_role(role, spec, args.dest)
+        lock = json.loads(out.read_text(encoding="utf-8"))  # keep roles not resolved now
+    commit = lib_commit() if any(r in LLM_ROLES for r in roles) else ""
+    for role in roles:
+        if role in ROLES:
+            lock[role] = resolve_role(role, ROLES[role], args.dest)
+        else:
+            lock[role] = resolve_llm(role, LLM_ROLES[role], commit)
         print(f"{role}: {lock[role]['repo']}@{lock[role]['revision'][:8]} {lock[role]['license']}")
     out.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
