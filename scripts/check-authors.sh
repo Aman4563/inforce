@@ -26,8 +26,15 @@ in_list() {
   return 1
 }
 
+# Capture first so a failing git log fails closed (process substitution would hide it).
+if ! log=$(git log --format='%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B%x1e' "$range"); then
+  echo "check-authors: cannot read history for $range" >&2
+  exit 2
+fi
+
 status=0
-while IFS='|' read -r sha an ae cn ce; do
+while IFS=$'\x1f' read -r -d $'\x1e' sha an ae cn ce msg; do
+  sha="${sha#$'\n'}"
   [ -z "$sha" ] && continue
   if ! in_list "$ae" "${AUTHOR_OK[@]}"; then
     echo "bad author email on ${sha:0:12}: $an <$ae>" >&2
@@ -37,10 +44,10 @@ while IFS='|' read -r sha an ae cn ce; do
     echo "bad committer email on ${sha:0:12}: $cn <$ce>" >&2
     status=1
   fi
-  if printf '%s %s %s %s' "$an" "$ae" "$cn" "$ce" | grep -qi 'ethara'; then
-    echo "Ethara identity on ${sha:0:12}" >&2
+  if printf '%s %s %s %s %s' "$an" "$ae" "$cn" "$ce" "$msg" | grep -qi 'ethara'; then
+    echo "Ethara identity or mention on ${sha:0:12}" >&2
     status=1
   fi
-done < <(git log --format='%H|%an|%ae|%cn|%ce' "$range")
+done <<< "$log"
 
 exit "$status"

@@ -14,6 +14,8 @@ from inforce.config import load_sources
 
 
 def git(*args, cwd=ROOT, env=None, check=True):
+    if env is None:
+        env = _env("t", "t@t.t", "t", "t@t.t")
     return subprocess.run(
         ["git", *args], cwd=cwd, env=env, check=check, capture_output=True, text=True
     )
@@ -83,6 +85,10 @@ def _env(an, ae, cn, ce):
 
     e = dict(os.environ)
     e.update(
+        GIT_CONFIG_GLOBAL="/dev/null",
+        GIT_CONFIG_NOSYSTEM="1",
+    )
+    e.update(
         GIT_AUTHOR_NAME=an,
         GIT_AUTHOR_EMAIL=ae,
         GIT_COMMITTER_NAME=cn,
@@ -97,8 +103,8 @@ def _commit(repo, msg, env):
     git("commit", "-qm", msg, cwd=repo, env=env)
 
 
-def _run(repo):
-    return subprocess.run(["bash", str(SCRIPT)], cwd=repo, capture_output=True, text=True, check=False)
+def _run(repo, *args):
+    return subprocess.run(["bash", str(SCRIPT), *args], cwd=repo, env=_env("a", "a@b.c", "a", "a@b.c"), capture_output=True, text=True, check=False)
 
 
 def test_check_authors(tmp_path):
@@ -137,3 +143,41 @@ def test_check_authors_rejects_ethara(tmp_path, name, email):
     git("init", "-qb", "main", cwd=tmp_path)
     _commit(tmp_path, "a", env)
     assert _run(tmp_path).returncode == 1
+
+
+GOOD = ("Aman4563", "amanyadavmhow2@gmail.com", "Aman4563", "amanyadavmhow2@gmail.com")
+
+
+def _repo(tmp_path, name="r"):
+    r = tmp_path / name
+    r.mkdir()
+    git("init", "-qb", "main", cwd=r)
+    return r
+
+
+def test_missing_base_ref_fails_closed(tmp_path):
+    r = _repo(tmp_path)
+    _commit(r, "a", _env(*GOOD))
+    assert _run(r, "no-such-ref").returncode != 0
+
+
+def test_empty_range_passes(tmp_path):
+    r = _repo(tmp_path)
+    _commit(r, "a", _env(*GOOD))
+    assert _run(r, "HEAD").returncode == 0
+
+
+def test_pre_push_form_still_checks(tmp_path):
+    r = _repo(tmp_path)
+    _commit(r, "a", _env("Someone", "x@y.z", "Someone", "x@y.z"))
+    git("remote", "add", "origin", "git@example.com:x/y.git", cwd=r)
+    assert _run(r, "origin", "git@example.com:x/y.git").returncode == 1
+
+
+@pytest.mark.parametrize(
+    "msg", ["fix\n\nCo-authored-by: Bob <b@ethara.ai>", "work for Ethara"]
+)
+def test_message_with_ethara_rejected(tmp_path, msg):
+    r = _repo(tmp_path)
+    _commit(r, msg, _env(*GOOD))
+    assert _run(r).returncode == 1
