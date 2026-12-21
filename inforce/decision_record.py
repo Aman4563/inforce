@@ -30,6 +30,7 @@ METRICS = [
             "query_embed_ms",
             "chunk_cosine_python",
             "query_cosine_python",
+            "query_cosine_python_pinned",
             "retrieval_fusion_ms",
             "chunk_embed_ms",
             "load_ms",
@@ -42,14 +43,33 @@ METRICS = [
             "query_embed_ms",
             "chunk_cosine_python",
             "query_cosine_python",
+            "query_cosine_python_pinned",
             "retrieval_fusion_ms",
             "chunk_embed_ms",
             "load_ms",
         ],
     ),
     ("S1", "bm25", ["bm25_top30_match_python"]),
-    ("S2", "R30", ["pairs_ms", "top8_overlap_python", "score_max_abs_diff_python"]),
-    ("S2", "R20", ["pairs_ms", "top8_overlap_python", "score_max_abs_diff_python"]),
+    (
+        "S2",
+        "R30",
+        [
+            "pairs_ms",
+            "top8_overlap_python",
+            "top8_overlap_python_pinned",
+            "score_max_abs_diff_python",
+        ],
+    ),
+    (
+        "S2",
+        "R20",
+        [
+            "pairs_ms",
+            "top8_overlap_python",
+            "top8_overlap_python_pinned",
+            "score_max_abs_diff_python",
+        ],
+    ),
     ("S2", "model", ["load_ms"]),
     ("S3", "model", ["query_token_cosine_pylate", "query_encode_ms", "load_ms"]),
     ("S3", "LI1", ["encode_maxsim50_ms", "top10_overlap_1bit_vs_fp32"]),
@@ -242,6 +262,29 @@ def _answers(results: dict) -> list[str]:
     return out
 
 
+def _which_sessions(results: dict, cfg: BrowserConfig) -> str:
+    """Says which sessions the gates read, and that the others are context only."""
+    read = ["wasm", "wasm+iso"]  # isolation gate
+    read += ["webgpu+iso", "wasm+iso"] if cfg.isolation else ["webgpu", "wasm"]
+    read = sorted(set(read))
+    unread = [
+        _name(s["backend"], s["isolated"])
+        for s in results.get("sessions", [])
+        if _name(s["backend"], s["isolated"]) not in read
+    ]
+    text = (
+        f"The isolation gate reads wasm and wasm+iso; with isolation "
+        f"{'on' if cfg.isolation else 'off'}, S1–S3 read "
+        f"{'webgpu+iso and wasm+iso' if cfg.isolation else 'webgpu and wasm'}."
+    )
+    if unread:
+        text += (
+            f" No gate reads {', '.join(unread)}; its column below is context only "
+            "(see its load1 basis)."
+        )
+    return text
+
+
 def render(results: dict, cfg: BrowserConfig | None = None) -> str:
     cfg = cfg or decide(results)
     a = results.get("answers") or {}
@@ -262,11 +305,15 @@ def render(results: dict, cfg: BrowserConfig | None = None) -> str:
         "",
         *_sessions_table(results),
         "",
+        _which_sessions(results, cfg),
+        "",
         "### Measurements",
         "",
         (
-            "Cells: timings `p50 / p95` (ms), quality `p50 / p95 / mean`, then `[n; load1 at block "
-            "start]`; ⚑ marks a row measured at load1 at or above its session's load_max."
+            "Cells: timings `p50 / p95` (ms), quality `p50 / p95 / mean`, then `[n; load1]`, where "
+            "load1 is sampled at the start of the block (at its end in a `block_end` session); ⚑ "
+            "marks a row measured at load1 at or above its session's load_max (4 when the session "
+            "records none)."
         ),
         "",
         *_measurements_table(results),
@@ -281,12 +328,17 @@ def render(results: dict, cfg: BrowserConfig | None = None) -> str:
         "",
         "### Decision per gate",
         "",
-        explain(cfg),
+        explain(cfg).replace("### ", "#### "),
         "",
         "### Hosts",
         "",
         f"- Evidence mode: {', '.join(cfg.evidence_hosts) or '–'}",
-        f"- Opt-in answer models: {', '.join(cfg.llm_hosts) or '–'}",
+        (
+            f"- Opt-in answer models: {', '.join(cfg.llm_hosts) or '–'}"
+            if cfg.llm_offer
+            else "- Answer-model downloads (recorded; not used, no answer model is offered): "
+            f"{', '.join(cfg.llm_hosts) or '–'}"
+        ),
         "",
         GENERATED_END,
     ]
