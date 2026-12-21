@@ -69,7 +69,7 @@ The spike's data covers 1,717 research chunks. Task 15's build-time `test_size_c
 - **Calibration.** One idle run covered all four sessions with N = 5 and no per-block wait, holding the shared measure lock throughout. The load average before each session, after its wait, was below 4 every time: webgpu 3.52 (waited 1.5 min), wasm 3.51 (7 min), webgpu+iso 3.41 (0 min) and wasm+iso 3.94 (0.5 min). Raising the threshold was therefore allowed. Within the sessions, load1 rose to 9.04 on webgpu (mean 6.78, with ambient load from other projects at the same time), 4.18 on wasm (1 ORT thread), 5.42 on webgpu+iso and 4.98 on wasm+iso.
 - **Thresholds chosen.** Every session waits for load1 below 4 before it starts (`SPIKE_START_MAX=4`, 30 min budget). Each block then waits up to 90 s for load1 below the session's `SPIKE_LOAD_MAX`, which sits just above that session's own calibrated peak: 5.5 for webgpu+iso, 5 for wasm+iso and 4.5 for plain wasm. With a flat threshold of 4, 64 of 67, 29 of 32 and 3 of 8 rows in those sessions would have been flagged. Each session, and the answer run, held the shared lock from start to finish.
 - **The amendment, enforced.** `decide()` marks the decision provisional in two cases:
-  - a session of record raised `load_max` above 4 but started at load1 at or above its `start_max`. The three raised sessions started at 3.73, 3.50 and 3.53.
+  - a session of record, or an answer model's warm run, raised `load_max` above 4 but started at load1 at or above its `start_max`. The three raised sessions started at 3.73, 3.50 and 3.53; the answer runs kept `load_max` at 4.
   - a deciding timing row ran at load1 at or above its session's `load_max`. None did. Cosines, overlaps and the `load_ms` presence check do not count, because load does not move them.
 - **Sessions of record.**
 
@@ -93,6 +93,7 @@ The spike's data covers 1,717 research chunks. Task 15's build-time `test_size_c
 
 - **A plain-WASM S2 session** (20261221T222723Z-8fae) gives the isolation gate a baseline on the same `block_start` basis. Ruling 4 forbids comparing new rows with Task 2's `block_end` rows.
 - **The network wasm+iso session was run twice** (see above).
+- **The isolation host check also requires no CSP violation** in the accepted isolated network session (added in fix round 1). None was recorded.
 - **The plain WebGPU session is still Task 2's** (`legacy-1`, `block_end`, every row flagged). Isolation is on, so no gate reads it and it was not re-measured; its column is context only.
 - **Fix round 1 measured nothing new.** It changed the lock, `decide()`, the record and the harness, and transformed the results file without changing any measured value. The changes are listed in the results' `revisions`:
   - the embedders' WebGPU file;

@@ -24,7 +24,7 @@ with the controller's rulings:
 - Controller amendment (load), enforced in fix round 1: the decision is provisional if a deciding
   timing row ran at load1 >= its session's threshold (`load_flag`; cosines, overlaps and the
   load_ms presence check do not count, since load does not move them), or if any session of record
-  raised load_max above 4 but started at load1 >= its start_max.
+  (or answer model's warm run) raised load_max above 4 but started at load1 >= its start_max.
 - allowed_hosts (fix round 1 (c)): CSP `connect-src` sources, taken from the CSP the spike ran
   under (`method.csp`, zero violations): every source in the family (registrable domain) of a host
   that was contacted. `evidence` uses the hosts of the isolated network session that the isolation
@@ -689,17 +689,17 @@ def _s4(res: _Results) -> tuple[list[str], list[dict], _Gate]:
 
 
 def _provisional(
-    sessions: list[dict], used_rows: list[dict], used_answers: list[dict]
+    sessions: list[tuple[str, dict]], used_rows: list[dict], used_answers: list[dict]
 ) -> str | None:
     """Controller amendment, enforced (fix round 1). Returns the reason, or None."""
     parts = []
-    for s in sessions:
+    for name, s in sessions:
         load_max, start_max = s.get("load_max") or 4, s.get("start_max") or 4
         start = s.get("load1_start")
         if load_max > 4 and start is not None and start >= start_max:
             parts.append(
-                f"session {_name(s['backend'], s['isolated'])} raised its load threshold to "
-                f"{load_max} but started at load1 {start} (start threshold {start_max})"
+                f"{name} raised its load threshold to {load_max} but started at load1 {start} "
+                f"(start threshold {start_max})"
             )
     timing = {id(x): x for x in used_rows if x["metric"] in TIMING_METRICS}
     flagged = [
@@ -754,7 +754,16 @@ def decide(results: dict) -> BrowserConfig:
         }
     )
     llm_hosts = _csp_sources(results["answers"].get("csp") or csp, llm_seen, "answer-model")
-    reason = _provisional(results.get("sessions", []), res.used, used_answers)
+    # Every session of record, and each answer model's warm run (S4's timed questions).
+    runs = [
+        (f"session {_name(x['backend'], x['isolated'])}", x) for x in results.get("sessions", [])
+    ]
+    runs += [
+        (f"S4 {role} warm run", m["warm"])
+        for role, m in results["answers"]["models"].items()
+        if m.get("warm")
+    ]
+    reason = _provisional(runs, res.used, used_answers)
     return BrowserConfig(
         embedder_role=embedder,
         reranker_depth=depth,

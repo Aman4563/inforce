@@ -754,6 +754,22 @@ def test_a_raised_threshold_with_a_quiet_start_is_not_provisional():
     assert cfg(r)["provisional"] is False
 
 
+def test_an_answer_run_with_a_raised_threshold_and_a_late_start_is_provisional():
+    r = make_results()
+    r["answers"]["models"]["llm_main"]["warm"].update(load_max=5, start_max=4, load1_start=4.3)
+    c = cfg(r)
+    assert c["provisional"] is True and "llm_main" in c["provisional_reason"]
+
+
+def test_isolation_off_on_a_csp_violation_in_the_isolated_network_session():
+    """Scope addition (fix round 1): the hosts must load under the CSP the spike ran with."""
+    r = make_results()
+    r["csp_violations"] = [
+        {"blockedURI": "https://cdn.example.net/x", "invocation_id": "inv-webgpu-iso"}
+    ]
+    assert cfg(r)["isolation"] is False
+
+
 def test_a_late_start_at_threshold_4_is_not_provisional_by_itself():
     r = make_results()
     _session(r, "wasm", True).update(load_max=4, start_max=4, load1_start=4.6)
