@@ -20,6 +20,9 @@ with the controller's rulings:
   must share one load1_basis; cosine rows are not assumed to have 30 runs.
 - Controller amendment (load): rows measured at load1 >= the session's threshold (`load_flag`) are
   kept, and the decision is marked provisional with the reason.
+- allowed_hosts: `evidence` is every model host the retrieval sessions contacted; `llm` is every
+  host the on-device answer models' downloads contacted (ruling 6), recorded even under W0, when
+  no answer model is offered and those hosts are not needed.
 
 Data that cannot support a decision (a missing row with no recorded error, too few runs, mixed
 load bases) raises MeasurementError rather than falling back silently. S1 with every option
@@ -648,11 +651,13 @@ def decide(results: dict) -> BrowserConfig:
     offer, used_answers, g4 = _s4(res)
     default = "llm_main" if "llm_main" in offer else (offer[0] if offer else None)
     evidence = sorted(h for h in results.get("hosts", []) if not h.startswith("localhost"))
+    # Ruling 6: the hosts WebLLM's own downloads contacted (every measured model, offered or
+    # not). They are needed only when llm.offer is non-empty; under W0 no LLM is downloaded.
     llm_hosts = sorted(
         {
             h
-            for role in offer
-            for h in (results["answers"]["models"][role].get("cold") or {}).get("hosts", [])
+            for m in results["answers"]["models"].values()
+            for h in (m.get("cold") or {}).get("hosts", [])
             if not h.startswith("localhost")
         }
     )

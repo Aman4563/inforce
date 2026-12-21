@@ -391,7 +391,12 @@ def test_both_llms_fail():
     )
     c = cfg(r)
     assert c["llm"] == {"offer": [], "default": None}
-    assert c["allowed_hosts"]["llm"] == []
+    # Ruling 6: the hosts the LLM loads contacted are recorded even when nothing is offered.
+    assert c["allowed_hosts"]["llm"] == [
+        "cas-bridge.xethub.hf.co",
+        "huggingface.co",
+        "raw.githubusercontent.com",
+    ]
 
 
 @pytest.mark.parametrize(
