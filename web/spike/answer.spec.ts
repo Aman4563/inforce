@@ -56,6 +56,16 @@ async function waitQuietBlock(): Promise<{ load1: number; waited_s: number }> {
   return { load1: load1(), waited_s: Math.round((Date.now() - t0) / 100) / 10 };
 }
 
+/** A persistent context has no Browser object, so read the version from the Chrome binary. */
+const CHROME_MAC = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; // channel "chrome" on macOS
+function chromeVersion(): string {
+  try {
+    return execFileSync(CHROME_MAC, ["--version"]).toString().trim();
+  } catch {
+    return "Google Chrome (version unknown)";
+  }
+}
+
 type Phase = { name: string; bytes: number; requests: number; byHost: Record<string, number>; hosts: Set<string>; failed: { url: string; status: number }[] };
 const newPhase = (name: string): Phase => ({ name, bytes: 0, requests: 0, byHost: {}, hosts: new Set(), failed: [] });
 
@@ -117,7 +127,7 @@ test("on-device answer models on WebGPU", async () => {
     ...prev,
     backend: "webgpu",
     webllm: JSON.parse(fs.readFileSync(path.join(WEB, "node_modules", "@mlc-ai", "web-llm", "package.json"), "utf8")).version,
-    chrome: `Google Chrome ${context.browser()?.version() ?? "?"} (Playwright channel "chrome", headed, persistent profile)`,
+    chrome: `${chromeVersion()} (Playwright channel "chrome", headed, persistent profile)`,
     isolated: ISO,
     csp: SPIKE_CSP,
     method: {

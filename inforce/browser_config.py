@@ -698,6 +698,9 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="python -m inforce.browser_config", description=__doc__)
     ap.add_argument("--results", required=True, help="spike results JSON")
     ap.add_argument("--write", help="write the config here (e.g. config/browser.json)")
+    ap.add_argument(
+        "--record", help="rewrite the generated block of this decision record (markdown)"
+    )
     args = ap.parse_args(argv)
     results = json.loads(Path(args.results).read_text(encoding="utf-8"))
     try:
@@ -716,6 +719,11 @@ def main(argv: list[str] | None = None) -> None:
         print(f"wrote {args.write}")
     else:
         print(text)
+    if args.record:
+        from inforce import decision_record
+
+        decision_record.update(args.record, results, cfg)
+        print(f"updated {args.record}")
 
 
 if __name__ == "__main__":
