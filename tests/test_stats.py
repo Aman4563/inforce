@@ -5,6 +5,7 @@ These numbers describe the golden documents only, never the corpus.
 
 from __future__ import annotations
 
+import dataclasses
 import gzip
 import json
 from pathlib import Path
@@ -15,6 +16,8 @@ from typer.testing import CliRunner
 from inforce import models_lock
 from inforce.cli import app
 from inforce.index.chunker import chunk_doc, embedder_role, load_tokenizer
+from inforce.ingest.rbi_pages import parse_page
+from inforce.ingest.scope import MD_URL, PageTarget
 from inforce.models import Doc
 from inforce.stats import COLBERT_BYTES_PER_TOKEN, corpus_stats, dense_int8_bytes
 from inforce.store import Snapshot, read_snapshot, write_snapshot
@@ -24,7 +27,8 @@ GOLDEN = ROOT / "tests" / "golden"
 
 KEYS = {
     "snapshot", "tokenizer", "max_tokens", "docs", "paragraphs", "words", "tokens", "chunks",
-    "mean_chunk_tokens", "max_chunk_tokens", "chunk_text_mb", "chunk_text_mb_gzip",
+    "mean_chunk_tokens", "max_chunk_tokens", "split_paragraphs", "chunks_ending_in_heading",
+    "chunk_text_mb", "chunk_text_mb_gzip",
     "chunks_json_mb", "chunks_json_mb_gzip", "dense_dim", "dense_int8_mb_estimate",
     "colbert_1bit_mb_estimate",
 }
@@ -56,6 +60,9 @@ def test_stats_on_golden_snapshot(snap_dir):
     assert out["tokens"] == tokens
     assert out["max_chunk_tokens"] == max(c.tokens for c in chunks) <= 350
     assert out["mean_chunk_tokens"] == round(tokens / len(chunks), 1)
+    # no golden paragraph is over 350 tokens, and none of the six ends with a heading
+    assert out["split_paragraphs"] == 0
+    assert out["chunks_ending_in_heading"] == 0
     raw = "\n".join(texts).encode("utf-8")
     assert out["chunk_text_mb"] == round(sum(len(t.encode("utf-8")) for t in texts) / 1e6, 6)
     assert out["chunk_text_mb_gzip"] == round(len(gzip.compress(raw, 9, mtime=0)) / 1e6, 6)
@@ -72,6 +79,20 @@ def test_stats_on_golden_snapshot(snap_dir):
         "special_tokens": False,
     }
     assert out["max_tokens"] == 350
+
+
+def test_stats_counts_splits_and_heading_ends(tmp_path):
+    """md12958's definition (14)(ii) (361 tokens) is the one paragraph split at 350; cut after
+    "F. Issuance and Listing", md12951 ends with headings, which stay in its last chunk."""
+    html = (ROOT / "tests" / "fixtures" / "rbi" / "md12958.html").read_text(encoding="utf-8")
+    target = PageTarget("rbi:md:12958", MD_URL.format(id=12958), "md_current", ["nbfc"])
+    md12951 = Doc.from_dict(json.loads((GOLDEN / "md12951.json").read_text(encoding="utf-8")))
+    k = next(i for i, p in enumerate(md12951.paragraphs) if p.text == "F. Issuance and Listing")
+    cut = dataclasses.replace(md12951, paragraphs=md12951.paragraphs[: k + 1])
+    write_snapshot(Snapshot(docs=[parse_page(html, target), cut]), tmp_path / "snap")
+    out = corpus_stats(tmp_path / "snap")
+    assert out["split_paragraphs"] == 1
+    assert out["chunks_ending_in_heading"] == 1
 
 
 def test_dense_int8_bytes_matches_the_spike_layout():

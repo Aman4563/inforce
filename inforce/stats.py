@@ -2,14 +2,18 @@
 
 Measured: documents, paragraphs, words (whitespace-separated, over each Doc.text), chunks and
 their tokens (the active embedder's tokenizer, no special tokens; ``tokens`` is the sum over
-chunks), and the chunk text in bytes, raw and gzip -9. Two text measures are given so later
-figures compare like with like:
+chunks), and the chunk text in bytes, raw and gzip -9. Two text measures are given:
 
-- ``chunk_text_mb``: the UTF-8 bytes of the chunk texts, the measure of design §4's 2.58 MB
-  (the spike's 1,717 research chunks hold 2,572,667 bytes of text); its gzip is over the texts
-  joined by newlines;
+- ``chunk_text_mb``: the UTF-8 bytes of the chunk texts (2,572,667 bytes for the spike's 1,717
+  research chunks); its gzip is over the texts joined by newlines;
 - ``chunks_json_mb``: the spike's ``chunks.json`` layout (``id``, ``doc_id``, ``text``,
-  ``tokens``), whose gzip the G1 download cap counted (706,208 bytes for the spike).
+  ``tokens``): 2,734,799 bytes for the spike, and 706,208 gzip, the figure the G1 download cap
+  counted.
+
+The chunker's rules are re-checked on whatever is measured: ``split_paragraphs`` counts the
+paragraphs that span more than one chunk (only those over the limit, with their headings, should),
+and ``chunks_ending_in_heading`` the chunks whose last paragraph is a heading (only a document's
+last chunk, when the document ends with headings, may).
 
 Estimates, computed rather than measured, carry ``_estimate`` in their names:
 
@@ -17,8 +21,8 @@ Estimates, computed rather than measured, carry ``_estimate`` in their names:
   u32 dim, int8 codes padded to 4 bytes, f32 scales), dim from the embedder's pinned config.json;
   raw bytes, since no vectors are built here;
 - ``colbert_1bit_mb_estimate``: tokens × 6 bytes (48 dimensions at 1 bit), raw. It counts
-  embedder tokens, not ColBERT tokens: on the spike's chunks those were 539,968 against 500,465,
-  so it runs high.
+  embedder tokens, not ColBERT tokens: on the spike's chunks the bge tokenizer gave 539,968
+  against ColBERT's 500,465, so it runs high.
 
 MB is 1,000,000 bytes, as in the G1 cap.
 """
@@ -35,7 +39,7 @@ from inforce.index.chunker import MAX_TOKENS, chunk_doc, embedder_role, load_tok
 from inforce.store import SNAPSHOT_DIR, read_snapshot
 
 MB = 1_000_000
-COLBERT_BYTES_PER_TOKEN = 6  # 48 dimensions at 1 bit (mxbai-edge-colbert-v0-17m)
+COLBERT_BYTES_PER_TOKEN = 6  # the colbert role's 48 dimensions at 1 bit (the spike's colbert_dim)
 
 
 def dense_int8_bytes(n: int, dim: int) -> int:
@@ -67,7 +71,18 @@ def corpus_stats(
     dim = int(config["hidden_size"])
 
     snap = read_snapshot(snapshot_dir)
-    chunks = [c for d in snap.docs for c in chunk_doc(d, tok, max_tokens)]
+    chunks = []
+    split = ending_in_heading = 0
+    for d in snap.docs:
+        doc_chunks = chunk_doc(d, tok, max_tokens)
+        kind = {p.para_id: p.kind for p in d.paragraphs}
+        spans: dict[str, int] = {}
+        for c in doc_chunks:
+            for pid in c.para_ids:
+                spans[pid] = spans.get(pid, 0) + 1
+            ending_in_heading += kind[c.para_ids[-1]] == "heading"
+        split += sum(1 for n in spans.values() if n > 1)
+        chunks.extend(doc_chunks)
     texts = [c.text for c in chunks]
     tokens = sum(c.tokens for c in chunks)
     chunks_json = json.dumps(
@@ -90,6 +105,8 @@ def corpus_stats(
         "chunks": len(chunks),
         "mean_chunk_tokens": round(tokens / len(chunks), 1) if chunks else None,
         "max_chunk_tokens": max((c.tokens for c in chunks), default=None),
+        "split_paragraphs": split,
+        "chunks_ending_in_heading": ending_in_heading,
         "chunk_text_mb": _mb(sum(len(t.encode("utf-8")) for t in texts)),
         "chunk_text_mb_gzip": _mb(_gzip("\n".join(texts).encode("utf-8"))),
         "chunks_json_mb": _mb(len(chunks_json)),
