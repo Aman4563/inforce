@@ -165,7 +165,7 @@ The third variant adds model-written context. It is not measured, because no mod
 - The per-visit rows take the models, runtime and page JS from the browser spike (`0001-browser-spike.md`).
 - No cap was changed.
 
-**Option for the owner, recommended:** store each term's count and each chunk's length in `bm25.bin` instead of finished scores, and work the scores out in the browser. Tried on this corpus, that takes the file from 2,138,023 to 470,716 bytes and gives back every one of the 544,437 scores exactly. The whole would then be about 5.2 to 5.3 MB (**estimate**), under the cap, with no change to results. The alternatives are to raise the cap or to index fewer documents.
+**Option for the owner, recommended:** store each term's count and each chunk's length in `bm25.bin` instead of finished scores, and work the scores out in the browser. In a one-off trial in Python (not a repo command yet), the file went from 2,138,023 to 470,716 bytes, and all 544,437 scores came back exactly. The whole would then be about 5.2 to 5.3 MB (**estimate**), under the cap. That the browser gets the same scores is still to be tested. The alternatives are to raise the cap or to index fewer documents.
 
 ## Circulars withdrawn by notice 13170
 

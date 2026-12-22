@@ -221,3 +221,10 @@ def test_cli_unconfigured_backend(tmp_path, monkeypatch):
     assert r.exit_code == 1
     assert "not configured" in r.output
     assert cli("--backend", "other", "--snapshot", str(tmp_path)).exit_code == 1
+
+
+def test_generate_loads_the_pinned_tokenizer_itself(tmp_path):
+    res = generate(Snapshot(docs=[golden("rbi:nt:13755")]), backend="claude",
+                   out_dir=tmp_path / "snap", cache_dir=tmp_path / "cache", runner=Fake(),
+                   config=CONFIG, run_date=RUN_DATE)
+    assert res.counts["written"] == 2

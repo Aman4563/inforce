@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from inforce import llm
-from inforce.index.chunker import count_tokens
+from inforce.index.chunker import count_tokens, load_tokenizer
 from inforce.index.passages import index_chunks
 from inforce.models import Chunk, Doc
 from inforce.store import SNAPSHOT_DIR, Snapshot
@@ -100,7 +100,7 @@ def generate(
     snap: Snapshot,
     backend: llm.Backend = "claude",
     *,
-    tok: Tokenizer,
+    tok: Tokenizer | None = None,
     out_dir: str | Path = SNAPSHOT_DIR,
     cache_dir: str | Path = Path("data/cache/llm"),
     runner: llm.Runner | None = None,
@@ -112,7 +112,7 @@ def generate(
     rows: list[dict[str, Any]] = []
     failed: dict[str, str] = {}
     cost = 0.0
-    groups = _by_doc(snap, tok)
+    groups = _by_doc(snap, tok or load_tokenizer())
     for doc, chunks in groups:
         document = _document(doc)
         digest = hashlib.sha256(llm.canonical_json(document).encode("utf-8")).hexdigest()
