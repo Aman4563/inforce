@@ -16,8 +16,10 @@ What is included, and why:
   wording and page layout. They are cut pages and lists in tests/fixtures/rbi,
   what the code makes of them in tests/golden, tests/fixtures and tests/shared,
   and single sentences quoted in the code, the tests and the documents.
-- The excerpts of a page are together under half of its text. What is kept of a
-  sentence or a paragraph is unchanged, except where a file says it is cut.
+- Of each page that could be measured, under half of the text is kept. Two were
+  not: Master Direction 12799 and notification 13778. Page 2671 is only a title.
+  What is kept of a sentence or a paragraph is unchanged, except where a file
+  says it is cut.
 - Each file with an excerpt (a dozen of RBI's words in a row, or more) names
   RBI as the source and gives the address of the page, in the file itself or in
   the README beside it.

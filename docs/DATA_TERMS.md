@@ -23,7 +23,7 @@ This project reproduces text from the Reserve Bank of India (RBI). This page rec
 - No links into RBI pages until RBI gives permission. Until then the site shows RBI reference numbers instead of links. The home-page link stays off until the written notice has been sent.
 - SEBI is not published. The first release contains RBI only.
 - The processed snapshot (the parsed text of the RBI pages) is not in this repo. It is built locally with `inforce parse` and stays local: RBI allows accurate reproduction with credit, but it also restricts caching and links, and the snapshot holds the text in another format. It will not be published unless that is settled, for example by a written reply from RBI. Raw files are never committed.
-- The repo does hold short excerpts of RBI's pages, because the tests need RBI's real wording. The MIT licence does not cover them ([NOTICE](../NOTICE)). The excerpts of a page are together under half of its text, and each file that has one names RBI as the source and gives the page's address. A test fails if one does not (`tests/test_credits.py`). Earlier versions in the git history held more of two short notices, 13170 and 13755.
+- The repo does hold short excerpts of RBI's pages, because the tests need RBI's real wording. The MIT licence does not cover them ([NOTICE](../NOTICE)). Of each page that could be measured, under half of the text is kept (12799 and 13778 were not measured, and 2671 is only a title). Each file that has an excerpt names RBI as the source and gives the page's address. A test fails if one does not (`tests/test_credits.py`). Earlier versions in the git history held more of three short notices: 7, 13170 and 13755.
 
 ## robots.txt
 

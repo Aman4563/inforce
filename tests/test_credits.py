@@ -20,6 +20,7 @@ from graph_fixtures import ALL, EXTRA, parse
 from index_fixtures import golden_docs
 
 from inforce.ingest.fetch import RBI_LISTINGS
+from inforce.ingest.http import main_text
 from inforce.store import SNAPSHOT_DIR, read_snapshot
 
 RBI = ROOT / "tests" / "fixtures" / "rbi"
@@ -179,17 +180,33 @@ def test_an_excerpt_without_its_credit_is_found():
 
 # ------------------------------------------------------------------ how much is kept
 
-# characters of the whole page, as parsed: both notices are short
-WHOLE = {"n13170": 1141, "n13755": 2354}
+# characters of each page's main text (`main_text`), as fetched
+WHOLE = {
+    "md10563.html": 87164, "md10567.html": 120369, "md12156.html": 83190, "md12616.html": 10798,
+    "md12896.html": 43522, "md12896_annex.html": 43522, "md12898.html": 10465,
+    "md12938.html": 118110, "md12943_a.html": 122676, "md12943_b.html": 122676,
+    "md12951.html": 83974, "md12957.html": 84655, "md12958.html": 59291, "md12965.html": 56113,
+    "md13374.html": 6750, "md13502.html": 19116, "md13590.html": 33627, "md13751.html": 55722,
+    "md13752.html": 6587, "md13761.html": 12974, "n12300.html": 73086, "n12620.html": 20681,
+    "n12848.html": 39114, "n13170.html": 1298, "n13755.html": 2555, "n224.html": 17865,
+    "n480.html": 3765, "n5084.html": 35888, "n7.html": 868, "n7203.html": 2369,
+    "n7205.html": 2605, "n7392.html": 13865, "n882.html": 4757, "nt12848.html": 39114,
+}
+# "rbi:nt:2671" is served with a title and no text at all. No fetched copy of the other two is
+# held, so how much of them this is has not been measured.
+NOT_MEASURED = {"n2671.html", "md12799.html", "n13778.html"}
 
 
-@pytest.mark.parametrize("name", WHOLE)
-def test_under_half_of_a_short_notice_is_kept(name):
-    assert 2 * len(parse(name).text) < WHOLE[name]
+def test_under_half_of_each_cut_page_is_kept():
+    pages = {p.name for p in RBI.glob("*.html") if re.match(r"(md|nt?)\d", p.name)}
+    assert pages == set(WHOLE) | NOT_MEASURED  # a new page must be measured
+    over = {f: n for f, n in WHOLE.items() if 2 * len(main_text((RBI / f).read_bytes())) >= n}
+    assert not over
 
 
-def test_under_half_of_every_page_is_kept():
-    """Where the parsed corpus has been built: all that we hold of a page, in all files."""
+def test_under_half_of_a_page_is_kept_in_all_files_together():
+    """Where the parsed corpus has been built: the cut pages, their parsed form and
+    the excerpts, for each page the corpus has."""
     if not (ROOT / SNAPSHOT_DIR / "docs.jsonl").exists():
         pytest.skip("the parsed corpus is not in the repo: `inforce parse` writes it locally")
     whole = {d.doc_id: d for d in read_snapshot(ROOT / SNAPSHOT_DIR).docs}

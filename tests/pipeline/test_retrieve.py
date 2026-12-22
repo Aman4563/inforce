@@ -459,6 +459,10 @@ def test_a_pinned_document_shows_its_best_passage():
     assert ask(f"{ref} haircut for different holding periods").ranked[0] == "rbi:md:12938#0002"
     assert ask(f"{ref} computation of general market risk").ranked[0] == "rbi:md:12938#0001"
     assert ask(ref).ranked[0] == "rbi:md:12938#0001"  # nothing else asked: its first
+    ref, coming = "RBI/DOR/2025-26/347", more_to_come()  # the same where it is not in force yet
+    notes = ask(f"{ref} footnotes inserted vide amendment directions with effect from", g=coming)
+    assert notes.ranked_upcoming[0] == "rbi:md:12957#0002"
+    assert ask(ref, g=coming).ranked_upcoming[0] == "rbi:md:12957#0001"
 
 
 def test_a_pinned_document_is_kept_for_any_kind_of_firm():
@@ -646,6 +650,15 @@ def test_the_top_hit_of_each_list_shows_one_document_it_refers_to():
     alone = Graph(dataclasses.replace(snapshot(), edges=[*snapshot().edges, other]))
     (link,) = [a for a in ask(TICKET, g=alone).upcoming[0].attached if a.kind == "refers_to"]
     assert (link.doc_id, link.chunk_id) == ("rbi:nt:12835", None)  # we hold no text of it
+
+
+def test_a_link_to_a_whole_document_shows_its_best_passage():
+    g = with_edges(constructed_edge("REFERS_TO", "rbi:md:12951/0010", "rbi:md:12938", None))
+    for more, best in (("", "rbi:md:12938#0001"),
+                       (" and haircut for different holding periods", "rbi:md:12938#0002")):
+        top = ask(TICKET + more, g=g).in_force[0]
+        assert top.chunk_id == "rbi:md:12951#0001"
+        assert [a.chunk_id for a in top.attached if a.kind == "refers_to"] == [best]
 
 
 def test_a_passage_does_not_refer_to_itself():

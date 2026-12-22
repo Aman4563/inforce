@@ -429,7 +429,7 @@ DROPPED = {
     "md12957": {"contents": 53, "previous_versions": 1, "signature": 1, "contact": 0, "image": 0},
     "md12799": {"contents": 5, "previous_versions": 0, "signature": 2, "contact": 0, "image": 0},
     "md12938": {"contents": 14, "previous_versions": 1, "signature": 1, "contact": 0, "image": 1},
-    "n13755": {"contents": 0, "previous_versions": 0, "signature": 1, "contact": 0, "image": 0},
+    "n13755": {"contents": 0, "previous_versions": 0, "signature": 0, "contact": 0, "image": 0},
     "n13778": {"contents": 0, "previous_versions": 0, "signature": 2, "contact": 0, "image": 0},
 }
 
@@ -927,7 +927,7 @@ MUTATIONS = {
     "cells swapped": ("md12799", _row(1, lambda c: [c[1], c[0], *c[2:]])),
     "empty cell dropped": ("md12938", _row(4, lambda c: c[1:])),
     "contents row kept": ("md12951", _keep_contents_row),
-    "drop not recorded": ("n13755", _forget_drop),
+    "drop not recorded": ("md12951", _forget_drop),
 }
 
 
