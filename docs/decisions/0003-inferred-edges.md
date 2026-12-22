@@ -139,7 +139,7 @@ Four cases are reported for review rather than turned into edges:
 
 Over the seven, 65 rows became REPEALS edges, all verified.
 
-12896 has two more repeal paragraphs that are not handled. Para 20 repeals a named circular "except only in relation to" some cases. Para 21 repeals "the circulars listed in Annexure-3", a list that sits in an annex. Both stay as unresolved repeals in the build report.
+12896 has two more repeal paragraphs that are not handled. Para 20 repeals a named circular "except only in relation to" some cases. Para 21 repeals "the circulars listed in Annexure-3", a list that sits in an annex. Both are reported as unresolved in the build report. So are the lists in annexes of 12898, 13751 and 12848 ("List of circulars / directions that are repealed"), which are not read as repeals yet: until they are, or the owner adds them, circulars on them can read as in force.
 
 ## Reviewed edges whose evidence moved
 

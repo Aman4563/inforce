@@ -194,3 +194,22 @@ def test_a_circular_that_encloses_notifications_is_repealed_whole():
     doc = parse("n224")
     circular = "26 | DNBS(PD)CC.No.92/03.02.089/2006-07 | April 24, 2007 | Ceiling on interest"
     assert bundle_scope(circular, doc) is None
+
+
+@pytest.mark.parametrize(("sentence", "kinds"), [
+    # the wording of 12896 para 20, 13751 and 12848, on md13374's page
+    (("The circular DPSS.CO.OSD.No.1381/06.08.001/2010-2011 dated December 20, 2010 is hereby "
+     "repealed except only in relation to an existing PA - O."), ["repeals_conditional"]),
+    ("The list of circulars / directions that are repealed are listed below.", ["repeals"]),
+    ("Annex III: List of circulars to be repealed with the issuance of these Directions",
+     ["repeals"]),
+    ("any such penalty may be imposed as if those directions had not been repealed.", []),
+])
+def test_a_repeal_in_other_words_is_reported_not_dropped(sentence, kinds):
+    doc = parse("md13374")
+    paras = [dataclasses.replace(p, text=sentence, links=[]) if "following circulars" in p.text
+             else p for p in doc.paragraphs if p.kind != "table_row"]
+    snap = Snapshot(docs=[dataclasses.replace(doc, paragraphs=paras)])
+    x = extract(snap, [])
+    assert not by(x.edges, type="REPEALS")
+    assert [u["kind"] for u in x.unresolved if u["text"] == sentence] == kinds

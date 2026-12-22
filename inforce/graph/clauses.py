@@ -10,6 +10,9 @@ from inforce.models import Doc, Paragraph
 from inforce.refs import canonical_ref, find_ref_spans
 
 _STAND_REPEALED = re.compile(r"\bstands?\s+repealed\b", re.IGNORECASE)
+# Other wordings of a repeal. They are reported, never read as an edge. "Had not been
+# repealed", in every savings clause, is not one.
+OTHER_REPEAL = re.compile(r"\b(?:is|are|to\s+be)\s+(?:hereby\s+)?repealed\b", re.IGNORECASE)
 _EXISTING = re.compile(r"\bexisting\b", re.IGNORECASE)
 RELATING = re.compile(
     r"\bexisting\b.*?\brelating\s+to\s+(?P<subject>.+?),?\s+stands?\s+repealed\b",

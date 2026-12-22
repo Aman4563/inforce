@@ -40,6 +40,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from inforce.graph.clauses import (
+    OTHER_REPEAL,
     RELATING,
     SUPERSEDE,
     SUPERSEDED_BY_THIS,
@@ -328,6 +329,11 @@ class _DocPass:
             for a, b in sentences(p.text):
                 span = repeal_span(p.text, a, b)
                 if span is None:
+                    if (OTHER_REPEAL.search(p.text, a, b) and not self._opens_list(p, a, b)
+                            and self.doc.doc_id != WITHDRAWAL_NOTICE):
+                        limited = repeal_exception(p.text[a:b]) is not None
+                        self.unresolved("repeals_conditional" if limited else "repeals", p,
+                                        p.text[a:b])
                     continue
                 if names_in(p, self.doc, self.own, *span):
                     # "Paragraph 4 of circular X stands repealed" leaves X in force, and
