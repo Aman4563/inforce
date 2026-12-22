@@ -15,12 +15,12 @@ FIX = Path(__file__).parent / "fixtures" / "rbi"
 WS = re.compile(r"[\t\n\v\f\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]")
 
 
-def test_cases_file_covers_the_brief():
+def test_cases_file_covers_the_required_characters():
     assert len(CASES) >= 20
     inputs = "".join(c["input"] for c in CASES)
     for needed in ["\u2018", "\u201c", "\u2013", "\u2014", "\xa0", "\r\n", "\u200b", "\ufb01"]:
         assert needed in inputs, repr(needed)
-    # fix round 1: soft hyphen, bidi marks and isolates, reversed primes
+    # invisible characters and the rarer primes: soft hyphen, bidi marks and isolates, reversed primes
     for needed in ["\xad", "\u200e", "\u200f", "\u202a", "\u2066", "\u2069", "\u2035", "\u2036"]:
         assert needed in inputs, repr(needed)
     assert any(c["input"] == c["expected"] == "₹1 crore" for c in CASES)
@@ -33,7 +33,7 @@ def test_normalize_cases(case):
 
 
 def _check_map(s: str) -> None:
-    """M21's property: one implementation, valid source characters, monotone map."""
+    """The map's contract: one implementation, valid source characters, monotone map."""
     norm, m = normalize_with_map(s)
     assert norm == normalize(s)
     assert len(m) == len(norm)

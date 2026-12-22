@@ -1,10 +1,10 @@
 """The design's CI test over a snapshot: every chunk is a verbatim substring of its document's
 text, and each document's text equals its paragraphs joined by "\\n".
 
-This is a structural test (pre-flight H1): Doc.text is defined as that join, so it cannot catch
-a parser that drops or alters words. The check against the source pages is
-tests/ingest/test_rbi_pages.py::test_paragraphs_in_source (both ways), which is the M3
-acceptance. What this test adds is that the stored paragraph offsets in paragraphs.jsonl agree
+This is a structural test: Doc.text is defined as that join, so it cannot catch a parser that
+drops or alters words. The check against the source pages is
+tests/ingest/test_rbi_pages.py::test_paragraphs_in_source (both ways), which is the parser's
+acceptance test. What this test adds is that the stored paragraph offsets in paragraphs.jsonl agree
 with the joined text, and that the chunker's slices hold on the snapshot as stored.
 
 It runs on a snapshot written from the six golden documents, and on the committed corpus
@@ -75,7 +75,7 @@ def test_snapshot_verbatim(tok):
     if not (COMMITTED / "docs.jsonl").exists():
         pytest.skip(
             "no committed corpus snapshot yet: data/snapshot/rbi is written by `inforce parse` "
-            "after the M2 corpus fetch, which is parked for the owner (Task 8 step 6)"
+            "after the full corpus fetch, which waits for the owner's decision"
         )
     assert check_snapshot(COMMITTED, tok) > 0
 

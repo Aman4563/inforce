@@ -7,8 +7,8 @@ chunks), and the chunk text in bytes, raw and gzip -9. Two text measures are giv
 - ``chunk_text_mb``: the UTF-8 bytes of the chunk texts (2,572,667 bytes for the spike's 1,717
   research chunks); its gzip is over the texts joined by newlines;
 - ``chunks_json_mb``: the spike's ``chunks.json`` layout (``id``, ``doc_id``, ``text``,
-  ``tokens``): 2,734,799 bytes for the spike, and 706,208 gzip, the figure the G1 download cap
-  counted.
+  ``tokens``): 2,734,799 bytes for the spike, and 706,208 gzip, the figure the browser spike's
+  download cap counted.
 
 The chunker's rules are re-checked on whatever is measured: ``split_paragraphs`` counts the
 paragraphs that span more than one chunk (only those over the limit, with their headings, should),
@@ -24,7 +24,7 @@ Estimates, computed rather than measured, carry ``_estimate`` in their names:
   embedder tokens, not ColBERT tokens: on the spike's chunks the bge tokenizer gave 539,968
   against ColBERT's 500,465, so it runs high.
 
-MB is 1,000,000 bytes, as in the G1 cap.
+MB is 1,000,000 bytes, as in the browser spike's download cap.
 """
 
 from __future__ import annotations

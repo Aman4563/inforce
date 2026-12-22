@@ -1,8 +1,8 @@
 """The verbatim snapshot: what `inforce parse` writes and every later step reads.
 
 ``data/snapshot/rbi/`` holds ``docs.jsonl`` (documents without their paragraphs) and
-``paragraphs.jsonl``: sorted keys, rows sorted by id, LF line ends, UTF-8. Task 9 adds stubs,
-edges and lists. ``to_sqlite`` builds a rebuildable query copy (gitignored).
+``paragraphs.jsonl``: sorted keys, rows sorted by id, LF line ends, UTF-8. The graph
+build will add stubs, edges and lists. ``to_sqlite`` builds a rebuildable query copy (gitignored).
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ SQLITE_PATH = Path("data/inforce.sqlite")
 @dataclass
 class Snapshot:
     docs: list[Doc] = field(default_factory=list)
-    stubs: list[Any] = field(default_factory=list)  # Stub, from Task 9
-    edges: list[Any] = field(default_factory=list)  # Edge, from Task 9
+    stubs: list[Any] = field(default_factory=list)  # Stub, once the graph is built
+    edges: list[Any] = field(default_factory=list)  # Edge, once the graph is built
     lists: list[ListSnapshot] = field(default_factory=list)
 
     def doc(self, doc_id: str) -> Doc:

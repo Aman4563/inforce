@@ -434,8 +434,8 @@ def test_no_contact_details(name):
 
 
 def test_contact_predicate():
-    # Controller ruling (fix round 1): an institutional @rbi.org.in address is not a contact
-    # detail; personal addresses and phone numbers are. Real md13590 text (para 45):
+    # An institutional @rbi.org.in address is not personal data, so it is kept; personal
+    # addresses and phone numbers are contact details and are dropped. Real md13590 text (para 45):
     assert not has_contact("furnished through e-mail ( fmgconbfc@rbi.org.in ) only")
     assert not has_contact("write to FMGCONBFC@RBI.ORG.IN")
     assert has_contact("write to officer@example.com")
@@ -486,7 +486,7 @@ def test_personal_address_is_dropped():
     assert "officer@example.com" not in result.doc.text
 
 
-# ------------------------------------------------------------------ H1: text is in the source
+# ------------------------------------------------------------------ text is in the source
 #
 # An independent reading of the page, with no parser code: the main region split into
 # segments at block elements and <br>, in page order. The parser's kept paragraphs and
@@ -824,7 +824,7 @@ def raw_pages() -> list[Path]:
 def test_paragraphs_in_source_raw():
     pages = raw_pages()
     if not pages:
-        pytest.skip("data/raw holds no document pages yet (the M2 full run is parked)")
+        pytest.skip("data/raw holds no document pages yet (the full fetch has not run)")
     for path in pages:
         kind, ident = path.stem.split("_")[1:3]
         url = (MD_URL if kind == "md" else NT_URL).format(id=ident)

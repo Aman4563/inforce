@@ -1,1 +1,1 @@
-"""Retrieval index: chunks of the verbatim snapshot (Task 8), BM25 and dense (later tasks)."""
+"""Retrieval index: chunks of the verbatim snapshot; BM25 and dense indexes come later."""
