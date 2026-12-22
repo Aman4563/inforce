@@ -291,6 +291,13 @@ def test_effective_is_the_first_commencement_clause():
     assert effective_date(md13751) is None
     assert effective_date(n13755) == date(2027, 4, 1)
     assert effective_date(["no commencement clause"]) is None
+    # nt:12300, md:12616; and a scope sentence that is no commencement
+    assert effective_date(["(b) These Directions shall be effective from July 01, 2022."]
+                          ) == date(2022, 7, 1)
+    assert effective_date(["These Directions shall be applicable from April 01, 2024."]
+                          ) == date(2024, 4, 1)
+    assert effective_date(["These Directions shall be applicable to every NBFC.",
+                           "They shall come into force from July 1, 2026."]) == date(2026, 7, 1)
 
 
 def test_table_caption_is_kept():
