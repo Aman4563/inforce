@@ -92,9 +92,12 @@ Both runs reported `"g2": "H1"`. That value is wrong; see below.
 
 ## Repealed Directions: HTML or stubs
 
-All 169 repealed Directions were served as HTML pages; none became a stub. A page being served does not mean it carries the Direction's text: for 27 of the 169, the page has fewer than 500 words of its own (the smallest has 12). Each of those 27 pages links a PDF, which is not fetched.
+All 169 repealed Directions were served as HTML pages, so the fetch itself made none a stub. A page being served does not mean it carries the Direction's text: for 27 of the 169, the page has fewer than 500 words of its own (the smallest has 12). Each of those 27 pages links a PDF, which is not fetched.
 
-The 500-word rule decides G2 only, and G2 looks at two pages. One of the 27 is `rbi:nt:12550`, treated as below. The other 26 are kept and quoted as they are, not turned into stubs: some are complete short letters. They were not checked one by one.
+The 500-word rule decides G2 only, and G2 looks at two pages. What can be quoted depends on whether a page has text beyond its title:
+
+- **Stubs: seven pages.** `rbi:nt:12550` (see "Gate G2" below) and six pages that hold only a title and a PDF link, 12 to 21 words each: `rbi:nt:2671`, `rbi:nt:2963`, `rbi:nt:2964`, `rbi:nt:2966`, `rbi:nt:2967` and `rbi:nt:3002`. A stub is listed with its status and link, and is never quoted. Until RBI permits links to its pages, the reference stands in for the link (see `docs/DATA_TERMS.md`).
+- **Quoted: the other 20.** They have text of their own, and some are complete short letters. They were not checked one by one.
 
 ## Gate G2
 
@@ -105,14 +108,14 @@ The 500-word rule decides G2 only, and G2 looks at two pages. One of the 27 is `
 | `rbi:nt:12848` (Digital Lending Directions, 2025) | 6,386 | yes |
 | `rbi:nt:12550` (NBFC Scale Based Regulation Directions, 2023) | 280 | no |
 
-The HTML page for `rbi:nt:12550` holds the title, the update dates and the opening paragraph. The HTML has no chapters; the PDF was not fetched. So what is served is to be indexed, and `rbi:nt:12550` is to be treated as a title stub. The indexing step has to apply this: the fetch report still lists the page under `repealed_html`. **For the owner:** answers cannot quote the text of the 2023 Scale Based Regulation Direction from this corpus.
+The HTML page for `rbi:nt:12550` holds the title, the update dates and the opening paragraph. The HTML has no chapters; the PDF was not fetched. So every page with text is to be indexed, and `rbi:nt:12550` is to be treated as a stub. The indexing step has to apply this: the fetch report still lists the page under `repealed_html`. **For the owner:** answers cannot quote the text of the 2023 Scale Based Regulation Direction from this corpus.
 
 **Why the runs reported H1.** A notification page keeps a year-and-month "Archives" menu inside its main region, and the word count included it. That menu alone is over 500 words, so no page could fail the 500-word test (`rbi:nt:12550` counted 821). The count now leaves the menu out (`main_text` in `inforce/ingest/http.py`). The figures above were recomputed offline with the corrected code from the pages the second run held; no further request was made.
 
 **The rule** (`g2_outcome` in `inforce/ingest/fetch.py`). A page counts as served only if it comes back as an HTML page (status `ok` or `not_modified`, not a challenge) and its own text (the main region without the archive menu) has at least 500 words.
-- **H1:** both pages are served. The full text of every repealed Direction that is served is indexed, labelled with its status.
-- **H1-partial:** exactly one is served. What is served is indexed, the other becomes a title stub, and the owner is told.
-- **H0:** neither is served. Repealed Directions are kept as title stubs only, and the owner is told.
+- **H1:** both pages are served. The full text of every repealed Direction whose page has text is indexed, labelled with its status; a page with only a title is a stub.
+- **H1-partial:** exactly one is served. Every page with text is indexed, the other G2 page and any page with only a title become stubs (listed with status and link, never quoted), and the owner is told.
+- **H0:** neither is served. Repealed Directions are kept as stubs only, and the owner is told.
 - **Undecided:** either page was not selected, or its fetch failed. A failed request says nothing about whether the page is served.
 
 ## Known limit: a resumed run starts over
