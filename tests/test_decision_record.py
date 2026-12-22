@@ -1,4 +1,6 @@
-"""The generated block of the G1 decision record (inforce.decision_record)."""
+"""The generated block of the browser-spike decision record (gate G1; inforce.decision_record).
+
+S2 is the reranker gate; R30 its depth-30 option."""
 
 import json
 from pathlib import Path

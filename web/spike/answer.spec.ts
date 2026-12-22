@@ -1,5 +1,5 @@
 /**
- * Runs the on-device answer spike (G1 S4, WebGPU only) in Chrome and writes an `answers` section
+ * Runs the on-device answer spike (gate S4, WebGPU only) in Chrome and writes an `answers` section
  * into the results JSON (other sections are kept).
  *
  *   cd web && npx playwright test spike/answer.spec.ts --project=spike-chrome
@@ -25,7 +25,7 @@
  * - SPIKE_OUT (default ../docs/decisions/0001-browser-spike.json).
  * - ANSWER_OUTPUTS_DIR (default ../data/cache/spike-answers, gitignored): the models' full outputs
  *   go to <dir>/<invocation_id>.json. The results JSON keeps only each output's sha256 and length,
- *   since outputs quote (and sometimes alter) RBI text.
+ *   since outputs quote (and sometimes alter) RBI text, which must not be published altered.
  */
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -171,7 +171,7 @@ test("on-device answer models on WebGPU", async () => {
       total: "wall clock in the page from the request to the end of the stream",
       bytes: "response body bytes of every non-localhost request during the cold step, from Playwright's network events",
       load_rule: `before the warm load and each question the page waits up to ${BLOCK_WAIT_S} s for load1 < ${LOAD_MAX}; load_flag when load1 >= ${LOAD_MAX}`,
-      statistic: "S4 is judged on the p50 of the timed questions",
+      statistic: "S4 (the on-device answers gate) is judged on the p50 of the timed questions",
       quotes:
         "diagnostics for the answer verifier, not G1 criteria; cited chunk ids are looked up without their square brackets. quotes_verbatim: the quote is an exact substring of the chunk its claim cites; quotes_verbatim_any: of any of the question's 6 chunks; quotes_loose: of any of them after NFKC, plain quotes and dashes and collapsed whitespace on both sides (the rest were altered)",
       outputs: "each output is replaced by output_sha256 (SHA-256 of its UTF-8 bytes) and output_len (Unicode code points); the full outputs are kept outside the repo",

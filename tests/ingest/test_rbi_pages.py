@@ -692,7 +692,15 @@ def assert_in_source(result, html: str) -> None:
 
 # md12958 (not a golden) holds the long paragraph the chunker tests split
 MD12958 = PageTarget("rbi:md:12958", MD_URL.format(id=12958), "md_current", ["nbfc"])
-SOURCE_TARGETS = {**TARGETS, "md13590": MD13590, "md12958": MD12958}
+# the graph fixtures: the mass-withdrawal notice, the SBR repeal clause, and md12616's
+# supersede sentences that name no document
+N13170 = PageTarget("rbi:nt:13170", NT_URL.format(id=13170), "pinned", [])
+MD12965 = PageTarget("rbi:md:12965", MD_URL.format(id=12965), "md_current", ["nbfc"])
+MD12616 = PageTarget("rbi:md:12616", MD_URL.format(id=12616), "md_current", [])
+SOURCE_TARGETS = {
+    **TARGETS, "md13590": MD13590, "md12958": MD12958, "n13170": N13170, "md12965": MD12965,
+    "md12616": MD12616,
+}
 
 
 @pytest.mark.parametrize("name", list(SOURCE_TARGETS))

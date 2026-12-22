@@ -36,7 +36,7 @@ ALLOWED_LICENSES = {"mit", "apache-2.0"}
 TRANSFORMERS_JS_TYPES = {"bert", "modernbert"}
 TOKENIZER = ["tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"]
 
-# Per-backend file (only WebGPU uses it): only the reranker also pins an fp16
+# Per-backend file: only the reranker also pins an fp16
 # ONNX file of the same revision under "webgpu". The app loads it on WebGPU when the adapter reports
 # shader-f16 and the pinned q8 file otherwise (WASM, or WebGPU without shader-f16). The pinned q8
 # reranker is dynamically quantized (MatMulInteger) and takes 2.4 s for 30 pairs on WebGPU against
@@ -260,7 +260,8 @@ WEBLLM_VERSION = "0.2.89"
 WEBLLM_LIB_REPO = "https://github.com/mlc-ai/binary-mlc-llm-libs.git"
 WEBLLM_LIB_RAW = "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs"
 WEBLLM_LIB_DIR = "web-llm-models/v0_2_87/base"
-# Opt-in downloads behind a consent click: Llama 3.2's community licence is allowed here.
+# Opt-in downloads behind a consent click: Llama 3.2's community licence is allowed here, since a
+# visitor accepts it before anything is downloaded.
 LLM_ALLOWED_LICENSES = {"mit", "apache-2.0", "llama3.2"}
 # Attribution the Llama 3.2 Community License asks for (sections 1.b.i and 1.b.iii), copied
 # verbatim from the licence text at LLAMA32_LICENSE_URL (sha256 LLAMA32_LICENSE_SHA256).

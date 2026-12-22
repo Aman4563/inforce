@@ -11,7 +11,7 @@
    "total": "wall clock in the page from the request to the end of the stream",
    "bytes": "response body bytes of every non-localhost request during the cold step, from Playwright's network events",
    "load_rule": "before the warm load and each question the page waits up to 90 s for load1 < 4; load_flag when load1 >= 4",
-   "statistic": "S4 is judged on the p50 of the timed questions",
+   "statistic": "S4 (the on-device answers gate) is judged on the p50 of the timed questions",
    "quotes": "diagnostics for the answer verifier, not G1 criteria; cited chunk ids are looked up without their square brackets. quotes_verbatim: the quote is an exact substring of the chunk its claim cites; quotes_verbatim_any: of any of the question's 6 chunks; quotes_loose: of any of them after NFKC, plain quotes and dashes and collapsed whitespace on both sides (the rest were altered). Recomputed offline in the second pass from the outputs (the first run looked the cited id up with its brackets)",
    "outputs": "each output is replaced by output_sha256 (SHA-256 of its UTF-8 bytes) and output_len (Unicode code points); the full outputs are kept outside the repo"
   },

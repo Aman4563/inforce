@@ -1,8 +1,11 @@
 """The verbatim snapshot: what `inforce parse` writes and every later step reads.
 
 ``data/snapshot/rbi/`` holds ``docs.jsonl`` (documents without their paragraphs) and
-``paragraphs.jsonl``: sorted keys, rows sorted by id, LF line ends, UTF-8. The graph
-build will add stubs, edges and lists. ``to_sqlite`` builds a rebuildable query copy (gitignored).
+``paragraphs.jsonl``, written by ``inforce parse``, and the graph: ``stubs.jsonl``,
+``lists.jsonl`` and ``edges.jsonl``, written only by ``inforce graph build``. Every file has
+sorted keys, rows sorted by id, LF line ends and UTF-8. ``write_snapshot`` never touches the
+graph files, so a re-parse keeps the edges the owner has reviewed.
+``to_sqlite`` builds a rebuildable query copy (gitignored).
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from inforce.models import Doc, ListSnapshot, Paragraph
+from inforce.models import Doc, Edge, ListSnapshot, Paragraph, Stub
 
 if TYPE_CHECKING:
     from inforce.config import Sources
@@ -29,8 +32,8 @@ SQLITE_PATH = Path("data/inforce.sqlite")
 @dataclass
 class Snapshot:
     docs: list[Doc] = field(default_factory=list)
-    stubs: list[Any] = field(default_factory=list)  # Stub, once the graph is built
-    edges: list[Any] = field(default_factory=list)  # Edge, once the graph is built
+    stubs: list[Stub] = field(default_factory=list)
+    edges: list[Edge] = field(default_factory=list)
     lists: list[ListSnapshot] = field(default_factory=list)
 
     def doc(self, doc_id: str) -> Doc:
@@ -52,20 +55,10 @@ def _jsonl(rows: Iterable[dict[str, Any]]) -> bytes:
     return ("\n".join(lines) + "\n" if lines else "").encode("utf-8")
 
 
-def write_snapshot(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
-    """Write docs.jsonl and paragraphs.jsonl atomically: both files are serialised and
-    written to temporary files in the same folder first, then each is renamed over the
-    old one. A failure before the renames leaves the old snapshot untouched."""
-    out = Path(dir)
+def _write_files(out: Path, data: dict[str, bytes]) -> None:
+    """Write each file to a temporary file in ``out`` first, then rename each over the old
+    one. A failure before the renames leaves the old files untouched."""
     out.mkdir(parents=True, exist_ok=True)
-    docs = sorted(snap.docs, key=lambda d: d.doc_id)
-    paras = sorted(
-        (p for d in docs for p in d.paragraphs), key=lambda p: (p.doc_id, p.ordinal)
-    )
-    data = {
-        "docs.jsonl": _jsonl(d.to_dict(paragraphs=False) for d in docs),
-        "paragraphs.jsonl": _jsonl(p.to_dict() for p in paras),
-    }
     temps: dict[str, str] = {}
     try:
         for name, body in data.items():
@@ -79,6 +72,48 @@ def write_snapshot(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
     finally:
         for tmp in temps.values():
             Path(tmp).unlink(missing_ok=True)
+
+
+def write_snapshot(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
+    """Write docs.jsonl and paragraphs.jsonl atomically (the graph files are left alone)."""
+    docs = sorted(snap.docs, key=lambda d: d.doc_id)
+    paras = sorted(
+        (p for d in docs for p in d.paragraphs), key=lambda p: (p.doc_id, p.ordinal)
+    )
+    _write_files(
+        Path(dir),
+        {
+            "docs.jsonl": _jsonl(d.to_dict(paragraphs=False) for d in docs),
+            "paragraphs.jsonl": _jsonl(p.to_dict() for p in paras),
+        },
+    )
+
+
+GRAPH_FILES = ("stubs.jsonl", "lists.jsonl", "edges.jsonl")
+
+
+def write_graph(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
+    """Write stubs.jsonl, lists.jsonl and edges.jsonl atomically. Lists must be in their
+    evidence form (no parsed ``rows``; see ``ListSnapshot``)."""
+    for name, items, key in (
+        ("stubs", snap.stubs, "doc_id"),
+        ("lists", snap.lists, "list_id"),
+        ("edges", snap.edges, "edge_id"),
+    ):
+        ids = [getattr(x, key) for x in items]
+        if len(ids) != len(set(ids)):
+            raise ValueError(f"{name}: duplicate {key}")
+    stubs = sorted(snap.stubs, key=lambda s: s.doc_id)
+    lists = sorted(snap.lists, key=lambda x: x.list_id)
+    edges = sorted(snap.edges, key=lambda e: e.edge_id)
+    _write_files(
+        Path(dir),
+        {
+            "stubs.jsonl": _jsonl(s.to_dict() for s in stubs),
+            "lists.jsonl": _jsonl(x.to_dict() for x in lists),
+            "edges.jsonl": _jsonl(e.to_dict() for e in edges),
+        },
+    )
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -98,7 +133,16 @@ def read_snapshot(dir: str | Path = SNAPSHOT_DIR) -> Snapshot:
         docs.append(Doc.from_dict(row, paragraphs=paras))
     if by_doc:
         raise ValueError(f"paragraphs without a document: {sorted(by_doc)[:5]}")
-    return Snapshot(docs=docs)
+
+    def optional(name: str) -> list[dict[str, Any]]:
+        return _read_jsonl(src / name) if (src / name).exists() else []
+
+    return Snapshot(
+        docs=docs,
+        stubs=[Stub.from_dict(r) for r in optional("stubs.jsonl")],
+        edges=[Edge.from_dict(r) for r in optional("edges.jsonl")],
+        lists=[ListSnapshot.from_dict(r) for r in optional("lists.jsonl")],
+    )
 
 
 _SCHEMA = """

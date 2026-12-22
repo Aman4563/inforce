@@ -291,7 +291,7 @@ def test_blocked_is_an_exception_with_url():
     assert isinstance(err, Exception)
 
 
-# ---- pacing across hosts and redirect hops, RSS guard, _is_rss --------
+# ---- pacing across hosts and redirect hops, RSS guard, _is_rss --------------------------
 
 RSS_URL = "https://rbi.org.in/notifications_rss.xml"
 RSS_BODY = b"<?xml version='1.0'?><rss><channel><item><title>T</title></item></channel></rss>"
@@ -412,7 +412,7 @@ def test_main_region_wins_over_content_area():
     assert content_sha256(page) == content_sha256(other)
 
 
-# ---- _is_rss needs a whole tag name; guard_rss needs UTF-8 ------------------
+# ---- _is_rss needs a whole tag name; guard_rss needs UTF-8 -------------------------------
 
 
 @pytest.mark.parametrize(

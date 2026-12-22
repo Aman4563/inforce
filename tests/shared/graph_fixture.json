@@ -1,0 +1,1380 @@
+{
+  "description": "The graph that 'inforce graph build' makes from the committed RBI fixture pages and listings (tests/fixtures/rbi), the input of every case in status_cases.json. 'docs' are the held documents without their text; 'para_ids' lists each document's paragraphs in order (a paragraph id is '<doc_id>/<ordinal:04d>'). 'stubs' are nodes for documents not held: withdrawn-list rows, linked pages and refs that resolve to nothing held. 'edges' are every extracted edge, verified against its evidence; 'src' is the acting or newer node and 'dst' the affected or older one. Dates are ISO YYYY-MM-DD. Lists are sorted by id.",
+  "docs": [
+    {
+      "doc_id": "rbi:md:12799",
+      "effective": "2025-04-01",
+      "entity_types": [],
+      "issued": "2025-03-24",
+      "kind": "md",
+      "listed_status": "current",
+      "para_ids": [
+        "rbi:md:12799/0001",
+        "rbi:md:12799/0002",
+        "rbi:md:12799/0003",
+        "rbi:md:12799/0004",
+        "rbi:md:12799/0005",
+        "rbi:md:12799/0006",
+        "rbi:md:12799/0007",
+        "rbi:md:12799/0008",
+        "rbi:md:12799/0009",
+        "rbi:md:12799/0010",
+        "rbi:md:12799/0011",
+        "rbi:md:12799/0012",
+        "rbi:md:12799/0013",
+        "rbi:md:12799/0014",
+        "rbi:md:12799/0015",
+        "rbi:md:12799/0016",
+        "rbi:md:12799/0017",
+        "rbi:md:12799/0018",
+        "rbi:md:12799/0019",
+        "rbi:md:12799/0020",
+        "rbi:md:12799/0021",
+        "rbi:md:12799/0022",
+        "rbi:md:12799/0023",
+        "rbi:md:12799/0024",
+        "rbi:md:12799/0025",
+        "rbi:md:12799/0026",
+        "rbi:md:12799/0027"
+      ],
+      "parent_ids": [],
+      "rbi_id": 12799,
+      "refs": [
+        "RBI/FIDD/2024-25/128",
+        "Master Directions FIDD.CO.PSD.BC.13/04.09.001/2024-25"
+      ],
+      "title": "Master Directions - Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2025 (Updated as on September 11, 2026)",
+      "version_date": "2026-09-11"
+    },
+    {
+      "doc_id": "rbi:md:12938",
+      "effective": null,
+      "entity_types": [],
+      "issued": "2025-11-28",
+      "kind": "md",
+      "listed_status": "current",
+      "para_ids": [
+        "rbi:md:12938/0001",
+        "rbi:md:12938/0002",
+        "rbi:md:12938/0003",
+        "rbi:md:12938/0004",
+        "rbi:md:12938/0005",
+        "rbi:md:12938/0006",
+        "rbi:md:12938/0007",
+        "rbi:md:12938/0008",
+        "rbi:md:12938/0009",
+        "rbi:md:12938/0010",
+        "rbi:md:12938/0011",
+        "rbi:md:12938/0012",
+        "rbi:md:12938/0013",
+        "rbi:md:12938/0014",
+        "rbi:md:12938/0015",
+        "rbi:md:12938/0016",
+        "rbi:md:12938/0017",
+        "rbi:md:12938/0018",
+        "rbi:md:12938/0019",
+        "rbi:md:12938/0020",
+        "rbi:md:12938/0021",
+        "rbi:md:12938/0022",
+        "rbi:md:12938/0023",
+        "rbi:md:12938/0024",
+        "rbi:md:12938/0025"
+      ],
+      "parent_ids": [],
+      "rbi_id": 12938,
+      "refs": [
+        "RBI/DOR/2025-26/366",
+        "DOR.FIN.REC.No.285/03-10-119/2025-26"
+      ],
+      "title": "Reserve Bank of India (Standalone Primary Dealers) Directions, 2025 (Updated as on March 10, 2026)",
+      "version_date": "2026-03-10"
+    },
+    {
+      "doc_id": "rbi:md:12951",
+      "effective": null,
+      "entity_types": [
+        "nbfc"
+      ],
+      "issued": "2025-11-28",
+      "kind": "md",
+      "listed_status": "current",
+      "para_ids": [
+        "rbi:md:12951/0001",
+        "rbi:md:12951/0002",
+        "rbi:md:12951/0003",
+        "rbi:md:12951/0004",
+        "rbi:md:12951/0005",
+        "rbi:md:12951/0006",
+        "rbi:md:12951/0007",
+        "rbi:md:12951/0008",
+        "rbi:md:12951/0009",
+        "rbi:md:12951/0010",
+        "rbi:md:12951/0011",
+        "rbi:md:12951/0012",
+        "rbi:md:12951/0013"
+      ],
+      "parent_ids": [],
+      "rbi_id": 12951,
+      "refs": [
+        "RBI/DOR/2025-26/353",
+        "DOR.STR.REC.272/21.04.177/2025-26"
+      ],
+      "title": "Reserve Bank of India (Non-Banking Financial Companies - Securitisation Transactions) Directions, 2025 (Updated as on July 01, 2026)",
+      "version_date": "2026-07-01"
+    },
+    {
+      "doc_id": "rbi:md:12957",
+      "effective": null,
+      "entity_types": [
+        "nbfc"
+      ],
+      "issued": "2025-11-28",
+      "kind": "md",
+      "listed_status": "current",
+      "para_ids": [
+        "rbi:md:12957/0001",
+        "rbi:md:12957/0002",
+        "rbi:md:12957/0003",
+        "rbi:md:12957/0004",
+        "rbi:md:12957/0005",
+        "rbi:md:12957/0006",
+        "rbi:md:12957/0007",
+        "rbi:md:12957/0008",
+        "rbi:md:12957/0009",
+        "rbi:md:12957/0010",
+        "rbi:md:12957/0011",
+        "rbi:md:12957/0012",
+        "rbi:md:12957/0013",
+        "rbi:md:12957/0014",
+        "rbi:md:12957/0015",
+        "rbi:md:12957/0016",
+        "rbi:md:12957/0017"
+      ],
+      "parent_ids": [],
+      "rbi_id": 12957,
+      "refs": [
+        "RBI/DOR/2025-26/347",
+        "DOR.CRE.REC.No.266/07-01-008/2025-26"
+      ],
+      "title": "Reserve Bank of India (Non-Banking Financial Companies - Credit Facilities) Directions, 2025 (updated as on July 15, 2026)",
+      "version_date": "2026-07-15"
+    },
+    {
+      "doc_id": "rbi:md:12965",
+      "effective": null,
+      "entity_types": [
+        "nbfc"
+      ],
+      "issued": "2025-11-28",
+      "kind": "md",
+      "listed_status": "current",
+      "para_ids": [
+        "rbi:md:12965/0001",
+        "rbi:md:12965/0002",
+        "rbi:md:12965/0003",
+        "rbi:md:12965/0004",
+        "rbi:md:12965/0005",
+        "rbi:md:12965/0006"
+      ],
+      "parent_ids": [],
+      "rbi_id": 12965,
+      "refs": [
+        "RBI/DOR/2025-26/339",
+        "DOR.FIN.REC.No.258/03.10.119/2025-26"
+      ],
+      "title": "Reserve Bank of India (Non-Banking Financial Companies - Registration, Exemptions and Framework for Scale Based Regulation) Directions, 2025 (Updated as on July 01, 2026)",
+      "version_date": "2026-07-01"
+    },
+    {
+      "doc_id": "rbi:nt:13170",
+      "effective": null,
+      "entity_types": [],
+      "issued": "2025-11-28",
+      "kind": "nt",
+      "listed_status": "current",
+      "para_ids": [
+        "rbi:nt:13170/0001",
+        "rbi:nt:13170/0002",
+        "rbi:nt:13170/0003",
+        "rbi:nt:13170/0004",
+        "rbi:nt:13170/0005",
+        "rbi:nt:13170/0006",
+        "rbi:nt:13170/0007"
+      ],
+      "parent_ids": [],
+      "rbi_id": 13170,
+      "refs": [
+        "RBI/2025-26/100",
+        "DOR.RRC.REC.302/33-01-010/2025-26"
+      ],
+      "title": "Consolidation of Regulations - Withdrawal of circulars",
+      "version_date": "2025-11-28"
+    },
+    {
+      "doc_id": "rbi:nt:13755",
+      "effective": "2027-04-01",
+      "entity_types": [
+        "nbfc"
+      ],
+      "issued": "2026-11-23",
+      "kind": "nt",
+      "listed_status": "current",
+      "para_ids": [
+        "rbi:nt:13755/0001",
+        "rbi:nt:13755/0002",
+        "rbi:nt:13755/0003",
+        "rbi:nt:13755/0004",
+        "rbi:nt:13755/0005",
+        "rbi:nt:13755/0006",
+        "rbi:nt:13755/0007",
+        "rbi:nt:13755/0008",
+        "rbi:nt:13755/0009",
+        "rbi:nt:13755/0010",
+        "rbi:nt:13755/0011",
+        "rbi:nt:13755/0012",
+        "rbi:nt:13755/0013",
+        "rbi:nt:13755/0014",
+        "rbi:nt:13755/0015"
+      ],
+      "parent_ids": [
+        "rbi:md:12951"
+      ],
+      "rbi_id": 13755,
+      "refs": [
+        "RBI/2026-27/306",
+        "DOR.STR.REC.258/21-04-177/2026-27"
+      ],
+      "title": "Reserve Bank of India (Non-Banking Financial Companies - Securitisation Transactions) Amendment Directions, 2026",
+      "version_date": "2026-11-23"
+    },
+    {
+      "doc_id": "rbi:nt:13778",
+      "effective": null,
+      "entity_types": [],
+      "issued": "2026-12-04",
+      "kind": "nt",
+      "listed_status": "current",
+      "para_ids": [
+        "rbi:nt:13778/0001",
+        "rbi:nt:13778/0002",
+        "rbi:nt:13778/0003",
+        "rbi:nt:13778/0004",
+        "rbi:nt:13778/0005",
+        "rbi:nt:13778/0006",
+        "rbi:nt:13778/0007",
+        "rbi:nt:13778/0008",
+        "rbi:nt:13778/0009",
+        "rbi:nt:13778/0010"
+      ],
+      "parent_ids": [],
+      "rbi_id": 13778,
+      "refs": [
+        "RBI/2026-27/325",
+        "A.P. (DIR Series) Circular No. 31"
+      ],
+      "title": "Reserve Bank of India (Non-resident Investment in Debt Instruments) Directions, 2026",
+      "version_date": "2026-12-04"
+    }
+  ],
+  "edges": [
+    {
+      "audience": null,
+      "dst": "rbi:nt:11564",
+      "edge_id": "027547c3266e9c4a",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_rra",
+        "quote": "CIRCULARS WITHDRAWN AS PER RECOMMENDATIONS OF RRA 2.0 | Real Time Gross Settlement (RTGS) System – Extension of Timings for Customer Transactions"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_rra",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:wd:722b709b8c41",
+      "edge_id": "032531be052dbf48",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_dos",
+        "quote": "Circulars Withdrawn by the Department of Supervision | Fair Practices Code for Lenders - Charging of Interest"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_dos",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:12848",
+      "edge_id": "1f9acd74bbc5fa54",
+      "effective": "2025-11-28",
+      "evidence": {
+        "doc_id": "rbi:nt:13170",
+        "quote": "9445 circulars listed in the Annex, which are either circulars whose instructions have been consolidated or circulars which have become obsolete / redundant, are withdrawn by the Reserve Bank with immediate effect and are hereby repealed."
+      },
+      "extractor": "withdrawn_notice",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:nt:13170",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:wd:b11806cb3c2c",
+      "edge_id": "2f1356fe6be53e7c",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_rra",
+        "quote": "CIRCULARS WITHDRAWN AS PER RECOMMENDATIONS OF RRA 2.0 | Introduction of a new type of semi-closed Prepaid Payment Instrument (PPI) – PPIs upto ₹10,000/- with loading only from bank account"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_rra",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:md:12765",
+      "edge_id": "2f26d7c5aa82eeaa",
+      "effective": "2026-12-04",
+      "evidence": {
+        "doc_id": "rbi:nt:13778",
+        "quote": "With the issue of these Directions, the existing Master Direction - Reserve Bank of India (Non-resident Investment in Debt Instruments) Directions, 2025 dated January 07, 2025 and the circulars / directions / guidelines consolidated therein, stand repealed."
+      },
+      "extractor": "repeals_named",
+      "observed": "2026-12-04",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:nt:13778",
+      "type": "REPEALS",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:12735",
+      "edge_id": "3c70db81144aa7c3",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_dos",
+        "quote": "Circulars Withdrawn by the Department of Supervision | Gold loans - Irregular practices observed in grant of loans against pledge of gold ornaments and jewellery"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_dos",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:13299",
+      "edge_id": "3e00e599d87d3a92",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_dor",
+        "quote": "Circulars Withdrawn by the Department of Regulation | Reserve Bank of India (Commercial Banks – Undertaking of Financial Services) – Amendment Directions, 2026"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_dor",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:ref:CO.FIDD.PCD.NO.S725/04.09.001/2022-23",
+      "edge_id": "4c62b2679e1e2a4e",
+      "effective": "2025-04-01",
+      "evidence": {
+        "doc_id": "rbi:md:12799",
+        "quote": "8 | CO.FIDD.PCD.No.S725/ 04.09.001/2022-23 | August 11, 2022 | Priority Sector Lending (PSL)-Target for Non-Corporate Farmers FY2022-23"
+      },
+      "extractor": "consolidates_appendix",
+      "observed": "2026-09-11",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12799",
+      "type": "CONSOLIDATES",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:md:12951/0010",
+      "edge_id": "50117bdba575fcdc",
+      "effective": "2027-04-01",
+      "evidence": {
+        "doc_id": "rbi:nt:13755",
+        "quote": "(1) Para 26 shall be substituted by the following, namely:"
+      },
+      "extractor": "amends_para",
+      "observed": "2026-11-23",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:nt:13755",
+      "type": "AMENDS",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:12030",
+      "edge_id": "51dcc73b9e5113ed",
+      "effective": "2025-11-28",
+      "evidence": {
+        "doc_id": "rbi:nt:13170",
+        "quote": "9445 circulars listed in the Annex, which are either circulars whose instructions have been consolidated or circulars which have become obsolete / redundant, are withdrawn by the Reserve Bank with immediate effect and are hereby repealed."
+      },
+      "extractor": "withdrawn_notice",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:nt:13170",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:wd:e1539aee063e",
+      "edge_id": "5bccfab390ce01c2",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_rra",
+        "quote": "CIRCULARS WITHDRAWN AS PER RECOMMENDATIONS OF RRA 2.0 | Amendment to Master Direction on Issuance and Operation of Prepaid Payment Instruments (PPIs)"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_rra",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:md:12951",
+      "edge_id": "5febb15657e13de0",
+      "effective": "2027-04-01",
+      "evidence": {
+        "doc_id": "rbi:nt:13755",
+        "quote": "(3) Paragraph 27A shall be inserted as below"
+      },
+      "extractor": "amends_para",
+      "observed": "2026-11-23",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:nt:13755",
+      "type": "AMENDS",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:12750",
+      "edge_id": "6017e922bd8186b6",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_dos",
+        "quote": "Circulars Withdrawn by the Department of Supervision | Inoperative Accounts / Unclaimed Deposits in banks"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_dos",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:ref:FIDD.CO.PLAN.BC.NO.15/04.09.01/2021-22",
+      "edge_id": "628f5d0c796da8a7",
+      "effective": "2025-04-01",
+      "evidence": {
+        "doc_id": "rbi:md:12799",
+        "quote": "10 | FIDD.CO.Plan.BC.No.15/04.09.01/2021-22 | October 8, 2021 | Priority Sector Lending- Banks' lending to NBFCs for on-lending - Extension of facility"
+      },
+      "extractor": "consolidates_appendix",
+      "observed": "2026-09-11",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12799",
+      "type": "CONSOLIDATES",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:md:10564",
+      "edge_id": "778f9ced85d09d36",
+      "effective": "2025-11-28",
+      "evidence": {
+        "doc_id": "rbi:nt:13170",
+        "quote": "9445 circulars listed in the Annex, which are either circulars whose instructions have been consolidated or circulars which have become obsolete / redundant, are withdrawn by the Reserve Bank with immediate effect and are hereby repealed."
+      },
+      "extractor": "withdrawn_notice",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:nt:13170",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:13297",
+      "edge_id": "8459162bd32ee67e",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_dor",
+        "quote": "Circulars Withdrawn by the Department of Regulation | Reserve Bank of India (Commercial Banks – Credit Facilities) Amendment Directions, 2026"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_dor",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:md:12951/0012",
+      "edge_id": "8ca2203338f9e84a",
+      "effective": "2027-04-01",
+      "evidence": {
+        "doc_id": "rbi:nt:13755",
+        "quote": "(2) Para 27 shall be substituted by the following, namely:"
+      },
+      "extractor": "amends_para",
+      "observed": "2026-11-23",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:nt:13755",
+      "type": "AMENDS",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:12769",
+      "edge_id": "8da34983822c5eb2",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_dos",
+        "quote": "Circulars Withdrawn by the Department of Supervision | Coverage of customers under the nomination facility"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_dos",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:12836",
+      "edge_id": "959c66dcc1c4f548",
+      "effective": "2025-11-28",
+      "evidence": {
+        "doc_id": "rbi:nt:13170",
+        "quote": "9445 circulars listed in the Annex, which are either circulars whose instructions have been consolidated or circulars which have become obsolete / redundant, are withdrawn by the Reserve Bank with immediate effect and are hereby repealed."
+      },
+      "extractor": "withdrawn_notice",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:nt:13170",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:12669",
+      "edge_id": "a9debfbb1b0f9811",
+      "effective": "2025-11-28",
+      "evidence": {
+        "doc_id": "rbi:nt:13170",
+        "quote": "9445 circulars listed in the Annex, which are either circulars whose instructions have been consolidated or circulars which have become obsolete / redundant, are withdrawn by the Reserve Bank with immediate effect and are hereby repealed."
+      },
+      "extractor": "withdrawn_notice",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:nt:13170",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:wd:8d9493fd7728",
+      "edge_id": "aab1e6aa0954284b",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_rra",
+        "quote": "CIRCULARS WITHDRAWN AS PER RECOMMENDATIONS OF RRA 2.0 | Customer Protection – Limiting Liability of Customers in Unauthorised Electronic Payment Transactions in Prepaid Payment Instruments (PPIs) issued by Authorised Non-banks"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_rra",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:13170",
+      "edge_id": "adc8517ead28913d",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:md:12965",
+        "quote": "69. With the issue of these Directions, the existing Directions, instructions, and guidelines relating to Registration, Exemptions and Framework for Scale Based Regulation as applicable to Non-Banking Financial Companies stand repealed, as communicated vide circular DOR.RRC.REC.302/33-01-010/2025-26 dated November 28, 2025."
+      },
+      "extractor": "refers_to_ref",
+      "observed": "2026-07-01",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12965/0006",
+      "type": "REFERS_TO",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:12550",
+      "edge_id": "b9b64aa82c736531",
+      "effective": "2025-11-28",
+      "evidence": {
+        "doc_id": "rbi:nt:13170",
+        "quote": "9445 circulars listed in the Annex, which are either circulars whose instructions have been consolidated or circulars which have become obsolete / redundant, are withdrawn by the Reserve Bank with immediate effect and are hereby repealed."
+      },
+      "extractor": "withdrawn_notice",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:nt:13170",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:ref:DOR.CRE.REC.69/07.10.002/2024-25",
+      "edge_id": "bb607c6cf2c7c2f7",
+      "effective": "2025-04-01",
+      "evidence": {
+        "doc_id": "rbi:md:12799",
+        "quote": "5 | DOR.CRE.REC. 69/07.10.002/2024-25 | March 24, 2025 | Review of Priority Sector Lending (PSL) Target - Urban Co-operative Banks (UCBs)"
+      },
+      "extractor": "consolidates_appendix",
+      "observed": "2026-09-11",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12799",
+      "type": "CONSOLIDATES",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:11667",
+      "edge_id": "c1b87c0f957c15e7",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_rra",
+        "quote": "CIRCULARS WITHDRAWN AS PER RECOMMENDATIONS OF RRA 2.0 | Real Time Gross Settlement (RTGS) System – Increase in operating hours"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_rra",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:13298",
+      "edge_id": "c8e2f9179d528c04",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_dor",
+        "quote": "Circulars Withdrawn by the Department of Regulation | Reserve Bank of India (Commercial Banks – Financial Statements: Presentation and Disclosures) – Third Amendment Directions, 2026"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_dor",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:13296",
+      "edge_id": "d0aa52c1f3e3bb8b",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_dor",
+        "quote": "Circulars Withdrawn by the Department of Regulation | Reserve Bank of India (Commercial Banks - Concentration Risk Management) Amendment Directions, 2026"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_dor",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:ref:FIDD.CO.PSD.BC.NO.12/04.09.001/2024-25",
+      "edge_id": "d62feff6930293eb",
+      "effective": "2025-04-01",
+      "evidence": {
+        "doc_id": "rbi:md:12799",
+        "quote": "4 | FIDD.CO.PSD.BC.No.12/04.09.001/2024-25 | March 24, 2025 | Priority Sector Lending Certificates"
+      },
+      "extractor": "consolidates_appendix",
+      "observed": "2026-09-11",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12799",
+      "type": "CONSOLIDATES",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:ref:FIDD.CO.PSD.BC.NO.7/04.09.01/2024-25",
+      "edge_id": "d6448e4c7ecb2dde",
+      "effective": "2025-04-01",
+      "evidence": {
+        "doc_id": "rbi:md:12799",
+        "quote": "6 | FIDD.CO.PSD.BC.No.7 /04.09.01/2024-25 | June 21, 2024 | Priority Sector Lending - Amendments to the Master Directions"
+      },
+      "extractor": "consolidates_appendix",
+      "observed": "2026-09-11",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12799",
+      "type": "CONSOLIDATES",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:12711",
+      "edge_id": "db0d36c38c590f9a",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_dos",
+        "quote": "Circulars Withdrawn by the Department of Supervision | Prompt Corrective Action (PCA) Framework for Primary (Urban) Co-operative Banks (UCBs)"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_dos",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:13295",
+      "edge_id": "e2c887592d5e2b6a",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_dor",
+        "quote": "Circulars Withdrawn by the Department of Regulation | Reserve Bank of India (Commercial Banks - Prudential Norms on Capital Adequacy) Second Amendment Directions, 2026"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_dor",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:ref:FIDD.CO.PSD.BC.NO.08/04.09.001/2026-27",
+      "edge_id": "e4affe2390f8d8a2",
+      "effective": "2026-08-07",
+      "evidence": {
+        "doc_id": "rbi:md:12799",
+        "quote": "2 | FIDD.CO.PSD.BC.No.08/04.09.001/2026-27 | August 7, 2026 | Reserve Bank of India (Priority Sector Lending) Second Amendment Directions, 2026"
+      },
+      "extractor": "consolidates_appendix",
+      "observed": "2026-09-11",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12799",
+      "type": "CONSOLIDATES",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:ref:FIDD.CO.PSD.BC.NO.10/04.09.001/2026-27",
+      "edge_id": "e97bd4ae6f3bc3b0",
+      "effective": "2026-09-11",
+      "evidence": {
+        "doc_id": "rbi:md:12799",
+        "quote": "1 | FIDD.CO.PSD.BC.No.10/04.09.001/2026-27 | September 11, 2026 | Reserve Bank of India (Priority Sector Lending) Third Amendment Directions, 2026"
+      },
+      "extractor": "consolidates_appendix",
+      "observed": "2026-09-11",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12799",
+      "type": "CONSOLIDATES",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:ref:DOR.CRE.REC.18/07.10.002/2023-24",
+      "edge_id": "ea408a091d832939",
+      "effective": "2025-04-01",
+      "evidence": {
+        "doc_id": "rbi:md:12799",
+        "quote": "7 | DOR.CRE.REC.18/07.10.002/2023-24 | June 8, 2023 | Priority Sector Lending (PSL) targets/sub-targets and contribution against shortfall in achievement of PSL targets - Primary (Urban) Co-operative Banks (UCBs) - Extension of time"
+      },
+      "extractor": "consolidates_appendix",
+      "observed": "2026-09-11",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12799",
+      "type": "CONSOLIDATES",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21",
+      "edge_id": "f1612f413820dc42",
+      "effective": "2025-04-01",
+      "evidence": {
+        "doc_id": "rbi:md:12799",
+        "quote": "2. These Directions shall come into effect on April 01, 2025 and shall supersede the earlier Directions on the subject, namely, the Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2020 (Ref. FIDD.CO.Plan.BC.5/04.09.01/2020-21) dated September 04, 2020 (updated from time to time)."
+      },
+      "extractor": "supersedes_clause",
+      "observed": "2026-09-11",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12799",
+      "type": "SUPERSEDES",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:ref:FIDD.CO.PSD.BC.NO.11/04.09.001/2025-26",
+      "edge_id": "f3637f0cda70d32c",
+      "effective": "2026-01-19",
+      "evidence": {
+        "doc_id": "rbi:md:12799",
+        "quote": "3 | FIDD.CO.PSD.BC.No.11 /04.09.001/2025-26 | January 19, 2026 | Reserve Bank of India (Priority Sector Lending) (Amendment) Directions, 2025"
+      },
+      "extractor": "consolidates_appendix",
+      "observed": "2026-09-11",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12799",
+      "type": "CONSOLIDATES",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:12407",
+      "edge_id": "f789c8b7253c88c0",
+      "effective": "2026-01-01",
+      "evidence": {
+        "doc_id": "rbi:list:wd_dor",
+        "quote": "Circulars Withdrawn by the Department of Regulation | Eligibility Criteria for offering Internet Banking Facility by Regional Rural Banks, 2022@ | @-circulars shall be repealed with effect from January 01, 2026"
+      },
+      "extractor": "withdrawn_notice",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:nt:13170",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:ref:FIDD.CO.PLAN.BC.NO.5/04.09.001/2022-23",
+      "edge_id": "f7c28eb4ef1f7c30",
+      "effective": "2025-04-01",
+      "evidence": {
+        "doc_id": "rbi:md:12799",
+        "quote": "9 | FIDD.CO.Plan.BC.No.5/04.09.001/2022-23 | May 13, 2022 | Lending by Commercial Banks to NBFCs and Small Finance Banks (SFBs) to NBFC-MFIs, for the purpose of on-lending to priority sectors"
+      },
+      "extractor": "consolidates_appendix",
+      "observed": "2026-09-11",
+      "provenance": "explicit",
+      "review": "none",
+      "src": "rbi:md:12799",
+      "type": "CONSOLIDATES",
+      "verified": true
+    },
+    {
+      "audience": null,
+      "dst": "rbi:nt:12835",
+      "edge_id": "fcbdf97748ced1a7",
+      "effective": "2025-11-28",
+      "evidence": {
+        "doc_id": "rbi:nt:13170",
+        "quote": "9445 circulars listed in the Annex, which are either circulars whose instructions have been consolidated or circulars which have become obsolete / redundant, are withdrawn by the Reserve Bank with immediate effect and are hereby repealed."
+      },
+      "extractor": "withdrawn_notice",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:nt:13170",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    }
+  ],
+  "stubs": [
+    {
+      "aliases": [],
+      "date": "2025-05-05",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:md:10564",
+      "first_seen": "2026-12-22",
+      "page_id": 10564,
+      "ref": "DoR(NBFC).PD.003/03.10.119/2016-17",
+      "source": "wd_dor",
+      "title": "Master Direction - Core Investment Companies (Reserve Bank) Directions, 2016 (Updated as on 05-05-2025)"
+    },
+    {
+      "aliases": [],
+      "date": "2025-01-07",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:md:12765",
+      "first_seen": null,
+      "page_id": 12765,
+      "ref": null,
+      "source": "link",
+      "title": "Master Direction - Reserve Bank of India (Non-resident Investment in Debt Instruments) Directions, 2025 dated January 07, 2025"
+    },
+    {
+      "aliases": [],
+      "date": "2019-05-28",
+      "deferred": false,
+      "department": "Department of Payment and Settlement Systems",
+      "doc_id": "rbi:nt:11564",
+      "first_seen": "2026-12-22",
+      "page_id": 11564,
+      "ref": null,
+      "source": "wd_rra",
+      "title": "Real Time Gross Settlement (RTGS) System – Extension of Timings for Customer Transactions"
+    },
+    {
+      "aliases": [],
+      "date": "2019-08-21",
+      "deferred": false,
+      "department": "Department of Payment and Settlement Systems",
+      "doc_id": "rbi:nt:11667",
+      "first_seen": "2026-12-22",
+      "page_id": 11667,
+      "ref": null,
+      "source": "wd_rra",
+      "title": "Real Time Gross Settlement (RTGS) System – Increase in operating hours"
+    },
+    {
+      "aliases": [],
+      "date": "2025-05-05",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:12030",
+      "first_seen": "2026-12-22",
+      "page_id": 12030,
+      "ref": "DOR.FIN.HFC.CC.No.120/03.10.136/2020-21",
+      "source": "wd_dor",
+      "title": "Master Direction - Non-Banking Financial Company - Housing Finance Company (Reserve Bank) Directions, 2021 (Updated as on 05-05-2025)"
+    },
+    {
+      "aliases": [],
+      "date": "2022-11-01",
+      "deferred": true,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:12407",
+      "first_seen": "2026-12-22",
+      "page_id": 12407,
+      "ref": "DoR.AUT.REC.81/24.01.001/2022-23",
+      "source": "wd_dor",
+      "title": "Eligibility Criteria for offering Internet Banking Facility by Regional Rural Banks, 2022"
+    },
+    {
+      "aliases": [],
+      "date": "2025-05-05",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:12550",
+      "first_seen": "2026-12-22",
+      "page_id": 12550,
+      "ref": "DoR.FIN.REC.No.45/03.10.119/2023-24",
+      "source": "wd_dor",
+      "title": "Master Direction - Reserve Bank of India (Non-Banking Financial Company - Scale Based Regulation) Directions, 2023 (Updated as on 05-05-2025)"
+    },
+    {
+      "aliases": [],
+      "date": "2025-04-23",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:12669",
+      "first_seen": "2026-12-22",
+      "page_id": 12669,
+      "ref": "DoR.FIN.REC.16/26.03.001/2024-25",
+      "source": "wd_dor",
+      "title": "Master Direction - Reserve Bank of India (Asset Reconstruction Companies) Directions, 2024 (Updated as on 23-04-2025)"
+    },
+    {
+      "aliases": [],
+      "date": "2024-07-26",
+      "deferred": false,
+      "department": "Department of Supervision",
+      "doc_id": "rbi:nt:12711",
+      "first_seen": "2026-12-22",
+      "page_id": 12711,
+      "ref": "DOS.CO.PPG.SEC.No.8/11.01.005/2024-25",
+      "source": "wd_dos",
+      "title": "Prompt Corrective Action (PCA) Framework for Primary (Urban) Co-operative Banks (UCBs)"
+    },
+    {
+      "aliases": [],
+      "date": "2024-09-30",
+      "deferred": false,
+      "department": "Department of Supervision",
+      "doc_id": "rbi:nt:12735",
+      "first_seen": "2026-12-22",
+      "page_id": 12735,
+      "ref": "DoS.CO.PPG.SEC.10/11.01.005/2024-25",
+      "source": "wd_dos",
+      "title": "Gold loans - Irregular practices observed in grant of loans against pledge of gold ornaments and jewellery"
+    },
+    {
+      "aliases": [],
+      "date": "2024-12-02",
+      "deferred": false,
+      "department": "Department of Supervision",
+      "doc_id": "rbi:nt:12750",
+      "first_seen": "2026-12-22",
+      "page_id": 12750,
+      "ref": "DoS.CO.PPG.SEC.12/11.01.005/2024-25",
+      "source": "wd_dos",
+      "title": "Inoperative Accounts / Unclaimed Deposits in banks"
+    },
+    {
+      "aliases": [],
+      "date": "2025-01-17",
+      "deferred": false,
+      "department": "Department of Supervision",
+      "doc_id": "rbi:nt:12769",
+      "first_seen": "2026-12-22",
+      "page_id": 12769,
+      "ref": "DoS.CO.PPG/SEC.13/11.01.005/2024-25",
+      "source": "wd_dos",
+      "title": "Coverage of customers under the nomination facility"
+    },
+    {
+      "aliases": [],
+      "date": "2025-04-21",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:12835",
+      "first_seen": "2026-12-22",
+      "page_id": 12835,
+      "ref": "DOR.MCS.REC.17/01.01.003/2025-26",
+      "source": "wd_dor",
+      "title": "Opening of and Operation in Deposit Accounts of Minors"
+    },
+    {
+      "aliases": [],
+      "date": "2025-04-21",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:12836",
+      "first_seen": "2026-12-22",
+      "page_id": 12836,
+      "ref": "DOR.LRG.REC.18/03.10.001/2025-26",
+      "source": "wd_dor",
+      "title": "Basel III Framework on Liquidity Standards - Liquidity Coverage Ratio (LCR) - Review of Haircuts on High Quality Liquid Assets (HQLA) and Review of Composition and Run-off Rates on Certain Categories of Deposits"
+    },
+    {
+      "aliases": [],
+      "date": "2025-05-08",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:12848",
+      "first_seen": "2026-12-22",
+      "page_id": 12848,
+      "ref": "DOR.STR.REC.19/21.07.001/2025-26",
+      "source": "wd_dor",
+      "title": "Reserve Bank of India (Digital Lending) Directions, 2025"
+    },
+    {
+      "aliases": [],
+      "date": "2026-02-13",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:13295",
+      "first_seen": "2026-12-22",
+      "page_id": 13295,
+      "ref": "DOR.CRE.REC.404/21-01-002/2025-26",
+      "source": "wd_dor",
+      "title": "Reserve Bank of India (Commercial Banks - Prudential Norms on Capital Adequacy) Second Amendment Directions, 2026"
+    },
+    {
+      "aliases": [],
+      "date": "2026-02-13",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:13296",
+      "first_seen": "2026-12-22",
+      "page_id": 13296,
+      "ref": "DOR.CRE.REC.403/07-03-001/2025-26",
+      "source": "wd_dor",
+      "title": "Reserve Bank of India (Commercial Banks - Concentration Risk Management) Amendment Directions, 2026"
+    },
+    {
+      "aliases": [],
+      "date": "2026-02-13",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:13297",
+      "first_seen": "2026-12-22",
+      "page_id": 13297,
+      "ref": "DOR.CRE.REC.402/07-01-001/2025-26",
+      "source": "wd_dor",
+      "title": "Reserve Bank of India (Commercial Banks – Credit Facilities) Amendment Directions, 2026"
+    },
+    {
+      "aliases": [],
+      "date": "2026-02-13",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:13298",
+      "first_seen": "2026-12-22",
+      "page_id": 13298,
+      "ref": "DOR.CRE.REC.405/21.04.018/2025-26",
+      "source": "wd_dor",
+      "title": "Reserve Bank of India (Commercial Banks – Financial Statements: Presentation and Disclosures) – Third Amendment Directions, 2026"
+    },
+    {
+      "aliases": [],
+      "date": "2026-02-13",
+      "deferred": false,
+      "department": "Department of Regulation",
+      "doc_id": "rbi:nt:13299",
+      "first_seen": "2026-12-22",
+      "page_id": 13299,
+      "ref": "DOR.CRE.REC.406/24-01-041/2025-26",
+      "source": "wd_dor",
+      "title": "Reserve Bank of India (Commercial Banks – Undertaking of Financial Services) – Amendment Directions, 2026"
+    },
+    {
+      "aliases": [],
+      "date": "2022-08-11",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:ref:CO.FIDD.PCD.NO.S725/04.09.001/2022-23",
+      "first_seen": null,
+      "page_id": null,
+      "ref": "CO.FIDD.PCD.No.S725/ 04.09.001/2022-23",
+      "source": "ref",
+      "title": "Priority Sector Lending (PSL)-Target for Non-Corporate Farmers FY2022-23"
+    },
+    {
+      "aliases": [],
+      "date": "2023-06-08",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:ref:DOR.CRE.REC.18/07.10.002/2023-24",
+      "first_seen": null,
+      "page_id": null,
+      "ref": "DOR.CRE.REC.18/07.10.002/2023-24",
+      "source": "ref",
+      "title": "Priority Sector Lending (PSL) targets/sub-targets and contribution against shortfall in achievement of PSL targets - Primary (Urban) Co-operative Banks (UCBs) - Extension of time"
+    },
+    {
+      "aliases": [
+        "rbi:nt:12797"
+      ],
+      "date": "2025-03-24",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:ref:DOR.CRE.REC.69/07.10.002/2024-25",
+      "first_seen": null,
+      "page_id": null,
+      "ref": "DOR.CRE.REC. 69/07.10.002/2024-25",
+      "source": "ref",
+      "title": "Review of Priority Sector Lending (PSL) Target - Urban Co-operative Banks (UCBs)"
+    },
+    {
+      "aliases": [
+        "rbi:md:11959"
+      ],
+      "date": "2020-09-04",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21",
+      "first_seen": null,
+      "page_id": null,
+      "ref": "FIDD.CO.Plan.BC.5/04.09.01/2020-21",
+      "source": "ref",
+      "title": "Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2020 (Ref. FIDD.CO.Plan.BC.5/04.09.01/2020-21) dated September 04, 2020"
+    },
+    {
+      "aliases": [],
+      "date": "2021-10-08",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:ref:FIDD.CO.PLAN.BC.NO.15/04.09.01/2021-22",
+      "first_seen": null,
+      "page_id": null,
+      "ref": "FIDD.CO.Plan.BC.No.15/04.09.01/2021-22",
+      "source": "ref",
+      "title": "Priority Sector Lending- Banks' lending to NBFCs for on-lending - Extension of facility"
+    },
+    {
+      "aliases": [],
+      "date": "2022-05-13",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:ref:FIDD.CO.PLAN.BC.NO.5/04.09.001/2022-23",
+      "first_seen": null,
+      "page_id": null,
+      "ref": "FIDD.CO.Plan.BC.No.5/04.09.001/2022-23",
+      "source": "ref",
+      "title": "Lending by Commercial Banks to NBFCs and Small Finance Banks (SFBs) to NBFC-MFIs, for the purpose of on-lending to priority sectors"
+    },
+    {
+      "aliases": [
+        "rbi:nt:13674"
+      ],
+      "date": "2026-08-07",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:ref:FIDD.CO.PSD.BC.NO.08/04.09.001/2026-27",
+      "first_seen": null,
+      "page_id": null,
+      "ref": "FIDD.CO.PSD.BC.No.08/04.09.001/2026-27",
+      "source": "ref",
+      "title": "Reserve Bank of India (Priority Sector Lending) Second Amendment Directions, 2026"
+    },
+    {
+      "aliases": [
+        "rbi:nt:13698"
+      ],
+      "date": "2026-09-11",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:ref:FIDD.CO.PSD.BC.NO.10/04.09.001/2026-27",
+      "first_seen": null,
+      "page_id": null,
+      "ref": "FIDD.CO.PSD.BC.No.10/04.09.001/2026-27",
+      "source": "ref",
+      "title": "Reserve Bank of India (Priority Sector Lending) Third Amendment Directions, 2026"
+    },
+    {
+      "aliases": [
+        "rbi:nt:13280"
+      ],
+      "date": "2026-01-19",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:ref:FIDD.CO.PSD.BC.NO.11/04.09.001/2025-26",
+      "first_seen": null,
+      "page_id": null,
+      "ref": "FIDD.CO.PSD.BC.No.11 /04.09.001/2025-26",
+      "source": "ref",
+      "title": "Reserve Bank of India (Priority Sector Lending) (Amendment) Directions, 2025"
+    },
+    {
+      "aliases": [
+        "rbi:nt:12798"
+      ],
+      "date": "2025-03-24",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:ref:FIDD.CO.PSD.BC.NO.12/04.09.001/2024-25",
+      "first_seen": null,
+      "page_id": null,
+      "ref": "FIDD.CO.PSD.BC.No.12/04.09.001/2024-25",
+      "source": "ref",
+      "title": "Priority Sector Lending Certificates"
+    },
+    {
+      "aliases": [
+        "rbi:nt:12694"
+      ],
+      "date": "2024-06-21",
+      "deferred": false,
+      "department": null,
+      "doc_id": "rbi:ref:FIDD.CO.PSD.BC.NO.7/04.09.01/2024-25",
+      "first_seen": null,
+      "page_id": null,
+      "ref": "FIDD.CO.PSD.BC.No.7 /04.09.01/2024-25",
+      "source": "ref",
+      "title": "Priority Sector Lending - Amendments to the Master Directions"
+    },
+    {
+      "aliases": [],
+      "date": "2026-05-21",
+      "deferred": false,
+      "department": "Department of Supervision",
+      "doc_id": "rbi:wd:722b709b8c41",
+      "first_seen": "2026-12-22",
+      "page_id": null,
+      "ref": "DoS.CO.PPG.SEC.1/11.01.005/2026-27",
+      "source": "wd_dos",
+      "title": "Fair Practices Code for Lenders - Charging of Interest"
+    },
+    {
+      "aliases": [],
+      "date": "2019-01-04",
+      "deferred": false,
+      "department": "Department of Payment and Settlement Systems",
+      "doc_id": "rbi:wd:8d9493fd7728",
+      "first_seen": "2026-12-22",
+      "page_id": null,
+      "ref": null,
+      "source": "wd_rra",
+      "title": "Customer Protection – Limiting Liability of Customers in Unauthorised Electronic Payment Transactions in Prepaid Payment Instruments (PPIs) issued by Authorised Non-banks"
+    },
+    {
+      "aliases": [],
+      "date": "2019-12-24",
+      "deferred": false,
+      "department": "Department of Payment and Settlement Systems",
+      "doc_id": "rbi:wd:b11806cb3c2c",
+      "first_seen": "2026-12-22",
+      "page_id": null,
+      "ref": null,
+      "source": "wd_rra",
+      "title": "Introduction of a new type of semi-closed Prepaid Payment Instrument (PPI) – PPIs upto ₹10,000/- with loading only from bank account"
+    },
+    {
+      "aliases": [],
+      "date": "2019-08-30",
+      "deferred": false,
+      "department": "Department of Payment and Settlement Systems",
+      "doc_id": "rbi:wd:e1539aee063e",
+      "first_seen": "2026-12-22",
+      "page_id": null,
+      "ref": null,
+      "source": "wd_rra",
+      "title": "Amendment to Master Direction on Issuance and Operation of Prepaid Payment Instruments (PPIs)"
+    }
+  ]
+}

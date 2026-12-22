@@ -2,7 +2,7 @@
 
 Every request goes through PoliteClient (honest user agent, >= 3 s per host, conditional
 GETs, never rbidocs). A challenge or a 403/418/429 stops the run with Blocked; a 5xx, a
-refused redirect or a page with no content is a per-document failure recorded in the report.
+refused redirect or a page with no content is a per-document failure recorded in the fetch report.
 The lock is saved every SAVE_EVERY pages and on any exception, so a stop loses nothing.
 """
 
@@ -60,7 +60,9 @@ LISTING_PARSERS: dict[str, Callable[[str], list[ListingRow]]] = {
     "rss": parse_rss,
     "wd": parse_withdrawn,
 }
-G2_DOCS = ("rbi:nt:12848", "rbi:nt:12550")  # Digital Lending 2025, SBR 2023
+# Gate G2 asks whether RBI still serves the text of repealed Directions (see g2_outcome);
+# these are the two repealed Directions it checks: Digital Lending 2025, SBR 2023.
+G2_DOCS = ("rbi:nt:12848", "rbi:nt:12550")
 G2_MIN_WORDS = 500
 SAVE_EVERY = 10
 HELD = ("ok", "not_modified")  # statuses under which the raw file is the current page
@@ -78,7 +80,7 @@ class FetchReport:
     selected: dict[str, int] = field(default_factory=dict)
     repealed_html: list[str] = field(default_factory=list)
     repealed_stub_only: list[str] = field(default_factory=list)
-    # detail behind the counts
+    # counts beyond the selection summary above
     not_html: int = 0
     repealed_words: dict[str, int] = field(default_factory=dict)  # main-region words, HTML only
     errors: list[dict[str, str]] = field(default_factory=list)  # per-document failures
@@ -106,7 +108,7 @@ class ListingUnavailable(Exception):
     """A listing page could not be fetched or held, so the selection would be partial.
 
     The run stops before any document: a partial selection would give wrong counts and could
-    leave the G2 pages out.
+    leave out the two repealed Directions that gate G2 checks (``G2_DOCS``).
     """
 
     def __init__(self, doc_keys: list[str], report: FetchReport) -> None:
@@ -290,8 +292,10 @@ def _classify_repealed(run: _Run, targets: list[PageTarget]) -> None:
 
 
 def g2_outcome(report: FetchReport) -> str | None:
-    """Gate G2: H1 if both G2 pages are held as HTML with at least 500 words of their own
-    text (main region without the archive menu), H1-partial if exactly one is, H0 if neither.
+    """Gate G2, whether RBI still serves the text of repealed Directions: H1 if both G2 pages
+    (two repealed Directions) are held as HTML with at least 500 words of their own text (main
+    region without the archive menu), H1-partial if exactly one is, H0 if neither. 500 words
+    tells a served Direction from a stub page.
 
     None (undecided) if a G2 page was not selected or its fetch failed (5xx, refused redirect,
     no content): a failed request is no evidence about whether the page is served.

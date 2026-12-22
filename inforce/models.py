@@ -12,6 +12,14 @@ if TYPE_CHECKING:
 LockStatus = Literal["ok", "not_modified", "blocked", "gone", "not_html"]
 
 
+def _iso(d: date | None) -> str | None:
+    return d.isoformat() if d is not None else None
+
+
+def _date(s: str | None) -> date | None:
+    return date.fromisoformat(s) if s is not None else None
+
+
 @dataclass(frozen=True)
 class LockEntry:
     """One line of corpus.lock: what was fetched for a document, and when."""
@@ -36,11 +44,28 @@ class LockEntry:
 
 @dataclass(frozen=True)
 class ListSnapshot:
-    """One listing as evidence: the rows plus the verbatim text edges may quote.
+    """One listing as evidence: its heading, the verbatim text of each row, its footnotes.
 
-    row_titles[i] is the verbatim (whitespace-collapsed) title cell of rows[i]. For the
-    superseded Master Direction it includes the "[superseded by ...]" text. footnotes are
-    the non-empty single-cell note rows of a list, such as the "@" repeal note.
+    One type serves both stages, so the parsed list and the evidence cannot drift apart:
+
+    - The listing parsers fill ``rows`` (the parsed ``ListingRow`` of each row) and
+      ``row_titles``: ``row_titles[i]`` is the verbatim (whitespace-collapsed) title cell of
+      ``rows[i]``. For the superseded Master Direction it includes the "[superseded by ...]"
+      text; for an "@" row it ends with the "@". ``footnotes`` are the non-empty
+      single-cell note rows of a list, such as the "@" repeal note.
+    - ``inforce graph build`` turns each row into a graph node and keeps the list as
+      evidence in ``Snapshot.lists`` and ``lists.jsonl``: ``stub_ids[i]`` is the node row i
+      names (a stub, or a held document with the same id), ``row_dates[i]`` its date cell,
+      and ``superseded_by[i]`` the page its "[superseded by ...]" link names (empty when no
+      row has one). ``rows`` is emptied, since every row now lives on as its stub.
+      ``fetched_on`` and ``first_seen`` come from the listing page's lock entry;
+      ``first_seen`` is every undated list edge's ``observed``, so a re-fetch of the page
+      does not move it.
+
+    ``list_id`` is ``rbi:list:wd_dor``, ``rbi:list:wd_rra``, ``rbi:list:wd_dos`` (graph
+    nodes, one per withdrawn list) or ``rbi:list:md``. These are not the lock keys: the lock
+    keeps one page for all three withdrawn lists, ``rbi:list:wd``. ``heading`` is the list's
+    verbatim ``<h3>``, or None for the Master Directions listing.
     """
 
     list_id: str
@@ -48,6 +73,42 @@ class ListSnapshot:
     rows: list[ListingRow]
     row_titles: list[str]
     footnotes: list[str] = field(default_factory=list)
+    fetched_on: date | None = None
+    first_seen: date | None = None
+    stub_ids: list[str] = field(default_factory=list)
+    row_dates: list[date] = field(default_factory=list)
+    superseded_by: list[str | None] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        """The evidence form; a list that still carries ``rows`` cannot be written."""
+        if self.rows:
+            raise ValueError(f"{self.list_id}: a list with parsed rows is not evidence yet")
+        return {
+            "list_id": self.list_id,
+            "heading": self.heading,
+            "row_titles": list(self.row_titles),
+            "footnotes": list(self.footnotes),
+            "fetched_on": _iso(self.fetched_on),
+            "first_seen": _iso(self.first_seen),
+            "stub_ids": list(self.stub_ids),
+            "row_dates": [d.isoformat() for d in self.row_dates],
+            "superseded_by": list(self.superseded_by),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ListSnapshot:
+        return cls(
+            list_id=data["list_id"],
+            heading=data["heading"],
+            rows=[],
+            row_titles=list(data["row_titles"]),
+            footnotes=list(data["footnotes"]),
+            fetched_on=_date(data["fetched_on"]),
+            first_seen=_date(data["first_seen"]),
+            stub_ids=list(data["stub_ids"]),
+            row_dates=[date.fromisoformat(d) for d in data["row_dates"]],
+            superseded_by=list(data["superseded_by"]),
+        )
 
 
 DocKind = Literal["md", "nt"]
@@ -155,14 +216,6 @@ class Chunk:
         return cls(**{**data, "para_ids": list(data["para_ids"])})
 
 
-def _iso(d: date | None) -> str | None:
-    return d.isoformat() if d is not None else None
-
-
-def _date(s: str | None) -> date | None:
-    return date.fromisoformat(s) if s is not None else None
-
-
 @dataclass(frozen=True)
 class Doc:
     """A parsed RBI page. ``text`` is its paragraphs joined by newlines."""
@@ -214,5 +267,126 @@ class Doc:
                 "effective": _date(fields["effective"]),
                 "version_date": _date(fields["version_date"]),
                 "paragraphs": paragraphs,
+            }
+        )
+
+
+# ------------------------------------------------------------------ graph
+
+StubSource = Literal["wd_dor", "wd_rra", "wd_dos", "link", "ref"]
+
+
+@dataclass(frozen=True)
+class Stub:
+    """A graph node for a document we do not hold as a parsed page.
+
+    ``doc_id`` is ``rbi:nt:<page_id>`` or ``rbi:md:<page_id>`` when the document has a page,
+    ``rbi:wd:<sha1(source|date|title)[:12]>`` for a withdrawn-list row without one, and
+    ``rbi:ref:<canonical_ref>`` for an explicit ref that resolves to nothing held.
+
+    - ``source``: the withdrawn list it came from, ``link`` (a page linked from a held
+      document's evidence, or from a listing row, and not held itself) or ``ref``.
+    - ``aliases``: other ids that name the same document, such as the page a ref sits in a
+      link to: ``rbi:md:11959`` is an alias of the PSL 2020 ref stub, so the 2020
+      Directions are one node whether named by ref or by page. Readers of the graph resolve
+      an alias to its stub, and a held Doc wins over a stub with its id.
+    - ``first_seen``: when the stub was first observed, for a list stub the listing page's
+      ``first_seen``; edges from the list take it as ``observed``. None for link and ref
+      stubs, which are known only through the document that names them.
+    - When several list rows name one page (the DoR list has a row per version of a
+      Direction), the stub keeps the first row's title and the earliest row's date.
+    """
+
+    doc_id: str
+    source: StubSource
+    ref: str | None
+    title: str
+    date: date | None
+    department: str | None
+    page_id: int | None
+    deferred: bool = False
+    aliases: list[str] = field(default_factory=list)
+    first_seen: date | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out = asdict(self)
+        out["date"] = _iso(self.date)
+        out["first_seen"] = _iso(self.first_seen)
+        return out
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Stub:
+        return cls(
+            **{
+                **data,
+                "date": _date(data["date"]),
+                "first_seen": _date(data["first_seen"]),
+                "aliases": list(data["aliases"]),
+            }
+        )
+
+
+EdgeType = Literal[
+    "SUPERSEDES", "REPEALS", "AMENDS", "CONSOLIDATES", "RESCINDS_FOR", "WITHDRAWN_BY",
+    "REFERS_TO", "NEW_EDITION_OF",
+]
+Provenance = Literal["explicit", "withdrawn_no_successor", "inferred"]
+Review = Literal["none", "proposed", "confirmed", "rejected"]
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """Where an edge is stated: a verbatim quote from a held document, or from a list.
+
+    For list evidence ``doc_id`` is the ``rbi:list:*`` id and the quote is
+    ``"<heading> | <row title>"``, with ``" | <footnote>"`` after an "@" row the notice
+    withdrew (inforce.graph.withdrawal); the Master Directions listing has no heading, so
+    its quote is the row title alone. Such a
+    quote joins separate pieces of the list page and is never shown as one RBI quote: the
+    UI shows the heading and the row apart.
+    """
+
+    doc_id: str
+    quote: str
+
+
+@dataclass(frozen=True)
+class Edge:
+    """A typed relation between two nodes (documents, paragraphs, stubs or lists).
+
+    ``src`` is always the acting or newer node and ``dst`` the affected or older one:
+    WITHDRAWN_BY reads "dst was withdrawn by src". ``edge_id`` is
+    ``sha1(type|src|dst|audience)[:16]`` (an absent audience is the empty string).
+    ``effective`` is when the relation takes effect, if stated; ``observed`` is when it
+    could first be seen (the evidence text's version date, or the list's first_seen).
+    """
+
+    edge_id: str
+    type: EdgeType
+    src: str
+    dst: str
+    effective: date | None
+    observed: date
+    audience: str | None
+    provenance: Provenance
+    evidence: Evidence
+    extractor: str
+    verified: bool
+    review: Review
+
+    def to_dict(self) -> dict[str, Any]:
+        out = asdict(self)
+        out["effective"] = _iso(self.effective)
+        out["observed"] = self.observed.isoformat()
+        return out
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Edge:
+        return cls(
+            **{
+                **data,
+                "effective": _date(data["effective"]),
+                "observed": date.fromisoformat(data["observed"]),
+                "evidence": Evidence(**data["evidence"]),
             }
         )

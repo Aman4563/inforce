@@ -1,4 +1,7 @@
-"""G1 decision table (inforce.browser_config.decide), driven by results dicts.
+"""The browser-spike decision (gate G1, inforce.browser_config.decide), driven by results dicts.
+
+Labels (defined in inforce.browser_config): S1 embedder (E1, E2), S2 reranker (R20, R30),
+S3 late interaction (LI0 offline, LI1 1-bit, LI2 on the fly), S4 answers (W0 none, W1, W2).
 
 The fixture mirrors the shape spike/run.spec.ts and spike/answer.spec.ts write: one session per
 (backend, isolated), rows tagged with the session's invocation_id, the reranker's WebGPU file rows
@@ -359,7 +362,7 @@ def cfg(results):
     return decide(results).to_dict()
 
 
-# --- the G1 table ------------------------------------------------------------------------
+# --- the gates' pass criteria -----------------------------------------------------------------
 
 
 def test_everything_passes():
@@ -545,7 +548,7 @@ def test_both_embedders_failing_is_no_go():
         decide(r)
 
 
-# --- decision rules -----------------------------------------------------------------------
+# --- files, cap, sessions and load --------------------------------------------------------------
 
 
 def _gate(c, gate):
@@ -706,7 +709,7 @@ def test_a_missing_row_without_an_error_is_refused():
 
 
 def test_flagged_rows_make_the_decision_provisional():
-    """Load rule: flagged rows are kept and the decision is marked provisional."""
+    """Load: flagged rows are kept and the decision is marked provisional."""
     r = make_results()
     setv(r, "S2", "R30", "pairs_ms", "wasm", isolated=True, load1=5.3, load_flag=True)
     c = cfg(r)
@@ -738,7 +741,7 @@ def _session(r, backend, isolated):
 
 
 def test_a_raised_threshold_with_a_late_start_is_provisional():
-    """Load rule: a session may raise load_max above 4 only if it started below
+    """Load: a session may raise load_max above 4 only if it started below
     start_max; one that started at or above it makes the decision provisional."""
     r = make_results()
     s = _session(r, "wasm", True)
@@ -813,7 +816,7 @@ def test_an_evidence_host_outside_the_csp_is_refused():
         decide(r)
 
 
-# --- threshold edges ------------------------------------------------------------
+# --- threshold edges ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
