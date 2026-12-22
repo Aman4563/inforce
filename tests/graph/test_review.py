@@ -343,3 +343,21 @@ def test_review_cli_reads_keys_from_the_terminal(tmp_path):
     # (the typed key is not echoed, so the stats follow the prompt on its line)
     assert json.loads(result.stdout[result.stdout.rindex("{"):])["confirmed"] == 1
     assert edges_of(ws)[props[0].edge_id]["review"] == "confirmed"
+
+
+def test_review_takes_back_an_asserted_edge_the_rebuild_reopened(tmp_path):
+    # A rebuild sends a confirmed asserted edge whose date or evidence changed back to
+    # "proposed"; the review session is where it is confirmed again. Its src is a list,
+    # and its observed date stays the extractor's.
+    _, built = build(*ALL)
+    listing = next(e for e in built if e.src.startswith("rbi:list:") and e.verified)
+    reopened = dataclasses.replace(listing, review="proposed")
+    ws = workspace(tmp_path, [reopened if e.edge_id == listing.edge_id else e for e in built])
+    out = io.StringIO()
+    stats = review_session(ws, input=keys("y"), console=Console(file=out, width=200),
+                           on=date(2026, 12, 22))
+    after = edges_of(ws)[listing.edge_id]
+    assert (after["review"], after["observed"]) == ("confirmed", listing.observed.isoformat())
+    assert stats.confirmed == 1
+    assert "re-review" in out.getvalue() and listing.evidence.quote[:40] in out.getvalue()
+    assert log_of(ws)[-1]["action"] == "confirm"

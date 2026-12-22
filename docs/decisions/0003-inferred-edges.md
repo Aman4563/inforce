@@ -48,7 +48,18 @@ The prompt (`prompts/infer_successor.md`, version `v1`; a test pins its hash, so
 
 The clauses, titles and headings come from RBI's pages, so the prompt carries text the tool did not write, and the command-line backend is an agent that can have tools. Two guards (`inforce/llm.py`):
 
-- **Nothing to act with.** The CLI runs with no built-in tool (`--tools ""`), no MCP server (`--strict-mcp-config`, `--no-chrome`), no skill or slash command, no user, project or local settings file that could add any of these back (`--setting-sources ""`), no CLAUDE.md, plugin or hook (`--safe-mode`), and no saved session. It runs from an empty temporary directory. The flags are taken from the CLI's own help for the configured version. The CLI accepts them: given no input, it stops at "Input must be provided", before any model call. They are part of the cache identity, because they change what the model is given.
+- **As little to act with as the CLI allows.** It runs with:
+  - no built-in tool (`--tools ""`);
+  - no MCP server from any configuration (`--strict-mcp-config`) and not the browser server (`--no-chrome`);
+  - no skill or slash command;
+  - no user, project or local settings file that could add any of these back (`--setting-sources ""`);
+  - no CLAUDE.md, plugin or hook (`--safe-mode`), and no saved session.
+
+  It runs from an empty temporary directory. The flags are taken from the CLI's own help for the configured version. The CLI accepts them: given no input, it stops at "Input must be provided", before any model call. They are part of the cache identity, because they change what the model is given.
+
+  Limits:
+  - By its help text, `--strict-mcp-config` still allows MCP servers built into the CLI; `--no-chrome` turns off the only one the help names.
+  - A test can show that the flags are passed, not what they do. The first real run must confirm, before page text is sent in volume, that the session lists no tools and no MCP servers.
 - **Items marked as data.** The items sit between `<<<ITEMS tag>>>` and `<<<END ITEMS tag>>>` lines. A notice before them says they are data to analyse and not instructions, and that no tool is to be used. The items are JSON with every `<` and `>` escaped, so page text cannot spell a delimiter. The tag is derived from the items.
 
 Even if the model were persuaded by page text, the worst it can do is give a wrong answer. That answer must still verify, and the owner must still confirm it.
@@ -56,6 +67,8 @@ Even if the model were persuaded by page text, the worst it can do is give a wro
 ### Review
 
 `inforce edges review` shows each proposed edge: the old title and its status on the review date, the Direction's title and the anchor heading, the clause highlighted in its paragraph with one paragraph either side, and the model's rationale. `y` confirms, `n` rejects, `s` skips and `q` quits. Each decision is written to `edges.jsonl` at once and appended to `review_log.jsonl` with `reviewed_on`.
+
+The same session also re-reviews asserted edges that a rebuild sent back to "proposed" (see "Reviewed edges whose evidence moved"). Each one is shown with its ends, dates and evidence. Only its review changes; its `observed` date stays the extractor's.
 
 `--sample-explicit N` then shows a sample of N edges the extractors asserted, drawn with a fixed seed (4563), for a yes-or-no check of the extractors themselves. Verdicts go to `edge_sample.jsonl` and change no edge.
 
@@ -125,7 +138,11 @@ A rebuild used to fail on a reviewed edge whose date or evidence had changed. No
 - **An edge the extractors still make** takes their fields. The match is by id, or by type between the same nodes, where an alias counts as its node. The fields are the id, the ends, `effective`, `observed`, the evidence, the extractor and the provenance.
 - **An inferred edge** takes its Direction's date.
 
-If an end, the date or the evidence changed, a confirmed edge goes back to `proposed`, to be reviewed again; a rejected edge stays rejected. The build report lists every refreshed edge.
+If an end, the date or the evidence changed, a confirmed edge goes back to `proposed`, to be reviewed again in `inforce edges review`.
+
+A rejected edge stays rejected, even when it takes the fresh edge's id and evidence. An asserted edge counts unless rejected, so sending a rejected one back to `proposed` would put an edge the owner turned down back into the statuses until someone looks again. The owner can still take it back with `inforce edges add`.
+
+The build report lists every refreshed edge.
 
 ## Alternatives not taken
 

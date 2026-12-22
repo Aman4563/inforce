@@ -133,6 +133,22 @@ def test_unverifiable_proposal_dropped(tmp_path):
         assert rec["reasons"]
     reasons = {rec["cand_id"]: rec["reasons"] for rec in res.records}
     assert any("not part of the clause sentence" in r for rs in reasons.values() for r in rs)
+    # quotes from inside the clause sentence that the verifier still refuses
+    refused = {
+        "the clause without its repeal": (
+            "the existing Directions, instructions, and guidelines relating to credit facilities",
+            "an inferred edge quotes the clause that repeals or supersedes; the quote does neither"),
+        "a quote cut inside a word": (
+            "ith the issue of these Directions, the existing Directions",
+            "quote starts or ends inside a word"),
+    }
+    for i, (quote, reason) in enumerate(refused.values()):
+        res = propose(cands[:1], "claude", snap=snap, runner=fake_runner(
+            {("rbi:md:12957", DL): {**DL_ANSWER, "evidence_quote": quote}}),
+            cache_dir=tmp_path / f"verify{i}", config=CONFIG, run_date=RUN_DATE)
+        assert cands[0].old == DL and res.edges == []
+        (rec,) = res.records
+        assert rec["status"] == "dropped_unverifiable" and reason in rec["reasons"], rec
 
 
 def test_heading_outside_the_document_gives_no_anchor(tmp_path):

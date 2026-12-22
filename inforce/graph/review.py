@@ -1,13 +1,16 @@
 """The owner's review of inferred edges, and the precision it measures.
 
-``review_session`` walks the verified inferred edges still marked ``proposed`` (in edge-id
-order) and shows each one: the old document's title and its status on the review date, the
-newer Direction's title and the heading its evidence anchor points at, the quoted clause
-highlighted in its paragraph with one paragraph either side, and the model's rationale
-(from ``proposals.jsonl``). The owner answers ``y`` (confirm), ``n`` (reject), ``s`` (skip)
-or ``q`` (quit). A decision sets the edge's review and its ``observed`` date to the review
-date, is written to ``edges.jsonl`` at once, and is appended to ``review_log.jsonl`` with
-``reviewed_on``; so quitting, or a crash, loses nothing decided.
+``review_session`` walks the verified edges marked ``proposed``, in edge-id order. Most are
+the model's inferred proposals; it shows each: the old document's title and its status on
+the review date, the newer Direction's title and the heading its evidence anchor points at,
+the quoted clause highlighted in its paragraph with one paragraph either side, and the
+model's rationale (from ``proposals.jsonl``). The others are asserted edges that a rebuild
+sent back to ``proposed`` because their date or evidence changed (inforce.graph.refresh);
+each is shown with its ends, dates and evidence. The owner answers ``y`` (confirm), ``n``
+(reject), ``s`` (skip) or ``q`` (quit). A decision sets the edge's review (and for an
+inferred edge its ``observed`` date, to the review date; an asserted edge's ``observed`` is
+the extractor's), is written to ``edges.jsonl`` at once, and is appended to
+``review_log.jsonl`` with ``reviewed_on``; so quitting, or a crash, loses nothing decided.
 
 With ``sample_explicit=n`` the session then shows a sample of n edges that the extractors
 asserted (provenance ``explicit`` or ``withdrawn_no_successor``), drawn with
@@ -139,9 +142,10 @@ def _show_inferred(view: _View, e: Edge, n: int, total: int, on: date,
     view.line("Why:", rationale or "(no rationale recorded)")
 
 
-def _show_asserted(view: _View, e: Edge, n: int, total: int) -> None:
+def _show_asserted(view: _View, e: Edge, n: int, total: int, *, label: str = "sample",
+                   question: str = "Is this edge right?") -> None:
     g = view.graph
-    view.console.rule(Text(f"sample {n}/{total}  {e.type} ({e.provenance})  edge {e.edge_id}"))
+    view.console.rule(Text(f"{label} {n}/{total}  {e.type} ({e.provenance})  edge {e.edge_id}"))
     view.line("From:", f"{e.src}  {view.title(e.src)}")
     view.line("To:", f"{e.dst}  {view.title(e.dst)}")
     eff = e.effective.isoformat() if e.effective is not None else "not stated"
@@ -158,7 +162,7 @@ def _show_asserted(view: _View, e: Edge, n: int, total: int) -> None:
             view.passage(hit, e.evidence.quote)
         else:
             view.line("Quote:", e.evidence.quote, "bold")
-    view.console.print("Is this edge right?")
+    view.console.print(question)
 
 
 def review_session(path: str | Path, *, input: Callable[[str], str] = input,
@@ -173,13 +177,16 @@ def review_session(path: str | Path, *, input: Callable[[str], str] = input,
     rationale = {r["edge_id"]: r.get("rationale") for r in read_proposals(path)
                  if r.get("edge_id")}
     edges = {e.edge_id: e for e in snap.edges}
-    queue = sorted((e for e in snap.edges
-                    if e.provenance == "inferred" and e.review == "proposed" and e.verified),
+    queue = sorted((e for e in snap.edges if e.review == "proposed" and e.verified),
                    key=lambda e: e.edge_id)
     stats = ReviewStats()
     for n, e in enumerate(queue, 1):
         stats.shown += 1
-        _show_inferred(view, e, n, len(queue), on, rationale.get(e.edge_id))
+        if e.provenance == "inferred":
+            _show_inferred(view, e, n, len(queue), on, rationale.get(e.edge_id))
+        else:
+            _show_asserted(view, e, n, len(queue), label="re-review",
+                           question="Its date or evidence changed on rebuild. Still right?")
         key = _ask(input, console)
         if key == "q":
             stats.quit = True
@@ -188,7 +195,8 @@ def review_session(path: str | Path, *, input: Callable[[str], str] = input,
             stats.skipped += 1
             continue
         review = "confirmed" if key == "y" else "rejected"
-        edges[e.edge_id] = dataclasses.replace(e, review=review, observed=on)
+        observed = on if e.provenance == "inferred" else e.observed
+        edges[e.edge_id] = dataclasses.replace(e, review=review, observed=observed)
         write_edges(edges.values(), path)
         append_log(path, {"action": "confirm" if key == "y" else "reject",
                           "date": on.isoformat(), "reviewed_on": on.isoformat(),
