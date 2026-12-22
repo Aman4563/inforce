@@ -118,24 +118,27 @@ DL, SBR = "rbi:nt:12848", "rbi:nt:12550"  # Digital Lending (row 44), Scale Base
 def carried_forward(snap: Snapshot, review: str, which: str = "dl") -> Edge:
     """The inferred SUPERSEDES edge an owner proposes, and may confirm, for a withdrawn
     Direction whose content now lives in a consolidated one. ``snap`` must hold md12957 and
-    md12965. The src is a paragraph of the successor, ``effective`` the successor's effective
-    or issue date, ``observed`` the review date, and ``verified`` is the verifier's.
+    md12965. The src is the successor's repeal clause paragraph and the quote the clause
+    sentence, as ``repeal_clauses`` finds it; ``effective`` is the successor's effective or
+    issue date, ``observed`` the review date, and ``verified`` is the verifier's.
 
-    - ``"dl"``: Digital Lending, now "Chapter III - Digital Lending" of md12957;
+    - ``"dl"``: Digital Lending, repealed "relating to credit facilities" by md12957
+      para 112; its content is now "Chapter III - Digital Lending" of md12957, the
+      edge's ``anchor``;
     - ``"sbr"``: Scale Based Regulation, repealed "relating to" its subject by md12965
-      para 69, the clause quoted as ``repeal_clauses`` finds it.
+      para 69.
     """
+    doc_id, dst = ("rbi:md:12957", DL) if which == "dl" else ("rbi:md:12965", SBR)
+    doc = snap.doc(doc_id)
+    clause = next(c for c in repeal_clauses(snap) if c.doc_id == doc_id)
+    anchor = None
     if which == "dl":
-        doc = snap.doc("rbi:md:12957")
-        src = next(p for p in doc.paragraphs if p.text == "Chapter III - Digital Lending")
-        dst, quote = DL, src.text
-    else:
-        doc = snap.doc("rbi:md:12965")
-        clause = next(c for c in repeal_clauses(snap) if c.doc_id == doc.doc_id)
-        src, dst, quote = snap.para(clause.para_id), SBR, clause.quote
+        anchor = next(p.para_id for p in doc.paragraphs
+                      if p.text == "Chapter III - Digital Lending")
     e = make_edge(
-        "SUPERSEDES", src.para_id, dst, effective=doc.effective or doc.issued,
-        observed=REVIEWED_ON, provenance="inferred", evidence=Evidence(doc.doc_id, quote),
+        "SUPERSEDES", clause.para_id, dst, effective=doc.effective or doc.issued,
+        observed=REVIEWED_ON, provenance="inferred",
+        evidence=Evidence(doc_id, clause.quote, anchor=anchor),
         extractor="owner_review", review=review,  # type: ignore[arg-type]
     )
     return dataclasses.replace(e, verified=Verifier(snap).verify(e).ok)

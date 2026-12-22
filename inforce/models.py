@@ -344,10 +344,17 @@ class Evidence:
     its quote is the row title alone. Such a
     quote joins separate pieces of the list page and is never shown as one RBI quote: the
     UI shows the heading and the row apart.
+
+    ``anchor`` is optional: a paragraph id of ``doc_id`` the UI may point to besides the
+    quote, such as the chapter heading under which a repealed document's content now sits,
+    or the sentence that introduces a list whose row is quoted. It is a pointer, never part
+    of the quote, and the verifier does not read it. An edge without one omits it when
+    written.
     """
 
     doc_id: str
     quote: str
+    anchor: str | None = None
 
 
 @dataclass(frozen=True)
@@ -378,6 +385,8 @@ class Edge:
         out = asdict(self)
         out["effective"] = _iso(self.effective)
         out["observed"] = self.observed.isoformat()
+        if self.evidence.anchor is None:
+            del out["evidence"]["anchor"]  # optional; absent rather than null
         return out
 
     @classmethod
