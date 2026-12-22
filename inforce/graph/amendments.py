@@ -182,14 +182,37 @@ def _numbers(text: str) -> list[tuple[str, date | None]]:
     return out
 
 
+_OPENS = re.compile(r"[:\u2013-]\s*$")
+
+
+def _announced(opener: str, text: str) -> bool:
+    """True if ``text``, printed without quotation marks, begins as the clause above it says that
+    the new text does: with its number, or as the proviso, explanation or note it adds. A number up
+    to 10 may be that of the page's own next line."""
+    if text.count('"') % 2:
+        return False
+    for word, begins in (("proviso", "Provided "), ("explanation", "Explanation"), ("note", "Note")):
+        if text.startswith(begins) and re.search(rf"\b{word}\b", opener, re.IGNORECASE):
+            return True
+    m = re.match(r"(\d{1,3})([A-Z]{0,2})(?:\.|\s*\()", text)
+    return m is not None and (int(m[1]) > 10 or m[2] != "") and any(
+        x.first == m[1] + m[2] for x in named_parts(opener))
+
+
 def outside_quotes(paragraphs: list[Paragraph]) -> list[bool]:
     """For each paragraph, whether it is the page's own words, not new text it quotes."""
     out, quoted = [], False
+    opener = ""  # the clause that announces what comes next: "Paragraph 8A shall be inserted as under:"
     for p in paragraphs:
         text = p.text.strip()
         if quoted and restarts(text):
             quoted = False
+        if not quoted and opener and _announced(opener, text):
+            out.append(False)
+            continue
         out.append(not quoted and not text.startswith('"'))
+        opener = text if out[-1] and _OPENS.search(text) and any(
+            read_clause(text[a:b]) for a, b in sentences(text)) else ""
         if not out[-1] and text.count('"') % 2:  # a quotation inside one paragraph changes nothing
             quoted = not quoted
     return out
@@ -599,7 +622,7 @@ def limited(doc: Doc, at: int) -> bool:
     page is not explained (``unexplained``), or nothing says when it takes effect."""
     st = governing(doc, at)
     if st is None:
-        return False
+        return True  # no sentence of the page says what this clause is of
     return (any(p is not None and limits_above(p, st.effective)
                 for p in own_words(doc)[at + 1 : st.end])
             or undated(doc, st) or next(unexplained(doc), None) is not None)

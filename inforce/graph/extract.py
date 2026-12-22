@@ -554,8 +554,9 @@ class _DocPass:
         target = self.nodes.docs.get(work.target.node or "")
         if reading.kind in ("addition", "heading"):
             work.added.append(quote)
-            if target is not None and any(held_paragraphs(target, x) for x in reading.parts):
-                work.unread.append(quote)  # the number is taken: by this change, or another rule
+            if target is not None and work.statement.effective > wording_date(target) and any(
+                    held_paragraphs(target, x) for x in reading.parts):
+                work.unread.append(quote)  # the number is taken: the new text may replace a rule
             return
         if target is None:
             if reading.kind == "unclear":

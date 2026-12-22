@@ -386,11 +386,18 @@ def test_every_hit_warns_of_an_amendment_whose_paragraphs_are_not_known(as_of, i
     json.dumps(res.to_dict())
 
 
-def test_no_warning_for_new_text_only_or_for_what_the_wording_has():
-    for e in (unread_amendment("Paragraph 27A shall be inserted as below"),
-              dataclasses.replace(unread_amendment(), effective=date(2026, 3, 10))):
-        res = ask(HAIRCUT, LATER, g=with_edges(e))
-        assert all(h.amendments == [] for h in res.in_force + res.upcoming + res.superseded)
+def test_no_warning_for_new_text_only():
+    e = unread_amendment("Paragraph 27A shall be inserted as below")
+    res = ask(HAIRCUT, LATER, g=with_edges(e))
+    assert all(h.amendments == [] for h in res.in_force + res.upcoming + res.superseded)
+
+
+def test_what_the_wording_should_have_warns_only_if_its_endnotes_leave_it_out():
+    """The endnotes of 12938 name the amendments its text has, and 13755 is none of them."""
+    e = dataclasses.replace(unread_amendment(), effective=date(2026, 3, 10))
+    (hit,) = [h for h in ask(HAIRCUT, LATER, g=with_edges(e)).in_force if h.doc_id == e.dst]
+    assert [(a["why"], a["by"]) for a in hit.to_dict()["amendments"]] == [
+        ("wording", "rbi:nt:13755")]
 
 
 def test_the_paragraphs_are_plain_json():

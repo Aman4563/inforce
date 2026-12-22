@@ -223,10 +223,11 @@ def _item(rule: list[Paragraph], path: tuple[str, ...]) -> list[Paragraph]:
 
 
 def _limited(source: Doc | None, quote: str) -> bool:
-    if source is None:
-        return False
-    at = next((i for i, p in enumerate(source.paragraphs) if quote in p.text), None)
-    return at is not None and limited(source, at)
+    """True if something limits the clause ``quote`` of ``source``, wherever it stands there. An
+    edge whose quote is not on its page is never verified (inforce.graph.verify), so it has no
+    effect to limit."""
+    return source is not None and any(
+        limited(source, i) for i, p in enumerate(source.paragraphs) if quote in p.text)
 
 
 def effects(paragraphs: list[Paragraph], at: int, quote: str, limit: bool = False,

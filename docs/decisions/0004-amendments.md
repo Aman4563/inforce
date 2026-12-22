@@ -46,8 +46,10 @@ proviso") makes it a change in part. A change in part leaves the text in force w
 past plain headings up to the next number. A sentence that names a paragraph and cannot be read
 is logged, and every hit of the document says "amended by ... from ...; paragraphs not
 identified", or names the paragraph if its text is not held, and reads as upcoming until that
-date. New text that RBI prints without quotation marks may be taken for such a sentence, so this can
-warn too often. If the change is to an annex that is not on RBI's page, the note names the annex.
+date. RBI often prints new text without quotation marks. A line is taken as new text if it begins as the
+clause above it says ("Paragraph 8A shall be inserted as under:", then "8A. ..."). Any other such
+text is taken for a line nobody has explained, so this can warn too often: 12 of the 40 linked
+amendments of 2025 and 2026 would have warned before their text was in the wording. If the change is to an annex that is not on RBI's page, the note names the annex.
 
 **A line that nobody has explained.** Any other line of the page may limit its clauses ("Clause (1)
 shall take effect on April 1, 2028", "This shall not apply to loans sanctioned before ..."). Such

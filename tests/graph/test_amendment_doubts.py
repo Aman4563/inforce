@@ -501,6 +501,48 @@ def test_new_text_that_cites_another_direction_is_no_header():
     assert result.report["amendments"]["partly_resolved"] == []
 
 
+@pytest.mark.parametrize(("opener", "new"), [
+    # 13435, 13679, 13293, 13561 and 13540 print their new text without quotation marks
+    ("(1) Paragraph 157A shall be inserted as under:", "157A. Credit assessments shall be fair."),
+    ("(1) After paragraph 157, a new paragraph 157A shall be inserted, namely:-", "157A. It holds."),
+    ("(1) Para 157 (1), shall be substituted as below:", "157. (1) Assets shall be classified."),
+    ("(1) In paragraph 157, an Explanation shall be added as under:", "Explanation: Where it may."),
+    ("(1) In paragraph 157, the following proviso shall be inserted:", "Provided that it may lend."),
+])
+def test_new_text_that_begins_as_its_clause_says_needs_no_quotes(opener, new):
+    snap, _ = built(12939, docs=[clauses(opener, new, "(2) Paragraph 151 shall be deleted.")])
+    assert effects(snap, HFC)["151"] == "deleted" and warned(snap, HFC) == []
+
+
+@pytest.mark.parametrize("line", [
+    "Explanation: Where it may.",  # not what the clause announces
+    "Provided that HFCs in the Base Layer are left out.",
+    "5. HFCs in the Base Layer have six more months.",
+])
+def test_a_line_that_is_not_what_the_clause_announces_is_not_new_text(line):
+    for opener in ("(1) Paragraph 158A shall be inserted as under:",
+                   "(1) In paragraph 5, the following shall be inserted:"):
+        snap, _ = built(12939, docs=[clauses(opener, line, "(2) Paragraph 151 shall be deleted.")])
+        assert effects(snap, HFC)["151"] == "amended"
+
+
+def test_a_letterhead_and_a_signature_change_nothing():
+    for line in ("Sd/- (C. S. Murthy) Chief General Manager - in - Charge",
+                 ("RESERVE BANK OF INDIA DEPARTMENT OF NON-BANKING REGULATION CENTRAL OFFICE, "
+                 "CENTRE I, WORLD TRADE CENTRE CUFFE PARADE, COLABA, MUMBAI 400 005")):
+        snap, _ = built(12939, docs=[clauses("(1) Paragraph 151 shall be deleted.", line)])
+        assert effects(snap, HFC) == {"151": "deleted"}
+
+
+def test_a_quote_that_is_not_on_its_page_is_never_verified():
+    """So the graph never asks what limits it."""
+    snap, _ = built(12939, docs=[clauses("(1) Paragraph 151 shall be deleted.")])
+    (e,) = [e for e in snap.edges if e.type == "AMENDS"]
+    lost = dataclasses.replace(e, evidence=dataclasses.replace(
+        e.evidence, quote="(1) Paragraph 151 must be deleted."))
+    assert verify(e, snap).ok and not verify(lost, snap).ok
+
+
 def test_new_text_that_names_a_direction_not_held_asks_nobody():
     """10286 prints "8. The provisions of ... Directions, 2007 shall apply" without quotes."""
     snap, result = built(12939, docs=[clauses(

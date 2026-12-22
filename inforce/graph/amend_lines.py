@@ -67,7 +67,7 @@ _SETS_A_RULE = re.compile(
     r"|appl(?:y|ies|icable|icability)|exempt\w*|effect\w*|forces?|limit\w*|govern(?:s|ed)?|retain\w*"
     r"|not|need|more|earlier|later|before)\b", re.IGNORECASE)
 _SIGNED = re.compile(
-    r"\s*(?:Yours\s+(?:faithfully|sincerely),?|\(?[A-Z][\w. ]{2,40}\)?\s*\(?(?:Principal\s+)?(?:(?:Chief\s+)?"
+    r"\s*(?:Yours\s+(?:faithfully|sincerely),?|(?:Sd/-\s*)?\(?[A-Z][\w. ]{2,40}\)?\s*\(?(?:Principal\s+)?(?:(?:Chief\s+)?"
     r"General\s+Manager|Executive\s+Director|Deputy\s+Governor)[\w -]*\)?)\s*")
 _AT_ONCE = re.compile(
     r"\bimmediate\s+effect\b|\b(?:immediately|forthwith)\s*(?:[.,;:]|$)"
@@ -110,8 +110,13 @@ def background(sentence: str) -> bool:
             re.IGNORECASE) is not None)
 
 
+_LETTERHEAD = re.compile(
+    r"\s*(?:RESERVE BANK OF INDIA|DEPARTMENT OF)[A-Z0-9 ,.&-]*\bCENTRAL OFFICE\b[A-Z0-9 ,.&-]*")
+
+
 def signature(text: str) -> bool:
-    return _SIGNED.fullmatch(text) is not None
+    """True for who signs, and for the address at the head of each notification of a page."""
+    return _SIGNED.fullmatch(text) is not None or _LETTERHEAD.fullmatch(text) is not None
 
 
 def at_once(sentence: str) -> bool:
