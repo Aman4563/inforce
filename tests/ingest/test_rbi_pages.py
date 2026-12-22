@@ -488,14 +488,16 @@ def test_personal_address_is_dropped():
 
 # ------------------------------------------------------------------ H1: text is in the source
 #
-# An independent reading of the page, with no parser code: the main region split into block
-# segments, in page order. The parser's kept paragraphs and dropped blocks, put back in page
-# order, must tile the document body exactly: each paragraph, cell and dropped block is one
-# or more whole consecutive segments, and no segment is left over. That checks both
-# directions: nothing is invented, cut at either end, moved or reordered, and every word of
-# the body lands in a kept paragraph or in a counted drop. Outside the body cell the region
-# may hold only the title and the page chrome: the breadcrumb and PDF size above, and the
-# year and month archive links below.
+# An independent reading of the page, with no parser code: the main region split into
+# segments at block elements and <br>, in page order. The parser's kept paragraphs and
+# dropped blocks, put back in page order, must tile the document body exactly: each
+# paragraph, cell and dropped block starts at a block boundary and is one or more whole
+# consecutive segments, and no segment is left over. A paragraph may run across a <br> but
+# not across a block boundary; a table cell or caption may hold several blocks. That checks
+# both directions: nothing is invented, cut at either end, run together, moved or
+# reordered, and every word of the body lands in a kept paragraph or in a counted drop.
+# Outside the body cell the region may hold only the title and the page chrome: the
+# breadcrumb and PDF size above, and the year and month archive links below.
 
 # HTML elements that start a new line (rendered as blocks), plus <br>
 SOURCE_BLOCKS = (
@@ -509,7 +511,8 @@ TAIL = re.compile(rf"^(?:\d{{4}}|Archives|All Months|{_MONTH_NAMES}|December)$")
 # an anchor on the page that is not a footnote reference (#F1, #FN1, #FT1, #FM1)
 IN_PAGE = re.compile(r"^#(?!F[A-Z]{0,2}\d+$)", re.IGNORECASE)
 CONTENTS_LABELS = {"table of contents", "contents", "index"}
-BODY_START, BODY_END, TOC_START, TOC_END = "", "", "", ""
+BODY_START, BODY_END, TOC_START, TOC_END = "\ue000", "\ue001", "\ue002", "\ue003"
+HARD = "\ue004"  # a block boundary; a bare newline is a <br> or a block inside a cell
 
 
 def direct_rows(table) -> list:
@@ -556,16 +559,17 @@ def is_contents_table(table) -> bool:
 class Source:
     head: list[str]  # region segments above the body cell
     body: list[str]  # body segments, in page order
+    hard: list[bool]  # a block boundary comes before body[i] (not just a <br>)
     in_contents: list[bool]  # body[i] lies inside a contents table
     tail: list[str]  # region segments below the body cell
     rows: list[list[str]]  # the cells of each table row with any text, empty ones too
     images: int  # <img> elements in the body cell
 
 
-def table_rows(node, out: list[list[str]]) -> None:
-    """Rows of the tables under node, in page order. A table of one row and one cell is a
-    layout wrapper, read for the tables inside it; a table nested in a data cell is part of
-    that cell's text."""
+def table_rows(node, out: list) -> None:
+    """The cell elements of each row of the tables under node, in page order. A table of
+    one row and one cell is a layout wrapper, read for the tables inside it; a table nested
+    in a data cell is part of that cell's text."""
     for child in node.iter():
         if child.tag == "table":
             rows = direct_rows(child)
@@ -573,10 +577,7 @@ def table_rows(node, out: list[list[str]]) -> None:
             if len(rows) == 1 and len(cells[0]) == 1:
                 table_rows(cells[0][0], out)
                 continue
-            for row in cells:
-                texts = [normalize(c.text(separator="")) for c in row]
-                if any(texts):
-                    out.append(texts)
+            out.extend(cells)
         elif child.is_element_node and child.tag not in ("script", "style"):
             table_rows(child, out)
 
@@ -594,22 +595,36 @@ def read_source(html: str) -> Source:
     body.insert_after(f"\n{BODY_END}\n")
     for node in region.css("script, style, template, noscript"):
         node.decompose()
+    rows: list = []
+    table_rows(body, rows)
+    inside = set()  # elements inside a data cell or a caption
+    for el in [c for row in rows for c in row] + body.css("caption"):
+        inside.update(d.mem_id for d in el.css("*") if d.mem_id != el.mem_id)
     for node in region.css(SOURCE_BLOCKS):
-        node.insert_before("\n")
-        node.insert_after("\n")
-    src = Source([], [], [], [], [], images)
-    table_rows(body, src.rows)  # after the newlines, so blocks in a cell stay apart
-    where, toc = "head", False
+        mark = "\n" if node.tag == "br" or node.mem_id in inside else f"\n{HARD}\n"
+        node.insert_before(mark)
+        node.insert_after(mark)
+    src = Source([], [], [], [], [], [], images)
+    for row in rows:  # after the marks, so blocks in a cell stay apart
+        texts = [normalize(c.text(separator="")) for c in row]
+        if any(texts):
+            src.rows.append(texts)
+    where, toc, hard = "head", False, True
     for piece in (normalize(x) for x in region.text(deep=True, separator="").split("\n")):
-        if piece in (BODY_START, BODY_END):
-            where = "body" if piece == BODY_START else "tail"
-        elif piece in (TOC_START, TOC_END):
-            toc = piece == TOC_START
+        if piece in (BODY_START, BODY_END, TOC_START, TOC_END, HARD):
+            hard = True
+            if piece in (BODY_START, BODY_END):
+                where = "body" if piece == BODY_START else "tail"
+            elif piece in (TOC_START, TOC_END):
+                toc = piece == TOC_START
         elif piece and where == "body":
             src.body.append(piece)
+            src.hard.append(hard)
             src.in_contents.append(toc)
+            hard = False
         elif piece:
             (src.head if where == "head" else src.tail).append(piece)
+            hard = False
     return src
 
 
@@ -634,10 +649,12 @@ def pieces_of(unit) -> list[str]:
 
 
 def take(src: Source, i: int, piece: str, what: str) -> int:
-    """The end of the run of whole segments from i that spells piece."""
+    """The end of the run of whole segments from i that spells piece: it starts at a block
+    boundary and runs on across <br> only."""
     assert i < len(src.body), (what, "nothing left in the source for", piece[:80])
+    assert src.hard[i], (what, "starts inside a block:", src.body[i][:80])
     acc, j = src.body[i], i + 1
-    while len(acc) < len(piece) and j < len(src.body):
+    while len(acc) < len(piece) and j < len(src.body) and not src.hard[j]:
         acc, j = f"{acc} {src.body[j]}", j + 1
     assert acc == piece, (what, "source:", acc[:120], "parsed:", piece[:120])
     return j
@@ -716,6 +733,24 @@ def _swap(doc, a: str, b: str):
     return dataclasses.replace(doc, paragraphs=paras)
 
 
+def _merge_next(number: str):
+    """Run a paragraph on into the next one, as if a block boundary were lost (later drops
+    keep their place)."""
+
+    def mutate(result):
+        paras = list(result.doc.paragraphs)
+        k = next(k for k, p in enumerate(paras) if p.number == number)
+        merged = dataclasses.replace(paras[k], text=f"{paras[k].text} {paras[k + 1].text}")
+        doc = dataclasses.replace(result.doc, paragraphs=[*paras[:k], merged, *paras[k + 2 :]])
+        drops = [
+            dataclasses.replace(d, after=d.after - 1) if d.after > k + 1 else d
+            for d in result.drops
+        ]
+        return dataclasses.replace(result, doc=doc, drops=drops)
+
+    return mutate
+
+
 def _keep_contents_row(result):
     """Move the first dropped contents row into the document, where it stood."""
     k = next(k for k, d in enumerate(result.drops) if d.rule == "contents" and d.cells)
@@ -760,6 +795,7 @@ MUTATIONS = {
     "first word cut": ("md12951", _p26(lambda t: t.split(" ", 1)[1])),
     "paragraph dropped": ("md12951", _on_doc(lambda d: _without(d, "27"))),
     "paragraphs swapped": ("md12951", _on_doc(lambda d: _swap(d, "26", "27"))),
+    "paragraphs merged": ("md12951", _merge_next("26")),
     "cell dropped": ("md12799", _row(1, lambda c: c[:1] + c[2:])),
     "cells swapped": ("md12799", _row(1, lambda c: [c[1], c[0], *c[2:]])),
     "empty cell dropped": ("md12938", _row(4, lambda c: c[1:])),
