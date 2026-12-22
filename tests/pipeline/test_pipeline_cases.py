@@ -40,7 +40,8 @@ def test_the_cases_show_what_their_names_say():
     cut = QUERIES["each list has its own cuts"]
     assert len(cut["rerank"]) == 2  # the first of each list
     assert [len(cut["expected"][k]) for k in (
-        "ranked", "ranked_upcoming", "in_force", "upcoming")] == [2, 2, 1, 1]
+        "ranked", "ranked_upcoming", "in_force", "upcoming")] == [2, 1, 1, 1]
+    # of the best two of all rules, one is upcoming; those in force fill their own two places
     amended = QUERIES["the amendment in force, and the rule it amends"]["expected"]["in_force"]
     assert [a["doc_id"] for h in amended for a in h["attached"]] == ["rbi:nt:13755"] * 2
     assert hits("a withdrawn document and what replaced it", "superseded")[0] == (

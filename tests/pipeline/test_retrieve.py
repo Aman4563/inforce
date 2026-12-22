@@ -405,6 +405,19 @@ def test_out_of_scope_is_strictly_below():
     assert ask(TICKET, idx=idx, thresholds={"oos": 1.5}).out_of_scope
 
 
+def test_no_other_rule_uses_up_the_search_places_of_those_in_force():
+    cfg = dataclasses.replace(CFG, bm25_k=1, dense_k=1, rerank_depth=None)
+    res = ask(TICKET, cfg=cfg)
+    assert res.ranked == ["rbi:md:12951#0001"]
+    assert res.ranked_upcoming == ["rbi:nt:13755#0002"]
+    res = ask(APPS, cfg=cfg)  # the best passages of all are the withdrawn page's
+    assert res.ranked[0] == "rbi:md:12957#0001"
+    assert docs(res.superseded)[0] == "rbi:nt:12848"
+    # each is first in both rankings of its own list
+    assert res.superseded[0].score == res.in_force[0].score == 2 / 61
+    assert not res.upcoming  # none is among the best of all rules, so none is shown
+
+
 def test_a_question_answered_only_by_an_upcoming_rule_is_in_scope():
     texts = {i: t for i, t in zip((c.chunk_id for c in index().chunks), index().texts, strict=True)}
     later = {texts[i] for i in UPCOMING}

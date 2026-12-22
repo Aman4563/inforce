@@ -6,26 +6,28 @@
    first in its list, in the order named, whatever its scores, and whatever ``q.entity`` is,
    since it was asked for by number. A pinned document shows its best passage by keyword for the
    rest of the question, else its first. A stub has no text, so its hit has no passage.
-2. **Search and fusion.** The keyword top ``bm25_k`` and the dense top ``dense_k``, fused by
-   reciprocal rank (``rrf``).
-3. **Kind of firm.** With ``q.entity`` set, a passage is dropped if its document names kinds of
-   firm and that is not one of them. With None, nothing is dropped.
-4. **Status**, if ``graph`` is on. The document's status on ``q.as_of``, for ``q.entity`` as the
-   audience, decides the list: ``in_force`` and ``upcoming`` (``not_yet_effective``) are two
-   separate lists, and anything else goes to ``superseded``, which keeps its best
-   ``superseded_k`` by fused score. With ``graph`` off, everything is in the in-force list,
-   whatever its status.
+2. **Status**, if ``graph`` is on. Each document's status on ``q.as_of``, for ``q.entity`` as the
+   audience, puts its passages in one of three lists: ``in_force``, ``upcoming``
+   (``not_yet_effective``), or ``superseded`` for anything else. With ``graph`` off, everything
+   is in the in-force list, whatever its status.
 
    ``superseded`` is the name of a list, not a status. It also holds withdrawn and repealed
    documents, and those of **unknown** status, which may be live. ``Hit.status`` is always the
    real status, and is what must be shown.
-5. **Reranking**, of the in-force list and then of the upcoming one, each by itself with every
-   limit its own: a rule not yet in force never takes the place of one that is. Late
-   interaction, if on, keeps the best ``li_k`` of the list's first ``LI_DEPTH``. The
+3. **Search and fusion**, list by list. Rules in force take the keyword top ``bm25_k`` and the
+   dense top ``dense_k`` among themselves, so no other rule uses up their places. The other two
+   lists hold only what is in those tops among all rules: such a rule is worth showing if it
+   fits the question as well as the best, and a search of these lists alone would always find
+   something. Each list is then fused by reciprocal rank within itself (``rrf``), and
+   ``superseded`` keeps its best ``superseded_k``.
+4. **Kind of firm.** With ``q.entity`` set, a passage is dropped if its document names kinds of
+   firm and that is not one of them. With None, nothing is dropped.
+5. **Reranking**, of the in-force list and then of the upcoming one, every limit a list's own.
+   Late interaction, if on, keeps the best ``li_k`` of the list's first ``LI_DEPTH``. The
    cross-encoder then scores its first ``rerank_depth`` and re-orders them; the rest keep their
-   order after them. Pinned documents are scored but not moved. ``ranked`` is the top ``eval_k``
-   passages in force and ``ranked_upcoming`` the same of the upcoming list; of each, the first
-   ``final_k`` hits are shown.
+   order after them. Pinned documents are scored but not moved. ``ranked`` is the top
+   ``eval_k`` passages in force and ``ranked_upcoming`` the same of the upcoming list; of each,
+   the first ``final_k`` hits are shown.
 6. **Links**, if ``graph`` is on:
 
    - ``amended_by``: for each amendment in effect on ``q.as_of`` of a paragraph in the hit that
@@ -180,6 +182,9 @@ def rrf(rankings: list[list[int]], k: int = 60) -> list[tuple[int, float]]:
     return _best_first(list(total.items()))
 
 
+_LIST = {"in_force": "in_force", "not_yet_effective": "upcoming"}  # others: "superseded"
+
+
 def _best_first(scored: list[tuple[int, float]]) -> list[tuple[int, float]]:
     return sorted(scored, key=lambda x: (-x[1], x[0]))
 
@@ -252,6 +257,10 @@ class _Search:
                 at = next(iter(self.idx.doc_chunks.get(doc_id, ())), None)
             out.append(_Item(doc_id, at, 0.0, pinned=True))
         return out
+
+    def list_of(self, doc_id: str) -> str:
+        """The name of the list a document's passages belong to."""
+        return _LIST.get(self.status(doc_id).status, "superseded")
 
     def for_entity(self, doc_id: str) -> bool:
         kinds = self.graph.docs[doc_id].entity_types
@@ -339,36 +348,40 @@ def retrieve(
         span.counts.update(refs=len(s.refs), matched=len(pins))
 
     with trace.span("retrieve", lock[idx.embedder.role]["repo"] if cfg.dense else None) as span:
-        rankings = []
+        every = len(idx.chunks)
+        whole: list[tuple[list[tuple[int, float]], int]] = []  # each ranking, and its cut
         if cfg.bm25:
-            rankings.append(bm25_search(idx.bm25, s.terms, cfg.bm25_k))
-            span.counts["bm25"] = len(rankings[-1])
+            whole.append((bm25_search(idx.bm25, s.terms, every), cfg.bm25_k))
+            span.counts["bm25"] = len(whole[-1][0])
         if cfg.dense:
             vector = idx.embedder.embed_query(s.text)
-            rankings.append(dense_search(vector, idx.codes, idx.scales, cfg.dense_k))
-            span.counts["dense"] = len(rankings[-1])
+            whole.append((dense_search(vector, idx.codes, idx.scales, every), cfg.dense_k))
+            span.counts["dense"] = len(whole[-1][0])
         span.cache_hit = idx.cache_hit
 
     with trace.span("fuse") as span:
-        fused = (rrf([[i for i, _ in r] for r in rankings], cfg.rrf_k) if cfg.fusion
-                 else rankings[0])
-        scores = dict(fused)
-        for p in pins:
-            p.score = scores.get(p.at, 0.0)
+        name_of = {d: s.list_of(d) if cfg.graph else "in_force"
+                   for d in (*idx.doc_chunks, *(p.doc_id for p in pins))}
         taken = {p.at for p in pins}
-        found = [_Item(idx.chunks[i].doc_id, i, x) for i, x in fused if i not in taken]
-        items = [*pins, *(c for c in found if s.for_entity(c.doc_id))]
-        now, later, old = items, [], []
-        if cfg.graph:
-            by_status = [(c, s.status(c.doc_id).status) for c in items]
-            now = [c for c, x in by_status if x == "in_force"]
-            later = [c for c, x in by_status if x == "not_yet_effective"]
-            old = [c for c, x in by_status if x not in ("in_force", "not_yet_effective")]
+        found: dict[str, list[_Item]] = {}
+        for name in ("in_force", "upcoming", "superseded"):
+            rankings = [
+                [(i, x) for i, x in (ranking if name == "in_force" else ranking[:k])
+                 if name_of[idx.chunks[i].doc_id] == name][:k]
+                for ranking, k in whole]
+            fused = (rrf([[i for i, _ in r] for r in rankings], cfg.rrf_k) if cfg.fusion
+                     else rankings[0])
+            scores = dict(fused)
+            first = [p for p in pins if name_of[p.doc_id] == name]
+            for p in first:
+                p.score = scores.get(p.at, 0.0)
+            rest = [_Item(idx.chunks[i].doc_id, i, x) for i, x in fused if i not in taken]
+            found[name] = [*first, *(c for c in rest if s.for_entity(c.doc_id))]
+            span.counts[name] = len(found[name])
+        now, later, old = found["in_force"], found["upcoming"], found["superseded"]
         pinned_old = [c for c in old if c.pinned]
         room = max(0, cfg.superseded_k - len(pinned_old))
         old_shown = pinned_old + [c for c in old if not c.pinned][:room]
-        span.counts.update(fused=len(fused), in_force=len(now), upcoming=len(later),
-                           superseded=len(old))
 
     reads = cfg.rerank_depth is not None
     with trace.span("rerank", lock[idx.reranker.role]["repo"] if reads else None) as span:

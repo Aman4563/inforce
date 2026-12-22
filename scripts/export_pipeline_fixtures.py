@@ -44,8 +44,10 @@ DESCRIPTION = (
     "'chunks' names the indexed chunks in order. 'dense_bin' is dense.bin for their breadcrumb "
     "text, in base64. Each of 'queries' has the question, the configuration changes to 'config', "
     "the thresholds, and what the models gave in Python: 'query_vector' and, for each passage "
-    "scored, 'rerank'. 'bm25' and 'dense' are the two rankings, whole, and 'expected' is the "
-    "Result without its timings. Given the models' outputs, a port must give every list, status, "
+    "scored, 'rerank'. 'bm25' and 'dense' are the two rankings, whole: the in-force list "
+    "takes its own best 'bm25_k' and 'dense_k' of them, the other two lists only what is in the "
+    "first 'bm25_k' and 'dense_k' of all, and ranks count from 1 within a list. "
+    "'expected' is the Result without its timings. Given the models' outputs, a port must give every list, status, "
     "link and highlight exactly, and scores as float32. The models themselves are compared by "
     "cosine and within a tolerance, since processors differ in how they run the quantised files. "
     "The snapshot's edge from 12957 to 12848 is test data: no person has confirmed it. RBI text: "
@@ -63,7 +65,7 @@ APPS = "What must a digital lending app disclose to borrowers?"
 QUERIES: list[tuple[str, str, date, str | None, dict[str, Any], dict[str, float]]] = [
     ("a rule in force, and the amendment to come", TICKET, NOW, "nbfc", {}, {}),
     ("each list has its own cuts", TICKET, NOW, "nbfc",
-     {"rerank_depth": 1, "final_k": 1, "eval_k": 2}, {}),
+     {"bm25_k": 2, "dense_k": 2, "rerank_depth": 1, "final_k": 1, "eval_k": 2}, {}),
     ("the amendment in force, and the rule it amends", TICKET, LATER, "nbfc", {}, {}),
     ("a document for other firms is left out", TICKET, NOW, "payments", {}, {}),
     ("a withdrawn document and what replaced it", APPS, NOW, "nbfc", {}, {}),
@@ -159,8 +161,9 @@ def _case(row, idx: IndexBundle, held: dict[str, Any] | None) -> dict[str, Any]:
         return [[idx.chunks[i].chunk_id, x] for i, x in ranking]
 
     vector = np.array(case["query_vector"], dtype=np.float32)
-    case["bm25"] = named(bm25_search(idx.bm25, query_terms(text), cfg.bm25_k))
-    case["dense"] = named(dense_search(vector, idx.codes, idx.scales, cfg.dense_k))
+    every = len(idx.chunks)
+    case["bm25"] = named(bm25_search(idx.bm25, query_terms(text), every))
+    case["dense"] = named(dense_search(vector, idx.codes, idx.scales, every))
     return case
 
 

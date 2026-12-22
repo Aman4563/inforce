@@ -33,7 +33,7 @@
   "variant": "breadcrumb"
  },
  "dense_bin": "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",
- "description": "Search cases over the small snapshot in 'snapshot' (format: data/snapshot/rbi). 'rrf' has rank lists and their fusion: ranks count from 1, a score is the float64 sum of 1 / (k + rank) in the order of the lists, best first, ties to the lower item. 'chunks' names the indexed chunks in order. 'dense_bin' is dense.bin for their breadcrumb text, in base64. Each of 'queries' has the question, the configuration changes to 'config', the thresholds, and what the models gave in Python: 'query_vector' and, for each passage scored, 'rerank'. 'bm25' and 'dense' are the two rankings, whole, and 'expected' is the Result without its timings. Given the models' outputs, a port must give every list, status, link and highlight exactly, and scores as float32. The models themselves are compared by cosine and within a tolerance, since processors differ in how they run the quantised files. The snapshot's edge from 12957 to 12848 is test data: no person has confirmed it. RBI text: Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI.",
+ "description": "Search cases over the small snapshot in 'snapshot' (format: data/snapshot/rbi). 'rrf' has rank lists and their fusion: ranks count from 1, a score is the float64 sum of 1 / (k + rank) in the order of the lists, best first, ties to the lower item. 'chunks' names the indexed chunks in order. 'dense_bin' is dense.bin for their breadcrumb text, in base64. Each of 'queries' has the question, the configuration changes to 'config', the thresholds, and what the models gave in Python: 'query_vector' and, for each passage scored, 'rerank'. 'bm25' and 'dense' are the two rankings, whole: the in-force list takes its own best 'bm25_k' and 'dense_k' of them, the other two lists only what is in the first 'bm25_k' and 'dense_k' of all, and ranks count from 1 within a list. 'expected' is the Result without its timings. Given the models' outputs, a port must give every list, status, link and highlight exactly, and scores as float32. The models themselves are compared by cosine and within a tolerance, since processors differ in how they run the quantised files. The snapshot's edge from 12957 to 12848 is test data: no person has confirmed it. RBI text: Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI.",
  "models": {
   "embedder_alt": {
    "onnx": "onnx/model_quantized.onnx",
@@ -290,7 +290,7 @@
       "chunk_id": "rbi:nt:12848#0002",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
-      "score": 0.0136986301369863,
+      "score": 0.01639344262295082,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -314,7 +314,7 @@
       "chunk_id": "rbi:nt:12848#0001",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
-      "score": 0.013333333333333334,
+      "score": 0.016129032258064516,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -350,7 +350,6 @@
       {
        "cache_hit": false,
        "counts": {
-        "fused": 15,
         "in_force": 11,
         "superseded": 2,
         "upcoming": 2
@@ -461,6 +460,8 @@
     ]
    ],
    "config": {
+    "bm25_k": 2,
+    "dense_k": 2,
     "eval_k": 2,
     "final_k": 1,
     "rerank_depth": 1
@@ -554,61 +555,11 @@
      "rbi:md:12938#0001"
     ],
     "ranked_upcoming": [
-     "rbi:nt:13755#0002",
-     "rbi:nt:13755#0001"
+     "rbi:nt:13755#0002"
     ],
     "ref_matches": [],
     "route": "general",
-    "superseded": [
-     {
-      "attached": [
-       {
-        "chunk_id": null,
-        "doc_id": "rbi:md:12957",
-        "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
-       }
-      ],
-      "chunk_id": "rbi:nt:12848#0002",
-      "doc_id": "rbi:nt:12848",
-      "highlight": null,
-      "score": 0.0136986301369863,
-      "status": {
-       "by": [
-        "1f9acd74bbc5fa54"
-       ],
-       "notes": [],
-       "pending": [],
-       "possible": [],
-       "since": "2025-11-28",
-       "status": "withdrawn"
-      }
-     },
-     {
-      "attached": [
-       {
-        "chunk_id": null,
-        "doc_id": "rbi:md:12957",
-        "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
-       }
-      ],
-      "chunk_id": "rbi:nt:12848#0001",
-      "doc_id": "rbi:nt:12848",
-      "highlight": null,
-      "score": 0.013333333333333334,
-      "status": {
-       "by": [
-        "1f9acd74bbc5fa54"
-       ],
-       "notes": [],
-       "pending": [],
-       "possible": [],
-       "since": "2025-11-28",
-       "status": "withdrawn"
-      }
-     }
-    ],
+    "superseded": [],
     "trace": {
      "spans": [
       {
@@ -632,10 +583,9 @@
       {
        "cache_hit": false,
        "counts": {
-        "fused": 15,
-        "in_force": 11,
-        "superseded": 2,
-        "upcoming": 2
+        "in_force": 2,
+        "superseded": 0,
+        "upcoming": 1
        },
        "model": null,
        "name": "fuse"
@@ -652,8 +602,8 @@
       {
        "cache_hit": false,
        "counts": {
-        "hits": 4,
-        "links": 2
+        "hits": 2,
+        "links": 0
        },
        "model": null,
        "name": "graph"
@@ -953,7 +903,7 @@
       "chunk_id": "rbi:nt:12848#0002",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
-      "score": 0.0136986301369863,
+      "score": 0.01639344262295082,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -977,7 +927,7 @@
       "chunk_id": "rbi:nt:12848#0001",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
-      "score": 0.013333333333333334,
+      "score": 0.016129032258064516,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -1013,7 +963,6 @@
       {
        "cache_hit": false,
        "counts": {
-        "fused": 15,
         "in_force": 13,
         "superseded": 2,
         "upcoming": 0
@@ -1313,7 +1262,6 @@
       {
        "cache_hit": false,
        "counts": {
-        "fused": 15,
         "in_force": 8,
         "superseded": 0,
         "upcoming": 0
@@ -1692,7 +1640,6 @@
       {
        "cache_hit": false,
        "counts": {
-        "fused": 15,
         "in_force": 11,
         "superseded": 2,
         "upcoming": 2
@@ -2042,7 +1989,6 @@
       {
        "cache_hit": false,
        "counts": {
-        "fused": 15,
         "in_force": 6,
         "superseded": 0,
         "upcoming": 9
@@ -2506,7 +2452,6 @@
       {
        "cache_hit": false,
        "counts": {
-        "fused": 15,
         "in_force": 15,
         "superseded": 0,
         "upcoming": 0
@@ -2872,7 +2817,7 @@
        858,
        1080
       ],
-      "score": 0.03125,
+      "score": 0.03278688524590164,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -2899,7 +2844,7 @@
        0,
        47
       ],
-      "score": 0.028991596638655463,
+      "score": 0.03225806451612903,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -2935,7 +2880,6 @@
       {
        "cache_hit": false,
        "counts": {
-        "fused": 15,
         "in_force": 11,
         "superseded": 2,
         "upcoming": 2
@@ -3347,13 +3291,13 @@
         "kind": "replaced_by"
        }
       ],
-      "chunk_id": "rbi:nt:12848#0002",
+      "chunk_id": "rbi:nt:12848#0001",
       "doc_id": "rbi:nt:12848",
       "highlight": [
-       657,
-       840
+       0,
+       47
       ],
-      "score": 0.030834914611005692,
+      "score": 0.03252247488101534,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -3374,13 +3318,13 @@
         "kind": "replaced_by"
        }
       ],
-      "chunk_id": "rbi:nt:12848#0001",
+      "chunk_id": "rbi:nt:12848#0002",
       "doc_id": "rbi:nt:12848",
       "highlight": [
-       0,
-       47
+       657,
+       840
       ],
-      "score": 0.030679156908665108,
+      "score": 0.03252247488101534,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -3416,7 +3360,6 @@
       {
        "cache_hit": false,
        "counts": {
-        "fused": 15,
         "in_force": 11,
         "superseded": 3,
         "upcoming": 2
@@ -3814,7 +3757,7 @@
        657,
        840
       ],
-      "score": 0.032266458495966696,
+      "score": 0.03278688524590164,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -3841,7 +3784,7 @@
        48,
        59
       ],
-      "score": 0.029437229437229435,
+      "score": 0.03225806451612903,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -3877,7 +3820,6 @@
       {
        "cache_hit": false,
        "counts": {
-        "fused": 15,
         "in_force": 11,
         "superseded": 3,
         "upcoming": 2
@@ -4188,7 +4130,7 @@
       "chunk_id": "rbi:nt:12848#0001",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
-      "score": 0.015151515151515152,
+      "score": 0.01639344262295082,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -4212,7 +4154,7 @@
       "chunk_id": "rbi:nt:12848#0002",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
-      "score": 0.014084507042253521,
+      "score": 0.016129032258064516,
       "status": {
        "by": [
         "1f9acd74bbc5fa54"
@@ -4248,7 +4190,6 @@
       {
        "cache_hit": false,
        "counts": {
-        "fused": 15,
         "in_force": 11,
         "superseded": 2,
         "upcoming": 2
