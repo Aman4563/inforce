@@ -5,9 +5,11 @@ from datetime import date
 
 from graph_fixtures import (
     ALL,
+    DL,
     LISTED_ON,
     build,
     by,
+    carried_forward,
     dor_list,
     dor_row,
     numbered,
@@ -21,6 +23,7 @@ from inforce.models import Evidence
 from inforce.store import Snapshot, read_snapshot, write_graph, write_snapshot
 
 DOR = "Circulars Withdrawn by the Department of Regulation"
+NOTICE = "rbi:nt:13170"
 
 
 def amends_26():
@@ -311,3 +314,120 @@ def test_listing_supersedes_takes_the_newer_page_date():
     for effective in (None, date(2026, 3, 1)):
         result = v.verify(dataclasses.replace(base, effective=effective))
         assert any("effective" in r for r in result.reasons), effective
+
+
+# ------------------------------------------------------------------ support: the quote must back
+# the claim, not merely exist
+
+
+def reasons(e, snap):
+    return Verifier(snap).verify(e).reasons
+
+
+def test_quote_must_not_start_or_end_inside_a_word():
+    snap, e = amends_26()
+    for quote in ("ara 26 shall be substituted", "Para 26 shall be substitut"):
+        assert reasons(with_quote(e, quote), snap) == ["quote starts or ends inside a word"], quote
+    # punctuation and spaces are boundaries
+    for quote in ("Para 26 shall be substituted", "1) Para 26", "Para 26 shall be substituted by"):
+        assert verify(with_quote(e, quote), snap).ok, quote
+
+
+def test_amends_quote_must_name_the_target_paragraph():
+    snap, e = amends_26()
+    n13755 = snap.doc("rbi:nt:13755")
+    other = next(p.text for p in n13755.paragraphs if p.text.startswith("(2) Para 27"))
+    assert reasons(with_quote(e, other), snap) == ["the quote names para 27, not dst's para 26"]
+    unnamed = "3. The Amendment Directions shall come into effect from April 01, 2027."
+    (why,) = reasons(with_quote(e, unnamed), snap)
+    assert why.startswith("the quote names no paragraph, but dst is para 26")
+    # an AMENDS edge into the whole document names no paragraph, and needs none
+    whole = dataclasses.replace(e, dst="rbi:md:12951")
+    assert verify(with_quote(whole, unnamed), snap).ok
+
+
+def test_list_quote_backs_only_what_the_list_states():
+    snap, edges = build("n13170")
+    (row1,) = by(edges, dst="rbi:nt:13297")  # withdrawn by the DoR list itself
+    (sup,) = by(edges, type="SUPERSEDES", extractor="supersedes_listing")
+    v = Verifier(snap)
+    assert v.verify(row1).ok and v.verify(sup).ok
+    for e, other in ((row1, "REPEALS"), (row1, "SUPERSEDES"), (sup, "CONSOLIDATES"),
+                     (sup, "WITHDRAWN_BY")):
+        result = v.verify(dataclasses.replace(e, type=other))
+        states = "SUPERSEDES" if e is sup else "WITHDRAWN_BY"
+        assert f"{e.evidence.doc_id} states {states} only; it cannot back a {other} edge" in (
+            result.reasons), (e.type, other)
+
+
+def test_notice_edge_must_quote_the_withdrawal_sentence():
+    snap, edges = build("n13170")
+    (dl,) = by(edges, type="WITHDRAWN_BY", dst=DL)
+    assert dl.evidence.doc_id == NOTICE and verify(dl, snap).ok
+    notice = snap.doc(NOTICE)
+    for para in notice.paragraphs:
+        if "hereby repealed" in para.text:
+            continue
+        result = verify(with_quote(dl, para.text), snap)
+        assert any("must quote its withdrawal sentence" in r for r in result.reasons), para.text
+    # the whole of paragraph 3 holds the sentence, so it still backs the edge
+    para3 = next(p.text for p in notice.paragraphs if "hereby repealed" in p.text)
+    assert verify(with_quote(dl, para3), snap).ok
+
+
+def test_repeals_from_the_notice_needs_a_listed_circular():
+    snap, edges = build("n13170")
+    (dl,) = by(edges, type="WITHDRAWN_BY", dst=DL)
+    sentence = dl.evidence.quote
+
+    def repeal(dst):
+        return make_edge("REPEALS", NOTICE, dst, effective=date(2025, 11, 28),
+                         observed=LISTED_ON, provenance="explicit",
+                         evidence=Evidence(NOTICE, sentence), extractor="test")
+
+    assert verify(repeal(DL), snap).ok  # a DoR row dated on or before the notice
+    (later,) = by(edges, type="WITHDRAWN_BY", dst="rbi:nt:13297")  # a DoR row of 2026-02-13
+    rra = next(e.dst for e in edges if e.src == "rbi:list:wd_rra")
+    for dst in (later.dst, rra):  # (the later row is also dated after the notice)
+        why = [r for r in reasons(repeal(dst), snap) if r.startswith("notice 13170 repeals")]
+        expected = ("notice 13170 repeals only the circulars in its Annex, the rows of "
+                    f"rbi:list:wd_dor dated on or before 2025-11-28; dst {dst} is not one")
+        assert why == [expected]
+
+
+def test_repeals_quote_must_name_dst_and_state_the_repeal():
+    snap, edges = build("n13778")
+    (rep,) = by(edges, type="REPEALS")
+    assert verify(rep, snap).ok
+    moved = dataclasses.replace(rep, dst=DL)  # a known node the sentence does not name
+    assert f"the quote does not name dst {moved.dst}" in reasons(moved, snap)
+    doc = snap.doc(rep.src)
+    plain = next(p.text for p in doc.paragraphs
+                 if p.kind == "text" and "repeal" not in p.text.lower() and p.number)
+    assert ("the quote neither states a repeal nor is a row of a list of circulars introduced "
+            "as repealed") in reasons(with_quote(rep, plain), snap)
+
+
+def test_inferred_edge_carries_content_forward_from_a_clause():
+    snap, _ = build("md12957", "md12965")
+    e = carried_forward(snap, "proposed", "sbr")
+    assert verify(e, snap).ok
+    bad = {
+        "type": dataclasses.replace(e, type="REPEALS"),
+        "src": dataclasses.replace(e, src="rbi:md:12965"),
+        "effective": dataclasses.replace(e, effective=date(2026, 7, 1)),
+    }
+    heading = next(p for p in snap.doc("rbi:md:12965").paragraphs
+                   if p.text.startswith("Chapter-VI"))
+    bad["quote"] = dataclasses.replace(e, src=heading.para_id,
+                                       evidence=Evidence(e.evidence.doc_id, "Chapter-VI"))
+    expect = {
+        "type": "an inferred edge carries content forward, so it is SUPERSEDES, not REPEALS",
+        "src": "an inferred edge's src must be the paragraph of its clause, not rbi:md:12965",
+        "effective": "effective 2026-07-01 is not 2025-11-28, the effective or issue date of "
+                     "rbi:md:12965",
+        "quote": "an inferred edge quotes the clause that repeals or supersedes; the quote "
+                 "does neither",
+    }
+    for key, edge in bad.items():
+        assert expect[key] in reasons(edge, snap), key

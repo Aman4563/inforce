@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import shutil
+from datetime import date
 from pathlib import Path
 
 from graph_fixtures import ALL, FIX, LISTED_ON, fixture_lists, parse, rows_of
@@ -13,6 +14,7 @@ from typer.testing import CliRunner
 from inforce.cli import app
 from inforce.graph import build_graph
 from inforce.graph.edges import make_edge
+from inforce.graph.extract import repeal_clauses
 from inforce.ingest.lock import Lock
 from inforce.models import Edge, Evidence, LockEntry
 from inforce.store import Snapshot, write_snapshot
@@ -101,11 +103,11 @@ def test_build_keeps_reviewed_and_inferred_edges(tmp_path):
     edges = read_edges(ws["snapshot"])
     target = next(e for e in edges if e["type"] == "REPEALS")
     target["review"] = "confirmed"
+    clause = next(c for c in repeal_clauses(Snapshot(docs=[parse("md12957")])))
     inferred = make_edge(
-        "SUPERSEDES", "rbi:md:12957", "rbi:nt:12848", effective=None, observed=LISTED_ON,
-        provenance="inferred",
-        evidence=Evidence("rbi:md:12957", "Digital lending by an NBFC involving a LSP"),
-        extractor="owner", review="proposed",
+        "SUPERSEDES", clause.para_id, "rbi:nt:12848", effective=date(2025, 11, 28),
+        observed=LISTED_ON, provenance="inferred",
+        evidence=Evidence("rbi:md:12957", clause.quote), extractor="owner", review="proposed",
     )
     rows = [*edges, inferred.to_dict()]
     path = Path(ws["snapshot"]) / "edges.jsonl"
