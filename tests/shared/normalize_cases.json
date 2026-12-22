@@ -1,0 +1,31 @@
+[
+  {"note": "curly single quotes", "input": "‘NBFCs’ and an ‘NBFC’", "expected": "'NBFCs' and an 'NBFC'"},
+  {"note": "curly double quotes", "input": "“bankruptcy remote” means", "expected": "\"bankruptcy remote\" means"},
+  {"note": "low and reversed quotes", "input": "‚a‛ „b‟", "expected": "'a' \"b\""},
+  {"note": "prime is an apostrophe", "input": "5′ long", "expected": "5' long"},
+  {"note": "double prime: NFKC runs first and splits it into two primes", "input": "12″ wide", "expected": "12'' wide"},
+  {"note": "en dash", "input": "Companies – Securitisation", "expected": "Companies - Securitisation"},
+  {"note": "em dash", "input": "carrying value — which", "expected": "carrying value - which"},
+  {"note": "hyphen, non-breaking hyphen and figure dash", "input": "a‐b‑c‒d", "expected": "a-b-c-d"},
+  {"note": "horizontal bar and minus sign", "input": "x―y −5", "expected": "x-y -5"},
+  {"note": "no-break space", "input": "₹1 crore", "expected": "₹1 crore"},
+  {"note": "rupee sign and case kept", "input": "₹1 crore", "expected": "₹1 crore"},
+  {"note": "CRLF line ending", "input": "first line\r\nsecond line", "expected": "first line second line"},
+  {"note": "zero-width space removed", "input": "RBI​/DOR", "expected": "RBI/DOR"},
+  {"note": "other zero-width characters removed", "input": "a‌b‍c⁠d﻿e", "expected": "abcde"},
+  {"note": "fi ligature", "input": "speciﬁed", "expected": "specified"},
+  {"note": "runs of spaces", "input": "shall    be     listed", "expected": "shall be listed"},
+  {"note": "leading and trailing whitespace stripped", "input": "  \t 26. The minimum \n ", "expected": "26. The minimum"},
+  {"note": "tab and form feed", "input": "Para\t26\fshall", "expected": "Para 26 shall"},
+  {"note": "thin, ideographic and narrow no-break spaces", "input": "a b　c d", "expected": "a b c d"},
+  {"note": "line and paragraph separators", "input": "a b c", "expected": "a b c"},
+  {"note": "space between zero-width characters collapses", "input": "a ​ ​ b", "expected": "a b"},
+  {"note": "ellipsis becomes three dots", "input": "and so on…", "expected": "and so on..."},
+  {"note": "full-width letters", "input": "ＲＢＩ", "expected": "RBI"},
+  {"note": "superscript digit (footnote marker)", "input": "Farmers¹ (SMFs)", "expected": "Farmers1 (SMFs)"},
+  {"note": "roman numeral character", "input": "Chapter Ⅳ", "expected": "Chapter IV"},
+  {"note": "precomposed accent kept", "input": "vis-à-vis", "expected": "vis-à-vis"},
+  {"note": "plain ASCII unchanged", "input": "26. The minimum ticket size for issuance of securitisation notes shall be ₹1 crore.", "expected": "26. The minimum ticket size for issuance of securitisation notes shall be ₹1 crore."},
+  {"note": "only whitespace", "input": "  \r\n\t", "expected": ""},
+  {"note": "empty", "input": "", "expected": ""}
+]

@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from inforce.textnorm import normalize, normalize_with_map
+
+CASES = json.loads(
+    (Path(__file__).parent / "shared" / "normalize_cases.json").read_text(encoding="utf-8")
+)
+FIX = Path(__file__).parent / "fixtures" / "rbi"
+WS = re.compile(r"[\t\n\v\f\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]")
+
+
+def test_cases_file_covers_the_brief():
+    assert len(CASES) >= 20
+    inputs = "".join(c["input"] for c in CASES)
+    for needed in ["\u2018", "\u201c", "\u2013", "\u2014", "\xa0", "\r\n", "\u200b", "\ufb01"]:
+        assert needed in inputs, repr(needed)
+    assert any(c["input"] == c["expected"] == "₹1 crore" for c in CASES)
+    assert any("    " in c["input"] for c in CASES)
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["note"] for c in CASES])
+def test_normalize_cases(case):
+    assert normalize(case["input"]) == case["expected"]
+
+
+def _check_map(s: str) -> None:
+    """M21's property: one implementation, valid source characters, monotone map."""
+    norm, m = normalize_with_map(s)
+    assert norm == normalize(s)
+    assert len(m) == len(norm)
+    assert m == sorted(m), "map must be non-decreasing"
+    for i, ch in enumerate(norm):
+        src = s[m[i]]
+        if ch == " ":
+            assert WS.fullmatch(src), (i, repr(src))
+        else:
+            assert ch in normalize(src), (i, ch, repr(src))
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["note"] for c in CASES])
+def test_normalize_map(case):
+    _check_map(case["input"])
+
+
+def _whole_spans(norm: str, m: list[int]):
+    """Spans [a, b) that start and end on whole source characters and on non-spaces."""
+    n = len(norm)
+    starts = [a for a in range(n) if norm[a] != " " and (a == 0 or m[a - 1] != m[a])]
+    ends = [b for b in range(1, n + 1) if norm[b - 1] != " " and (b == n or m[b] != m[b - 1])]
+    for a in starts:
+        for b in ends:
+            if b > a:
+                yield a, b
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["note"] for c in CASES])
+def test_highlight_span_lands_on_source(case):
+    s = case["input"]
+    norm, m = normalize_with_map(s)
+    for a, b in _whole_spans(norm, m):
+        assert normalize(s[m[a] : m[b - 1] + 1]) == norm[a:b], (a, b)
+
+
+def test_combining_sequence_is_one_cluster():
+    s = "cafe\u0301 \u2013 r\xe9sum\xe9"
+    norm, m = normalize_with_map(s)
+    assert norm == normalize(s) == "caf\xe9 - r\xe9sum\xe9"
+    # the composed é maps to the base letter of its source cluster
+    assert s[m[3]] == "e"
+    assert m == sorted(m)
+    for a, b in _whole_spans(norm, m):
+        end = m[b - 1] + 1
+        while end < len(s) and s[end] == "\u0301":  # a cluster ends after its marks
+            end += 1
+        assert normalize(s[m[a] : end]) == norm[a:b]
+
+
+@pytest.mark.parametrize(
+    "name", ["md12951.html", "md12957.html", "md12799.html", "n13755.html", "n13778.html"]
+)
+def test_map_on_whole_fixture(name):
+    s = (FIX / name).read_text(encoding="utf-8")
+    norm, m = normalize_with_map(s)
+    assert norm == normalize(s)
+    assert m == sorted(m)

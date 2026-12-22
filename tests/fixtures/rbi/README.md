@@ -10,3 +10,12 @@ Trimmed pages from www.rbi.org.in, reproduced for testing with acknowledgement t
 - `notif_rss.xml`: all 10 items of the notifications feed; the item descriptions are emptied, titles, links and dates are unchanged.
 - `withdrawn.html`: the three withdrawn lists, each under its own `<h3>`. RRA 2.0: rows 1-5. Department of Regulation: rows 1-5, 44-45, 46-50 and 208 (an "@" row), 13 rows, plus the "@" footnote row. Department of Supervision: rows 1-5.
 - `nt12848.html`: the Digital Lending Directions, 2025 (id 12848), cut to the title, reference, date and paragraphs 1-3 of Chapter I, with the first year of the page's archive menu (which sits inside the main region). Text is copied unchanged from the fetched page.
+
+Golden pages for the page parser (Task 7). Each keeps the page's main region with whole elements cut out; kept text is unchanged, and the archive year tree (navigation) is removed. The expected outputs are in `tests/golden/<doc>.json`; they were generated once by `parse_page` and checked by hand against the pages.
+
+- `md12951.html` (Securitisation Transactions): the header (refs, date, "Previous Versions", title), the full contents table, Chapter I with section A and paras 1-2, Chapter II with section F and paras 26-27 (the two paragraphs n13755 substitutes), the signature and the one footnote. The page has no other table.
+- `md12957.html` (Credit Facilities): the header, the full contents table, the "Chapter III - Digital Lending" heading with section A, para 6 and 6(1), the Chapter X heading with section A and para 112, the signature and the five footnotes.
+- `md12799.html` (Priority Sector Lending): the cover letter (refs, the date with its three "Updated as on" lines, addressee, title, paras 1-2 with the unspaced `FIDD.CO.Plan.BC.5`, sign-off), the INDEX cut to its header and first three rows, the Directions' title, enacting sentence, CHAPTER - I, PRELIMINARY, para 1 and clauses 1.1-1.2 (with the spaced `FIDD.CO. Plan.BC.5`), and the Appendix "List of Circulars Consolidated" cut to its header and rows 1-10. The footnotes are left out.
+- `n13755.html` (Securitisation amendment, November 23, 2026): the whole notice.
+- `n13778.html` (Non-resident Investment in Debt Instruments, December 4, 2026): the header (refs, date, addressee, title), paras 4-5 and the sign-off.
+- `md13590.html` (Fraud Risk Management; not a golden): the header, the Chapter VI and Chapter VIII headings with paras 45 and 57 (the only research-page paragraphs with an e-mail address, which the parser drops), the bare signature and the footnotes.

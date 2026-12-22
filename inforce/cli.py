@@ -145,3 +145,35 @@ def fetch_rehash(
         typer.echo(f"refused: {exc}", err=True)
         raise typer.Exit(1) from None
     typer.echo(f"{doc_key}: content_sha256 {'updated' if changed else 'unchanged'}")
+
+
+@app.command("parse")
+def parse(
+    lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
+    raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
+    out: str = typer.Option("data/snapshot/rbi", "--out", help="Snapshot folder to write."),
+    sqlite: str = typer.Option("data/inforce.sqlite", "--sqlite", help="SQLite copy to rebuild."),
+) -> None:
+    """Parse the held lens pages into the verbatim snapshot (no network).
+
+    Writes only sources with redistribute: true. Exit 1 if a listing is not held, a page
+    fails to parse or no lens page is held; nothing is written then.
+    """
+    import json
+
+    from inforce.ingest.lock import Lock
+    from inforce.store import MissingListings, parse_and_write
+
+    lock = Lock.load(lock_path, raw_dir=raw_dir)
+    try:
+        report = parse_and_write(lock, out, sqlite)
+    except MissingListings as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(json.dumps(report.to_dict(), indent=2, sort_keys=True, ensure_ascii=False))
+    if report.errors:
+        typer.echo(f"stopped: {len(report.errors)} pages failed to parse", err=True)
+        raise typer.Exit(1)
+    if not report.doc_ids:
+        typer.echo("stopped: no lens page is held in the raw folder; nothing written", err=True)
+        raise typer.Exit(1)

@@ -1,0 +1,161 @@
+{
+  "doc_id": "rbi:nt:13778",
+  "effective": null,
+  "entity_types": [],
+  "issued": "2026-12-04",
+  "kind": "nt",
+  "listed_status": "current",
+  "paragraphs": [
+    {
+      "chapter": null,
+      "doc_id": "rbi:nt:13778",
+      "end": 49,
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 1,
+      "para_id": "rbi:nt:13778/0001",
+      "section": null,
+      "start": 0,
+      "text": "RBI/2026-27/325 A.P. (DIR Series) Circular No. 31"
+    },
+    {
+      "chapter": null,
+      "doc_id": "rbi:nt:13778",
+      "end": 67,
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 2,
+      "para_id": "rbi:nt:13778/0002",
+      "section": null,
+      "start": 50,
+      "text": "December 04, 2026"
+    },
+    {
+      "chapter": null,
+      "doc_id": "rbi:nt:13778",
+      "end": 71,
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 3,
+      "para_id": "rbi:nt:13778/0003",
+      "section": null,
+      "start": 68,
+      "text": "To,"
+    },
+    {
+      "chapter": null,
+      "doc_id": "rbi:nt:13778",
+      "end": 94,
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 4,
+      "para_id": "rbi:nt:13778/0004",
+      "section": null,
+      "start": 72,
+      "text": "All Authorised Persons"
+    },
+    {
+      "chapter": null,
+      "doc_id": "rbi:nt:13778",
+      "end": 105,
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 5,
+      "para_id": "rbi:nt:13778/0005",
+      "section": null,
+      "start": 95,
+      "text": "Madam/Sir,"
+    },
+    {
+      "chapter": null,
+      "doc_id": "rbi:nt:13778",
+      "end": 190,
+      "kind": "heading",
+      "links": [],
+      "number": null,
+      "ordinal": 6,
+      "para_id": "rbi:nt:13778/0006",
+      "section": null,
+      "start": 106,
+      "text": "Reserve Bank of India (Non-resident Investment in Debt Instruments) Directions, 2026"
+    },
+    {
+      "chapter": null,
+      "doc_id": "rbi:nt:13778",
+      "end": 323,
+      "kind": "text",
+      "links": [],
+      "number": "4",
+      "ordinal": 7,
+      "para_id": "rbi:nt:13778/0007",
+      "section": null,
+      "start": 191,
+      "text": "4. Investment in debt securities by individual Persons Resident Outside India (PROIs) has been rationalised and simplified as under:"
+    },
+    {
+      "chapter": null,
+      "doc_id": "rbi:nt:13778",
+      "end": 748,
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 8,
+      "para_id": "rbi:nt:13778/0008",
+      "section": null,
+      "start": 324,
+      "text": "Non-resident Indians (NRIs) / Overseas Citizens of India (OCIs) may, on repatriation basis and without the need to register as an FPI, henceforth, invest in all corporate debt securities eligible for investment by FPIs, without any investment limits, in addition to other instruments permitted for investment in terms of the Foreign Exchange Management (Debt Instruments) Regulations, 2019, as amended from time to time; and"
+    },
+    {
+      "chapter": null,
+      "doc_id": "rbi:nt:13778",
+      "end": 1002,
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 9,
+      "para_id": "rbi:nt:13778/0009",
+      "section": null,
+      "start": 749,
+      "text": "Individual PROIs (other than NRIs and OCIs) may, on repatriation basis and without the need to register as an FPI, invest in debt instruments eligible for investment by FPIs. Such investments shall also not be subject to investment limits / constraints."
+    },
+    {
+      "chapter": null,
+      "doc_id": "rbi:nt:13778",
+      "end": 1515,
+      "kind": "text",
+      "links": [
+        {
+          "end": 223,
+          "start": 139,
+          "target": "rbi:md:13779",
+          "text": "Reserve Bank of India (Non-resident Investment in Debt Instruments) Directions, 2026"
+        },
+        {
+          "end": 430,
+          "start": 304,
+          "target": "rbi:md:12765",
+          "text": "Master Direction - Reserve Bank of India (Non-resident Investment in Debt Instruments) Directions, 2025 dated January 07, 2025"
+        }
+      ],
+      "number": "5",
+      "ordinal": 10,
+      "para_id": "rbi:nt:13778/0010",
+      "section": null,
+      "start": 1003,
+      "text": "5. The extant instructions on non-resident investment in debt instruments compiled in the Master Direction ibid, have been updated and the Reserve Bank of India (Non-resident Investment in Debt Instruments) Directions, 2026, as enclosed herewith, issued. With the issue of these Directions, the existing Master Direction - Reserve Bank of India (Non-resident Investment in Debt Instruments) Directions, 2025 dated January 07, 2025 and the circulars / directions / guidelines consolidated therein, stand repealed."
+    }
+  ],
+  "parent_ids": [],
+  "rbi_id": 13778,
+  "refs": [
+    "RBI/2026-27/325",
+    "A.P. (DIR Series) Circular No. 31"
+  ],
+  "title": "Reserve Bank of India (Non-resident Investment in Debt Instruments) Directions, 2026",
+  "version_date": "2026-12-04"
+}
