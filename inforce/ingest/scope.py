@@ -13,15 +13,6 @@ LENS_SECTIONS = {
     "Payment and Settlement System": "payments",
 }
 
-LENS_TITLE = re.compile(
-    r"non-banking|nbfc|housing finance|core investment|microfinance|account aggregator"
-    r"|peer to peer|p2p|mortgage guarantee|primary dealer|digital lending|scale based"
-    r"|prepaid payment|\bppis?\b|payment system|payment aggregator|payment gateway"
-    r"|payment and settlement|\bcards?\b|tokeni[sz]ation|\bupi\b|\bneft\b|\brtgs\b"
-    r"|bharat bill|white label atm|cross-border payment",
-    re.IGNORECASE,
-)
-
 _NBFC_TITLE = re.compile(
     r"non-banking|nbfc|housing finance|core investment|microfinance|account aggregator"
     r"|peer to peer|p2p|mortgage guarantee|primary dealer|digital lending|scale based",
@@ -33,6 +24,9 @@ _PAYMENTS_TITLE = re.compile(
     r"|bharat bill|white label atm|cross-border payment",
     re.IGNORECASE,
 )
+# The brief's alternation, built from the two halves so they cannot drift. Known gap:
+# "Non Banking" without the hyphen does not match.
+LENS_TITLE = re.compile(_NBFC_TITLE.pattern + "|" + _PAYMENTS_TITLE.pattern, re.IGNORECASE)
 
 PINNED = ("rbi:nt:13170",)  # the mass-withdrawal notice that every R10 edge cites
 

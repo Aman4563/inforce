@@ -193,3 +193,88 @@ def test_lens_title_examples():
     assert LENS_TITLE.search("Prepaid Payment Instruments")
     assert LENS_TITLE.search("Master Direction on UPI")
     assert not LENS_TITLE.search("Commercial Banks - Credit Facilities")
+
+
+# ---- fix round 1: lens edges ---------------------------------------------------------
+
+
+def test_lens_regexes_do_not_drift():
+    from inforce.ingest import scope
+
+    assert (
+        scope.LENS_TITLE.pattern == scope._NBFC_TITLE.pattern + "|" + scope._PAYMENTS_TITLE.pattern
+    )
+
+
+@pytest.mark.parametrize(
+    "title,expected",
+    [
+        ("Credit Card Directions", True),
+        ("Credit Cards - Issuance", True),
+        ("P2P Lending", True),
+        ("PPI Guidelines", True),
+        ("PPIs - Interoperability", True),
+        ("Discard of Notes", False),
+        ("Cardholder Protection", False),
+        ("Wildcards in Filing", False),
+        ("Tokenisation of Card Transactions", True),
+        ("Tokenization of Card Transactions", True),
+        # Known gap of the brief's regex: "Non Banking" without a hyphen does not match.
+        ("Non Banking Financial Companies", False),
+    ],
+)
+def test_lens_title_edges(title, expected):
+    assert bool(LENS_TITLE.search(title)) is expected
+
+
+def _row(title, source="amend", kind="nt", page_id=1):
+    from inforce.ingest.rbi_listings import ListingRow
+
+    return ListingRow(
+        source=source, page_kind=kind, page_id=page_id, ref=None, title=title, date=date(2026, 1, 1)
+    )
+
+
+@pytest.mark.parametrize(
+    "title,types",
+    [
+        ("Non-Banking Financial Company Directions", ["nbfc"]),
+        ("Prepaid Payment Instruments Directions", ["payments"]),
+        ("Digital Lending via UPI Directions", ["nbfc", "payments"]),
+    ],
+)
+def test_entity_types_split(title, types):
+    (t,) = [t for t in select_pages([_row(title)]) if t.reason == "amendment"]
+    assert t.entity_types == types
+
+
+def test_direction_gate_on_withdrawn_rows():
+    with_word = _row("Non-Banking Financial Company Directions", "wd_dor", page_id=5)
+    without = _row("Non-Banking Financial Company circular", "wd_dor", page_id=6)
+    no_lens = _row("Credit Facilities Directions", "wd_dor", page_id=7)
+    no_link = _row("Non-Banking Financial Company Directions", "wd_dor", None, None)
+    ids = {t.doc_id for t in select_pages([with_word, without, no_lens, no_link])}
+    assert ids == {"rbi:nt:5", "rbi:nt:13170"}
+
+
+def test_footnote_is_in_fixture_text():
+    from inforce.ingest.rbi_listings import normalize_ws
+
+    flat = normalize_ws(read("withdrawn.html"))
+    notes = withdrawn_snapshots(read("withdrawn.html"))["wd_dor"].footnotes
+    assert len(notes) == 1 and all(n in flat for n in notes)
+
+
+def test_empty_footnote_rows_are_skipped():
+    html = read("withdrawn.html").replace(
+        "</table>", '<tr><td colspan="4"> \n </td></tr></table>', 1
+    )
+    snaps = withdrawn_snapshots(html)
+    assert snaps["wd_rra"].footnotes == []
+
+
+def test_list_snapshot_lives_in_models():
+    from inforce import models
+    from inforce.ingest import rbi_listings
+
+    assert rbi_listings.ListSnapshot is models.ListSnapshot

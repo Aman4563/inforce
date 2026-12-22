@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime
 from email.utils import parsedate_to_datetime
 from typing import Literal
 
 from selectolax.lexbor import LexborHTMLParser, LexborNode
+
+from inforce.models import ListSnapshot
 
 Source = Literal["md", "amend", "rss", "wd_dor", "wd_rra", "wd_dos"]
 PageKind = Literal["md", "nt"]
@@ -51,23 +53,8 @@ class ListingRow:
     superseded_by: int | None = None
 
 
-@dataclass(frozen=True)
-class ListSnapshot:
-    """One listing as evidence: the rows plus the verbatim text edges may quote.
-
-    row_titles[i] is the verbatim (whitespace-collapsed) title cell of rows[i]. For the
-    superseded Master Direction it includes the "[superseded by ...]" text. footnotes are
-    the single-cell note rows of a list, such as the "@" repeal note.
-    """
-
-    list_id: str
-    heading: str | None
-    rows: list[ListingRow]
-    row_titles: list[str]
-    footnotes: list[str] = field(default_factory=list)
-
-
-def _collapse(text: str) -> str:
+def normalize_ws(text: str) -> str:
+    """Collapse whitespace runs to single spaces; the one normaliser for listing text."""
     return _WS.sub(" ", text).strip()
 
 
@@ -95,11 +82,11 @@ def _first_page_link(node: LexborNode) -> tuple[PageKind | None, int | None]:
 
 
 def _parse_date(text: str) -> date:
-    return datetime.strptime(_collapse(text), "%B %d, %Y").date()
+    return datetime.strptime(normalize_ws(text), "%B %d, %Y").date()
 
 
 def _parse_short_date(text: str) -> date:
-    return datetime.strptime(_collapse(text), "%b %d, %Y").date()
+    return datetime.strptime(normalize_ws(text), "%b %d, %Y").date()
 
 
 # ---- Master Directions -------------------------------------------------------------
@@ -113,7 +100,7 @@ def _md_entries(html: str) -> list[tuple[ListingRow, str]]:
     for tr in tree.css("tr"):
         head = tr.css_first("td.tableheader")
         if head is not None:
-            text = _collapse(head.text())
+            text = normalize_ws(head.text())
             if _DATE_HEADER.match(text):
                 day = _parse_short_date(text)
             else:
@@ -123,9 +110,9 @@ def _md_entries(html: str) -> list[tuple[ListingRow, str]]:
         links = [a for a in tr.css("a.link2") if _page_ref(a.attributes.get("href"))[0] == "md"]
         if cell is None or not links or day is None:
             continue
-        cell_text = _collapse(cell.text())
-        first = next((a for a in links if _collapse(a.text())), links[0])
-        title = _collapse(first.text())
+        cell_text = normalize_ws(cell.text())
+        first = next((a for a in links if normalize_ws(a.text())), links[0])
+        title = normalize_ws(first.text())
         _, page_id = _page_ref(first.attributes.get("href"))
         superseded = "[superseded by" in cell_text
         superseded_by = None
@@ -182,7 +169,7 @@ def parse_amendments(html: str) -> list[ListingRow]:
                 page_kind=kind,
                 page_id=page_id,
                 ref=None,
-                title=_collapse(link.text()),
+                title=normalize_ws(link.text()),
                 date=day,
             )
         )
@@ -196,8 +183,10 @@ def parse_rss(xml: str) -> list[ListingRow]:
     root = ET.fromstring(xml.lstrip("﻿"))
     rows: list[ListingRow] = []
     for item in root.iter("item"):
-        title = _collapse(item.findtext("title") or "")
+        title = normalize_ws(item.findtext("title") or "")
         kind, page_id = _page_ref(item.findtext("link"))
+        # The feed's pubDate has no zone; it is assumed to be Asia/Kolkata, so .date() is the
+        # local calendar date as published.
         pub = parsedate_to_datetime(item.findtext("pubDate") or "")
         rows.append(
             ListingRow(
@@ -216,7 +205,7 @@ def parse_rss(xml: str) -> list[ListingRow]:
 
 
 def _heading_source(heading: str) -> Source:
-    key = _collapse(heading).casefold()
+    key = normalize_ws(heading).casefold()
     try:
         return _WITHDRAWN_HEADINGS[key]
     except KeyError:
@@ -227,7 +216,7 @@ def _withdrawn_tables(html: str) -> list[tuple[Source, str, LexborNode]]:
     tree = LexborHTMLParser(html)
     found: list[tuple[Source, str, LexborNode]] = []
     for h3 in tree.css("h3"):
-        heading = _collapse(h3.text())
+        heading = normalize_ws(h3.text())
         table = h3.next
         while table is not None and table.tag != "table":
             table = table.next
@@ -248,20 +237,22 @@ def _parse_withdrawn_table(
             continue
         cells = tr.css("td")
         if len(cells) == 1:
-            footnotes.append(_collapse(cells[0].text()))
+            note = normalize_ws(cells[0].text())
+            if note:
+                footnotes.append(note)
             continue
         if source == "wd_rra":
             when, subject, dept = cells
             ref = None
             title_cell = subject
-            department: str | None = _collapse(dept.text())
+            department: str | None = normalize_ws(dept.text())
             link_cell = subject
         else:
             _, ref_cell, title_cell, when = cells
-            ref = _collapse(ref_cell.text()) or None
+            ref = normalize_ws(ref_cell.text()) or None
             department = _WITHDRAWN_DEPARTMENT[source]
             link_cell = ref_cell
-        title = _collapse(title_cell.text())
+        title = normalize_ws(title_cell.text())
         deferred = title.endswith("@")
         if deferred:
             title = title[:-1].rstrip()
@@ -278,7 +269,7 @@ def _parse_withdrawn_table(
                 deferred=deferred,
             )
         )
-        titles.append(_collapse(title_cell.text()))
+        titles.append(normalize_ws(title_cell.text()))
     return rows, titles, footnotes
 
 
