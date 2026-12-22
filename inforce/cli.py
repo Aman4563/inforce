@@ -145,3 +145,72 @@ def fetch_rehash(
         typer.echo(f"refused: {exc}", err=True)
         raise typer.Exit(1) from None
     typer.echo(f"{doc_key}: content_sha256 {'updated' if changed else 'unchanged'}")
+
+
+@app.command("parse")
+def parse(
+    lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
+    raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
+    out: str = typer.Option("data/snapshot/rbi", "--out", help="Snapshot folder to write."),
+    sqlite: str = typer.Option("data/inforce.sqlite", "--sqlite", help="SQLite copy to rebuild."),
+) -> None:
+    """Parse the held lens pages into the verbatim snapshot (no network).
+
+    Writes only sources with redistribute: true. Exit 1 if a listing is not held, a page
+    fails to parse or no lens page is held; exit 2 if the source is not redistributable.
+    Nothing is written then.
+    """
+    import json
+
+    from inforce.ingest.lock import Lock
+    from inforce.store import MissingListings, parse_and_write
+
+    lock = Lock.load(lock_path, raw_dir=raw_dir)
+    try:
+        report = parse_and_write(lock, out, sqlite)
+    except MissingListings as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(json.dumps(report.to_dict(), indent=2, sort_keys=True, ensure_ascii=False))
+    if report.withheld == "errors":
+        typer.echo(f"stopped: {len(report.errors)} pages failed to parse", err=True)
+        raise typer.Exit(1)
+    if report.withheld == "redistribute":
+        typer.echo(
+            "stopped: the rbi source has redistribute: false in config/sources.json; "
+            "nothing written",
+            err=True,
+        )
+        raise typer.Exit(2)
+    if report.withheld == "no_docs":
+        typer.echo("stopped: no lens page is held in the raw folder; nothing written", err=True)
+        raise typer.Exit(1)
+
+
+@app.command("stats")
+def stats(
+    snapshot: str = typer.Option(
+        "data/snapshot/rbi", "--snapshot", help="Snapshot folder to measure."
+    ),
+    max_tokens: int = typer.Option(350, "--max-tokens", help="Chunk limit in embedder tokens."),
+) -> None:
+    """Print corpus sizes as JSON: documents, words, tokens, chunks and index size estimates.
+
+    Reads the snapshot and the pinned tokenizer only (no network). Exit 1 if there is no
+    snapshot, or if the tokenizer is not fetched or does not match its pin.
+    """
+    import json
+    from pathlib import Path
+
+    from inforce.models_lock import ModelHashError
+    from inforce.stats import corpus_stats
+
+    if not (Path(snapshot) / "docs.jsonl").exists():
+        typer.echo(f"no snapshot at {snapshot}: run `inforce parse` first", err=True)
+        raise typer.Exit(1)
+    try:
+        out = corpus_stats(snapshot, max_tokens=max_tokens)
+    except (FileNotFoundError, ModelHashError) as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(json.dumps(out, indent=2, sort_keys=True, ensure_ascii=False))

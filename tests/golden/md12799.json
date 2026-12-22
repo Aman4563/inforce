@@ -1,0 +1,567 @@
+{
+  "doc_id": "rbi:md:12799",
+  "effective": "2025-04-01",
+  "entity_types": [],
+  "issued": "2025-03-24",
+  "kind": "md",
+  "listed_status": "current",
+  "paragraphs": [
+    {
+      "cells": [],
+      "chapter": null,
+      "doc_id": "rbi:md:12799",
+      "end": 74,
+      "footnotes": [],
+      "images": [],
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 1,
+      "para_id": "rbi:md:12799/0001",
+      "section": null,
+      "start": 0,
+      "text": "RBI/FIDD/2024-25/128 Master Directions FIDD.CO.PSD.BC.13/04.09.001/2024-25"
+    },
+    {
+      "cells": [],
+      "chapter": null,
+      "doc_id": "rbi:md:12799",
+      "end": 189,
+      "footnotes": [],
+      "images": [],
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 2,
+      "para_id": "rbi:md:12799/0002",
+      "section": null,
+      "start": 75,
+      "text": "March 24, 2025 (Updated as on September 11, 2026) (Updated as on August 07, 2026) (Updated as on January 19, 2026)"
+    },
+    {
+      "cells": [],
+      "chapter": null,
+      "doc_id": "rbi:md:12799",
+      "end": 410,
+      "footnotes": [],
+      "images": [],
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 3,
+      "para_id": "rbi:md:12799/0003",
+      "section": null,
+      "start": 190,
+      "text": "The Chairman / Managing Director/ Chief Executive Officer All Commercial Banks including Regional Rural Banks, Small Finance Banks, Local Area Banks and Primary (Urban) Co-operative Banks other than Salary Earners' Banks"
+    },
+    {
+      "cells": [],
+      "chapter": null,
+      "doc_id": "rbi:md:12799",
+      "end": 426,
+      "footnotes": [],
+      "images": [],
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 4,
+      "para_id": "rbi:md:12799/0004",
+      "section": null,
+      "start": 411,
+      "text": "Madam/Dear Sir,"
+    },
+    {
+      "cells": [],
+      "chapter": null,
+      "doc_id": "rbi:md:12799",
+      "end": 540,
+      "footnotes": [],
+      "images": [],
+      "kind": "heading",
+      "links": [],
+      "number": null,
+      "ordinal": 5,
+      "para_id": "rbi:md:12799/0005",
+      "section": null,
+      "start": 427,
+      "text": "Master Directions - Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2025"
+    },
+    {
+      "cells": [],
+      "chapter": null,
+      "doc_id": "rbi:md:12799",
+      "end": 781,
+      "footnotes": [],
+      "images": [],
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 6,
+      "para_id": "rbi:md:12799/0006",
+      "section": null,
+      "start": 541,
+      "text": "The Reserve Bank of India has, from time to time, issued a number of instructions/ guidelines to banks relating to Priority Sector Lending (PSL). The Master Directions enclosed incorporate the updated instructions/guidelines on the subject."
+    },
+    {
+      "cells": [],
+      "chapter": null,
+      "doc_id": "rbi:md:12799",
+      "end": 1358,
+      "footnotes": [],
+      "images": [],
+      "kind": "text",
+      "links": [
+        {
+          "end": 292,
+          "start": 132,
+          "target": "rbi:md:11959",
+          "text": "Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2020 (Ref. FIDD.CO.Plan.BC.5/04.09.01/2020-21) dated September 04, 2020"
+        },
+        {
+          "end": 455,
+          "start": 406,
+          "target": "rbi:md:11959",
+          "text": "Master Directions on PSL dated September 04, 2020"
+        }
+      ],
+      "number": "2",
+      "ordinal": 7,
+      "para_id": "rbi:md:12799/0007",
+      "section": null,
+      "start": 782,
+      "text": "2. These Directions shall come into effect on April 01, 2025 and shall supersede the earlier Directions on the subject, namely, the Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2020 (Ref. FIDD.CO.Plan.BC.5/04.09.01/2020-21) dated September 04, 2020 (updated from time to time). All loans eligible to be categorised as Priority Sector Lending under the erstwhile Master Directions on PSL dated September 04, 2020 (updated from time to time) shall continue to be eligible for such categorisation under these Directions, till maturity."
+    },
+    {
+      "cells": [],
+      "chapter": null,
+      "doc_id": "rbi:md:12799",
+      "end": 1472,
+      "footnotes": [],
+      "images": [],
+      "kind": "heading",
+      "links": [],
+      "number": null,
+      "ordinal": 8,
+      "para_id": "rbi:md:12799/0008",
+      "section": null,
+      "start": 1359,
+      "text": "Master Directions - Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2025"
+    },
+    {
+      "cells": [],
+      "chapter": null,
+      "doc_id": "rbi:md:12799",
+      "end": 1753,
+      "footnotes": [],
+      "images": [],
+      "kind": "text",
+      "links": [],
+      "number": null,
+      "ordinal": 9,
+      "para_id": "rbi:md:12799/0009",
+      "section": null,
+      "start": 1473,
+      "text": "In exercise of the powers conferred by Sections 21 and 35A read with Section 56 of the Banking Regulation Act, 1949, the Reserve Bank of India, being satisfied that it is necessary and expedient in the public interest so to do, hereby, issues the Directions hereinafter specified."
+    },
+    {
+      "cells": [],
+      "chapter": "CHAPTER - I PRELIMINARY",
+      "doc_id": "rbi:md:12799",
+      "end": 1765,
+      "footnotes": [],
+      "images": [],
+      "kind": "heading",
+      "links": [],
+      "number": null,
+      "ordinal": 10,
+      "para_id": "rbi:md:12799/0010",
+      "section": null,
+      "start": 1754,
+      "text": "CHAPTER - I"
+    },
+    {
+      "cells": [],
+      "chapter": "CHAPTER - I PRELIMINARY",
+      "doc_id": "rbi:md:12799",
+      "end": 1777,
+      "footnotes": [],
+      "images": [],
+      "kind": "heading",
+      "links": [],
+      "number": null,
+      "ordinal": 11,
+      "para_id": "rbi:md:12799/0011",
+      "section": null,
+      "start": 1766,
+      "text": "PRELIMINARY"
+    },
+    {
+      "cells": [],
+      "chapter": "CHAPTER - I PRELIMINARY",
+      "doc_id": "rbi:md:12799",
+      "end": 1809,
+      "footnotes": [],
+      "images": [],
+      "kind": "heading",
+      "links": [],
+      "number": "1",
+      "ordinal": 12,
+      "para_id": "rbi:md:12799/0012",
+      "section": "1. Short Title and Commencement",
+      "start": 1778,
+      "text": "1. Short Title and Commencement"
+    },
+    {
+      "cells": [],
+      "chapter": "CHAPTER - I PRELIMINARY",
+      "doc_id": "rbi:md:12799",
+      "end": 1945,
+      "footnotes": [],
+      "images": [],
+      "kind": "text",
+      "links": [],
+      "number": "1.1",
+      "ordinal": 13,
+      "para_id": "rbi:md:12799/0013",
+      "section": "1. Short Title and Commencement",
+      "start": 1810,
+      "text": "1.1 These Directions shall be called the Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2025."
+    },
+    {
+      "cells": [],
+      "chapter": "CHAPTER - I PRELIMINARY",
+      "doc_id": "rbi:md:12799",
+      "end": 2270,
+      "footnotes": [],
+      "images": [],
+      "kind": "text",
+      "links": [
+        {
+          "end": 295,
+          "start": 134,
+          "target": "rbi:md:11959",
+          "text": "Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2020 (Ref. FIDD.CO. Plan.BC.5/04.09.01/2020-21) dated September 04, 2020"
+        }
+      ],
+      "number": "1.2",
+      "ordinal": 14,
+      "para_id": "rbi:md:12799/0014",
+      "section": "1. Short Title and Commencement",
+      "start": 1946,
+      "text": "1.2 These Directions shall come into effect on April 01, 2025, and shall supersede the earlier Directions on the subject, namely, the Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2020 (Ref. FIDD.CO. Plan.BC.5/04.09.01/2020-21) dated September 04, 2020 (updated from time to time)."
+    },
+    {
+      "cells": [],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 2279,
+      "footnotes": [],
+      "images": [],
+      "kind": "heading",
+      "links": [],
+      "number": null,
+      "ordinal": 15,
+      "para_id": "rbi:md:12799/0015",
+      "section": null,
+      "start": 2271,
+      "text": "Appendix"
+    },
+    {
+      "cells": [],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 2310,
+      "footnotes": [],
+      "images": [],
+      "kind": "heading",
+      "links": [],
+      "number": null,
+      "ordinal": 16,
+      "para_id": "rbi:md:12799/0016",
+      "section": null,
+      "start": 2280,
+      "text": "List of Circulars Consolidated"
+    },
+    {
+      "cells": [
+        "Sr. #",
+        "Circular No.",
+        "Date",
+        "Subject"
+      ],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 2348,
+      "footnotes": [],
+      "images": [],
+      "kind": "table_row",
+      "links": [],
+      "number": null,
+      "ordinal": 17,
+      "para_id": "rbi:md:12799/0017",
+      "section": null,
+      "start": 2311,
+      "text": "Sr. # | Circular No. | Date | Subject"
+    },
+    {
+      "cells": [
+        "1",
+        "FIDD.CO.PSD.BC.No.10/04.09.001/2026-27",
+        "September 11, 2026",
+        "Reserve Bank of India (Priority Sector Lending) Third Amendment Directions, 2026"
+      ],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 2495,
+      "footnotes": [],
+      "images": [],
+      "kind": "table_row",
+      "links": [
+        {
+          "end": 42,
+          "start": 4,
+          "target": "rbi:nt:13698",
+          "text": "FIDD.CO.PSD.BC.No.10/04.09.001/2026-27"
+        }
+      ],
+      "number": null,
+      "ordinal": 18,
+      "para_id": "rbi:md:12799/0018",
+      "section": null,
+      "start": 2349,
+      "text": "1 | FIDD.CO.PSD.BC.No.10/04.09.001/2026-27 | September 11, 2026 | Reserve Bank of India (Priority Sector Lending) Third Amendment Directions, 2026"
+    },
+    {
+      "cells": [
+        "2",
+        "FIDD.CO.PSD.BC.No.08/04.09.001/2026-27",
+        "August 7, 2026",
+        "Reserve Bank of India (Priority Sector Lending) Second Amendment Directions, 2026"
+      ],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 2639,
+      "footnotes": [],
+      "images": [],
+      "kind": "table_row",
+      "links": [
+        {
+          "end": 42,
+          "start": 4,
+          "target": "rbi:nt:13674",
+          "text": "FIDD.CO.PSD.BC.No.08/04.09.001/2026-27"
+        }
+      ],
+      "number": null,
+      "ordinal": 19,
+      "para_id": "rbi:md:12799/0019",
+      "section": null,
+      "start": 2496,
+      "text": "2 | FIDD.CO.PSD.BC.No.08/04.09.001/2026-27 | August 7, 2026 | Reserve Bank of India (Priority Sector Lending) Second Amendment Directions, 2026"
+    },
+    {
+      "cells": [
+        "3",
+        "FIDD.CO.PSD.BC.No.11 /04.09.001/2025-26",
+        "January 19, 2026",
+        "Reserve Bank of India (Priority Sector Lending) (Amendment) Directions, 2025"
+      ],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 2781,
+      "footnotes": [],
+      "images": [],
+      "kind": "table_row",
+      "links": [
+        {
+          "end": 43,
+          "start": 4,
+          "target": "rbi:nt:13280",
+          "text": "FIDD.CO.PSD.BC.No.11 /04.09.001/2025-26"
+        }
+      ],
+      "number": null,
+      "ordinal": 20,
+      "para_id": "rbi:md:12799/0020",
+      "section": null,
+      "start": 2640,
+      "text": "3 | FIDD.CO.PSD.BC.No.11 /04.09.001/2025-26 | January 19, 2026 | Reserve Bank of India (Priority Sector Lending) (Amendment) Directions, 2025"
+    },
+    {
+      "cells": [
+        "4",
+        "FIDD.CO.PSD.BC.No.12/04.09.001/2024-25",
+        "March 24, 2025",
+        "Priority Sector Lending Certificates"
+      ],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 2880,
+      "footnotes": [],
+      "images": [],
+      "kind": "table_row",
+      "links": [
+        {
+          "end": 42,
+          "start": 4,
+          "target": "rbi:nt:12798",
+          "text": "FIDD.CO.PSD.BC.No.12/04.09.001/2024-25"
+        }
+      ],
+      "number": null,
+      "ordinal": 21,
+      "para_id": "rbi:md:12799/0021",
+      "section": null,
+      "start": 2782,
+      "text": "4 | FIDD.CO.PSD.BC.No.12/04.09.001/2024-25 | March 24, 2025 | Priority Sector Lending Certificates"
+    },
+    {
+      "cells": [
+        "5",
+        "DOR.CRE.REC. 69/07.10.002/2024-25",
+        "March 24, 2025",
+        "Review of Priority Sector Lending (PSL) Target - Urban Co-operative Banks (UCBs)"
+      ],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 3018,
+      "footnotes": [],
+      "images": [],
+      "kind": "table_row",
+      "links": [
+        {
+          "end": 37,
+          "start": 4,
+          "target": "rbi:nt:12797",
+          "text": "DOR.CRE.REC. 69/07.10.002/2024-25"
+        }
+      ],
+      "number": null,
+      "ordinal": 22,
+      "para_id": "rbi:md:12799/0022",
+      "section": null,
+      "start": 2881,
+      "text": "5 | DOR.CRE.REC. 69/07.10.002/2024-25 | March 24, 2025 | Review of Priority Sector Lending (PSL) Target - Urban Co-operative Banks (UCBs)"
+    },
+    {
+      "cells": [
+        "6",
+        "FIDD.CO.PSD.BC.No.7 /04.09.01/2024-25",
+        "June 21, 2024",
+        "Priority Sector Lending - Amendments to the Master Directions"
+      ],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 3140,
+      "footnotes": [],
+      "images": [],
+      "kind": "table_row",
+      "links": [
+        {
+          "end": 41,
+          "start": 4,
+          "target": "rbi:nt:12694",
+          "text": "FIDD.CO.PSD.BC.No.7 /04.09.01/2024-25"
+        }
+      ],
+      "number": null,
+      "ordinal": 23,
+      "para_id": "rbi:md:12799/0023",
+      "section": null,
+      "start": 3019,
+      "text": "6 | FIDD.CO.PSD.BC.No.7 /04.09.01/2024-25 | June 21, 2024 | Priority Sector Lending - Amendments to the Master Directions"
+    },
+    {
+      "cells": [
+        "7",
+        "DOR.CRE.REC.18/07.10.002/2023-24",
+        "June 8, 2023",
+        "Priority Sector Lending (PSL) targets/sub-targets and contribution against shortfall in achievement of PSL targets - Primary (Urban) Co-operative Banks (UCBs) - Extension of time"
+      ],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 3373,
+      "footnotes": [],
+      "images": [],
+      "kind": "table_row",
+      "links": [],
+      "number": null,
+      "ordinal": 24,
+      "para_id": "rbi:md:12799/0024",
+      "section": null,
+      "start": 3141,
+      "text": "7 | DOR.CRE.REC.18/07.10.002/2023-24 | June 8, 2023 | Priority Sector Lending (PSL) targets/sub-targets and contribution against shortfall in achievement of PSL targets - Primary (Urban) Co-operative Banks (UCBs) - Extension of time"
+    },
+    {
+      "cells": [
+        "8",
+        "CO.FIDD.PCD.No.S725/ 04.09.001/2022-23",
+        "August 11, 2022",
+        "Priority Sector Lending (PSL)-Target for Non-Corporate Farmers FY2022-23"
+      ],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 3509,
+      "footnotes": [],
+      "images": [],
+      "kind": "table_row",
+      "links": [],
+      "number": null,
+      "ordinal": 25,
+      "para_id": "rbi:md:12799/0025",
+      "section": null,
+      "start": 3374,
+      "text": "8 | CO.FIDD.PCD.No.S725/ 04.09.001/2022-23 | August 11, 2022 | Priority Sector Lending (PSL)-Target for Non-Corporate Farmers FY2022-23"
+    },
+    {
+      "cells": [
+        "9",
+        "FIDD.CO.Plan.BC.No.5/04.09.001/2022-23",
+        "May 13, 2022",
+        "Lending by Commercial Banks to NBFCs and Small Finance Banks (SFBs) to NBFC-MFIs, for the purpose of on-lending to priority sectors"
+      ],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 3701,
+      "footnotes": [],
+      "images": [],
+      "kind": "table_row",
+      "links": [],
+      "number": null,
+      "ordinal": 26,
+      "para_id": "rbi:md:12799/0026",
+      "section": null,
+      "start": 3510,
+      "text": "9 | FIDD.CO.Plan.BC.No.5/04.09.001/2022-23 | May 13, 2022 | Lending by Commercial Banks to NBFCs and Small Finance Banks (SFBs) to NBFC-MFIs, for the purpose of on-lending to priority sectors"
+    },
+    {
+      "cells": [
+        "10",
+        "FIDD.CO.Plan.BC.No.15/04.09.01/2021-22",
+        "October 8, 2021",
+        "Priority Sector Lending- Banks' lending to NBFCs for on-lending - Extension of facility"
+      ],
+      "chapter": "Appendix List of Circulars Consolidated",
+      "doc_id": "rbi:md:12799",
+      "end": 3853,
+      "footnotes": [],
+      "images": [],
+      "kind": "table_row",
+      "links": [],
+      "number": null,
+      "ordinal": 27,
+      "para_id": "rbi:md:12799/0027",
+      "section": null,
+      "start": 3702,
+      "text": "10 | FIDD.CO.Plan.BC.No.15/04.09.01/2021-22 | October 8, 2021 | Priority Sector Lending- Banks' lending to NBFCs for on-lending - Extension of facility"
+    }
+  ],
+  "parent_ids": [],
+  "rbi_id": 12799,
+  "refs": [
+    "RBI/FIDD/2024-25/128",
+    "Master Directions FIDD.CO.PSD.BC.13/04.09.001/2024-25"
+  ],
+  "title": "Master Directions - Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2025 (Updated as on September 11, 2026)",
+  "version_date": "2026-09-11"
+}

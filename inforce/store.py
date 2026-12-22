@@ -1,0 +1,253 @@
+"""The verbatim snapshot: what `inforce parse` writes and every later step reads.
+
+``data/snapshot/rbi/`` holds ``docs.jsonl`` (documents without their paragraphs) and
+``paragraphs.jsonl``: sorted keys, rows sorted by id, LF line ends, UTF-8. The graph
+build will add stubs, edges and lists. ``to_sqlite`` builds a rebuildable query copy (gitignored).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import tempfile
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from inforce.models import Doc, ListSnapshot, Paragraph
+
+if TYPE_CHECKING:
+    from inforce.config import Sources
+    from inforce.ingest.lock import Lock
+
+SNAPSHOT_DIR = Path("data/snapshot/rbi")
+SQLITE_PATH = Path("data/inforce.sqlite")
+
+
+@dataclass
+class Snapshot:
+    docs: list[Doc] = field(default_factory=list)
+    stubs: list[Any] = field(default_factory=list)  # Stub, once the graph is built
+    edges: list[Any] = field(default_factory=list)  # Edge, once the graph is built
+    lists: list[ListSnapshot] = field(default_factory=list)
+
+    def doc(self, doc_id: str) -> Doc:
+        for d in self.docs:
+            if d.doc_id == doc_id:
+                return d
+        raise KeyError(doc_id)
+
+    def para(self, para_id: str) -> Paragraph:
+        doc_id = para_id.rsplit("/", 1)[0]
+        for p in self.doc(doc_id).paragraphs:
+            if p.para_id == para_id:
+                return p
+        raise KeyError(para_id)
+
+
+def _jsonl(rows: Iterable[dict[str, Any]]) -> bytes:
+    lines = [json.dumps(r, sort_keys=True, ensure_ascii=False) for r in rows]
+    return ("\n".join(lines) + "\n" if lines else "").encode("utf-8")
+
+
+def write_snapshot(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
+    """Write docs.jsonl and paragraphs.jsonl atomically: both files are serialised and
+    written to temporary files in the same folder first, then each is renamed over the
+    old one. A failure before the renames leaves the old snapshot untouched."""
+    out = Path(dir)
+    out.mkdir(parents=True, exist_ok=True)
+    docs = sorted(snap.docs, key=lambda d: d.doc_id)
+    paras = sorted(
+        (p for d in docs for p in d.paragraphs), key=lambda p: (p.doc_id, p.ordinal)
+    )
+    data = {
+        "docs.jsonl": _jsonl(d.to_dict(paragraphs=False) for d in docs),
+        "paragraphs.jsonl": _jsonl(p.to_dict() for p in paras),
+    }
+    temps: dict[str, str] = {}
+    try:
+        for name, body in data.items():
+            fd, temps[name] = tempfile.mkstemp(dir=out, prefix=f".{name}.", suffix=".tmp")
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(body)
+                handle.flush()
+                os.fsync(handle.fileno())
+        for name in data:
+            os.replace(temps.pop(name), out / name)
+    finally:
+        for tmp in temps.values():
+            Path(tmp).unlink(missing_ok=True)
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    text = path.read_text(encoding="utf-8")
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def read_snapshot(dir: str | Path = SNAPSHOT_DIR) -> Snapshot:
+    src = Path(dir)
+    by_doc: dict[str, list[Paragraph]] = {}
+    for row in _read_jsonl(src / "paragraphs.jsonl"):
+        p = Paragraph.from_dict(row)
+        by_doc.setdefault(p.doc_id, []).append(p)
+    docs = []
+    for row in _read_jsonl(src / "docs.jsonl"):
+        paras = sorted(by_doc.pop(row["doc_id"], []), key=lambda p: p.ordinal)
+        docs.append(Doc.from_dict(row, paragraphs=paras))
+    if by_doc:
+        raise ValueError(f"paragraphs without a document: {sorted(by_doc)[:5]}")
+    return Snapshot(docs=docs)
+
+
+_SCHEMA = """
+create table docs (
+    doc_id text primary key, kind text not null, rbi_id integer not null, refs text not null,
+    title text not null, issued text not null, effective text, version_date text not null,
+    entity_types text not null, listed_status text not null, parent_ids text not null,
+    text text not null
+);
+create table paragraphs (
+    para_id text primary key, doc_id text not null references docs(doc_id),
+    ordinal integer not null, number text, chapter text, section text, kind text not null,
+    text text not null, start integer not null, "end" integer not null, links text not null,
+    cells text not null, images text not null, footnotes text not null
+);
+create index paragraphs_doc on paragraphs(doc_id, ordinal);
+"""
+
+
+def to_sqlite(snap: Snapshot, path: str | Path = SQLITE_PATH) -> None:
+    """Rebuild the SQLite copy from scratch (list fields are stored as JSON text)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    con = sqlite3.connect(path)
+    try:
+        con.executescript(_SCHEMA)
+        for d in sorted(snap.docs, key=lambda d: d.doc_id):
+            row = d.to_dict(paragraphs=False)
+            for k in ("refs", "entity_types", "parent_ids"):
+                row[k] = json.dumps(row[k], ensure_ascii=False)
+            row["text"] = d.text
+            con.execute(
+                "insert into docs values (:doc_id, :kind, :rbi_id, :refs, :title, :issued, "
+                ":effective, :version_date, :entity_types, :listed_status, :parent_ids, :text)",
+                row,
+            )
+            for p in d.paragraphs:
+                prow = p.to_dict()
+                for k in ("links", "cells", "images", "footnotes"):
+                    prow[k] = json.dumps(prow[k], ensure_ascii=False, sort_keys=True)
+                con.execute(
+                    "insert into paragraphs values (:para_id, :doc_id, :ordinal, :number, "
+                    ":chapter, :section, :kind, :text, :start, :end, :links, :cells, :images, "
+                    ":footnotes)",
+                    prow,
+                )
+        con.commit()
+    finally:
+        con.close()
+
+
+# ------------------------------------------------------------------ inforce parse
+
+
+@dataclass
+class ParseReport:
+    doc_ids: list[str] = field(default_factory=list)
+    dropped: dict[str, dict[str, int]] = field(default_factory=dict)
+    missing: list[str] = field(default_factory=list)  # lens pages with no held raw file
+    errors: dict[str, str] = field(default_factory=dict)
+    written: bool = False
+    # why nothing was written: "errors", "redistribute" (the source is closed) or "no_docs"
+    withheld: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        totals: dict[str, int] = {}
+        for counts in self.dropped.values():
+            for k, v in counts.items():
+                totals[k] = totals.get(k, 0) + v
+        return {
+            "docs": len(self.doc_ids),
+            "dropped_total": totals,
+            "dropped": self.dropped,
+            "missing": self.missing,
+            "errors": self.errors,
+            "written": self.written,
+            "withheld": self.withheld,
+        }
+
+
+class MissingListings(ValueError):
+    def __init__(self, keys: list[str]) -> None:
+        super().__init__(f"listings not held in the lock and raw folder: {', '.join(keys)}")
+        self.keys = keys
+
+
+def parse_and_write(
+    lock: Lock,
+    out_dir: str | Path = SNAPSHOT_DIR,
+    sqlite_path: str | Path = SQLITE_PATH,
+    sources: Sources | None = None,
+) -> ParseReport:
+    """Parse every held lens page and write the snapshot and the SQLite copy.
+
+    The lens is recomputed from the held listing pages (all four are required). A page
+    that fails to parse is reported and nothing is written; nor is anything written when
+    no lens page is held yet. Only sources whose
+    ``redistribute`` flag is true are written; RBI is the only source in release 1.
+    """
+    from inforce.config import load_sources
+    from inforce.ingest.fetch import HELD, LISTING_PARSERS
+    from inforce.ingest.rbi_pages import parse_page_full
+    from inforce.ingest.scope import select_pages
+
+    sources = sources or load_sources()
+    rows = []
+    missing_lists = []
+    for key, parser in LISTING_PARSERS.items():
+        doc_key = f"rbi:list:{key}"
+        entry = lock.entries.get(doc_key)
+        path = lock.raw_path(doc_key)
+        if entry is None or entry.status not in HELD or not path.exists():
+            missing_lists.append(doc_key)
+            continue
+        rows.extend(parser(path.read_bytes().decode("utf-8", errors="replace")))
+    if missing_lists:
+        raise MissingListings(missing_lists)
+
+    report = ParseReport()
+    docs: list[Doc] = []
+    for target in select_pages(rows):
+        entry = lock.entries.get(target.doc_id)
+        path = lock.raw_path(target.doc_id)
+        if entry is None or entry.status not in HELD or not path.exists():
+            report.missing.append(target.doc_id)
+            continue
+        try:
+            result = parse_page_full(path.read_bytes().decode("utf-8"), target)
+        except (ValueError, UnicodeDecodeError) as exc:
+            report.errors[target.doc_id] = str(exc)
+            continue
+        docs.append(result.doc)
+        report.dropped[target.doc_id] = result.dropped
+    docs.sort(key=lambda d: d.doc_id)
+    report.doc_ids = [d.doc_id for d in docs]
+    report.missing.sort()
+    # nothing is written after a failure, for a closed source, or with no document page
+    # held (an empty snapshot would silently replace a real one)
+    if report.errors:
+        report.withheld = "errors"
+    elif not sources.rbi.redistribute:
+        report.withheld = "redistribute"
+    elif not docs:
+        report.withheld = "no_docs"
+    if report.withheld:
+        return report
+    snap = Snapshot(docs=docs)
+    write_snapshot(snap, out_dir)
+    to_sqlite(snap, sqlite_path)
+    report.written = True
+    return report
