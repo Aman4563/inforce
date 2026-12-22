@@ -7,8 +7,8 @@ tests/ingest/test_rbi_pages.py::test_paragraphs_in_source (both ways), which is 
 acceptance test. What this test adds is that the stored paragraph offsets in paragraphs.jsonl agree
 with the joined text, and that the chunker's slices hold on the snapshot as stored.
 
-It runs on a snapshot written from the six golden documents, and on the committed corpus
-snapshot (data/snapshot/rbi) once there is one.
+It runs on a snapshot written from the six golden documents, and on the parsed corpus
+(data/snapshot/rbi) where it is held. That one is built locally and is not in the repo.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot, write_snapshot
 
 ROOT = Path(__file__).resolve().parent.parent
 GOLDEN = ROOT / "tests" / "golden"
-COMMITTED = ROOT / SNAPSHOT_DIR
+LOCAL = ROOT / SNAPSHOT_DIR
 
 
 @pytest.fixture(scope="module")
@@ -72,12 +72,11 @@ def test_snapshot_verbatim_goldens(tmp_path, tok):
 
 
 def test_snapshot_verbatim(tok):
-    if not (COMMITTED / "docs.jsonl").exists():
+    if not (LOCAL / "docs.jsonl").exists():
         pytest.skip(
-            "no corpus snapshot is committed: `inforce parse` writes data/snapshot/rbi from the "
-            "held pages"
+            "the parsed corpus is not in the repo: `inforce parse` writes it locally"
         )
-    assert check_snapshot(COMMITTED, tok) > 0
+    assert check_snapshot(LOCAL, tok) > 0
 
 
 def test_check_snapshot_catches_a_shifted_offset(tmp_path, tok):

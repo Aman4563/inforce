@@ -22,7 +22,7 @@ This project reproduces text from the Reserve Bank of India (RBI). This page rec
 - No framing. The site sends `frame-ancestors 'none'`.
 - No links into RBI pages until RBI gives permission. Until then the site shows RBI reference numbers instead of links. The home-page link stays off until the written notice has been sent.
 - SEBI is not published. The first release contains RBI only.
-- The processed snapshot (the parsed text of the RBI pages) is not in this repo. It is built locally with `inforce parse`, and whether to publish it is not decided. Tests use trimmed copies of a few pages. Raw files are never committed.
+- The processed snapshot (the parsed text of the RBI pages) is not in this repo. It is built locally with `inforce parse` and stays local: RBI allows accurate reproduction with credit, but it also restricts caching and links, and the snapshot holds the text in another format. It will not be published unless that is settled, for example by a written reply from RBI. Tests use trimmed copies of a few pages. Raw files are never committed.
 
 ## robots.txt
 
