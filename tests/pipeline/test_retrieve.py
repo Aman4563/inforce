@@ -12,10 +12,13 @@ from pipeline_fixtures import SHARED, constructed_edge, graph, index, snapshot
 
 from inforce import browser_config
 from inforce.graph.status import Graph
+from inforce.pipeline import retrieve as retrieve_module
 from inforce.pipeline.retrieve import (
     FULL_CONFIG,
+    LI_DEPTH,
     Query,
     RetrievalConfig,
+    _Search,
     browser_retrieval_config,
     retrieve,
     rrf,
@@ -116,6 +119,22 @@ def test_entity_filter():
     assert docs(ask(TICKET, entity="nbfc").in_force) == everyone
 
 
+def with_edges(*edges) -> Graph:
+    return Graph(dataclasses.replace(snapshot(), edges=[*snapshot().edges, *edges]))
+
+
+def test_a_status_is_the_one_for_the_kind_of_firm_asked_about():
+    gone = dataclasses.replace(
+        constructed_edge("RESCINDS_FOR", "rbi:nt:13170", "rbi:md:12951", date(2026, 12, 1)),
+        audience="nbfc")
+    g = with_edges(gone)
+    res = ask(TICKET, entity="nbfc", g=g)
+    assert "rbi:md:12951" not in docs(res.in_force)
+    assert one(res.superseded, "rbi:md:12951").status.status == "repealed"
+    hit = one(ask(TICKET, g=g).in_force, "rbi:md:12951")  # no kind named: noted only
+    assert (hit.status.status, hit.status.notes) == ("in_force", ["rescinded for nbfc"])
+
+
 def test_status_buckets_by_date():
     res = ask(TICKET)
     assert "rbi:md:12951" in docs(res.in_force)
@@ -150,6 +169,19 @@ def test_superseded_hit_replaced_by():
     g = Graph(dataclasses.replace(snap, edges=[e for e in snap.edges if e.review == "none"]))
     alone = ask(APPS, g=g).superseded
     assert docs(alone)[0] == "rbi:nt:12848" and not any(h.attached for h in alone)
+
+
+def test_only_what_has_replaced_a_document_by_the_date_is_named():
+    later = constructed_edge("SUPERSEDES", "rbi:md:12799", "rbi:nt:12848", date(2027, 6, 1))
+    g = with_edges(later)
+
+    def replaced(on: date) -> list[str]:
+        hit = ask(APPS, on, g=g).superseded[0]
+        assert hit.doc_id == "rbi:nt:12848"
+        return [a.doc_id for a in hit.attached if a.kind == "replaced_by"]
+
+    assert replaced(date(2027, 5, 31)) == ["rbi:md:12957"]
+    assert replaced(date(2027, 6, 1)) == ["rbi:md:12799", "rbi:md:12957"]
 
 
 def test_superseded_keeps_the_best_three():
@@ -243,6 +275,13 @@ def test_every_reference_named_is_shown():
     assert docs(earlier.in_force)[0] == "rbi:nt:12407"  # withdrawn only from 1 January 2026
 
 
+def test_a_document_named_twice_is_pinned_once():
+    res = ask("RBI/2026-27/306, that is DOR.STR.REC.258/21.04.177/2026-27, and RBI/2026-27/306")
+    assert res.ref_matches == ["rbi:nt:13755"]
+    assert [c for c in res.ranked_upcoming if c == res.ranked_upcoming[0]] == [
+        res.ranked_upcoming[0]]
+
+
 def test_an_unknown_reference_matches_nothing():
     res = ask("RBI/2019-20/999 ticket size")
     assert res.route == "lookup" and res.ref_matches == []
@@ -294,6 +333,16 @@ def test_late_interaction_narrows_each_list():
     ids = [c.chunk_id for c in index().chunks]
     assert res.ranked == [ids[max(now)]]
     assert res.ranked_upcoming == [ids[max(later)]]
+
+
+def test_late_interaction_reads_the_first_fifty(monkeypatch):
+    assert LI_DEPTH == 50
+    cfg = dataclasses.replace(CFG, late_interaction=True, li_k=2, rerank_depth=None)
+    plain = ask(TICKET, cfg=dataclasses.replace(CFG, rerank_depth=None)).ranked
+    monkeypatch.setattr(retrieve_module, "LI_DEPTH", 3)
+    fake = Fake(None)
+    ask(TICKET, cfg=cfg, idx=dataclasses.replace(index(), colbert=fake))
+    assert [index().chunks[i].chunk_id for i in fake.asked[0]] == plain[:3]
 
 
 # ------------------------------------------------------------------ in force and upcoming apart
@@ -373,6 +422,28 @@ def test_the_top_hit_of_each_list_shows_one_document_it_refers_to():
     alone = Graph(dataclasses.replace(snapshot(), edges=[*snapshot().edges, other]))
     (link,) = [a for a in ask(TICKET, g=alone).upcoming[0].attached if a.kind == "refers_to"]
     assert (link.doc_id, link.chunk_id) == ("rbi:nt:12835", None)  # we hold no text of it
+
+
+def test_a_passage_does_not_refer_to_itself():
+    own = constructed_edge("REFERS_TO", "rbi:md:12951/0010", "rbi:md:12951/0012", None)
+    assert {"rbi:md:12951/0010", "rbi:md:12951/0012"} <= set(chunk("rbi:md:12951#0001").para_ids)
+    top = ask(TICKET, g=with_edges(own)).in_force[0]
+    assert top.chunk_id == "rbi:md:12951#0001"
+    assert not [a for a in top.attached if a.kind == "refers_to"]
+    # the next reference in it is shown instead
+    other = constructed_edge("REFERS_TO", "rbi:md:12951/0012", "rbi:nt:13755", None)
+    top = ask(TICKET, g=with_edges(own, other)).in_force[0]
+    assert [a.edge_id for a in top.attached if a.kind == "refers_to"] == [other.edge_id]
+
+
+def test_a_passage_holds_its_first_character_and_not_the_one_after_its_last():
+    s = _Search(Query(TICKET, NOW), index(), graph())
+    a, b = (chunk(f"rbi:nt:13755#000{n}") for n in (1, 2))
+    at = {n: index().chunks.index(c) for n, c in ((1, a), (2, b))}
+    assert s.chunk_at("rbi:nt:13755", a.start) == s.chunk_at("rbi:nt:13755", a.end - 1) == at[1]
+    assert s.chunk_at("rbi:nt:13755", b.start) == s.chunk_at("rbi:nt:13755", b.end - 1) == at[2]
+    assert s.chunk_at("rbi:nt:13755", a.end) == (at[2] if a.end == b.start else None)
+    assert s.chunk_at("rbi:nt:13755", b.end) is None
 
 
 def test_every_highlight_is_a_slice_of_the_passage():

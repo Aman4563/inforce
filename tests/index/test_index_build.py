@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -11,9 +12,11 @@ import numpy as np
 import pytest
 from typer.testing import CliRunner
 
+from inforce import models_lock
 from inforce.cli import app
 from inforce.index import build as build_module
 from inforce.index.build import MissingContext, build_index, snapshot_hash
+from inforce.index.chunker import embedder_role
 from inforce.index.passages import index_text, rerank_text
 from inforce.store import read_snapshot
 
@@ -116,6 +119,26 @@ def test_the_hash_follows_what_is_indexed(snap):
     assert snapshot_hash(dataclasses.replace(snap, docs=snap.docs[::-1])) == snapshot_hash(snap)
     # statuses and references are read from the snapshot each time, never from the cache
     assert snapshot_hash(dataclasses.replace(snap, edges=[], stubs=[])) == snapshot_hash(snap)
+
+
+def test_the_hash_follows_the_model_files(snap, monkeypatch):
+    before = snapshot_hash(snap)
+    lock, role = models_lock.load_lock(), embedder_role()
+    entry = lock[role]
+    changed = {**entry, "files": {**entry["files"], entry["onnx"]: "0" * 64}}
+    monkeypatch.setattr(models_lock, "load_lock", lambda *_a, **_k: {**lock, role: changed})
+    assert snapshot_hash(snap) != before
+
+
+def test_the_hash_follows_the_code(snap, tmp_path, monkeypatch):
+    before = snapshot_hash(snap)
+    copy = tmp_path / "index"
+    shutil.copytree(Path(build_module.__file__).parent, copy)
+    monkeypatch.setattr(build_module, "__file__", str(copy / "build.py"))
+    assert snapshot_hash(snap) == before
+    with (copy / "tokenize.py").open("a", encoding="utf-8") as f:
+        f.write("# changed\n")
+    assert snapshot_hash(snap) != before
 
 
 # ------------------------------------------------------------------ model-written context
