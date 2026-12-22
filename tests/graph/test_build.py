@@ -1,0 +1,146 @@
+"""`inforce graph build` on a fixture snapshot, lock and raw folder (no network)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+from graph_fixtures import ALL, FIX, LISTED_ON, parse
+from typer.testing import CliRunner
+
+from inforce.cli import app
+from inforce.graph.edges import make_edge
+from inforce.ingest.lock import Lock
+from inforce.models import Edge, Evidence, LockEntry
+from inforce.store import Snapshot, write_snapshot
+
+LISTINGS = {"rbi:list:wd": "withdrawn.html", "rbi:list:md": "md_list.html"}
+
+
+def workspace(tmp_path: Path, names=ALL, listings=LISTINGS) -> dict[str, str]:
+    snap_dir = tmp_path / "snapshot"
+    write_snapshot(Snapshot(docs=[parse(n) for n in names]), snap_dir)
+    lock = Lock.load(tmp_path / "corpus.lock", raw_dir=tmp_path / "raw")
+    for key, name in listings.items():
+        lock.raw_path(key).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(FIX / name, lock.raw_path(key))
+        lock.entries[key] = LockEntry(
+            doc_key=key, url="https://www.rbi.org.in/", fetched_on="2026-12-23",
+            first_seen=LISTED_ON.isoformat(), raw_sha256=None, content_sha256=None,
+            etag=None, last_modified=None, status="ok",
+        )
+    lock.save()
+    return {"snapshot": str(snap_dir), "lock": str(lock.path), "raw": str(lock.raw_dir)}
+
+
+def run(ws: dict[str, str]):
+    args = ["graph", "build", "--snapshot", ws["snapshot"], "--lock", ws["lock"],
+            "--raw-dir", ws["raw"]]
+    return CliRunner().invoke(app, args)
+
+
+def read_edges(snap_dir: str) -> list[dict]:
+    text = (Path(snap_dir) / "edges.jsonl").read_text(encoding="utf-8")
+    return [json.loads(line) for line in text.splitlines()]
+
+
+def test_graph_build_writes_files_and_reports(tmp_path):
+    ws = workspace(tmp_path)
+    result = run(ws)
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    for name in ("stubs.jsonl", "lists.jsonl", "edges.jsonl"):
+        assert (Path(ws["snapshot"]) / name).exists()
+    assert report["written"] is True and report["failed"] == []
+    assert report["by_type"]["WITHDRAWN_BY"] == 23
+    assert report["by_provenance"]["withdrawn_no_successor"] == 23
+    assert sum(report["by_type"].values()) == report["edges"] == len(read_edges(ws["snapshot"]))
+    assert report["r10"] == {
+        "notice": "rbi:nt:13170", "cutoff": "2025-11-28", "rows": 8, "nodes": 8,
+        "stated": 9445, "difference": 8 - 9445,
+    }
+    stub_dst = {(x["type"], x["dst"], x["stub_source"]) for x in report["stub_dst_edges"]}
+    assert ("REPEALS", "rbi:md:12765", "link") in stub_dst
+    assert ("SUPERSEDES", "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21", "ref") in stub_dst
+    lists = [json.loads(x) for x in (Path(ws["snapshot"]) / "lists.jsonl").read_text().splitlines()]
+    dor = next(x for x in lists if x["list_id"] == "rbi:list:wd_dor")
+    assert dor["first_seen"] == "2026-12-22" and dor["fetched_on"] == "2026-12-23"
+    assert dor["footnotes"] == ["@-circulars shall be repealed with effect from January 01, 2026"]
+    # M13: an undated list edge is observed from the page's first_seen, not its fetched_on
+    undated = [e for e in read_edges(ws["snapshot"])
+               if e["type"] == "WITHDRAWN_BY" and e["effective"] is None]
+    assert undated and {e["observed"] for e in undated} == {"2026-12-22"}
+
+
+def test_unverified_explicit_edge_fails_build(tmp_path):
+    ws = workspace(tmp_path, names=[n for n in ALL if n != "n13170"])
+    result = run(ws)
+    assert result.exit_code == 1
+    report = json.loads(result.stdout)
+    assert report["written"] is False
+    assert not (Path(ws["snapshot"]) / "edges.jsonl").exists()
+    failed = report["failed"]
+    # DoR rows 44-50 quote the notice, which is not held. (The "@" row 208 quotes the list
+    # footnote; its src resolves here because md12965 para 69 links the notice by its ref,
+    # which makes rbi:nt:13170 an alias of that ref stub.)
+    assert len(failed) == 7
+    assert all(f["type"] == "WITHDRAWN_BY" and f["src"] == "rbi:nt:13170" for f in failed)
+    assert all(
+        f["reasons"] == ["evidence rbi:nt:13170 is not a held document or list"] for f in failed
+    )
+
+
+def test_build_keeps_reviewed_and_inferred_edges(tmp_path):
+    ws = workspace(tmp_path)
+    assert run(ws).exit_code == 0
+    edges = read_edges(ws["snapshot"])
+    target = next(e for e in edges if e["type"] == "REPEALS")
+    target["review"] = "confirmed"
+    inferred = make_edge(
+        "SUPERSEDES", "rbi:md:12957", "rbi:nt:12848", effective=None, observed=LISTED_ON,
+        provenance="inferred",
+        evidence=Evidence("rbi:md:12957", "Digital lending by an NBFC involving a LSP"),
+        extractor="owner", review="proposed",
+    )
+    rows = [*edges, inferred.to_dict()]
+    path = Path(ws["snapshot"]) / "edges.jsonl"
+    path.write_text(
+        "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows),
+        encoding="utf-8",
+    )
+    result = run(ws)
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["carried"] == 2
+    after = {e["edge_id"]: e for e in read_edges(ws["snapshot"])}
+    assert after[target["edge_id"]] == target  # the review survives the rebuild
+    assert Edge.from_dict(after[inferred.edge_id]) == inferred
+    assert len(after) == len(edges) + 1
+
+
+def test_build_is_deterministic(tmp_path):
+    a = workspace(tmp_path / "a")
+    b = workspace(tmp_path / "b")
+    assert run(a).exit_code == 0 and run(b).exit_code == 0
+    for name in ("stubs.jsonl", "lists.jsonl", "edges.jsonl"):
+        assert (Path(a["snapshot"]) / name).read_bytes() == (
+            Path(b["snapshot"]) / name
+        ).read_bytes()
+    again = run(a)  # a rebuild over its own output changes nothing
+    assert again.exit_code == 0
+    assert json.loads(again.stdout)["carried"] == 0
+
+
+def test_graph_build_needs_the_listings(tmp_path):
+    ws = workspace(tmp_path, listings={"rbi:list:md": "md_list.html"})
+    result = run(ws)
+    assert result.exit_code == 1
+    assert "rbi:list:wd" in result.output
+
+
+def test_graph_build_needs_a_snapshot(tmp_path):
+    ws = workspace(tmp_path)
+    ws["snapshot"] = str(tmp_path / "nowhere")
+    result = run(ws)
+    assert result.exit_code == 1
+    assert "inforce parse" in result.output

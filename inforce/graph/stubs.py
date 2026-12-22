@@ -1,0 +1,156 @@
+"""Stub ids and the node index the extractors resolve names against.
+
+A name in the evidence (a ref, a link, a listing row) resolves, in this order, to a held
+document, an existing stub or one of its aliases, or a new stub:
+
+- a withdrawn-list row becomes a list stub, ``rbi:nt:<id>``/``rbi:md:<id>`` when it links a
+  page and ``rbi:wd:<sha1(source|date|title)[:12]>`` when it does not. A list stub is made
+  even when a held document has the same id: ``Graph`` (Task 10) lets the Doc win;
+- a ref that resolves to nothing becomes a ``ref`` stub ``rbi:ref:<canonical_ref>``. If the
+  ref sits inside a link to a page we do not hold, that page is an alias of the ref stub,
+  not a second node (pre-flight H3: PSL 2020 is one node, ``rbi:md:11959`` its alias);
+- a linked page with no ref becomes a ``link`` stub, titled from the link text.
+
+The first stub made for an id wins; a later list row with the same id is merged into it
+(counted in ``merged_rows``), keeping the first title and the earliest date.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+from collections.abc import Iterable
+from datetime import date
+
+from inforce.ingest.rbi_listings import ListingRow
+from inforce.models import Doc, Stub
+from inforce.refs import canonical_ref, find_refs
+
+
+def wd_stub_id(source: str, day: date, title: str) -> str:
+    """The id of a withdrawn-list row with no page: ``rbi:wd:<sha1(source|date|title)[:12]>``."""
+    key = f"{source}|{day.isoformat()}|{title}"
+    return "rbi:wd:" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
+
+
+def row_node_id(row: ListingRow) -> str:
+    """The node a listing row names: its page if it links one, else a ``rbi:wd:`` id."""
+    if row.page_kind and row.page_id:
+        return f"rbi:{row.page_kind}:{row.page_id}"
+    return wd_stub_id(row.source, row.date, row.title)
+
+
+def doc_ref_keys(doc: Doc) -> list[str]:
+    """Canonical refs of a held document, read through ``find_refs`` line by line (a ref
+    line may carry words, as md12799's "Master Directions FIDD.CO.PSD..."); a line with no
+    recognisable ref counts whole."""
+    keys: list[str] = []
+    for line in doc.refs:
+        found = find_refs(line) or [line]
+        keys.extend(canonical_ref(r) for r in found)
+    return keys
+
+
+class Nodes:
+    """Held documents and stubs, with the alias and ref indexes used to resolve names."""
+
+    def __init__(self, docs: Iterable[Doc], stubs: Iterable[Stub] = ()) -> None:
+        self.docs: dict[str, Doc] = {d.doc_id: d for d in docs}
+        self.stubs: dict[str, Stub] = {}
+        self.alias: dict[str, str] = {}
+        self.by_ref: dict[str, str] = {}
+        self.merged_rows = 0
+        for d in sorted(self.docs.values(), key=lambda d: d.doc_id):
+            for key in doc_ref_keys(d):
+                self.by_ref.setdefault(key, d.doc_id)
+        for s in stubs:
+            self._add(s)
+
+    # ---- lookups
+
+    def resolve(self, node_id: str) -> str | None:
+        """The node an id names: a held document, a stub, or the stub it is an alias of."""
+        if node_id in self.docs or node_id in self.stubs:
+            return node_id
+        return self.alias.get(node_id)
+
+    def stub_list(self) -> list[Stub]:
+        return sorted(self.stubs.values(), key=lambda s: s.doc_id)
+
+    # ---- making stubs
+
+    def _add(self, stub: Stub) -> None:
+        self.stubs[stub.doc_id] = stub
+        if stub.ref:
+            self.by_ref.setdefault(canonical_ref(stub.ref), stub.doc_id)
+        for a in stub.aliases:
+            self.alias.setdefault(a, stub.doc_id)
+
+    def list_row(self, row: ListingRow, first_seen: date | None) -> str:
+        """The list stub for a withdrawn-list row (made, or merged into an existing one)."""
+        nid = row_node_id(row)
+        old = self.stubs.get(nid)
+        if old is not None:
+            self.merged_rows += 1
+            if old.date is None or row.date < old.date:
+                self.stubs[nid] = dataclasses.replace(old, date=row.date)
+            return nid
+        self._add(
+            Stub(
+                doc_id=nid,
+                source=row.source,  # type: ignore[arg-type]  # a wd_* source
+                ref=row.ref,
+                title=row.title,
+                date=row.date,
+                department=row.department,
+                page_id=row.page_id,
+                deferred=row.deferred,
+                first_seen=first_seen,
+            )
+        )
+        return nid
+
+    def page(self, kind: str, page_id: int, title: str, day: date | None) -> str:
+        """A linked page: whatever it already resolves to, else a new ``link`` stub."""
+        nid = f"rbi:{kind}:{page_id}"
+        hit = self.resolve(nid)
+        if hit is not None:
+            return hit
+        self._add(
+            Stub(
+                doc_id=nid, source="link", ref=None, title=title, date=day, department=None,
+                page_id=page_id,
+            )
+        )
+        return nid
+
+    def ref(
+        self, refs: list[str], link: str | None, title: str | None, day: date | None
+    ) -> str:
+        """A document named by one or more refs (the same document), maybe inside a link.
+
+        A ref that resolves wins; else a link target that resolves; else a new ``ref``
+        stub for the first ref, with the link target and the other refs as aliases.
+        """
+        keys = list(dict.fromkeys(canonical_ref(r) for r in refs))
+        for key in keys:
+            hit = self.by_ref.get(key) or self.resolve(f"rbi:ref:{key}")
+            if hit is not None:
+                return hit
+        if link is not None:
+            hit = self.resolve(link)
+            if hit is not None:
+                for key in keys:
+                    self.by_ref.setdefault(key, hit)
+                return hit
+        sid = f"rbi:ref:{keys[0]}"
+        aliases = ([link] if link else []) + [f"rbi:ref:{k}" for k in keys[1:]]
+        self._add(
+            Stub(
+                doc_id=sid, source="ref", ref=refs[0], title=title or refs[0], date=day,
+                department=None, page_id=None, aliases=aliases,
+            )
+        )
+        for key in keys:
+            self.by_ref[key] = sid
+        return sid

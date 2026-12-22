@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from inforce.textnorm import normalize, normalize_with_map
+from inforce.textnorm import find_normalized, normalize, normalize_with_map
 
 CASES = json.loads(
     (Path(__file__).parent / "shared" / "normalize_cases.json").read_text(encoding="utf-8")
@@ -92,3 +92,28 @@ def test_map_on_whole_fixture(name):
     norm, m = normalize_with_map(s)
     assert norm == normalize(s)
     assert m == sorted(m)
+
+
+# ------------------------------------------------------------------ find_normalized (M15)
+
+
+def test_find_normalized_spans_land_on_source():
+    text = "(1)  Para\u00a026 shall be \u201csubstituted\u201d; para 26 shall"
+    spans = find_normalized("Para 26 shall", text)
+    assert [text[a:b] for a, b in spans] == ["Para\u00a026 shall"]
+    assert find_normalized('"substituted"', text) == [(text.index("\u201c"), text.index(";"))]
+    assert len(find_normalized("26 shall", text)) == 2
+
+
+def test_find_normalized_normalises_both_sides():
+    text = "a |  | b"  # a table row with an empty cell is not stable under normalize
+    assert find_normalized("a |  | b", text) == [(0, len(text))]
+    assert find_normalized("a | | b", text) == [(0, len(text))]
+    assert find_normalized("a | b", text) == []
+
+
+def test_find_normalized_rejects_empty_and_missing():
+    assert find_normalized("", "abc") == []
+    assert find_normalized(" \u200b ", "abc") == []
+    assert find_normalized("abd", "abc") == []
+    assert find_normalized("fi", "\ufb01ne") == [(0, 1)]  # a ligature maps back whole

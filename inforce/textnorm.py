@@ -112,3 +112,29 @@ def normalize_with_map(s: str) -> tuple[str, list[int]]:
         out.pop()
         out_map.pop()
     return "".join(out), out_map
+
+
+
+def find_normalized(quote: str, text: str) -> list[tuple[int, int]]:
+    """Every place ``quote`` occurs in ``text`` once both are normalised: the one quote rule.
+
+    Returns ``[start, end)`` spans into ``text`` itself, in order, mapped back through
+    ``normalize_with_map``; each span starts and ends on whole source clusters (a ligature
+    or a letter with its combining marks is never cut). Overlapping occurrences are all
+    returned. A quote that normalises to nothing matches nowhere. Both sides go through the
+    same ``normalize``, so a table row with an empty cell (``"a |  | b"``, which
+    ``normalize`` turns into ``"a | | b"``) still matches itself.
+    """
+    needle = normalize(quote)
+    if not needle:
+        return []
+    hay, index = normalize_with_map(text)
+    spans: list[tuple[int, int]] = []
+    ends: dict[int, int] | None = None
+    at = hay.find(needle)
+    while at != -1:
+        if ends is None:
+            ends = dict(_clusters(text))  # cluster start -> cluster end
+        spans.append((index[at], ends[index[at + len(needle) - 1]]))
+        at = hay.find(needle, at + 1)
+    return spans

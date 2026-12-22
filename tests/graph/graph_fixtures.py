@@ -1,0 +1,76 @@
+"""Shared inputs for the graph tests: parsed fixture pages and the fixture listings."""
+
+from __future__ import annotations
+
+import dataclasses
+from datetime import date
+from functools import cache
+from pathlib import Path
+
+from inforce.graph.extract import extract_explicit
+from inforce.ingest.rbi_listings import ListingRow, md_list_snapshot, withdrawn_snapshots
+from inforce.ingest.rbi_pages import parse_page
+from inforce.ingest.scope import MD_URL, NT_URL, PageTarget
+from inforce.models import Doc, Edge, ListSnapshot
+from inforce.store import Snapshot
+
+FIX = Path(__file__).resolve().parents[1] / "fixtures" / "rbi"
+
+# The listing pages were first fetched on 2026-12-22 (corpus.lock). A test input: it is the
+# first_seen the graph build would read from the lock, and so every undated edge's observed.
+LISTED_ON = date(2026, 12, 22)
+
+TARGETS = {
+    "md12951": PageTarget("rbi:md:12951", MD_URL.format(id=12951), "md_current", ["nbfc"]),
+    "md12957": PageTarget("rbi:md:12957", MD_URL.format(id=12957), "md_current", ["nbfc"]),
+    "md12965": PageTarget("rbi:md:12965", MD_URL.format(id=12965), "md_current", ["nbfc"]),
+    "md12799": PageTarget("rbi:md:12799", MD_URL.format(id=12799), "md_current", []),
+    "md12938": PageTarget("rbi:md:12938", MD_URL.format(id=12938), "md_current", []),
+    "n13755": PageTarget("rbi:nt:13755", NT_URL.format(id=13755), "amendment", ["nbfc"]),
+    "n13778": PageTarget("rbi:nt:13778", NT_URL.format(id=13778), "rss", []),
+    "n13170": PageTarget("rbi:nt:13170", NT_URL.format(id=13170), "pinned", []),
+}
+ALL = tuple(TARGETS)
+
+
+@cache
+def parse(name: str) -> Doc:
+    return parse_page((FIX / f"{name}.html").read_text(encoding="utf-8"), TARGETS[name])
+
+
+def fixture_lists() -> list[ListSnapshot]:
+    """The three withdrawn lists and the Master Directions listing, as parsed (with rows)."""
+    wd = withdrawn_snapshots((FIX / "withdrawn.html").read_text(encoding="utf-8"))
+    md = md_list_snapshot((FIX / "md_list.html").read_text(encoding="utf-8"))
+    return [
+        dataclasses.replace(s, fetched_on=LISTED_ON, first_seen=LISTED_ON)
+        for s in (wd["wd_rra"], wd["wd_dor"], wd["wd_dos"], md)
+    ]
+
+
+def rows_of(lists: list[ListSnapshot]) -> list[ListingRow]:
+    return [r for s in lists for r in s.rows]
+
+
+def build(*names: str, lists: bool = True, docs: list[Doc] | None = None):
+    """A snapshot of the named fixture pages (plus ``docs``) and its explicit edges."""
+    parsed = fixture_lists() if lists else []
+    snap = Snapshot(docs=[parse(n) for n in names] + list(docs or []), lists=parsed)
+    edges = extract_explicit(snap, rows_of(parsed))
+    return snap, edges
+
+
+def by(edges: list[Edge], **kw) -> list[Edge]:
+    return [e for e in edges if all(getattr(e, k) == v for k, v in kw.items())]
+
+
+def stub(snap: Snapshot, doc_id: str):
+    hits = [s for s in snap.stubs if s.doc_id == doc_id]
+    assert len(hits) == 1, (doc_id, hits)
+    return hits[0]
+
+
+def numbered(doc: Doc, number: str):
+    hits = [p for p in doc.paragraphs if p.number == number]
+    assert len(hits) == 1, (number, [p.text[:40] for p in hits])
+    return hits[0]

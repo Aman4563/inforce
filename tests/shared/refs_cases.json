@@ -1,0 +1,56 @@
+{
+  "description": "Shared contract for RBI reference numbers: inforce/refs.py and any later port must pass every case. canonical_ref: remove all whitespace, upper-case, strip trailing dots; in a department ref (anything not starting with RBI/) turn '-' into '.' in the file code, the segment just before the year (in the usual three-segment ref this is the segment between the first and second '/'); shorten a year 'YYYY-YYYY' to 'YYYY-YY'. find_refs: every RBI ref (RBI/[DEPT/]YYYY-YY/N) and department ref (prefix.serial/file.code/YYYY-YY) in the text, verbatim as written (inner spaces kept), in order of appearance. Department-ref strings are real refs from RBI pages and listings.",
+  "canonical": [
+    {"input": "DOR.STR.REC.258/21-04-177/2026-27", "canonical": "DOR.STR.REC.258/21.04.177/2026-27"},
+    {"input": "DOR.STR.REC.258/21.04.177/2026-27", "canonical": "DOR.STR.REC.258/21.04.177/2026-27"},
+    {"input": "dor.str.rec.258/21.04.177/2026-2027.", "canonical": "DOR.STR.REC.258/21.04.177/2026-27"},
+    {"input": "FIDD.CO. Plan.BC.5/04.09.01/2020-21", "canonical": "FIDD.CO.PLAN.BC.5/04.09.01/2020-21"},
+    {"input": "FIDD.CO.Plan.BC.5/04.09.01/2020-21", "canonical": "FIDD.CO.PLAN.BC.5/04.09.01/2020-21"},
+    {"input": "RBI/2026-27/306", "canonical": "RBI/2026-27/306"},
+    {"input": "rbi/2026-2027/306", "canonical": "RBI/2026-27/306"},
+    {"input": "RBI/DOR/2025-26/353", "canonical": "RBI/DOR/2025-26/353"},
+    {"input": "RBI/1999-2000/12", "canonical": "RBI/1999-00/12"},
+    {"input": "DOR.RRC.REC.302/33-01-010/2025-26", "canonical": "DOR.RRC.REC.302/33.01.010/2025-26"},
+    {"input": "DoS.CO.PPG/SEC.13/11.01.005/2024-25", "canonical": "DOS.CO.PPG/SEC.13/11.01.005/2024-25"},
+    {"input": "FIDD.CO.PSD.BC.No.11 /04.09.001/2025-26", "canonical": "FIDD.CO.PSD.BC.NO.11/04.09.001/2025-26"},
+    {"input": "CO.FIDD.PCD.No.S725/ 04.09.001/2022-23", "canonical": "CO.FIDD.PCD.NO.S725/04.09.001/2022-23"},
+    {"input": "DBOD.BP.No.17/08.12.01/2005-2006", "canonical": "DBOD.BP.NO.17/08.12.01/2005-06"},
+    {"input": "UBD.BSD.I/6/12.05.00/2000-2001", "canonical": "UBD.BSD.I/6/12.05.00/2000-01"},
+    {"input": "DOR.CRE.REC.No.266/07-01-008/2025-26", "canonical": "DOR.CRE.REC.NO.266/07.01.008/2025-26"}
+  ],
+  "equal": [
+    ["DOR.STR.REC.258/21-04-177/2026-27", "DOR.STR.REC.258/21.04.177/2026-27", "dor.str.rec.258/21.04.177/2026-2027."],
+    ["FIDD.CO. Plan.BC.5/04.09.01/2020-21", "FIDD.CO.Plan.BC.5/04.09.01/2020-21"],
+    ["RBI/2026-27/306", "rbi/2026-2027/306"]
+  ],
+  "differ": [
+    ["RBI/2026-27/306", "RBI/2026-27/305"],
+    ["RBI/DOR/2025-26/353", "RBI/2025-26/353"],
+    ["RBI/2026-27/306", "RBI/2026-27/3060"],
+    ["DOR.STR.REC.258/21.04.177/2026-27", "DOR.STR.REC.258/21.04.177/2025-26"]
+  ],
+  "find_refs": [
+    {"text": "RBI/2026-27/306 DOR.STR.REC.258/21-04-177/2026-27", "refs": ["RBI/2026-27/306", "DOR.STR.REC.258/21-04-177/2026-27"]},
+    {"text": "RBI/FIDD/2024-25/128 Master Directions FIDD.CO.PSD.BC.13/04.09.001/2024-25", "refs": ["RBI/FIDD/2024-25/128", "FIDD.CO.PSD.BC.13/04.09.001/2024-25"]},
+    {"text": "the Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2020 (Ref. FIDD.CO. Plan.BC.5/04.09.01/2020-21) dated September 04, 2020", "refs": ["FIDD.CO. Plan.BC.5/04.09.01/2020-21"]},
+    {"text": "Directions, 2020 (Ref. FIDD.CO.Plan.BC.5/04.09.01/2020-21) dated September 04, 2020", "refs": ["FIDD.CO.Plan.BC.5/04.09.01/2020-21"]},
+    {"text": "stand repealed, as communicated vide circular DOR.RRC.REC.302/33-01-010/2025-26 dated November 28, 2025.", "refs": ["DOR.RRC.REC.302/33-01-010/2025-26"]},
+    {"text": "3 | FIDD.CO.PSD.BC.No.11 /04.09.001/2025-26 | January 19, 2026 | Reserve Bank of India (Priority Sector Lending) (Amendment) Directions, 2025", "refs": ["FIDD.CO.PSD.BC.No.11 /04.09.001/2025-26"]},
+    {"text": "5 | DOR.CRE.REC. 69/07.10.002/2024-25 | March 24, 2025", "refs": ["DOR.CRE.REC. 69/07.10.002/2024-25"]},
+    {"text": "8 | CO.FIDD.PCD.No.S725/ 04.09.001/2022-23 | August 11, 2022", "refs": ["CO.FIDD.PCD.No.S725/ 04.09.001/2022-23"]},
+    {"text": "DoS.CO.PPG/SEC.13/11.01.005/2024-25", "refs": ["DoS.CO.PPG/SEC.13/11.01.005/2024-25"]},
+    {"text": "DoR(NBFC).PD.003/03.10.119/2016-17", "refs": ["DoR(NBFC).PD.003/03.10.119/2016-17"]},
+    {"text": "DNBS(PD-MGC)C.C.No.6/23.11.01/2010-11", "refs": ["DNBS(PD-MGC)C.C.No.6/23.11.01/2010-11"]},
+    {"text": "UBD.BPD.DIR No.3/13.01.000/2013-14", "refs": ["UBD.BPD.DIR No.3/13.01.000/2013-14"]},
+    {"text": "RPCD.CO.RRB.No.BC 38/03.05.33/2007-08", "refs": ["RPCD.CO.RRB.No.BC 38/03.05.33/2007-08"]},
+    {"text": "DNBR (PD) CC.No.002/03.10.001/2014-15", "refs": ["DNBR (PD) CC.No.002/03.10.001/2014-15"]},
+    {"text": "DNBR(PD)090/03.10.124/2017-18", "refs": ["DNBR(PD)090/03.10.124/2017-18"]},
+    {"text": "UBD.BSD.I/6/12.05.00/2000-2001", "refs": ["UBD.BSD.I/6/12.05.00/2000-2001"]},
+    {"text": "27. DOR.AML.REC.46/14.01.001/2025-26", "refs": ["DOR.AML.REC.46/14.01.001/2025-26"]},
+    {"text": "as stated in para 2. DOR.STR.REC.19/21.07.001/2025-26 applies", "refs": ["DOR.STR.REC.19/21.07.001/2025-26"]},
+    {"text": "circulars DBOD.No.Dir.BC.16/13.03.00/2007-08 and DBOD.No.Dir.BC.10/13.03.00/2003-04 are withdrawn", "refs": ["DBOD.No.Dir.BC.16/13.03.00/2007-08", "DBOD.No.Dir.BC.10/13.03.00/2003-04"]},
+    {"text": "see RBI/2026-27/306.", "refs": ["RBI/2026-27/306"]},
+    {"text": "A.P. (DIR Series) Circular No. 31", "refs": []},
+    {"text": "the ratio is 12/03.10.124/2017-18 here", "refs": []}
+  ]
+}

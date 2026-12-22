@@ -214,3 +214,54 @@ def stats(
         typer.echo(f"stopped: {exc}", err=True)
         raise typer.Exit(1) from None
     typer.echo(json.dumps(out, indent=2, sort_keys=True, ensure_ascii=False))
+
+
+graph_app = typer.Typer(
+    help="The supersession graph: stubs, lists and edges.", no_args_is_help=True
+)
+app.add_typer(graph_app, name="graph")
+
+
+@graph_app.command("build")
+def graph_build(
+    snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+    lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
+    raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
+) -> None:
+    """Build stubs.jsonl, lists.jsonl and edges.jsonl from the snapshot and the held listing
+    pages (no network), and print a JSON report: edges by type and provenance, edges whose
+    dst is a ref or link stub, and the DoR rows assigned to notice 13170 against its count.
+
+    Edges that are inferred or reviewed are kept as they are. Exit 1, writing nothing, if
+    any explicit or withdrawn edge fails verification, or if the snapshot or a listing page
+    is missing.
+    """
+    import json
+    from pathlib import Path
+
+    from inforce.graph import MissingListings, build_graph, load_lists
+    from inforce.ingest.lock import Lock
+    from inforce.store import read_snapshot, write_graph
+
+    if not (Path(snapshot) / "docs.jsonl").exists():
+        typer.echo(f"no snapshot at {snapshot}: run `inforce parse` first", err=True)
+        raise typer.Exit(1)
+    snap = read_snapshot(snapshot)
+    try:
+        lists, rows = load_lists(Lock.load(lock_path, raw_dir=raw_dir))
+    except MissingListings as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+    snap.lists = lists
+    result = build_graph(snap, rows, previous=snap.edges)
+    if not result.failed:
+        snap.edges = result.edges
+        write_graph(snap, snapshot)
+        result.report["written"] = True
+    typer.echo(json.dumps(result.report, indent=2, sort_keys=True, ensure_ascii=False))
+    if result.failed:
+        typer.echo(
+            f"stopped: {len(result.failed)} edges failed verification; nothing written",
+            err=True,
+        )
+        raise typer.Exit(1)
