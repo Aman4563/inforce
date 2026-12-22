@@ -267,6 +267,10 @@ def graph_build(
             err=True,
         )
         raise typer.Exit(1)
+    for e in result.report["inferred_unverified"]:
+        if e["review"] == "confirmed":
+            typer.echo(f"confirmed edge {e['edge_id']} no longer verifies and does not count: "
+                       f"{e['reasons'][0]}", err=True)
 
 
 edges_app = typer.Typer(
@@ -413,6 +417,24 @@ def edges_repoint(
     _write_edit(snapshot, edges, record)
 
 
+@edges_app.command("restore")
+def edges_restore(
+    edge_id: str = typer.Argument(..., help="The rejected edge to take back."),
+    snapshot: str = SNAPSHOT_OPT,
+    on: str = DATE_OPT,
+) -> None:
+    """Take back a rejection: the edge is confirmed and counts again. It is verified first:
+    exit 1, writing nothing, if it does not verify or was not rejected."""
+    from inforce.graph.owner import EdgeRefused, restore
+
+    snap = _snapshot_or_exit(snapshot)
+    try:
+        edges, record = restore(snap, edge_id, _day(on))
+    except EdgeRefused as exc:
+        _refused(exc)
+    _write_edit(snapshot, edges, record)
+
+
 @edges_app.command("propose")
 def edges_propose(
     backend: str = typer.Option(..., "--backend", help="claude or ollama."),
@@ -476,8 +498,9 @@ def edges_review(
     snapshot: str = SNAPSHOT_OPT,
     on: str = DATE_OPT,
 ) -> None:
-    """Confirm (y), reject (n) or skip (s) each proposed inferred edge; q quits. Every
-    decision is saved at once."""
+    """Confirm (y), reject (n) or skip (s) each proposed edge, and each rejected one whose
+    evidence has changed since; q quits. Every edge is verified before it is shown and again
+    before a y is written, and every decision is saved at once."""
     import json
     from dataclasses import asdict
 

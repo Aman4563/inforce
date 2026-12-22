@@ -12,6 +12,19 @@ inferred edge its ``observed`` date, to the review date; an asserted edge's ``ob
 the extractor's), is written to ``edges.jsonl`` at once, and is appended to
 ``review_log.jsonl`` with ``reviewed_on``; so quitting, or a crash, loses nothing decided.
 
+After them come the rejected edges whose ends, date or evidence a rebuild has changed since
+the owner rejected them (inforce.graph.owner.rejection_is_stale): ``y`` takes the edge back,
+``n`` keeps it rejected as it now stands.
+
+The ``verified`` flag on disk is never trusted. Every edge is verified when the session
+loads, an edge to review that fails is listed with the reasons and not asked about, and a
+flag that was wrong is corrected on disk. Before a ``y`` is written the snapshot is read
+again, if any of its files has changed, and the edge verified again; if it no longer
+verifies, or is no longer the edge that was shown, nothing is written for it (``refused``).
+
+Each edge is shown with its date, and with a warning when a ``y`` would change the date the
+old document stopped counting.
+
 With ``sample_explicit=n`` the session then shows a sample of n edges that the extractors
 asserted (provenance ``explicit`` or ``withdrawn_no_successor``), drawn with
 ``random.Random(seed)`` from those edges in edge-id order, for a yes-or-no check of the
@@ -39,10 +52,11 @@ from rich.console import Console
 from rich.text import Text
 
 from inforce.graph.infer import EXTRACTOR, read_proposals
-from inforce.graph.owner import append_log
+from inforce.graph.owner import append_log, judged, last_judged, read_log, rejection_is_stale
 from inforce.graph.status import Graph
+from inforce.graph.verify import Verifier
 from inforce.models import Doc, Edge
-from inforce.store import read_snapshot, write_edges
+from inforce.store import GRAPH_FILES, Snapshot, read_snapshot, write_edges
 from inforce.textnorm import find_normalized
 
 SAMPLE = "edge_sample.jsonl"
@@ -57,6 +71,8 @@ class ReviewStats:
     confirmed: int = 0
     rejected: int = 0
     skipped: int = 0
+    unverified: int = 0  # to review, but failing verification, so not asked about
+    refused: int = 0  # a y not written: the edge changed or stopped verifying meanwhile
     quit: bool = False
     sample_checked: int = 0
     sample_correct: int = 0
@@ -80,6 +96,64 @@ def _ask(input: Callable[[str], str], console: Console) -> str:
         if key in ("y", "n", "s", "q"):
             return key
         console.print("Answer y, n, s or q.")
+
+
+class _State:
+    """The snapshot folder as the session sees it: read and verified on load, and again
+    whenever a file of it has changed since."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        self.load()
+
+    def _signature(self) -> tuple:
+        names = ("docs.jsonl", "paragraphs.jsonl", *GRAPH_FILES)
+        files = [self.path / n for n in names if (self.path / n).exists()]
+        return tuple((f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in files)
+
+    def load(self) -> None:
+        self.signature = self._signature()
+        snap = read_snapshot(self.path)
+        verifier = Verifier(snap)
+        self.reasons = {}
+        edges, stale = [], False
+        for e in snap.edges:
+            result = verifier.verify(e)
+            self.reasons[e.edge_id] = result.reasons
+            stale = stale or e.verified != result.ok
+            edges.append(dataclasses.replace(e, verified=result.ok))
+        snap.edges = edges
+        self.snap = snap
+        self.edges = {e.edge_id: e for e in edges}
+        if stale:
+            self.write()
+
+    def refresh(self) -> None:
+        if self._signature() != self.signature:
+            self.load()
+
+    def write(self) -> None:
+        write_edges(self.edges.values(), self.path)
+        self.snap.edges = list(self.edges.values())
+        self.signature = self._signature()
+
+
+def _stopped(snap: Snapshot, edges: Iterable[Edge], node: str) -> str:
+    """The day ``node`` stops counting once every dated edge has applied, in words."""
+    st = Graph(dataclasses.replace(snap, edges=list(edges))).status_on(node, date.max)
+    if st.status == "in_force":
+        return "never"
+    return st.since.isoformat() if st.since is not None else "a date not stated"
+
+
+def end_date_warning(state: _State, e: Edge) -> str | None:
+    """What a ``y`` for ``e`` would do to the date its dst stopped counting, if anything."""
+    others = [x for x in state.edges.values() if x.edge_id != e.edge_id]
+    before = _stopped(state.snap, state.edges.values(), e.dst)
+    after = _stopped(state.snap, [*others, dataclasses.replace(e, review="confirmed")], e.dst)
+    if before == after:
+        return None
+    return f"y would change the date {e.dst} stopped counting: {before} before, {after} after"
 
 
 class _View:
@@ -133,6 +207,8 @@ def _show_inferred(view: _View, e: Edge, n: int, total: int, on: date,
     view.line("", f"{st.status}{since} (on {on.isoformat()})")
     new = g.doc_of(e.src)
     view.line("New:", f"{new}  {view.title(new)}")
+    view.line("Date:", f"{e.effective.isoformat() if e.effective else 'not stated'} (the "
+                       "day the old document would be superseded)")
     anchor = e.evidence.anchor
     if anchor is not None and anchor in view.paras:
         doc, i = view.paras[anchor]
@@ -168,25 +244,42 @@ def _show_asserted(view: _View, e: Edge, n: int, total: int, *, label: str = "sa
 def review_session(path: str | Path, *, input: Callable[[str], str] = input,
                    console: Console | None = None, on: date, sample_explicit: int = 0,
                    seed: int = SEED) -> ReviewStats:
-    """Review the proposed inferred edges in the snapshot folder ``path``, then a sample
-    of asserted edges (see the module docstring). ``on`` is the review date."""
+    """Review the proposed edges in the snapshot folder ``path`` and the rejected ones a
+    rebuild has changed, then a sample of asserted edges (see the module docstring). ``on`` is the review date."""
     console = console or Console()
-    snap = read_snapshot(path)
-    graph = Graph(snap)
-    view = _View(snap, graph, console)
+    state = _State(path)
     rationale = {r["edge_id"]: r.get("rationale") for r in read_proposals(path)
                  if r.get("edge_id")}
-    edges = {e.edge_id: e for e in snap.edges}
-    queue = sorted((e for e in snap.edges if e.review == "proposed" and e.verified),
-                   key=lambda e: e.edge_id)
+    last = last_judged(read_log(path))
+    proposed = [e for e in state.snap.edges if e.review == "proposed"]
+    changed = [e for e in state.snap.edges if rejection_is_stale(e, last)]
+    queue = [e for group in (proposed, changed)
+             for e in sorted(group, key=lambda e: e.edge_id) if e.verified]
     stats = ReviewStats()
+    for e in sorted(proposed, key=lambda e: e.edge_id):
+        if not e.verified:
+            stats.unverified += 1
+            console.print(Text(f"Not asked: edge {e.edge_id} ({e.src} -> {e.dst}) does not "
+                               f"verify: {'; '.join(state.reasons[e.edge_id])}"))
+    view = _View(state.snap, Graph(state.snap), console)
     for n, e in enumerate(queue, 1):
         stats.shown += 1
-        if e.provenance == "inferred":
+        if e.review == "rejected":
+            _show_asserted(view, e, n, len(queue), label="rejected, since changed",
+                           question="You rejected this edge; a rebuild has since changed it "
+                                    "to the above. Take it back?")
+            was = last.get(e.edge_id)
+            if was is not None:
+                view.line("Rejected:", f"{was['effective'] or 'no date'}: "
+                                       f"{was['evidence']['quote']}")
+        elif e.provenance == "inferred":
             _show_inferred(view, e, n, len(queue), on, rationale.get(e.edge_id))
         else:
             _show_asserted(view, e, n, len(queue), label="re-review",
                            question="Its date or evidence changed on rebuild. Still right?")
+        warning = end_date_warning(state, e)
+        if warning is not None:
+            view.line("Warning:", warning, "bold")
         key = _ask(input, console)
         if key == "q":
             stats.quit = True
@@ -194,20 +287,37 @@ def review_session(path: str | Path, *, input: Callable[[str], str] = input,
         if key == "s":
             stats.skipped += 1
             continue
+        state.refresh()
+        now = state.edges.get(e.edge_id)
+        if now is None or judged(now) != judged(e) or now.review != e.review:
+            stats.refused += 1
+            console.print("Not written: the edge changed on disk since it was shown.")
+            continue
+        if key == "y" and not now.verified:
+            stats.refused += 1
+            console.print(Text("Not written: the edge no longer verifies: "
+                               + "; ".join(state.reasons[e.edge_id])))
+            continue
         review = "confirmed" if key == "y" else "rejected"
-        observed = on if e.provenance == "inferred" else e.observed
-        edges[e.edge_id] = dataclasses.replace(e, review=review, observed=observed)
-        write_edges(edges.values(), path)
-        append_log(path, {"action": "confirm" if key == "y" else "reject",
-                          "date": on.isoformat(), "reviewed_on": on.isoformat(),
-                          "edge_id": e.edge_id, "type": e.type, "src": e.src, "dst": e.dst})
+        observed = on if e.provenance == "inferred" else now.observed
+        state.edges[e.edge_id] = dataclasses.replace(now, review=review, observed=observed)
+        state.write()
+        record = {"action": "confirm" if key == "y" else "reject",
+                  "date": on.isoformat(), "reviewed_on": on.isoformat(),
+                  "edge_id": e.edge_id, "type": e.type, "src": e.src, "dst": e.dst}
+        if key == "n":
+            record["judged"] = judged(now)
+        elif e.review == "rejected":
+            record["action"] = "restore"
+        append_log(path, record)
         if key == "y":
             stats.confirmed += 1
         else:
             stats.rejected += 1
 
     if sample_explicit > 0:
-        _sample(view, list(edges.values()), path, input, on, sample_explicit, seed, stats)
+        _sample(view, list(state.edges.values()), path, input, on, sample_explicit, seed,
+                stats)
     return stats
 
 

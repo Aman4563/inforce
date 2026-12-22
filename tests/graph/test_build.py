@@ -17,7 +17,7 @@ from inforce.graph.clauses import repeal_clauses
 from inforce.graph.edges import edge_id, make_edge
 from inforce.ingest.lock import Lock
 from inforce.models import Edge, Evidence, LockEntry, UnreadDoc
-from inforce.store import Snapshot, write_snapshot
+from inforce.store import Snapshot, read_snapshot, write_edges, write_snapshot
 
 LISTINGS = {"rbi:list:wd": "withdrawn.html", "rbi:list:md": "md_list.html"}
 PSL_REF = "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21"
@@ -272,3 +272,22 @@ def test_unread_pages_are_marked_stubs():
     assert (seven.source, seven.page_state, seven.date) == ("page", "unparsed", None)
     assert result.report["stubs"]["page_state"] == {"empty": 1, "unparsed": 1}
     assert [u["doc_id"] for u in result.report["unread"]] == [listed_id, "rbi:nt:7"]
+
+
+def test_a_confirmed_inferred_edge_that_stops_verifying_is_reported(tmp_path):
+    ws = workspace(tmp_path)
+    assert run(ws).exit_code == 0
+    folder = Path(ws["snapshot"])
+    snap = read_snapshot(folder)
+    good = carried_forward(snap, "confirmed")
+    cut = dataclasses.replace(good, evidence=Evidence(good.evidence.doc_id, "repealed"),
+                              verified=True)
+    write_edges([*snap.edges, cut], folder)
+    result = run(ws)
+    assert result.exit_code == 0, result.output  # it counts for nothing, so it blocks nothing
+    (row,) = json.loads(result.stdout)["inferred_unverified"]
+    assert (row["edge_id"], row["review"]) == (cut.edge_id, "confirmed")
+    assert "must include the clause's subject" in row["reasons"][0]
+    assert f"confirmed edge {cut.edge_id} no longer verifies" in result.stderr
+    after = {e.edge_id: e for e in read_snapshot(folder).edges}
+    assert after[cut.edge_id].verified is False

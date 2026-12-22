@@ -68,6 +68,8 @@ Even if the model were persuaded by page text, the worst it can do is give a wro
 
 `inforce edges review` shows each proposed edge: the old title and its status on the review date, the Direction's title and the anchor heading, the clause highlighted in its paragraph with one paragraph either side, and the model's rationale. `y` confirms, `n` rejects, `s` skips and `q` quits. Each decision is written to `edges.jsonl` at once and appended to `review_log.jsonl` with `reviewed_on`.
 
+The `verified` flag in the file is not trusted. Every edge is verified when the session starts, and one that fails is listed with the reasons instead of being asked about. Before a `y` is written, the snapshot is read again if any of its files has changed, and the edge is verified again. The screen also gives the edge's date, and warns when `y` would change the date the old document stopped counting.
+
 The same session also re-reviews asserted edges that a rebuild sent back to "proposed" (see "Reviewed edges whose evidence moved"). Each one is shown with its ends, dates and evidence. Only its review changes; its `observed` date stays the extractor's.
 
 `--sample-explicit N` then shows a sample of N edges the extractors asserted, drawn with a fixed seed (4563), for a yes-or-no check of the extractors themselves. Verdicts go to `edge_sample.jsonl` and change no edge.
@@ -77,6 +79,7 @@ The owner can also write edges by hand. Each one is verified first, and every ed
 - `inforce edges add` writes a confirmed edge, inferred by default, with an optional `--anchor`. It exits 1 and writes nothing if the edge does not verify.
 - `inforce edges drop <edge_id>` rejects an edge. The edge is kept, so neither a rebuild nor a new proposal brings it back.
 - `inforce edges repoint <edge_id> --dst ...` rejects an edge and writes a verified copy pointing at the new dst.
+- `inforce edges restore <edge_id>` takes a rejection back, if the edge verifies.
 
 ### Precision
 
@@ -140,9 +143,12 @@ A rebuild used to fail on a reviewed edge whose date or evidence had changed. No
 
 If an end, the date or the evidence changed, a confirmed edge goes back to `proposed`, to be reviewed again in `inforce edges review`.
 
-A rejected edge stays rejected, even when it takes the fresh edge's id and evidence. An asserted edge counts unless rejected, so sending a rejected one back to `proposed` would put an edge the owner turned down back into the statuses until someone looks again. The owner can still take it back with `inforce edges add`.
+A rejected edge stays rejected, even when it takes the fresh edge's id and evidence. An asserted edge counts unless rejected, so sending a rejected one back to `proposed` would put an edge the owner turned down back into the statuses until someone looks again. Two ways lead back:
 
-The build report lists every refreshed edge.
+- `inforce edges review` shows a rejected edge again when its ends, date or evidence are no longer what the owner rejected (the log keeps what was judged). `y` takes it back; `n` keeps it rejected as it now stands.
+- `inforce edges restore <edge_id>` takes back any rejection. The edge must verify as it stands, becomes `confirmed`, and the restore is logged. (`inforce edges add` cannot do this for an edge a list states: it writes only edges quoted from a document.)
+
+The build report lists every refreshed edge. It also lists each inferred edge that no longer verifies (`inferred_unverified`) and warns when one of them was confirmed: such an edge no longer counts.
 
 ## Alternatives not taken
 

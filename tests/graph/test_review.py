@@ -43,6 +43,11 @@ def log_of(folder: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
 
 
+def judged_of(row: dict) -> dict:
+    return {"src": row["src"], "dst": row["dst"], "effective": row["effective"],
+            "evidence": {k: row["evidence"][k] for k in ("doc_id", "quote")}}
+
+
 def cli(*args: str):
     return CliRunner().invoke(app, ["edges", *args])
 
@@ -141,7 +146,8 @@ def test_drop_records_the_rejection(tmp_path):
     after = edges_of(ws)[target["edge_id"]]
     assert after == {**target, "review": "rejected"}  # kept, so no rebuild brings it back
     assert log_of(ws) == [{"action": "drop", "date": DAY, "edge_id": target["edge_id"],
-                           "review_before": "none", "verified": True}]
+                           "review_before": "none", "verified": True,
+                           "judged": judged_of(target)}]
     result = cli("drop", "0000000000000000", "--snapshot", str(ws), "--date", DAY)
     assert result.exit_code == 1 and "no edge 0000000000000000" in result.stderr
 
@@ -162,7 +168,7 @@ def test_repoint_rejects_the_old_edge_and_writes_a_verified_one(tmp_path):
     assert moved["evidence"] == wrong["evidence"] and moved["src"] == wrong["src"]
     assert log_of(ws)[-1] == {"action": "repoint", "date": DAY, "edge_id": wrong["edge_id"],
                               "replaced_by": moved["edge_id"], "dst_before": SBR,
-                              "dst_after": DL}
+                              "dst_after": DL, "judged": judged_of(wrong)}
 
 
 def test_repoint_refuses_what_does_not_verify(tmp_path):
@@ -361,3 +367,148 @@ def test_review_takes_back_an_asserted_edge_the_rebuild_reopened(tmp_path):
     assert stats.confirmed == 1
     assert "re-review" in out.getvalue() and listing.evidence.quote[:40] in out.getvalue()
     assert log_of(ws)[-1]["action"] == "confirm"
+
+
+# ------------------------------------------------------------------ a stale "verified" flag
+
+
+def rewrite(ws: Path, edge_id: str, **fields) -> None:
+    """Edit one row of edges.jsonl by hand, as another program might."""
+    rows = edges_of(ws)
+    rows[edge_id] = {**rows[edge_id], **fields}
+    (ws / "edges.jsonl").write_text(
+        "".join(json.dumps(rows[k], sort_keys=True, ensure_ascii=False) + "\n"
+                for k in sorted(rows)), encoding="utf-8")
+
+
+def session(ws: Path, *answers: str, width: int = 200):
+    out = io.StringIO()
+    stats = review_session(ws, input=keys(*answers), on=date(2026, 12, 22),
+                           console=Console(file=out, width=width, color_system=None))
+    return stats, out.getvalue()
+
+
+def test_review_verifies_on_load_and_corrects_the_flag(tmp_path):
+    ws, props = review_workspace(tmp_path, DL, SBR)
+    bad, good = props
+    rewrite(ws, bad.edge_id, evidence={"doc_id": "rbi:md:12957", "quote": "repealed"})
+    assert edges_of(ws)[bad.edge_id]["verified"] is True  # stale
+    stats, text = session(ws, "y")
+    assert (stats.shown, stats.confirmed, stats.unverified) == (1, 1, 1)
+    assert f"Not asked: edge {bad.edge_id}" in text and "must include the clause's subject" in text
+    after = edges_of(ws)
+    assert (after[bad.edge_id]["review"], after[bad.edge_id]["verified"]) == ("proposed", False)
+    assert after[good.edge_id]["review"] == "confirmed"
+
+
+def test_review_verifies_again_before_a_yes(tmp_path):
+    # while the prompt waits, the Direction's text on disk loses the clause's subject
+    ws, (prop,) = review_workspace(tmp_path, DL)
+    paras = ws / "paragraphs.jsonl"
+
+    def answer(prompt=""):
+        text = paras.read_text(encoding="utf-8")
+        cut = text.replace("relating to credit facilities for Non-Banking", "relating to")
+        assert cut != text
+        paras.write_text(cut, encoding="utf-8")
+        return "y"
+
+    stats = review_session(ws, input=answer, console=quiet(), on=date(2026, 12, 22))
+    assert (stats.confirmed, stats.refused) == (0, 1)
+    after = edges_of(ws)[prop.edge_id]
+    assert (after["review"], after["verified"]) == ("proposed", False) and log_of(ws) == []
+
+
+def test_review_does_not_overwrite_an_edit_made_meanwhile(tmp_path):
+    ws, props = review_workspace(tmp_path, DL, SBR)
+    first, second = sorted(props, key=lambda e: e.edge_id)
+
+    def answer(prompt=""):
+        if edges_of(ws)[first.edge_id]["review"] == "proposed":
+            assert cli("drop", first.edge_id, "--snapshot", str(ws)).exit_code == 0
+        return "y"
+
+    stats = review_session(ws, input=answer, console=quiet(), on=date(2026, 12, 22))
+    after = edges_of(ws)
+    assert (stats.refused, stats.confirmed) == (1, 1)
+    assert after[first.edge_id]["review"] == "rejected"  # the drop stands
+    assert after[second.edge_id]["review"] == "confirmed"
+
+
+# ------------------------------------------------------------------ the date a "y" moves
+
+
+def test_review_shows_the_date_and_warns_when_it_would_move_the_end(tmp_path):
+    # Digital Lending was withdrawn on 2025-11-28, the clause's own date: nothing moves
+    ws, _ = review_workspace(tmp_path, DL)
+    _, text = session(ws, "s")
+    assert "Date:     2025-11-28" in text and "would change the date" not in text
+
+
+def test_review_warns_when_the_old_document_would_stop_earlier(tmp_path):
+    # with the notice's edge dropped, only the inferred edge would end Digital Lending
+    ws, _ = review_workspace(tmp_path, DL)
+    (wd,) = [e for e in edges_of(ws).values()
+             if e["type"] == "WITHDRAWN_BY" and e["dst"] == DL]
+    assert cli("drop", wd["edge_id"], "--snapshot", str(ws)).exit_code == 0
+    _, text = session(ws, "s")
+    assert (f"Warning:  y would change the date {DL} stopped counting: never before, "
+            "2025-11-28 after") in text
+
+
+# ------------------------------------------------------------------ edges restore
+
+
+def listed_edge(ws: Path) -> dict:
+    """An edge an RBI list states, which `edges add` cannot write."""
+    return next(e for e in edges_of(ws).values() if e["src"].startswith("rbi:list:"))
+
+
+def test_restore_takes_back_a_rejection(tmp_path):
+    ws = workspace(tmp_path)
+    target = listed_edge(ws)
+    assert cli("drop", target["edge_id"], "--snapshot", str(ws), "--date", DAY).exit_code == 0
+    result = cli("restore", target["edge_id"], "--snapshot", str(ws), "--date", DAY)
+    assert result.exit_code == 0, result.output
+    assert edges_of(ws)[target["edge_id"]] == {**target, "review": "confirmed"}
+    assert log_of(ws)[-1] == {
+        "action": "restore", "date": DAY, "edge_id": target["edge_id"], "type": target["type"],
+        "src": target["src"], "dst": target["dst"], "review_before": "rejected",
+        "review_after": "confirmed"}
+
+
+def test_restore_refuses_what_is_not_rejected_or_does_not_verify(tmp_path):
+    ws = workspace(tmp_path)
+    target = listed_edge(ws)
+    result = cli("restore", target["edge_id"], "--snapshot", str(ws))
+    assert result.exit_code == 1 and "is not rejected" in result.stderr
+    assert cli("drop", target["edge_id"], "--snapshot", str(ws)).exit_code == 0
+    rewrite(ws, target["edge_id"], evidence={"doc_id": target["evidence"]["doc_id"],
+                                             "quote": "no such row"})
+    before = (ws / "edges.jsonl").read_bytes()
+    result = cli("restore", target["edge_id"], "--snapshot", str(ws))
+    assert result.exit_code == 1 and "refused, nothing written" in result.stderr
+    assert (ws / "edges.jsonl").read_bytes() == before
+    result = cli("restore", "0000000000000000", "--snapshot", str(ws))
+    assert result.exit_code == 1 and "no edge 0000000000000000" in result.stderr
+
+
+def test_review_shows_a_rejected_edge_whose_evidence_changed(tmp_path):
+    ws = workspace(tmp_path)
+    (e,) = [x for x in edges_of(ws).values() if x["type"] == "REPEALS"]
+    assert cli("drop", e["edge_id"], "--snapshot", str(ws), "--date", DAY).exit_code == 0
+    stats, _ = session(ws)
+    assert stats.shown == 0  # what was rejected has not changed
+    # a rebuild gives the edge another part of its sentence as evidence
+    quote = e["evidence"]["quote"][e["evidence"]["quote"].index("the existing") :]
+    rewrite(ws, e["edge_id"], evidence={"doc_id": e["evidence"]["doc_id"], "quote": quote})
+    stats, text = session(ws, "n")
+    assert "rejected, since changed" in text and "Take it back?" in text
+    assert (stats.shown, stats.rejected) == (1, 1)
+    assert edges_of(ws)[e["edge_id"]]["review"] == "rejected"
+    stats, _ = session(ws)
+    assert stats.shown == 0  # rejected again, as it now stands
+    rewrite(ws, e["edge_id"], evidence=e["evidence"])
+    stats, _ = session(ws, "y")
+    assert edges_of(ws)[e["edge_id"]]["review"] == "confirmed"
+    assert log_of(ws)[-1]["action"] == "restore"

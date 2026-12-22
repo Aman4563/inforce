@@ -144,8 +144,10 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
     Sets ``snap.stubs`` and ``snap.lists``; the caller writes them with the edges. Every
     edge's ``verified`` is recomputed, after carried edges are refreshed (``refresh``; listed
     in ``refreshed``). An edge fails if it is not inferred, not rejected by a review, and
-    does not verify; a failed edge says whether it was carried over. Carried edges whose src
-    or dst no longer resolves are listed in ``carried_unresolved``.
+    does not verify; a failed edge says whether it was carried over. An inferred edge that
+    does not verify fails nothing, but it stops counting, so unless it is rejected it is
+    listed in ``inferred_unverified`` with its review and the reasons. Carried edges whose
+    src or dst no longer resolves are listed in ``carried_unresolved``.
     """
     snap.stubs = []
     result = extract(snap, rows)
@@ -159,7 +161,7 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
         checks[e.edge_id] = verifier.verify(e)
         edges.append(dataclasses.replace(e, verified=checks[e.edge_id].ok))
     stubs = {s.doc_id: s for s in snap.stubs}
-    failed, stub_dst, lost = [], [], []
+    failed, stub_dst, lost, unbacked = [], [], [], []
     for e in edges:
         if e.edge_id in keep:
             # stubs are rebuilt from scratch, so an end a carried edge named may be gone
@@ -172,6 +174,11 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
             failed.append(
                 {"edge_id": e.edge_id, "type": e.type, "src": e.src, "dst": e.dst,
                  "carried": e.edge_id in keep, "reasons": checks[e.edge_id].reasons}
+            )
+        if e.provenance == "inferred" and e.review != "rejected" and not e.verified:
+            unbacked.append(
+                {"edge_id": e.edge_id, "src": e.src, "dst": e.dst, "review": e.review,
+                 "reasons": checks[e.edge_id].reasons}
             )
         dst = verifier.node(e.dst)
         if dst in stubs and stubs[dst].source in ("link", "ref"):
@@ -189,6 +196,7 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
         "unresolved": result.unresolved,
         "carried": len(carried),
         "carried_unresolved": lost,
+        "inferred_unverified": unbacked,
         "refreshed": refreshed,
         "stubs": {
             "total": len(snap.stubs),

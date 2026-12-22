@@ -15,6 +15,12 @@ what on which date (one JSON line per action, appended, never rewritten).
 - A drop records the owner's rejection (``review="rejected"``) rather than deleting the
   edge, so a rebuild or a new proposal does not bring it back. A re-point rejects the old
   edge and writes a new one to the new ``dst``, verified like any other.
+- A restore takes a rejection back: the edge must verify as it stands now, and is then
+  ``confirmed``. It works on any rejected edge, a row of a list included, which ``add``
+  cannot write.
+- The log record of a rejection keeps what was judged (``judged``: the ends, the date and
+  the evidence), so that ``rejection_is_stale`` can tell when a rebuild has since given the
+  edge other evidence. The review session shows those edges again.
 """
 
 from __future__ import annotations
@@ -57,6 +63,25 @@ def read_log(snapshot_dir: str | Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def judged(edge: Edge) -> dict[str, Any]:
+    """What an owner's verdict on ``edge`` is about."""
+    return {"src": edge.src, "dst": edge.dst,
+            "effective": edge.effective.isoformat() if edge.effective is not None else None,
+            "evidence": {"doc_id": edge.evidence.doc_id, "quote": edge.evidence.quote}}
+
+
+def last_judged(log: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """For each edge id, what its last logged rejection judged."""
+    return {r["edge_id"]: r["judged"] for r in log if "judged" in r}
+
+
+def rejection_is_stale(edge: Edge, last: dict[str, dict[str, Any]]) -> bool:
+    """True if ``edge`` is rejected but what it now says is not what the owner rejected: a
+    rebuild changed its ends, date or evidence, or gave it a new id (then no rejection is
+    logged under it)."""
+    return edge.review == "rejected" and last.get(edge.edge_id) != judged(edge)
 
 
 def ref_end_refusal(graph: Graph, name: str, end: str) -> str | None:
@@ -147,7 +172,28 @@ def drop(snap, edge_id: str, on: date) -> tuple[list[Edge], dict[str, Any]]:
     edges = [dataclasses.replace(e, review="rejected") if e.edge_id == edge_id else e
              for e in snap.edges]
     record = {"action": "drop", "date": on.isoformat(), "edge_id": edge_id,
-              "review_before": old.review, "verified": old.verified}
+              "review_before": old.review, "verified": old.verified, "judged": judged(old)}
+    return edges, record
+
+
+def restore(snap, edge_id: str, on: date) -> tuple[list[Edge], dict[str, Any]]:
+    """The edges with the rejected edge ``edge_id`` confirmed, and the log record. Refused if
+    the edge is not rejected or does not verify now."""
+    old = _find(snap, edge_id)
+    if old.review != "rejected":
+        raise EdgeRefused([f"edge {edge_id} is not rejected (its review is {old.review!r})"])
+    new = dataclasses.replace(old, review="confirmed")
+    if old.provenance == "inferred":
+        new = check(snap, dataclasses.replace(new, observed=on))
+    else:  # the extractors' own edge: it may point at a ref stub, which they keep alive
+        result = Verifier(snap).verify(new)
+        if not result.ok:
+            raise EdgeRefused(result.reasons)
+        new = dataclasses.replace(new, verified=True)
+    edges = [new if e.edge_id == edge_id else e for e in snap.edges]
+    record = {"action": "restore", "date": on.isoformat(), "edge_id": edge_id,
+              "review_before": old.review, "review_after": new.review, "type": new.type,
+              "src": new.src, "dst": new.dst}
     return edges, record
 
 
@@ -166,5 +212,6 @@ def repoint(snap, edge_id: str, dst: str, on: date) -> tuple[list[Edge], dict[st
     edges = [dataclasses.replace(e, review="rejected") if e.edge_id == edge_id else e
              for e in snap.edges if e.edge_id != new.edge_id] + [new]
     record = {"action": "repoint", "date": on.isoformat(), "edge_id": edge_id,
-              "replaced_by": new.edge_id, "dst_before": old.dst, "dst_after": dst}
+              "replaced_by": new.edge_id, "dst_before": old.dst, "dst_after": dst,
+              "judged": judged(old)}
     return edges, record
