@@ -98,8 +98,10 @@ All 169 repealed Directions were served as HTML pages, so the fetch itself made 
 
 The 500-word rule decides G2 only, and G2 looks at two pages. What can be quoted depends on whether a page has text beyond its title:
 
-- **Stubs: seven pages.** `rbi:nt:12550` (see "Gate G2" below) and six pages that hold only a title and a PDF link, 12 to 21 words each: `rbi:nt:2671`, `rbi:nt:2963`, `rbi:nt:2964`, `rbi:nt:2966`, `rbi:nt:2967` and `rbi:nt:3002`. A stub is listed with its status and link, and is never quoted. Until RBI permits links to its pages, the reference stands in for the link (see `docs/DATA_TERMS.md`).
-- **Quoted: the other 20.** They have text of their own, and some are complete short letters. They were not checked one by one.
+- **Stubs: eight pages.** Two stop where the Direction should start: `rbi:nt:12550` (see "Gate G2" below) and `rbi:nt:12030` (the Housing Finance Company Directions, 2021). After the title they have only the paragraph that issues the Directions "hereinafter specified", and `rbi:nt:12030` a note on how it was updated. The other six hold only a title and a PDF link, 12 to 21 words each: `rbi:nt:2671`, `rbi:nt:2963`, `rbi:nt:2964`, `rbi:nt:2966`, `rbi:nt:2967` and `rbi:nt:3002`. A stub is listed with its status and link, and is never quoted. Until RBI permits links to its pages, the reference stands in for the link (see `docs/DATA_TERMS.md`).
+- **Quoted: the other 19.** They have text of their own, and some are complete short letters. They were not read one by one.
+
+The index finds the first two by a rule, not by name (`opening_only` in `inforce/index/passages.py`): one paragraph after the title, which issues the Directions "hereinafter specified", and nothing else but notes marked "*". Of the 256 documents, 87 have such a paragraph and only these two have nothing after it. `rbi:nt:12030` was first recorded here as a page to quote; that was wrong.
 
 ## Gate G2
 
@@ -142,30 +144,39 @@ Measured on 2026-12-22 with `inforce parse` and `inforce stats` over the held pa
 
 Measured on 2026-12-22 with `inforce index sizes`, offline, on the same corpus. Bytes are gzip -9.
 
-**What is indexed: 4,809 chunks from 255 documents.** The stub rule leaves out `rbi:nt:12550` and its 2 chunks (`TITLE_ONLY` in `inforce/index/passages.py`). The pages listed above with a reason are not documents, so they give no chunk.
+**What is indexed: 4,807 chunks from 254 documents.** The rule above leaves out `rbi:nt:12030` and `rbi:nt:12550`, 2 chunks each. The pages listed with a reason under "Corpus size" are not documents, so they give no chunk.
 
 | File | Text only | With breadcrumb (the web app's variant) |
 |---|---|---|
-| `chunks.json` | 2,131,544 | 2,131,544 |
-| `bm25.bin` | 1,863,426 | 2,138,023 |
-| `bm25-vocab.json` | 50,322 | 50,631 |
-| `dense.bin` | 1,460,567 | 1,473,256 |
-| **Index, gzip** | **5,505,859** | **5,793,454** |
-| Index, raw | 15,150,838 | 15,761,241 |
+| `chunks.json` | 2,131,065 | 2,131,065 |
+| `bm25.bin` | 457,724 | 473,400 |
+| `bm25-vocab.json` | 50,348 | 50,655 |
+| `dense.bin` | 1,460,020 | 1,472,648 |
+| **Index, gzip** | **4,099,157** | **4,127,768** |
+| Index, raw | 12,817,370 | 13,046,245 |
 
 The third variant adds model-written context. It is not measured, because no model has written any. It is for an offline comparison and is never downloaded.
 
-| Cap | Limit | With breadcrumb | Result |
-|---|---|---|---|
-| Data files the web app downloads, gzip | 6,000,000 | 5,793,454 for the index alone; about 6.9 to 7.0 MB with the other files (**estimate**) | Index alone fits. **The whole is expected to be over by about 0.9 to 1.0 MB** |
-| Everything per visit, WebGPU | 100,000,000 | 82,580,635; about 83.8 MB with the other files (**estimate**) | Fits |
-| Everything per visit, WASM | 100,000,000 | 60,114,821; about 61.3 MB with the other files (**estimate**) | Fits |
+The web app will also download files that are not built yet. Their size is an **estimate**, from gzipping the same records of the snapshot; the range is with and without fields that can be left out:
 
-- The other files are the documents, stubs, reference map, edges and paragraph numbers. They are not built yet. The estimate, 1.06 to 1.22 MB, gzips the same records from the snapshot.
+| Part | Bytes, gzip (**estimate**) |
+|---|---|
+| Stubs | 464,344 to 498,233 |
+| Edges | 310,213 to 405,024 |
+| Paragraph numbers | 146,406 |
+| Reference map | 132,466 |
+| Documents | 9,976 |
+| **Together** | **1,063,405 to 1,192,105** |
+
+| Cap | Limit | Index alone | With the other files (**estimate**) | Left (**estimate**) |
+|---|---|---|---|---|
+| Data files the web app downloads, gzip | 6,000,000 | 4,127,768 | 5,191,173 to 5,319,873 | 680,127 to 808,827 |
+| Everything per visit, WebGPU | 100,000,000 | 80,914,949 | about 82.0 to 82.1 MB | about 18 MB |
+| Everything per visit, WASM | 100,000,000 | 58,449,135 | about 59.5 to 59.6 MB | about 40 MB |
+
 - The per-visit rows take the models, runtime and page JS from the browser spike (`0001-browser-spike.md`).
-- No cap was changed.
-
-**Option for the owner, recommended:** store each term's count and each chunk's length in `bm25.bin` instead of finished scores, and work the scores out in the browser. In a one-off trial in Python (not a repo command yet), the file went from 2,138,023 to 470,716 bytes, and all 544,437 scores came back exactly. The whole would then be about 5.2 to 5.3 MB (**estimate**), under the cap. That the browser gets the same scores is still to be tested. The alternatives are to raise the cap or to index fewer documents.
+- **`bm25.bin` stores counts, not scores.** It holds how often each term is in each chunk and how long each chunk is, and the scores are worked out when the file is loaded. With finished scores it was 2,138,023 bytes, and the whole was estimated at 6.9 to 7.0 MB, over the cap. The layout and the formula are in `inforce/index/bm25.py`.
+- **The scores are the same.** On this corpus, the top-10 scores of 20 questions equal those of bm25s, with no difference at all (the test allows one part in a million). 17 of the 20 lists have the same chunks in the same order; the other three differ only among chunks with equal scores. Node, reading the same two files, gives exactly the same top 50. A browser has not been tested yet.
 
 ## Circulars withdrawn by notice 13170
 
