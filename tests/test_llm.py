@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -227,8 +228,48 @@ def test_default_runner_passes_the_timeout(monkeypatch):
     monkeypatch.setenv("CLAUDECODE", "1")
     assert llm.default_runner("claude", "sonnet", "the prompt") == "out"
     assert seen["timeout"] == 600 == llm.TIMEOUT_S
-    assert seen["input"] == "the prompt" and seen["args"][-2:] == ["--model", "sonnet"]
+    assert seen["input"] == "the prompt"
+    assert seen["args"][:6] == ["claude", "-p", "--output-format", "json", "--model", "sonnet"]
     assert "CLAUDECODE" not in seen["env"]
+
+
+def test_default_runner_gives_the_cli_nothing_to_act_with(monkeypatch):
+    # The prompt carries text from web pages: the CLI gets no tool, no MCP server, no
+    # skill, no settings file that could add one, no customisation, and an empty directory.
+    seen = {}
+
+    def fake_run(args, **kwargs):
+        seen.update(kwargs, args=args)
+        seen["cwd_entries"] = os.listdir(kwargs["cwd"])
+        return subprocess.CompletedProcess(args, 0, stdout="out", stderr="")
+
+    monkeypatch.setattr(llm.subprocess, "run", fake_run)
+    llm.default_runner("claude", "sonnet", "the prompt")
+    args = seen["args"]
+
+    def value(flag):
+        return args[args.index(flag) + 1]
+
+    assert value("--tools") == "" and value("--setting-sources") == ""
+    for flag in ("--strict-mcp-config", "--no-chrome", "--disable-slash-commands",
+                 "--safe-mode", "--no-session-persistence"):
+        assert flag in args, flag
+    assert "--mcp-config" not in args and "--allowedTools" not in args
+    assert "--dangerously-skip-permissions" not in args
+    assert args[6:] == list(llm.CLAUDE_FLAGS)
+    # run from a fresh, empty directory that is removed afterwards
+    assert seen["cwd_entries"] == [] and not os.path.exists(seen["cwd"])
+    assert Path(seen["cwd"]).resolve() != Path.cwd().resolve()
+
+
+def test_cli_flags_are_part_of_the_cache_identity(tmp_path, monkeypatch):
+    fake = Fake()
+    run(mk(1), fake, tmp_path)
+    monkeypatch.setattr(llm, "FLAGS_DIGEST", "000000000000")
+    run(mk(1), fake, tmp_path)
+    assert len(fake.calls) == 2  # other flags, other cache entry
+    _, cli_version, tag = llm._backend_settings("claude", CONFIG)
+    assert tag == f"{cli_version}+000000000000"
 
 
 @pytest.mark.parametrize(

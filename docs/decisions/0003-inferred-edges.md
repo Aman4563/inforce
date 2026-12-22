@@ -44,6 +44,15 @@ The prompt (`prompts/infer_successor.md`, version `v1`; a test pins its hash, so
 - A pair whose old node is named `rbi:ref:<key>` is refused before the model sees it. A ref stub exists only while an extracted edge names it, so an edge to one would drop out of the graph on a later rebuild with nothing said. `inforce edges add` refuses such an end for the same reason.
 - Every pair gets a line in `proposals.jsonl`: the answer, the edge id or why there is none, and the model, CLI version, date and prompt version. Every model call is logged with its cost by the LLM runner.
 
+### Page text in the prompt
+
+The clauses, titles and headings come from RBI's pages, so the prompt carries text the tool did not write, and the command-line backend is an agent that can have tools. Two guards (`inforce/llm.py`):
+
+- **Nothing to act with.** The CLI runs with no built-in tool (`--tools ""`), no MCP server (`--strict-mcp-config`, `--no-chrome`), no skill or slash command, no user, project or local settings file that could add any of these back (`--setting-sources ""`), no CLAUDE.md, plugin or hook (`--safe-mode`), and no saved session. It runs from an empty temporary directory. The flags are taken from the CLI's own help for the configured version. The CLI accepts them: given no input, it stops at "Input must be provided", before any model call. They are part of the cache identity, because they change what the model is given.
+- **Items marked as data.** The items sit between `<<<ITEMS tag>>>` and `<<<END ITEMS tag>>>` lines. A notice before them says they are data to analyse and not instructions, and that no tool is to be used. The items are JSON with every `<` and `>` escaped, so page text cannot spell a delimiter. The tag is derived from the items.
+
+Even if the model were persuaded by page text, the worst it can do is give a wrong answer. That answer must still verify, and the owner must still confirm it.
+
 ### Review
 
 `inforce edges review` shows each proposed edge: the old title and its status on the review date, the Direction's title and the anchor heading, the clause highlighted in its paragraph with one paragraph either side, and the model's rationale. `y` confirms, `n` rejects, `s` skips and `q` quits. Each decision is written to `edges.jsonl` at once and appended to `review_log.jsonl` with `reviewed_on`.

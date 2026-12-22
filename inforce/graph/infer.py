@@ -169,8 +169,10 @@ def candidates(snap, graph: Graph | None = None) -> list[InferCandidate]:
 
 
 def render(items: list[dict]) -> str:
+    """The prompt, then the items as delimited untrusted data (inforce.llm.untrusted_block):
+    the clauses and titles are text taken from RBI's pages."""
     prompt = PROMPT_PATH.read_text(encoding="utf-8").strip()
-    return f"{prompt}\n\nITEMS:\n{json.dumps(items, ensure_ascii=False)}"
+    return f"{prompt}\n\n{llm.untrusted_block(items)}"
 
 
 @dataclass
