@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Literal, get_args
 
 from inforce.index.chunker import chunk_doc
-from inforce.models import Chunk, Doc
+from inforce.models import Chunk, Doc, Paragraph
 
 if TYPE_CHECKING:
     from tokenizers import Tokenizer
@@ -31,15 +31,59 @@ VARIANTS: tuple[Variant, ...] = get_args(Variant)
 _ENACTING = re.compile(r"\bhereby,? issues?\b.*\bhereinafter specified\.?", re.DOTALL)
 
 
+# Lines that may stand above the title. Anything else there may be a rule, and keeps the page.
+_DATE_LINE = re.compile(
+    r"[A-Z][a-z]+ \d{1,2} ?, \d{4}(?: ?\(updated as on [^()]*\))*", re.IGNORECASE)
+_SALUTATION = re.compile(r"(?:(?:dear|madam|sirs?)\b[\s/,]*)+", re.IGNORECASE)
+_ADDRESSEE = re.compile(
+    r"To,?|(?:To,? )?(?:All\b|The (?:Chair\w*|Managing|Chief|President|Principal)\b).*", re.DOTALL)
+# words an address has no use for: it reads as a sentence
+_SENTENCE = re.compile(
+    r"\b(?:shall|should|must|may|might|can|cannot|will|would|is|are|was|were|be|been|has|have|had"
+    r"|do|does|not|need|needs)\b|[.;:]$", re.IGNORECASE)
+_DUTY = re.compile(r"\b(?:shall|must|should|may)\b", re.IGNORECASE)
+
+
+def _letters(s: str) -> str:
+    return re.sub(r"[\W_]+", "", s).casefold()
+
+
+def _above_title(p: Paragraph, doc: Doc) -> bool:
+    """True if ``p`` is plainly a reference, date, address or salutation line."""
+    if p.number is not None or p.kind != "text":
+        return False
+    if _letters(p.text) == _letters("".join(doc.refs)):
+        return True
+    if _DATE_LINE.fullmatch(p.text) or _SALUTATION.fullmatch(p.text):
+        return True
+    return _ADDRESSEE.fullmatch(p.text) is not None and _SENTENCE.search(p.text) is None
+
+
 def opening_only(doc: Doc) -> bool:
     """True if the page stops where its Direction should start: after the title there is one
-    paragraph, and it issues the Directions "hereinafter specified". Notes that start with "*" do
-    not count. The Direction itself is then in a PDF we do not hold, so nothing here can be
-    quoted as a rule. Any other paragraph, however short the page, makes it quotable."""
-    title = next((i for i, p in enumerate(doc.paragraphs) if p.kind == "heading"), None)
-    if title is None:
+    paragraph, and it issues the Directions "hereinafter specified". The Direction itself is then
+    in a PDF we do not hold, so nothing here can be quoted as a rule.
+
+    When in doubt the page is kept, since leaving one out hides its text:
+
+    - the first heading must be the page's title;
+    - above it only reference, date, address and salutation lines may stand;
+    - below it only a heading that starts with "*" and lays down no duty may join the paragraph.
+    """
+    paras = doc.paragraphs
+    at = next((i for i, p in enumerate(paras) if p.kind == "heading"), None)
+    if at is None:
         return False
-    body = [p.text for p in doc.paragraphs[title + 1 :] if not p.text.startswith("*")]
+    title = _letters(paras[at].text)
+    if not title or not _letters(doc.title).startswith(title):
+        return False
+    if not all(_above_title(p, doc) for p in paras[:at]):
+        return False
+    body = [
+        p.text
+        for p in paras[at + 1 :]
+        if not (p.kind == "heading" and p.text.startswith("*") and not _DUTY.search(p.text))
+    ]
     if len(body) != 1:
         return False
     m = _ENACTING.search(body[0])

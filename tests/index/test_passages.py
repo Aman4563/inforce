@@ -74,10 +74,64 @@ def test_a_page_that_only_issues_its_directions_is_never_indexed(tok):
     assert {c.doc_id for c in index_chunks(snap, tok)} == {"rbi:md:12951"}
 
 
-def test_a_starred_note_is_not_a_rule():
+def test_only_a_starred_heading_is_a_note():
     page = cut(TITLE, ENACTING, 5)
     assert not opening_only(page)
     assert opening_only(with_text(page, 4, "* Replaced rather than marked up.", "heading"))
+    rule = "* Provided that no NBFC shall lend above 1 crore."
+    assert not opening_only(with_text(page, 4, rule))
+    assert not opening_only(with_text(page, 4, rule, "heading"))
+    assert not opening_only(with_text(page, 4, "* Replaced rather than marked up."))
+
+
+def above_title(*texts: str, number: str | None = None):
+    """The page that only issues its Directions, with ``texts`` between its date and title."""
+    page = cut(TITLE, ENACTING)
+    lines = [dataclasses.replace(page.paragraphs[1], text=t, number=number) for t in texts]
+    return dataclasses.replace(
+        page, paragraphs=[*page.paragraphs[:2], *lines, *page.paragraphs[2:]])
+
+
+@pytest.mark.parametrize("texts", [
+    ("The Chairman / Managing Director / Chief Executive Officer All Non-Banking Financial Companies",
+     "Madam / Dear Sir,"),
+    ("All Payment System Providers and Payment System Participants / All Authorised Dealer banks",
+     "Madam / Dear Sir,"),
+    ("To", "All Non-Banking Financial Companies", "Dear Sir/ Madam,"),
+])
+def test_an_address_above_the_title_is_not_a_rule(texts):
+    assert opening_only(above_title(*texts))
+
+
+@pytest.mark.parametrize("text", [
+    "No NBFC shall lend above 1 crore.",
+    "All NBFCs shall report every loan to the Bank",
+    "The Chairman must sign the return",
+    "All companies are to hold capital of 15 per cent",
+    "To lend, a company needs a licence.",
+    "Loans above the limit",  # not plainly an address: kept
+    "Dear Sir, no NBFC shall lend.",
+    "November 23, 2026 is the last day to lend",
+])
+def test_anything_else_above_the_title_keeps_the_page(text):
+    assert not opening_only(above_title(text))
+    assert not opening_only(above_title("Madam / Dear Sir,", text))
+
+
+def test_a_numbered_paragraph_above_the_title_keeps_the_page():
+    assert not opening_only(above_title("All Non-Banking Financial Companies", number="2"))
+
+
+def test_three_rules_above_the_title_are_indexed(tok):
+    page = above_title("1. No NBFC shall lend above 1 crore.", "2. Returns are due monthly.",
+                       "3. This takes effect at once.")
+    assert not opening_only(page)
+    assert index_chunks(Snapshot(docs=[page]), tok)
+
+
+def test_a_first_heading_that_is_not_the_title_keeps_the_page():
+    page = cut(TITLE, ENACTING)
+    assert not opening_only(with_text(page, 2, "No NBFC shall lend above 1 crore", "heading"))
 
 
 @pytest.mark.parametrize("extra", range(5, 15))
