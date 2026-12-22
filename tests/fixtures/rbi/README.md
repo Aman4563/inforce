@@ -52,3 +52,10 @@ Bundled-page fixtures, used by the supersession-graph tests: a repeal list that 
 
 - `n224.html` (Notification Nos. 134-140 on NBFCs, January 13, 2000): seven notifications on one page. The letterhead, and the heading and enacting paragraph of Nos. 134 and 135.
 - `md10563.html` (Acceptance of Public Deposits, 2016): the header (refs, date, title), paragraph 44 (the repeal clause) and its table's header row and rows 6, 7 and 14. Row 6 is a circular; row 7 is Notification 134, linked to page 224; row 14 is Notification 170, linked to page 1281, which RBI's own list knows by Notification 172.
+
+Annexed-list fixtures, used by the supersession-graph tests: repeal lists that are not under "the following circulars". Cut the same way.
+
+- `n12848.html` (Digital Lending, 2025): the header (refs, date, title), the commencement sub-paragraph, para 30(i) ("... the circulars mentioned in the Annex - III issued by RBI stand repealed.") and Annex III with its table of three circulars.
+- `md12898.html` (Authentication mechanisms, 2025): the header, "3. Effective Date" ("... shall ensure compliance with these directions by April 01, 2026 ..."), "11. Repeal" and Annexure-2 with its table of eight circulars.
+- `md13751.html` (Cyber Resilience, non-bank PSOs, 2026): the header, para 3 (in effect at once for large and medium operators, from April 01, 2028 for small ones), "58. Repeal" with its table of six circulars, and the next table's first row.
+- `md12896_annex.html` (Payment Aggregator): the header, para 21 ("Save as provided herein, circulars listed in Annexure-3 stands repealed ...") and Annexure-3 with its table of three circulars. The rest of this page's repeal chapter is in `md12896.html`.

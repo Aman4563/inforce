@@ -58,6 +58,7 @@ def doc_ref_keys(doc: Doc) -> list[str]:
     return [key for line in doc.refs for key in ref_keys(line)]
 
 
+CITED = ("link", "ref", "page")  # stubs that no withdrawn list names
 _SPELLING = re.compile(r"(.*?)([A-Z]?\d+)\.?/([\d.]+(?:\([A-Z]\)|\.[A-Z])?)/(\d{4}-\d{2})")
 
 
@@ -134,6 +135,12 @@ class Nodes:
             )
         self.stubs[nid] = dataclasses.replace(self.stubs[nid], page_state=page.state)
         return nid
+
+    def mark_listed(self, node_id: str) -> None:
+        """Record that RBI's Master Directions listing shows ``node_id`` as current."""
+        stub = self.stubs.get(self.resolve(node_id) or "")
+        if stub is not None and stub.source in CITED:
+            self.stubs[stub.doc_id] = dataclasses.replace(stub, listed=True)
 
     def _add(self, stub: Stub) -> None:
         self.stubs[stub.doc_id] = stub

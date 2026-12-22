@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import date
 
 from inforce.graph.stubs import doc_ref_keys
+from inforce.ingest.rbi_pages import DATE, parse_date
 from inforce.models import Doc, Paragraph
 from inforce.refs import canonical_ref, find_ref_spans
 
@@ -13,6 +15,14 @@ _STAND_REPEALED = re.compile(r"\bstands?\s+repealed\b", re.IGNORECASE)
 # Other wordings of a repeal. They are reported, never read as an edge. "Had not been
 # repealed", in every savings clause, is not one.
 OTHER_REPEAL = re.compile(r"\b(?:is|are|to\s+be)\s+(?:hereby\s+)?repealed\b", re.IGNORECASE)
+# "For small non-bank PSOs, the directions shall come into effect from April 01, 2028"
+# (md13751), "shall ensure compliance with these directions by April 01, 2026" (md12898).
+_BINDS_LATER = re.compile(
+    r"\b(?:the|these)\s+(?:master\s+)?directions\s+shall\s+come\s+into\s+(?:force|effect)\s+"
+    rf"(?:on|from|with\s+effect\s+from)\s+({DATE})"
+    rf"|\bcompliance\s+with\s+these\s+(?:master\s+)?directions\s+by\s+({DATE})",
+    re.IGNORECASE,
+)
 _EXISTING = re.compile(r"\bexisting\b", re.IGNORECASE)
 RELATING = re.compile(
     r"\bexisting\b.*?\brelating\s+to\s+(?P<subject>.+?),?\s+stands?\s+repealed\b",
@@ -132,6 +142,29 @@ def repeal_span(text: str, a: int, b: int) -> tuple[int, int] | None:
         return None
     e = _EXISTING.search(text, a, m.start())
     return (e.end() if e else a), m.start()
+
+
+def repeal_object(text: str, a: int, b: int) -> tuple[int, int] | None:
+    """``repeal_span``, also for the other wordings: before "is hereby repealed"."""
+    span = repeal_span(text, a, b)
+    if span is None:
+        m = OTHER_REPEAL.search(text, a, b)
+        span = (a, m.start()) if m else None
+    return span
+
+
+def in_effect(doc: Doc) -> date:
+    return doc.effective or doc.issued
+
+
+def full_effect(doc: Doc) -> date:
+    """The date from which ``doc`` binds everyone it addresses: ``in_effect``, or a later one
+    it gives for some of them, or for compliance. A repeal in it is unsettled until then."""
+    dates = [in_effect(doc)]
+    for p in doc.paragraphs:
+        if p.kind != "table_row":
+            dates += [parse_date(m.group(1) or m.group(2)) for m in _BINDS_LATER.finditer(p.text)]
+    return max(dates)
 
 
 def repeal_clauses(snap) -> list[RepealClause]:

@@ -267,6 +267,10 @@ def graph_build(
             err=True,
         )
         raise typer.Exit(1)
+    for x in result.report["page_pairs"]:
+        if x["disagree_on"]:
+            typer.echo(f"{x['md']} and {x['nt']} have one page number and unlike titles, and "
+                       f"their statuses differ on {x['disagree_on']}", err=True)
     for e in result.report["inferred_unverified"]:
         if e["review"] == "confirmed":
             typer.echo(f"confirmed edge {e['edge_id']} no longer verifies and does not count: "

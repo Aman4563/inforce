@@ -17,7 +17,8 @@ What cannot be resolved is reported in ``Extraction.unresolved``, never guessed:
 whose target paragraph or row is not found, a supersede or repeal sentence that names no
 document (and a passive "have been superseded by these Directions", whose documents follow
 in a table), a row of a repeal list that names no document by ref or link, a repeal list
-whose sentence makes an exception ("are hereby repealed except for ..."), a repeal of only
+whose sentence makes an exception ("are hereby repealed except for ..."; its rows also
+become MAY_REPEAL edges, as does a named repeal with an exception), a repeal of only
 part of a document ("Paragraph 60 and Annex XVII of the Master Direction ...", in a list or
 a sentence), and a deferred row
 the notice withdrew whose footnote has no date (that row falls back to the list's own edge,
@@ -25,6 +26,8 @@ date unknown).
 
 A REPEALS edge from a repeal list quotes the row, and its ``Evidence.anchor`` is the
 paragraph of the "following ... repealed" sentence, so the row can be shown under it.
+Where the repealing Directions bind some only from a later date, REPEALS has that date and a
+MAY_REPEAL edge covers the time from their commencement.
 
 ``inforce.graph.clauses.repeal_clauses(snap)`` finds the "existing Directions ... relating to <subject> ... stand
 repealed" clauses that name no document. They are kept for owner review and never become
@@ -45,8 +48,11 @@ from inforce.graph.clauses import (
     SUPERSEDE,
     SUPERSEDED_BY_THIS,
     consolidated_lists,
+    full_effect,
+    in_effect,
     names_in,
     page_parts,
+    repeal_object,
     repeal_span,
     sentence_at,
     sentences,
@@ -119,10 +125,6 @@ def _link_over(p: Paragraph, start: int, end: int) -> Link | None:
         if ln.start <= start and end <= ln.end:
             return ln
     return None
-
-
-def _effective(doc: Doc) -> date:
-    return doc.effective or doc.issued
 
 
 def _numbered(doc: Doc, number: str) -> Paragraph | None:
@@ -260,7 +262,7 @@ class _DocPass:
                 if target_doc is None:
                     self.unresolved("amends", p, quote)
                     self.edge("AMENDS", doc.doc_id, self._parent_node(parent, p), quote,
-                              "amends_doc", _effective(doc))
+                              "amends_doc", in_effect(doc))
                     continue
                 target = _numbered(target_doc, number)
                 if target is not None:
@@ -270,7 +272,7 @@ class _DocPass:
                 else:
                     self.unresolved("amends", p, quote)
                     continue
-                self.edge("AMENDS", doc.doc_id, dst, quote, "amends_para", _effective(doc))
+                self.edge("AMENDS", doc.doc_id, dst, quote, "amends_para", in_effect(doc))
         if in_quote and opened is not None:
             # the quoted text never closed, so every clause after it was skipped
             self.unresolved("amends_quote", opened, opened.text)
@@ -281,7 +283,7 @@ class _DocPass:
                 ln = next((x for x in p.links if x.target == parent), None)
                 if ln is not None:
                     self.edge("AMENDS", doc.doc_id, self._parent_node(parent, p),
-                              _quote(p, ln.start), "amends_doc", _effective(doc))
+                              _quote(p, ln.start), "amends_doc", in_effect(doc))
                     break
 
     def _parent_node(self, parent: str, p: Paragraph) -> str:
@@ -318,7 +320,7 @@ class _DocPass:
                     self.unresolved("supersedes", p, quote)  # "the regulations cited in para 1"
                 for node in named:
                     self.edge("SUPERSEDES", self.doc.doc_id, node, quote, "supersedes_clause",
-                              _effective(self.doc))
+                              in_effect(self.doc))
 
     # ---- REPEALS (a named document that "stand(s) repealed")
 
@@ -334,6 +336,8 @@ class _DocPass:
                         limited = repeal_exception(p.text[a:b]) is not None
                         self.unresolved("repeals_conditional" if limited else "repeals", p,
                                         p.text[a:b])
+                        if limited:
+                            self._may_repeal_named(p, a, b)
                     continue
                 if names_in(p, self.doc, self.own, *span):
                     # "Paragraph 4 of circular X stands repealed" leaves X in force, and
@@ -343,6 +347,7 @@ class _DocPass:
                         continue
                     if repeal_exception(p.text[a:b]) is not None:
                         self.unresolved("repeals_conditional", p, p.text[a:b])
+                        self._may_repeal_named(p, a, b)
                         continue
                 named = list(self.names(p, *span))
                 if (not named and RELATING.search(p.text, a, b) is None
@@ -351,10 +356,27 @@ class _DocPass:
                     # the sentence that opens a list of repealed circulars
                     self.unresolved("repeals", p, p.text[a:b])
                 for node in named:
-                    self.edge("REPEALS", self.doc.doc_id, node, p.text[a:b], "repeals_named",
-                              _effective(self.doc))
+                    self._repeal(node, p.text[a:b], "repeals_named")
+
+    def _repeal(self, node: str, quote: str, extractor: str, anchor: str | None = None,
+                limited: bool = False) -> None:
+        """A repeal of ``node``: MAY_REPEAL if it is ``limited`` by an exception; else
+        REPEALS from the date it binds everyone, and MAY_REPEAL for the time before that."""
+        start, full = in_effect(self.doc), full_effect(self.doc)
+        if limited or full > start:
+            self.edge("MAY_REPEAL", self.doc.doc_id, node, quote, extractor, start, anchor)
+        if not limited:
+            self.edge("REPEALS", self.doc.doc_id, node, quote, extractor, full, anchor)
+
+    def _may_repeal_named(self, p: Paragraph, a: int, b: int) -> None:
+        span = repeal_object(p.text, a, b)
+        if partial_scope(p.text[span[0]:span[1]]) is None:
+            for node in list(self.names(p, *span)):
+                self._repeal(node, p.text[a:b], "repeals_named", limited=True)
 
     def _opens_list(self, p: Paragraph, a: int, b: int) -> bool:
+        if any((p.para_id, p.text[a:b]) in rl.openers for rl in self.lists):
+            return True
         return (any(rl.intro.para_id == p.para_id for rl in self.lists)
                 and FOLLOWING_REPEALED.search(p.text, a, b) is not None)
 
@@ -362,13 +384,12 @@ class _DocPass:
 
     def repeal_list_rows(self) -> set[str]:
         """REPEALS edges for the rows of this document's repeal lists; returns the rows used.
-        A list whose sentence makes an exception is reported once, and its rows are left to
-        the other extractors; so is each row that repeals only part of a document."""
+        A list whose sentence makes an exception is reported once, and its rows become
+        MAY_REPEAL edges. A row that repeals only part of a document is reported."""
         used: set[str] = set()
         for rl in self.lists:
             if rl.conditional:
                 self.unresolved("repeals_list_conditional", rl.intro, rl.sentence)
-                continue
             cols = _columns(rl.header.cells) if rl.header is not None else {}
             for item in rl.items:
                 if rl.scope(item) is not None:
@@ -382,8 +403,8 @@ class _DocPass:
                 if node is None:
                     self.unresolved("repeals_list", item, item.text)
                     continue
-                self.edge("REPEALS", self.doc.doc_id, node, item.text, "repeals_list",
-                          _effective(self.doc), anchor=rl.intro.para_id)
+                self._repeal(node, item.text, "repeals_list", rl.intro.para_id,
+                             limited=rl.conditional)
         return used
 
     def _one_notification(self, r: Paragraph) -> bool:
@@ -461,7 +482,7 @@ class _DocPass:
         node = self.nodes.ref([s[2] for s in spans], ln.target if ln else None, title, day)
         if node == self.doc.doc_id:
             return
-        effective = _effective(self.doc)
+        effective = in_effect(self.doc)
         dst_date = self._node_date(node) or day
         if dst_date is not None and dst_date > effective:
             effective = dst_date  # an updated Direction consolidates a later amendment
@@ -641,7 +662,7 @@ def _listing_supersedes(lst: ListSnapshot, rows: list[ListingRow], nodes: Nodes,
         src_doc = nodes.docs.get(src)
         out.add(
             make_edge(
-                "SUPERSEDES", src, dst, effective=_effective(src_doc) if src_doc else None,
+                "SUPERSEDES", src, dst, effective=in_effect(src_doc) if src_doc else None,
                 observed=lst.first_seen, provenance="explicit",
                 evidence=Evidence(lst.list_id, title), extractor="supersedes_listing",
             )
@@ -703,6 +724,11 @@ def extract(snap, rows: list[ListingRow]) -> Extraction:
     # 4. pages we fetched and could not read
     for page in snap.unread:
         nodes.unread(page)
+
+    # 5. cited pages that RBI lists as current
+    for row in grouped.get("md", ()):
+        if row.page_id and not row.superseded:
+            nodes.mark_listed(f"rbi:md:{row.page_id}")
 
     snap.stubs = nodes.stub_list()
     snap.lists = sorted(

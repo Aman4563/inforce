@@ -75,11 +75,17 @@ CASES_DESCRIPTION = (
     "'rbi:ref:<key>' when find_refs finds exactly that key in it. A line in which find_refs "
     "finds no ref (it needs a year, as in 'A.P. (DIR Series) Circular No. 31', a number that "
     "comes back every year) gives no key and joins nothing. "
+    "TWO IDS OF ONE PAGE: if 'rbi:md:N' and 'rbi:nt:N' name two nodes and their titles agree, "
+    "both ids stay, but every edge into either counts for both (an edge between the two for "
+    "neither), and both start at the earliest start of the held ones, else of the stubs. "
+    "Titles agree if, with '(updated as on ...)' removed, lower-cased, and split into runs of "
+    "4 or more letters a-z without the words master, direction, directions, reserve, bank and "
+    "india, they share at least 60% of the shorter one's distinct words. "
     "QUALIFYING EDGES into a node are verified, not reviewed 'rejected', and, if provenance "
     "is 'inferred', reviewed 'confirmed'. A verified inferred edge reviewed neither "
     "'confirmed' nor 'rejected' goes into 'possible' only and never changes a status. "
     "REPEALS sets 'repealed', WITHDRAWN_BY 'withdrawn', SUPERSEDES and CONSOLIDATES "
-    "'superseded', RESCINDS_FOR 'repealed'. An edge with an audience counts only when the "
+    "'superseded', MAY_REPEAL 'unknown', RESCINDS_FOR 'repealed'. An edge with an audience counts only when the "
     "query's audience equals it; with audience null, one dated on or before 'on' adds the "
     "note '<verb> for <audience>' ('rescinded' for RESCINDS_FOR). AMENDS never changes a "
     "document's status. "
@@ -92,7 +98,12 @@ CASES_DESCRIPTION = (
     "earliest qualifying edge dated on or before 'on' decides; on the same date REPEALS and "
     "RESCINDS_FOR outrank WITHDRAWN_BY, which outranks SUPERSEDES, CONSOLIDATES and AMENDS, "
     "then the lower edge_id wins. (3) Else 'unknown' if a qualifying edge with null "
-    "effective has observed after 'on'. (4) Else 'in_force'. A paragraph takes its "
+    "effective has observed after 'on', or a MAY_REPEAL edge is dated on or before 'on' (it "
+    "decides nothing in step 2, and adds the note 'a repeal is stated with an exception or a "
+    "later date; read the passage'). (4) Else 'unknown' for a node known only from a citation "
+    "(a stub whose source is link, ref or page and whose 'listed' is false, and its other id "
+    "too if it has one) that no qualifying edge reaches, with the note 'known only from a "
+    "citation; RBI's page or list entry for it is not held'. (5) Else 'in_force'. A paragraph takes its "
     "document's start and edges, plus the edges that target it; an AMENDS edge into it "
     "dated after the document's version_date supersedes it from its date, and one dated on "
     "or before is ignored (the held wording has it). If 'on' is before a held document's "
@@ -101,7 +112,7 @@ CASES_DESCRIPTION = (
     "audience notes, date notes, the wording note. "
     "RESULT: 'since' is the deciding edge's date, the start for 'in_force' (null for a stub "
     "with no date), null for 'not_yet_effective' and 'unknown'. 'by' is the deciding edge, "
-    "or for 'unknown' the undated edges after 'on', by edge_id. 'pending' is the qualifying "
+    "or for 'unknown' the undated edges after 'on' and the MAY_REPEAL edges, by edge_id. 'pending' is the qualifying "
     "edges that count for the query's audience and have effective after 'on', by date then "
     "edge_id. 'possible' is sorted by edge_id. Each note appears once. "
     "SUCCESSORS: the document ids (a paragraph src stands for its document), sorted and "
@@ -224,6 +235,11 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
     # constructed inputs, for rules no fixture page shows
     in_held_text = dataclasses.replace(amend26_edge, effective=date(2026, 7, 1))
     psl_gone = constructed_edge("WITHDRAWN_BY", notice, "rbi:md:12799", date(2026, 1, 1))
+    may = constructed_edge("MAY_REPEAL", "rbi:nt:13778", "rbi:md:12938", date(2026, 12, 4))
+    cited = Stub(doc_id="rbi:md:1", source="link", ref=None, title="Frauds in NBFCs, 2016",
+                 date=date(2016, 9, 29), department=None, page_id=1)
+    twin = dataclasses.replace(cited, doc_id="rbi:nt:1", source="wd_dor")
+    one_id = constructed_edge("REPEALS", "rbi:nt:13778", twin.doc_id, date(2026, 12, 4))
     rescinded = constructed_edge("RESCINDS_FOR", "rbi:nt:13778", "rbi:md:12938",
                                  date(2026, 12, 4), audience="nbfc")
     repealed_same_day = constructed_edge("REPEALS", "rbi:md:12957", DL, date(2025, 11, 28))
@@ -360,6 +376,26 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
               _expected("repealed", d(2025, 11, 28), by=[repealed_same_day.edge_id],
                         successors=["rbi:md:12957"]),
               extra_edges=[repealed_same_day], constructed=True),
+        # a repeal with an exception, a page known only from a citation, two ids of one page
+        _case("unknown: a repeal with an exception", "rbi:md:12938", d(2026, 12, 21),
+              _expected("unknown", by=[may.edge_id], notes=[
+                  "a repeal is stated with an exception or a later date; read the passage"]),
+              extra_edges=[may], constructed=True),
+        _case("unknown: the day before a repeal with an exception", "rbi:md:12938",
+              d(2026, 12, 3), _expected("in_force", sec_start, pending=[may.edge_id]),
+              extra_edges=[may], constructed=True),
+        _case("unknown: known only from a citation", cited.doc_id, d(2026, 12, 21),
+              _expected("unknown", notes=[
+                  "known only from a citation; RBI's page or list entry for it is not held"]),
+              extra_stubs=[cited], constructed=True),
+        _case("cited, and listed by RBI as current", cited.doc_id, d(2026, 12, 21),
+              _expected("in_force", d(2016, 9, 29)),
+              extra_stubs=[dataclasses.replace(cited, listed=True)], constructed=True),
+        *(_case(f"two ids of one page: {end}", end, d(2026, 12, 4),
+                _expected("repealed", d(2026, 12, 4), by=[one_id.edge_id],
+                          successors=["rbi:nt:13778"]),
+                extra_stubs=[cited, twin], extra_edges=[one_id], constructed=True)
+          for end in (cited.doc_id, twin.doc_id)),
     ]
 
 

@@ -108,7 +108,7 @@ Finding a quote in the right paragraph is not enough: the quote must say what th
 - **A repeal, withdrawal or supersession of part of a document**, or one with an exception. The whole row or sentence is read, so a quote cannot leave the scope out.
 - **An inferred edge that is not shaped as above:** not SUPERSEDES, list evidence, a src that is not one of the repeal clauses, a quote outside that clause or without its subject, or a date other than the Direction's. The word "repealed" on its own backs nothing.
 
-Over the 256 parsed pages and the frozen listings the extractors build 10,631 edges, and all of them verify.
+Over the 256 parsed pages and the frozen listings the extractors build 10,648 edges, and all of them verify.
 
 ## Lists of repealed circulars
 
@@ -123,8 +123,8 @@ A list in a table and a lettered list are both read, and day-first dates such as
 Four cases are reported for review rather than turned into edges:
 
 - a row that names no circular, such as a press release or a clarification sent to IBA;
-- a row that repeals only part of a document: "Paragraph 60 and Annex XVII of the Master Direction ... Scale Based Regulation) Directions, 2023" (12620) and "Para 5 and 6 of Prepaid Payment Instruments ..." (13761, row 15). The document itself stays in force. These are the only two such rows among 270 in the corpus;
-- a row that repeals one notification of a page holding several. Page 224 is "Notification Nos. 134-140", and 10563 repeals No. 134. The graph has one node per page, so an edge would repeal all seven. Only a page we hold can be checked, so a row that names a notification on a page we do not hold is reported too, unless it gives a full reference. There are five such rows (10563 rows 3, 5, 7 and 14, 10564 row 2);
+- a row that repeals only part of a document: "Paragraph 60 and Annex XVII of the Master Direction ... Scale Based Regulation) Directions, 2023" (12620) and "Para 5 and 6 of Prepaid Payment Instruments ..." (13761, row 15). The document itself stays in force. These are the only two such rows in the corpus;
+- a row that repeals one notification of a page holding several. Page 224 is "Notification Nos. 134-140", and 10563 repeals No. 134. The graph has one node per page, so an edge would repeal all seven. Only a page we hold can be checked, so a row that names a notification on a page we do not hold is reported too, unless it gives a full reference. There are eleven such rows (10563 rows 3, 5, 7 and 14, 10564 row 2, 10690 rows 1, 3, 5, 7, 8 and 9);
 - a list whose sentence makes an exception ("are hereby repealed except for an existing PA - CB ...").
 
 | Direction | Rows that became REPEALS | Reported | Fixture |
@@ -139,7 +139,34 @@ Four cases are reported for review rather than turned into edges:
 
 Over the seven, 65 rows became REPEALS edges, all verified.
 
-12896 has two more repeal paragraphs that are not handled. Para 20 repeals a named circular "except only in relation to" some cases. Para 21 repeals "the circulars listed in Annexure-3", a list that sits in an annex. Both are reported as unresolved in the build report. So are the lists in annexes of 12898, 13751 and 12848 ("List of circulars / directions that are repealed"), which are not read as repeals yet: until they are, or the owner adds them, circulars on them can read as in force.
+### Lists in an annex
+
+Some Directions put the list in an annex ("the circulars mentioned in the Annex - III issued by RBI stand repealed"), or under "The list of circulars / directions that are repealed are listed below". Those are read by the same rules. The anchor is the sentence that repeals, and an exception in it holds for every row.
+
+| Direction | Rows | Status of the listed circulars |
+|---|---|---|
+| 12848 (Digital Lending) | 3 | repealed from 2025-05-08 |
+| 12704 (Fraud reporting) | 3 | repealed from 2024-07-15 |
+| 10690 (Mortgage Guarantee) | 2, and 7 reported | repealed from 2016-11-10 |
+| 12898 (Authentication) | 8 | unknown from 2025-09-25, repealed from 2026-04-01 |
+| 13751 (Cyber resilience) | 6 | unknown from 2026-11-05, repealed from 2028-04-01 |
+| 12896 (Payment Aggregator), paras 19 to 21 | 9 | unknown from 2025-09-15 |
+| 10622 (Monitoring of Frauds) | 13 | unknown from 2016-09-29 |
+
+### Repeals that do not settle it: MAY_REPEAL
+
+Some repeals are real but do not settle a circular's status for everyone:
+
+- the sentence makes an exception (12896: "except for an existing PA - CB ...", "Save as provided herein");
+- the list does not say which rows are partial (10622: "List of Circulars or part thereof repealed");
+- the Directions bind some only later. 13751 applies to small operators from April 01, 2028, and 12898 asks for compliance "by April 01, 2026". The repeal then counts from the later date, and the time before it is unsettled.
+
+Each becomes a MAY_REPEAL edge with its quote. From its date the circular reads "unknown", unless another edge settles it. The verifier refuses MAY_REPEAL for a plain repeal, and REPEALS where there is an exception or before the later date.
+
+## What "in force" needs
+
+- **A circular known only from a citation reads "unknown".** We hold no page and no list entry for it, so nothing says it is in force. The exception is a page that RBI's current Master Directions listing shows. If an edge ends the circular on a stated date, it was in force before that date.
+- **One RBI page has one status.** RBI numbers notifications and Master Directions in one series, so `rbi:md:10622` and `rbi:nt:10622` are the same page. Both ids stay, and they share a start date and every edge into either. Two ids are joined only if their titles agree. The build report lists every such pair (`page_pairs`) and any date on which two unjoined ones differ. The corpus has five pairs, all joined.
 
 ## Reviewed edges whose evidence moved
 
@@ -166,7 +193,7 @@ The build report lists every refreshed edge. It also lists each inferred edge th
 
 ## Cost
 
-On the held pages the rule gives 2,142 pairs: 27 clauses and 363 old documents, in 86 calls of 25 pairs. The first version gave over 20,000 pairs. 252 old documents are not asked about at all: RBI's lists give no withdrawal date for 120, and 132 share too few title words with every Direction of their date. `inforce edges propose --dry-run` prints these counts for the current snapshot without calling the model.
+On the held pages the rule gives 2,136 pairs: 27 clauses and 360 old documents, in 86 calls of 25 pairs. The first version gave over 20,000 pairs. 253 old documents are not asked about at all: RBI's lists give no withdrawal date for 120, and 133 share too few title words with every Direction of their date. `inforce edges propose --dry-run` prints these counts for the current snapshot without calling the model.
 
 ## Results
 

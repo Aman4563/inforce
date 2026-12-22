@@ -54,6 +54,12 @@ EXTRA = {
     # a list that names one notification of a page holding several
     "md10563": PageTarget("rbi:md:10563", MD_URL.format(id=10563), "md_current", ["nbfc"]),
     "n224": PageTarget("rbi:nt:224", NT_URL.format(id=224), "repealed_direction", ["nbfc"]),
+    # repeal lists in an annex, or under "the list of circulars ... that are repealed"
+    "md12898": PageTarget("rbi:md:12898", MD_URL.format(id=12898), "md_current", ["payments"]),
+    "md13751": PageTarget("rbi:md:13751", MD_URL.format(id=13751), "md_current", ["payments"]),
+    "n12848": PageTarget("rbi:nt:12848", NT_URL.format(id=12848), "repealed_direction", ["nbfc"]),
+    "md12896_annex": PageTarget("rbi:md:12896", MD_URL.format(id=12896), "md_current",
+                                ["payments"]),
 }
 ALL = tuple(TARGETS)
 

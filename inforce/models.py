@@ -316,6 +316,8 @@ class Stub:
     - ``first_seen``: when the stub was first observed, for a list stub the listing page's
       ``first_seen``; edges from the list take it as ``observed``. None for link and ref
       stubs, which are known only through the document that names them.
+    - ``listed``: a cited page that RBI's Master Directions listing shows as current. Without
+      it, a link, ref or page stub that no edge repeals has the status "unknown".
     - When several list rows name one page (the DoR list has a row per version of a
       Direction), the stub keeps the first row's title and the earliest row's date.
     """
@@ -331,6 +333,7 @@ class Stub:
     aliases: list[str] = field(default_factory=list)
     first_seen: date | None = None
     page_state: PageState | None = None
+    listed: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -352,7 +355,7 @@ class Stub:
 
 EdgeType = Literal[
     "SUPERSEDES", "REPEALS", "AMENDS", "CONSOLIDATES", "RESCINDS_FOR", "WITHDRAWN_BY",
-    "REFERS_TO", "NEW_EDITION_OF",
+    "REFERS_TO", "NEW_EDITION_OF", "MAY_REPEAL",
 ]
 Provenance = Literal["explicit", "withdrawn_no_successor", "inferred"]
 Review = Literal["none", "proposed", "confirmed", "rejected"]
@@ -384,6 +387,9 @@ class Evidence:
 @dataclass(frozen=True)
 class Edge:
     """A typed relation between two nodes (documents, paragraphs, stubs or lists).
+
+    MAY_REPEAL is a repeal that does not settle the matter for everyone: it makes an
+    exception, or its Directions bind some only from a later date. ``dst`` is then "unknown".
 
     ``src`` is always the acting or newer node and ``dst`` the affected or older one:
     WITHDRAWN_BY reads "dst was withdrawn by src". ``edge_id`` is

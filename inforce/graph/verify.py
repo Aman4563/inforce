@@ -45,6 +45,8 @@
      - REPEALS, RESCINDS_FOR: ``dst`` is named (by a ref or a link inside the quote) as what
        is repealed, so not after "stand repealed", and the quote states a repeal or is a row
        of a list of circulars introduced as repealed (inforce.graph.repeal_lists);
+     - MAY_REPEAL: as REPEALS, but the repeal makes an exception, or its Directions bind some
+       only from a later date, which a REPEALS edge may not precede;
      - WITHDRAWN_BY: it names ``dst`` and says something is withdrawn;
      - SUPERSEDES: it names ``dst`` after "supersede" or "in supersession of", or before "is
        superseded by these ...";
@@ -76,7 +78,9 @@ from inforce.graph.clauses import (
     RepealClause,
     consolidated_lists,
     doc_clauses,
-    repeal_span,
+    full_effect,
+    in_effect,
+    repeal_object,
     sentences,
 )
 from inforce.graph.repeal_lists import (
@@ -280,11 +284,27 @@ class Verifier:
         if not any(dst in self._named(p, part) for (p, _), parts in zip(found, named, strict=True)
                    for part in parts):
             reasons.append(f"the quote does not name dst {edge.dst}")
-        if edge.type in ("REPEALS", "RESCINDS_FOR", "WITHDRAWN_BY", "SUPERSEDES"):
-            limits = [self._repeal_limit(p, sp, dst) for p, sp in found]
-            if all(limits):
-                reasons.append(limits[0])
+        limits = [self._repeal_limit(p, sp, dst) for p, sp in found]
+        later = self._binds_later(src)
+        if edge.type == "MAY_REPEAL":
+            if any(part for part, _ in limits):
+                reasons.append(next(why for part, why in limits if part))
+            elif later is None and not any(why for _, why in limits):
+                reasons.append("the repeal is stated without an exception or a later date, so "
+                               "it is REPEALS, not MAY_REPEAL")
+        elif edge.type in ("REPEALS", "RESCINDS_FOR", "WITHDRAWN_BY", "SUPERSEDES"):
+            if all(why for _, why in limits):
+                reasons.append(limits[0][1])
+            if (edge.type == "REPEALS" and later is not None and edge.effective is not None
+                    and edge.effective < later):
+                reasons.append(f"{self.doc_of(src)} is not in effect for everyone before {later}")
         return reasons
+
+    def _binds_later(self, src: str) -> date | None:
+        """The later date from which ``src``'s document binds everyone, if it gives one."""
+        doc = self.docs.get(self.doc_of(src))
+        full = full_effect(doc) if doc is not None else None
+        return full if full is not None and full > in_effect(doc) else None
 
     def _notice_support(self, edge: Edge, dst: str) -> list[str]:
         reasons = []
@@ -321,7 +341,7 @@ class Verifier:
         text = p.text[span[0] : span[1]]
         if type == "WITHDRAWN_BY":
             return _WITHDRAW.search(text) is not None
-        if type in ("REPEALS", "RESCINDS_FOR"):
+        if type in ("REPEALS", "RESCINDS_FOR", "MAY_REPEAL"):
             return (_REPEAL.search(text) is not None
                     or p.para_id in self._listed_items(p.doc_id))
         if type == "CONSOLIDATES":
@@ -338,12 +358,12 @@ class Verifier:
         if type == "SUPERSEDES":
             parts = _supersession(p.text[start:end])
             return [(start + a, start + b) for a, b in parts] or [span]
-        if type != "REPEALS" or p.kind == "table_row":
+        if type not in ("REPEALS", "MAY_REPEAL") or p.kind == "table_row":
             return [span]
         out = []
         for a, b in sentences(p.text):
             if a < end and start < b:
-                lo, hi = repeal_span(p.text, a, b) or (a, b)
+                lo, hi = repeal_object(p.text, a, b) or (a, b)
                 if max(lo, start) < min(hi, end):
                     out.append((max(lo, start), min(hi, end)))
         return out
@@ -356,9 +376,9 @@ class Verifier:
             }
         return rows
 
-    def _repeal_limit(self, p: Paragraph, span: Span, dst: str) -> str | None:
-        """Why the passage around a repeal's quote does not repeal a whole document for
-        everyone, or None. It reads the whole row (with its list's sentence) or the whole
+    def _repeal_limit(self, p: Paragraph, span: Span, dst: str) -> tuple[bool, str | None]:
+        """Whether the passage around a repeal's quote repeals only part of a document, and
+        why it does not repeal a whole one for everyone, or None. It reads the whole row (with its list's sentence) or the whole
         sentences the quote touches, so a quote cannot leave the limit out."""
         rl = self._listed_items(p.doc_id).get(p.para_id)
         if rl is not None:
@@ -369,11 +389,14 @@ class Verifier:
                                 if a < span[1] and span[0] < b)
             scope = partial_scope(_VERB_ENDS.split(sentence)[0])
         if scope is not None:
-            return f"the passage repeals only part of a document ({scope}), not all of it"
+            return True, f"the passage repeals only part of a document ({scope}), not all of it"
         word = repeal_exception(sentence)
         if word is not None:
-            return f"the repeal makes an exception ({word!r}), so it does not hold for everyone"
-        return None
+            return False, (f"the repeal makes an exception ({word!r}), so it does not hold for "
+                           "everyone")
+        if rl is not None and rl.conditional:
+            return False, "no sentence of the document repeals the circulars this list names"
+        return False, None
 
     def _named(self, p: Paragraph, span: Span) -> set[str]:
         """The nodes a ref or a link inside ``p.text[span]`` names."""
@@ -609,6 +632,8 @@ _UNRELATED = {
     "WITHDRAWN_BY": "the quote does not say anything is withdrawn",
     "REPEALS": "the quote neither states a repeal nor is a row of a list of circulars "
                "introduced as repealed",
+    "MAY_REPEAL": "the quote neither states a repeal nor is a row of a list of circulars "
+                  "introduced as repealed",
     "SUPERSEDES": "the quote does not say src supersedes anything",
     "CONSOLIDATES": "the quote does not say dst is consolidated",
 }

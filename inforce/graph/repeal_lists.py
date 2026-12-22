@@ -10,11 +10,19 @@ Several Directions end their repeal chapter with such a list:
   circular), or as lettered paragraphs ("a. A.P. (DIR Series) Circular No. 17 dated ...",
   md12896).
 
+The list can also stand in an annex, or under "The list of circulars / directions that are
+repealed are listed below" (md13751). The heading over its table then says "List of circulars
+[to be] repealed", and a paragraph of the text repeals "the circulars mentioned in the Annex -
+III" (n12848), "listed in Annexure-2" (md12898). That sentence is the list's: its exception
+("Save as provided herein, circulars listed in Annexure-3 stands repealed", md12896) holds
+for every row. An annex of circulars "to be repealed" that no sentence repeals is in doubt.
+
 ``repeal_lists(doc)`` finds them; the extractor turns each listed circular into a REPEALS
 edge (inforce.graph.extract), and the verifier accepts a REPEALS quote that is a row of such
 a list (inforce.graph.verify). A list whose sentence makes an exception ("are hereby
 repealed except for an existing PA - CB which had applied ...", md12896) is ``conditional``:
-the repeal does not hold for everyone, so it is reported for review and never asserted.
+the repeal does not hold for everyone, so it is reported for review and its rows become
+MAY_REPEAL edges, which leave a circular's status unknown, never REPEALS.
 
 A repeal can also cover only part of a document. n12620's "The following circular/paragraph
 stands repealed" lists two circulars and "Paragraph 60 and Annex XVII of the Master
@@ -30,6 +38,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from inforce.graph.clauses import sentences
 from inforce.models import Doc, Paragraph
 from inforce.refs import find_ref_spans
 
@@ -37,9 +46,20 @@ from inforce.refs import find_ref_spans
 FOLLOWING_REPEALED = re.compile(
     r"\bfollowing\b[^.:;]*?\b(?:stands?|are|is)\s+(?:hereby\s+)?repealed\b", re.IGNORECASE
 )
-# An exception to the repeal in the same sentence, before or after the verb.
+# The heading or sentence right over a table: "List of circulars repealed with the issuance of
+# this Master Direction", "The list of circulars / directions that are repealed are listed below".
+_LIST_OF_REPEALED = re.compile(
+    r"\blist\s+of\s+(?:the\s+)?circulars\b[^.;]*?\brepealed\b", re.IGNORECASE
+)
+_TO_BE = re.compile(r"\bto\s+be\s+repealed\b", re.IGNORECASE)
+_ANNEX_LABEL = re.compile(
+    r"\bAnnex(?:ure)?\s*-?\s*(\d{1,2}|[IVX]{1,5}|[A-Z])\b", re.IGNORECASE
+)
+# An exception to the repeal in the same sentence, before or after the verb. "List of Circulars
+# or part thereof repealed" (nt:10622) does not say which rows are repealed in part.
 _EXCEPT = re.compile(
-    r"\b(?:except|save|excluding|other\s+than|to\s+the\s+extent|in\s+so\s+far\s+as|insofar\s+as)\b",
+    r"\b(?:except|save|excluding|other\s+than|to\s+the\s+extent|in\s+so\s+far\s+as|insofar\s+as"
+    r"|or\s+parts?\s+thereof)\b",
     re.IGNORECASE,
 )
 
@@ -98,6 +118,7 @@ class RepealList:
     conditional: bool = False
     kind: str = "table"  # or "lettered"
     item_ids: frozenset[str] = field(default_factory=frozenset)
+    openers: frozenset[tuple[str, str]] = frozenset()  # (para_id, sentence) that introduce it
 
     def scope(self, item: Paragraph) -> str | None:
         """The part of a document that ``item`` repeals, if it is not the whole one."""
@@ -184,6 +205,46 @@ def _names_something(p: Paragraph) -> bool:
     return bool(find_ref_spans(p.text)) or bool(p.links)
 
 
+def _table_after(paras: list[Paragraph], i: int) -> tuple[Paragraph | None, list[Paragraph]]:
+    """The header row, if any, and the rows of the table right after ``paras[i]``."""
+    j = i + 1
+    while j < len(paras) and paras[j].kind == "table_row":
+        j += 1
+    rows = paras[i + 1 : j]
+    if rows and not _names_something(rows[0]):
+        return rows[0], rows[1:]
+    return None, rows
+
+
+def _annexed_list(paras: list[Paragraph], i: int) -> RepealList | None:
+    """The list under ``paras[i]``, if that is a "list of circulars ... repealed"."""
+    head = paras[i]
+    if _LIST_OF_REPEALED.search(head.text) is None:
+        return None
+    header, items = _table_after(paras, i)
+    if not items:
+        return None
+    # the annex is named by the heading itself, or by one just above it
+    label = next((m.group(1).upper() for p in reversed(paras[max(0, i - 3) : i + 1])
+                  if (m := _ANNEX_LABEL.search(p.text)) and p.kind == "heading"), None)
+    stated = [(p, p.text[a:b]) for p in paras[:i] if label and p.kind != "table_row"
+              for a, b in sentences(p.text)
+              if "repealed" in p.text[a:b].lower() and _TO_BE.search(p.text, a, b) is None
+              and label in {x.upper() for x in _ANNEX_LABEL.findall(p.text[a:b])}]
+    intro = stated[0][0] if stated else head
+    # an exception in the heading counts too, so the heading is then part of the sentence
+    said = [t for _, t in stated]
+    if not said or repeal_exception(head.text) is not None:
+        said.append(head.text)
+    sentence = " ".join(said)
+    conditional = (repeal_exception(sentence) is not None
+                   or (not stated and _TO_BE.search(head.text) is not None))
+    openers = {(p.para_id, t) for p, t in stated}
+    openers |= {(head.para_id, head.text[a:b]) for a, b in sentences(head.text)}
+    return RepealList(intro, sentence, items, header, conditional, "table",
+                      frozenset(x.para_id for x in items), frozenset(openers))
+
+
 def repeal_lists(doc: Doc) -> list[RepealList]:
     """Every "following ... repealed" list of ``doc``, in order (see the module docstring).
 
@@ -199,6 +260,9 @@ def repeal_lists(doc: Doc) -> list[RepealList]:
             continue
         m = FOLLOWING_REPEALED.search(p.text)
         if m is None:
+            annexed = _annexed_list(paras, i)
+            if annexed is not None:
+                out.append(annexed)
             continue
         sentence = _sentence_around(p.text, m.start(), m.end())
         conditional = repeal_exception(sentence) is not None

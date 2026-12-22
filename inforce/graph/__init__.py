@@ -25,6 +25,7 @@ from datetime import date
 from typing import Any
 
 from inforce.graph.extract import extract
+from inforce.graph.status import Graph, page_pairs
 from inforce.graph.verify import Verifier
 from inforce.ingest.rbi_listings import ListingRow, md_list_snapshot, withdrawn_snapshots
 from inforce.models import Edge, ListSnapshot
@@ -206,6 +207,7 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
                                               if s.page_state).items())),
         },
         "unread": [u.to_dict() for u in snap.unread],
+        "page_pairs": page_pairs(Graph(dataclasses.replace(snap, edges=edges))),
         "duplicate_edges": result.duplicate_edges,
         "conflicts": result.conflicts,
         "written": False,
