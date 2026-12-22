@@ -7,6 +7,10 @@ before ..."). Such lines cannot be listed, so it is the harmless ones that are: 
 only to a sentence made up of the words below, once titles, notification numbers, dates and
 "paragraph 4 above" are taken out. A word that is not here ("except", "not", "for", "only",
 "notified", "months") or a number that is left makes it a line nobody has explained.
+
+Above the amending statement RBI also says why it amends. There ``background`` accepts the kinds of
+sentence listed at ``_KINDS``, and ``addressed`` the lines of a letter's head. Any other line may set
+a limit too ("The deletion of paragraph 160 is for Upper Layer HFCs."), so it is not explained.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ from datetime import date
 from inforce.ingest.rbi_pages import DATE, parse_date
 
 _WORDS = frozenset("""
-a above accordingly aforesaid also amend amended amending amendment amendments amends an and another are
+a above accordingly aforesaid also amend amended amending amendment amendments amends an and are
 as at be been being below by called changes circular come comes commencement contained consequent consequential
 corresponding date dated direction directions directs effect effected effective follow following
 follows force forthwith framework from further given has have hereby herein hereinafter immediate
@@ -40,13 +44,6 @@ _NUMBER = re.compile(
     re.IGNORECASE)
 _DEFINES = re.compile(
     r"\(?\s*here(?:in)?after\s+(?:referred|called)\b[^)]{0,60}?directions?['\"]?\s*\)?", re.IGNORECASE)
-# "It has been decided to issue comprehensive instructions ... to all NBFCs, excluding ..." says
-# whom the new text is for, and why there is an amendment, not what a clause leaves alone.
-_TELLS = re.compile(
-    r"\bthere\s+is\s+a\s+(?:felt\s+)?need\s+to\s+(?:further\s+)?amend\b|\bPlease\s+refer\s+to\b"
-    r"|\bit\s+has\s+been\s+decided\s+to\s+issue\b|\bhad\s+(?:earlier\s+)?(?:issued|announced)\b",
-    re.IGNORECASE)
-_ORDERS = re.compile(r"\b(?:shall|will|must)\b", re.IGNORECASE)
 _CROSS = re.compile(r"\bin\s+terms\s+of\s+para(?:graph)?\s+\d{1,2}\s+above\b", re.IGNORECASE)
 _MARKER = re.compile(r"\s*(?:\d{1,2}\.?\s*)?(?:\(\w{1,5}\)|\d{1,2}[A-Z]?[.)]|[ivxl]{1,5}[.)])?\s*")
 _ANY_DATE = re.compile(DATE, re.IGNORECASE)
@@ -55,17 +52,55 @@ _ANY_DATE = re.compile(DATE, re.IGNORECASE)
 _REVIEWED = re.compile(
     r"The extant regulations governing [\w ]+ have been reviewed and,?"
     r"|the regulatory instructions on [\w ]+ (?=shall be consolidated in\b)", re.IGNORECASE)
+# 13493: "another Amendment Direction, viz., <title>, is being issued separately"
+_SISTER = re.compile(r"\banother(?=\s+Amendment\s+Direction\b)", re.IGNORECASE)
 _CONSOLIDATED = re.compile(r"\bconsolidated in\b", re.IGNORECASE)
 _POWERS = re.compile(
     r"(?:\b(?:the\s+)?Reserve\s+Bank\s+of\s+India\s*,?\s*(?:\([^()]{0,30}\)\s*)?,?\s*(?:having\s+)?)?"
     r"\b(?:exercise\s+of\s+(?:the\s+|all\s+)?powers|considered\s+it\s+necessary|being\s+satisfied"
     r"|having\s+satisfied)\b.*?\bhereby\b(?:\s*,?\s*in\s+exercise\s+of\b.*?\bdirects\b)?", re.IGNORECASE | re.DOTALL)
-# What a sentence needs to set a rule or a limit. Without any of these it tells how the
-# amendment came about; asked only of what stands above the amending statement.
-_SETS_A_RULE = re.compile(
-    r"\b(?:shall|will|may|must|should|would|can|only|except|excluding|unless|until|till|continu\w+"
-    r"|appl(?:y|ies|icable|icability)|exempt\w*|effect\w*|forces?|limit\w*|govern(?:s|ed)?|retain\w*"
-    r"|not|need|more|earlier|later|before)\b", re.IGNORECASE)
+# The kinds of sentence that tell how an amendment came about, each as RBI words it. A "?" group
+# holds what only that kind may say; the rest of the sentence must pass ``_MAY_LIMIT``.
+_TITLE = r"(?:the\s+)?(?:Master\s+Direction\s*-?\s*)?<title>"
+_KINDS = tuple(re.compile(r"(?:\d{1,2}\.\s*)?" + kind + r"[\s.]*", re.IGNORECASE) for kind in (
+    # "Please refer to <title>", "... to paragraphs 92 and 93 of <title>, which inter alia specify"
+    (r"Please\s+refer\s+to\s+(?P<rest>(?:(?!\b(?:which|that|who|whose|for|if|where|when|is|are|was"
+    r"|were|to)\b)[^;:])+(?:,\s*which\s+(?:inter\s+alia\s+)?specify\s+[^;:]+)?)"),
+    # "Certain instructions on <subject> have been issued to NBFCs under <title>"
+    r"Certain\s+instructions\s+on\s+(?P<rest>[^;:]+?\s+have\s+been\s+issued\s+to\s+[^;:,]+)",
+    r"(?:The\s+)?Reserve\s+Bank\s+had\s+earlier\s+issued\s+instructions\s+on\s+(?P<rest>[^;:]+)",
+    rf"(?:The\s+)?Reserve\s+Bank\s+ha[ds]\s+issued\s+{_TITLE}(?P<rest>[^;:]*)",
+    # "it has been decided to issue comprehensive instructions on <subject> to all NBFCs, excluding
+    # ...": whom the new text is for, not what a clause leaves alone
+    (r"(?:The\s+extant\s+instructions\s+have\s+since\s+been\s+reviewed\s+and\s+)?it\s+has\s+been"
+    r"\s+decided\s+to\s+issue\s+(?:comprehensive\s+)?instructions\s+on\s+(?P<rest>[^;:]+?\s+to"
+    r"\s+all\s+[^;:,]+)(?:,\s*(?:including\s+[\w ]+\s+but\s+)?excluding\s+(?P<whom>[^;:]+))?"),
+    # "there is a felt need to amend these instructions", "... to amend the Directions based on a
+    # review of regulations applicable to NBFCs in the Upper Layer": what was reviewed
+    (r"(?:Upon\s+a\s+review\s+and\s+to\s+ensure\s+(?P<why>[^;:]+?),\s*)?there\s+is\s+a\s+(?:felt\s+)?"
+    r"need\s+to\s+(?:further\s+)?amend\s+(?:the\s+same|these\s+instructions|the\s+Directions)\b"
+    r"(?:\s+based\s+on\s+a\s+review\s+of\s+(?P<reviewed>(?:instructions|regulations)\s[^;:]*))?"
+    r"(?P<rest>[^;:]*)"),
+))
+# "On a review, and in exercise of the powers ..., the Reserve Bank ... hereby issues ..."
+_ISSUES = re.compile(
+    r"(?:\d{1,2}\.\s*)?(?:Accordingly,\s*)?(?:on\s+a\s+review,?\s*(?:and\s+)?)?(?:in\s+)?,?\s*"
+    r"issues\s+(?:to\s+every\s+\w+\s+)?the\s+(?:following\s+)?Amendment\s+Directions"
+    r"(?:\s+hereinafter\s+specified)?[\s.]*", re.IGNORECASE)
+# What none of these kinds needs, and a limit may: whom, when, or what is done to a paragraph.
+_MAY_LIMIT = re.compile(
+    r"\b(?:shall|will|may|must|should|would|can|only|except|exclud\w+|unless|until|till|continu\w+"
+    r"|appl(?:y|ies|ying|icable|icability)|exempt\w*|effect\w*|forces?|limit\w*|govern(?:s|ed)?|retain\w*"
+    r"|keep\w*|not|need|more|earlier|later|before|after|delet\w+|omi(?:t|ssion)\w*|substitut\w+"
+    r"|replac\w+|withdr\w+|repeal\w*|insert\w*|modif\w+|changes?|clauses?|layers?|provided"
+    r"|deposit[- ]taking)\b", re.IGNORECASE)
+_NO_CUSTOMERS = re.compile(r"\bnot\s+having\s+any\s+customer\s+interface\b", re.IGNORECASE)
+_OF_WHOM = re.compile(r"\bapplicable\s+to\b|\blayers?\b", re.IGNORECASE)
+_PLACES = re.compile(r"\bparagraphs?\b", re.IGNORECASE)
+# "All Housing Finance Companies (HFCs)", "Dear Sir / Madam,"
+_ADDRESSED = re.compile(
+    r"(?:To,?\s*)?All\s+(?:(?!deletions?\b|amendments?\b)[\w-]+\s+){1,5}(?:Companies|Dealers)"
+    r"(?:\s*\([\w -]+\))?|(?:(?:dear|madam|sirs?)\b[\s/,]*)+", re.IGNORECASE)
 _SIGNED = re.compile(
     r"\s*(?:Yours\s+(?:faithfully|sincerely),?|(?:Sd/-\s*)?\(?[A-Z][\w. ]{2,40}\)?\s*\(?(?:Principal\s+)?(?:(?:Chief\s+)?"
     r"General\s+Manager|Executive\s+Director|Deputy\s+Governor)[\w -]*\)?)\s*")
@@ -84,7 +119,7 @@ def plain(sentence: str, effective: date | None = None) -> bool:
     text = _MARKER.sub("", text, count=1)
     for known in (_MODERN, _OLDER, _NUMBER):
         text = known.sub(" ", text)
-    text = _DEFINES.sub(" ", text)
+    text = _SISTER.sub(" ", _DEFINES.sub(" ", text))
     if _REVIEWED.search(text):
         text = _CONSOLIDATED.sub(" in ", _REVIEWED.sub(" ", text))
     if _STARTS.search(text) and not (_ANY_DATE.search(text) or _AT_ONCE.search(text)):
@@ -100,14 +135,26 @@ def plain(sentence: str, effective: date | None = None) -> bool:
 
 
 def background(sentence: str) -> bool:
-    """True if ``sentence``, above the amending statement, sets no rule and no limit."""
-    text = _MODERN.sub(" ", sentence)
-    if _TELLS.search(text) and not _ORDERS.search(text):
+    """True if ``sentence``, above the amending statement, is of a kind known to set no limit: one
+    of ``_KINDS``, or the powers used."""
+    if _ISSUES.fullmatch(_POWERS.sub("", sentence, count=1)) and _POWERS.search(sentence):
         return True
-    return _SETS_A_RULE.search(text) is None or (
-        _POWERS.search(sentence) is None and re.match(
-            r"\s*(?:\d\.\s*)?(?:Accordingly,\s*)?(?:on\s+a\s+review[^.]*)?in\s+exercise\s+of\b", sentence,
-            re.IGNORECASE) is not None)
+    text = _DEFINES.sub(" ", _ANY_DATE.sub(" ", _MODERN.sub("<title>", sentence)))
+    for kind in _KINDS:
+        m = kind.fullmatch(text)
+        if m is not None:
+            said = " ".join(x or "" for x in m.groupdict().values())
+            for part, known in (("whom", _NO_CUSTOMERS), ("reviewed", _OF_WHOM)):
+                if m.groupdict().get(part):
+                    said = said.replace(m[part], known.sub(" ", m[part]))
+            return _MAY_LIMIT.search(said) is None and not (
+                "decided" in text and _PLACES.search(said))
+    return False
+
+
+def addressed(text: str) -> bool:
+    """True for whom a letter is to, and how it greets them."""
+    return _ADDRESSED.fullmatch(text.strip()) is not None
 
 
 _LETTERHEAD = re.compile(

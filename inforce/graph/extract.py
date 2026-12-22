@@ -457,6 +457,8 @@ class _DocPass:
         context: str | None = None
         opened: Paragraph | None = None
         strange = {i for i, _ in unexplained(doc)}
+        first = statements(doc)[0].at
+        above = [x for x in unexplained(doc) if x[0] < first][:1]
         logged: int | None = None  # the last line of a run that nothing explains: one entry
         for i in range(st.at, st.end):
             p = doc.paragraphs[i]
@@ -529,6 +531,8 @@ class _DocPass:
                     reading = dataclasses.replace(reading, effect="amended")
                 if reading.effect != "amended" and limited(doc, i):
                     reading = dataclasses.replace(reading, effect="amended")
+                    if above:  # a line of the opening may be what limits it: the document warns
+                        self._read(works.get(node or ""), Reading("unclear"), above.pop()[1], i)
                 self._read(works.get(node or ""), reading, quote, i)
         if opened is not None and self._unclosed(opened, st.end):
             # the quoted text never closed, so every clause after it was skipped

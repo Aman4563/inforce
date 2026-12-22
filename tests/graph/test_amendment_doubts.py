@@ -11,7 +11,7 @@ import pytest
 
 from inforce.graph import amendment_report
 from inforce.graph.amend_clauses import read_clause
-from inforce.graph.amend_lines import at_once
+from inforce.graph.amend_lines import at_once, plain
 from inforce.graph.clauses import wording_date
 from inforce.graph.status import Graph
 from inforce.graph.verify import verify
@@ -806,3 +806,114 @@ def test_an_entry_from_an_endnote_does_not_account_for_an_amendment(monkeypatch)
     monkeypatch.setattr(module._DocPass, "amends", lambda self: None)
     _, result = built(13567, 12939)
     assert "rbi:nt:13567" in result.report["amendments"]["unaccounted"]
+
+
+# ------------------------------------------------------------------ what stands above the clauses
+
+
+def opened_with(*words: str, after_title: bool = False, kind: str = "text") -> Doc:
+    """13673 with one constructed clause, and ``words`` among its opening paragraphs: before its
+    short title, or after it."""
+    doc = clauses("(1) Paragraph 150 shall be deleted.")
+    at = next(i for i, p in enumerate(doc.paragraphs)
+              if p.text.startswith("4. These" if after_title else "(1) These Directions"))
+    new = [text(doc.doc_id, 700 + i, w, kind=kind) for i, w in enumerate(words)]
+    return dataclasses.replace(doc, paragraphs=doc.paragraphs[:at] + new + doc.paragraphs[at:])
+
+
+@pytest.mark.parametrize("line", [
+    "The deletion of paragraph 150 is for Upper Layer HFCs.",
+    "The Bank thanks all who sent comments.",  # harmless, and of no known kind
+    "Paragraph 150 shall be deleted for HFCs in the Upper Layer.",  # no statement governs it
+    "Please refer to paragraph 150, the deletion of which is for Upper Layer HFCs.",
+    "Please refer to paragraph 150, which is meant for HFCs that take deposits.",
+    "Please refer to paragraph 150; Base Layer HFCs keep it.",
+    "It has been decided to issue instructions on brochures to all HFCs, and to keep paragraph 150.",
+    "It has been decided to issue instructions on brochures to all HFCs in the Upper Layer.",
+    "It has been decided to issue the deletion of paragraph 150 to HFCs that take deposits.",
+    "Certain instructions on brochures have been issued to HFCs, which continue to follow them.",
+    "There is a need to amend the Directions for HFCs in the Upper Layer.",
+    ("There is a need to amend the Directions based on a review of regulations, except for HFCs in "
+     "the Upper Layer."),
+    ("It has been decided to issue instructions on brochures to all HFCs, excluding those that shall "
+     "keep paragraph 150."),
+    "All deletions are for deposit taking Companies",
+    ("2. On a review, and in exercise of the powers conferred by Section 45L of the Reserve Bank of "
+     "India Act, 1934, the Reserve Bank hereby issues to HFCs in the Upper Layer the following "
+     "Amendment Directions."),
+])
+def test_an_opening_line_of_no_known_kind_leaves_no_certain_mark(line):
+    snap, result = built(12939, docs=[opened_with(line)])
+    assert effects(snap, HFC) == {"150": "amended"}
+    assert warned(snap, HFC) == [
+        "amended by rbi:nt:13673 from 2027-01-01; paragraphs not identified"]
+    (log,) = result.report["amendments"]["paragraphs_not_identified"]
+    assert log["clauses"] == [line] and not result.failed
+
+
+def test_a_table_above_the_clauses_leaves_no_certain_mark():
+    snap, _ = built(12939, docs=[opened_with("Upper Layer | Paragraph 150", kind="table_row")])
+    assert effects(snap, HFC) == {"150": "amended"} and warned(snap, HFC)
+
+
+@pytest.mark.parametrize("line", [
+    "All Housing Finance Companies (HFCs)",
+    "Dear Sir / Madam,",
+    ("RESERVE BANK OF INDIA DEPARTMENT OF NON-BANKING REGULATION CENTRAL OFFICE, "
+     "CENTRE I, WORLD TRADE CENTRE CUFFE PARADE, COLABA, MUMBAI 400 005"),
+    "Please refer to Reserve Bank of India (Housing Finance Companies) Directions, 2025.",
+    "Please refer to paragraphs 92 and 93 of the Directions, which inter alia specify the method.",
+    "It has been decided to issue comprehensive instructions on brochures to all HFCs.",
+    "Certain instructions on brochures have been issued to HFCs under Chapter X of the Directions.",
+    ("There is a need to amend the Directions based on a review of regulations applicable to "
+     "NBFCs in the Upper Layer."),
+    "Upon a review and to ensure greater alignment, there is a felt need to amend these instructions.",
+    ("2. On a review, and in exercise of the powers conferred by Section 45L of the Reserve Bank of "
+     "India Act, 1934, the Reserve Bank being satisfied that it is necessary in the public interest "
+     "so to do, hereby issues the Amendment Directions hereinafter specified."),
+])
+def test_an_opening_line_of_a_known_kind_sets_no_limit(line):
+    snap, _ = built(12939, docs=[opened_with(line)])
+    assert effects(snap, HFC) == {"150": "deleted"} and warned(snap, HFC) == []
+
+
+def test_after_the_short_title_a_reason_is_no_longer_harmless():
+    """What follows "These Directions shall be called ..." is about the amendment itself."""
+    line = "It has been decided to issue comprehensive instructions on brochures to all HFCs."
+    snap, _ = built(12939, docs=[opened_with(line, after_title=True)])
+    assert effects(snap, HFC) == {"150": "amended"} and warned(snap, HFC)
+
+
+# ------------------------------------------------------------------ headings, and more than them
+
+
+@pytest.mark.parametrize("clause", [
+    "(1) Section B shall be substituted by 'An HFC keeps a register of its agents'.",
+    "(1) Section B shall be modified as 'An HFC shall keep a register of its agents'.",
+    "(1) The heading of Chapter X and Section B shall be replaced by the following:",
+    "(1) The heading of Section A shall be renamed as 'Agents' and Section B shall be deleted.",
+    "(1) A new Section AA shall be inserted after Section A and Section B shall be deleted.",
+    "(1) A new paragraph 158A shall be inserted and Section B shall be deleted.",
+])
+def test_more_than_a_heading_warns(clause):
+    snap, result = built(12939, docs=[clauses(clause)])
+    assert warned(snap, HFC) == [
+        "amended by rbi:nt:13673 from 2027-01-01; paragraphs not identified"]
+    assert not result.failed
+
+
+@pytest.mark.parametrize("clause", [
+    # as 13493, 13539, 13255 and 13370 word it
+    "(1) In Chapter III on 'Conduct', the Section I shall stand modified as 'Duties of Agents'.",
+    "(1) Heading of sub-section A.8.1 of Chapter II shall be substituted as under, namely:-",
+    "(i) Heading of Section A shall be renamed as 'Lending to Related Parties'",
+    'ii) Heading of subsection A1, shall be renamed as "Opening of branch in India".',
+])
+def test_a_heading_alone_changes_no_rule(clause):
+    assert read_clause(clause).kind == "heading"
+
+
+def test_another_amendment_is_harmless_only_as_13493_names_it():
+    line = "5. Consequent to amendments in terms of paragraph 4 above, another {} is being issued."
+    assert plain(line.format("Amendment Direction, viz.,"))
+    assert not plain(line.format("modification"))
