@@ -216,7 +216,7 @@ def run_fetch(
     *,
     listings: dict[str, str] = RBI_LISTINGS,
     dry_run: bool = False,
-    max_pages: int = 250,
+    max_pages: int = 266,
     today: str | None = None,
 ) -> FetchReport:
     """Fetch the listings, select the lens pages and (unless dry_run) fetch them.

@@ -657,3 +657,9 @@ def test_import_cli_refuses_cleanly(tmp_path, body, doc_id, url, message):
     assert isinstance(result.exception, SystemExit)  # no traceback
     assert "refused: " in result.output and message in result.output
     assert "Traceback" not in result.output
+
+
+def test_default_max_pages_is_266():
+    import inspect
+
+    assert inspect.signature(run_fetch).parameters["max_pages"].default == 266

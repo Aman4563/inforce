@@ -47,7 +47,7 @@ def fetch_rbi(
     report_path: str = typer.Option(
         "data/cache/fetch-report.json", "--report", help="Where to write the report."
     ),
-    max_pages: int = typer.Option(250, "--max-pages", help="Stop (exit 4) above this many."),
+    max_pages: int = typer.Option(266, "--max-pages", help="Stop (exit 4) above this many."),
 ) -> None:
     """Fetch the listings and the lens pages.
 
