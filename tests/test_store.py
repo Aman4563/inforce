@@ -2,19 +2,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
+from inforce import config, store
 from inforce.cli import app
 from inforce.config import SourceFlags, Sources
 from inforce.ingest.http import content_sha256
 from inforce.ingest.lock import Lock
 from inforce.ingest.rbi_pages import parse_page
 from inforce.ingest.scope import MD_URL, NT_URL, PageTarget
-from inforce.models import LockEntry
+from inforce.models import Doc, LockEntry, Paragraph
 from inforce.store import Snapshot, parse_and_write, read_snapshot, to_sqlite, write_snapshot
 
 FIX = Path(__file__).parent / "fixtures" / "rbi"
@@ -94,6 +96,86 @@ def test_to_sqlite(snap, tmp_path):
     con.close()
 
 
+def from_sqlite(db: Path) -> list[Doc]:
+    """Read the SQLite copy back into documents (the list fields are JSON text)."""
+    con = sqlite3.connect(db)
+    con.row_factory = sqlite3.Row
+    docs = []
+    try:
+        for row in con.execute("select * from docs order by doc_id"):
+            d = dict(row)
+            text = d.pop("text")
+            for k in ("refs", "entity_types", "parent_ids"):
+                d[k] = json.loads(d[k])
+            paras = []
+            for prow in con.execute(
+                "select * from paragraphs where doc_id = ? order by ordinal", (d["doc_id"],)
+            ):
+                p = dict(prow)
+                for k in ("links", "cells", "images", "footnotes"):
+                    p[k] = json.loads(p[k])
+                paras.append(Paragraph.from_dict(p))
+            doc = Doc.from_dict(d, paragraphs=paras)
+            assert doc.text == text
+            docs.append(doc)
+    finally:
+        con.close()
+    return docs
+
+
+def test_to_sqlite_round_trip(snap, tmp_path):
+    db = tmp_path / "inforce.sqlite"
+    to_sqlite(snap, db)
+    assert from_sqlite(db) == sorted(snap.docs, key=lambda d: d.doc_id)
+
+
+def test_to_sqlite_keeps_cells_images_and_footnotes(tmp_path):
+    html = (FIX / "md12938.html").read_text(encoding="utf-8")
+    doc = parse_page(html, PageTarget("rbi:md:12938", MD_URL.format(id=12938), "md_current", []))
+    assert any(p.cells for p in doc.paragraphs)
+    assert any(p.images for p in doc.paragraphs)
+    assert any(p.footnotes for p in doc.paragraphs)
+    to_sqlite(Snapshot(docs=[doc]), tmp_path / "db.sqlite")
+    assert from_sqlite(tmp_path / "db.sqlite") == [doc]
+
+
+# ------------------------------------------------------------------ atomic writes
+
+
+def test_write_snapshot_is_all_or_nothing(snap, tmp_path, monkeypatch):
+    out = tmp_path / "snap"
+    write_snapshot(snap, out)
+    before = files(out)
+    smaller = Snapshot(docs=snap.docs[:1])
+
+    def fail(rows):  # the second file fails to serialise
+        rows = list(rows)
+        if rows and "para_id" in rows[0]:
+            raise RuntimeError("disk full")
+        return real(rows)
+
+    real = store._jsonl
+    monkeypatch.setattr(store, "_jsonl", fail)
+    with pytest.raises(RuntimeError):
+        write_snapshot(smaller, out)
+    assert files(out) == before  # neither file changed, and no temporary file is left
+
+
+def test_write_snapshot_replaces_by_rename(snap, tmp_path, monkeypatch):
+    calls = []
+    real = os.replace
+
+    def spy(src, dst):
+        calls.append((Path(src).parent, Path(dst).name))
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", spy)
+    write_snapshot(snap, tmp_path)
+    assert sorted(name for _, name in calls) == ["docs.jsonl", "paragraphs.jsonl"]
+    assert all(parent == tmp_path for parent, _ in calls)  # same folder: an atomic rename
+    assert set(files(tmp_path)) == {"docs.jsonl", "paragraphs.jsonl"}
+
+
 # ------------------------------------------------------------------ inforce parse
 
 LISTINGS = {
@@ -162,6 +244,23 @@ def test_parse_cli(tmp_path):
     out = json.loads(result.stdout)
     assert out["docs"] == 3
     assert (tmp_path / "snap" / "docs.jsonl").exists()
+
+
+def test_parse_cli_refuses_a_closed_source(tmp_path, monkeypatch):
+    make_corpus(tmp_path)
+    closed = SourceFlags(redistribute=False, deepLinks=False, homeLink=False, attribution="x")
+    monkeypatch.setattr(config, "load_sources", lambda: Sources(rbi=closed, sebi=closed))
+    result = CliRunner().invoke(
+        app,
+        [
+            "parse", "--lock", str(tmp_path / "corpus.lock"), "--raw-dir", str(tmp_path / "raw"),
+            "--out", str(tmp_path / "snap"), "--sqlite", str(tmp_path / "db.sqlite"),
+        ],
+    )
+    assert result.exit_code == 2
+    assert "redistribute" in result.stderr and "nothing written" in result.stderr
+    assert json.loads(result.stdout)["written"] is False
+    assert not (tmp_path / "snap").exists()
 
 
 def test_parse_cli_needs_every_listing(tmp_path):

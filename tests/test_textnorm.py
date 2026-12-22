@@ -20,6 +20,9 @@ def test_cases_file_covers_the_brief():
     inputs = "".join(c["input"] for c in CASES)
     for needed in ["\u2018", "\u201c", "\u2013", "\u2014", "\xa0", "\r\n", "\u200b", "\ufb01"]:
         assert needed in inputs, repr(needed)
+    # fix round 1: soft hyphen, bidi marks and isolates, reversed primes
+    for needed in ["\xad", "\u200e", "\u200f", "\u202a", "\u2066", "\u2069", "\u2035", "\u2036"]:
+        assert needed in inputs, repr(needed)
     assert any(c["input"] == c["expected"] == "₹1 crore" for c in CASES)
     assert any("    " in c["input"] for c in CASES)
 

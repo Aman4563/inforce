@@ -8,7 +8,9 @@ edges and lists. ``to_sqlite`` builds a rebuildable query copy (gitignored).
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import tempfile
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,14 +53,32 @@ def _jsonl(rows: Iterable[dict[str, Any]]) -> bytes:
 
 
 def write_snapshot(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
+    """Write docs.jsonl and paragraphs.jsonl atomically: both files are serialised and
+    written to temporary files in the same folder first, then each is renamed over the
+    old one. A failure before the renames leaves the old snapshot untouched."""
     out = Path(dir)
     out.mkdir(parents=True, exist_ok=True)
     docs = sorted(snap.docs, key=lambda d: d.doc_id)
     paras = sorted(
         (p for d in docs for p in d.paragraphs), key=lambda p: (p.doc_id, p.ordinal)
     )
-    (out / "docs.jsonl").write_bytes(_jsonl(d.to_dict(paragraphs=False) for d in docs))
-    (out / "paragraphs.jsonl").write_bytes(_jsonl(p.to_dict() for p in paras))
+    data = {
+        "docs.jsonl": _jsonl(d.to_dict(paragraphs=False) for d in docs),
+        "paragraphs.jsonl": _jsonl(p.to_dict() for p in paras),
+    }
+    temps: dict[str, str] = {}
+    try:
+        for name, body in data.items():
+            fd, temps[name] = tempfile.mkstemp(dir=out, prefix=f".{name}.", suffix=".tmp")
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(body)
+                handle.flush()
+                os.fsync(handle.fileno())
+        for name in data:
+            os.replace(temps.pop(name), out / name)
+    finally:
+        for tmp in temps.values():
+            Path(tmp).unlink(missing_ok=True)
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -91,7 +111,8 @@ create table docs (
 create table paragraphs (
     para_id text primary key, doc_id text not null references docs(doc_id),
     ordinal integer not null, number text, chapter text, section text, kind text not null,
-    text text not null, start integer not null, "end" integer not null, links text not null
+    text text not null, start integer not null, "end" integer not null, links text not null,
+    cells text not null, images text not null, footnotes text not null
 );
 create index paragraphs_doc on paragraphs(doc_id, ordinal);
 """
@@ -117,10 +138,12 @@ def to_sqlite(snap: Snapshot, path: str | Path = SQLITE_PATH) -> None:
             )
             for p in d.paragraphs:
                 prow = p.to_dict()
-                prow["links"] = json.dumps(prow["links"], ensure_ascii=False, sort_keys=True)
+                for k in ("links", "cells", "images", "footnotes"):
+                    prow[k] = json.dumps(prow[k], ensure_ascii=False, sort_keys=True)
                 con.execute(
                     "insert into paragraphs values (:para_id, :doc_id, :ordinal, :number, "
-                    ":chapter, :section, :kind, :text, :start, :end, :links)",
+                    ":chapter, :section, :kind, :text, :start, :end, :links, :cells, :images, "
+                    ":footnotes)",
                     prow,
                 )
         con.commit()
@@ -138,6 +161,8 @@ class ParseReport:
     missing: list[str] = field(default_factory=list)  # lens pages with no held raw file
     errors: dict[str, str] = field(default_factory=dict)
     written: bool = False
+    # why nothing was written: "errors", "redistribute" (the source is closed) or "no_docs"
+    withheld: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         totals: dict[str, int] = {}
@@ -151,6 +176,7 @@ class ParseReport:
             "missing": self.missing,
             "errors": self.errors,
             "written": self.written,
+            "withheld": self.withheld,
         }
 
 
@@ -212,7 +238,13 @@ def parse_and_write(
     report.missing.sort()
     # nothing is written after a failure, for a closed source, or with no document page
     # held (an empty snapshot would silently replace a real one)
-    if report.errors or not sources.rbi.redistribute or not docs:
+    if report.errors:
+        report.withheld = "errors"
+    elif not sources.rbi.redistribute:
+        report.withheld = "redistribute"
+    elif not docs:
+        report.withheld = "no_docs"
+    if report.withheld:
         return report
     snap = Snapshot(docs=docs)
     write_snapshot(snap, out_dir)

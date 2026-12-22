@@ -157,7 +157,8 @@ def parse(
     """Parse the held lens pages into the verbatim snapshot (no network).
 
     Writes only sources with redistribute: true. Exit 1 if a listing is not held, a page
-    fails to parse or no lens page is held; nothing is written then.
+    fails to parse or no lens page is held; exit 2 if the source is not redistributable.
+    Nothing is written then.
     """
     import json
 
@@ -171,9 +172,16 @@ def parse(
         typer.echo(f"stopped: {exc}", err=True)
         raise typer.Exit(1) from None
     typer.echo(json.dumps(report.to_dict(), indent=2, sort_keys=True, ensure_ascii=False))
-    if report.errors:
+    if report.withheld == "errors":
         typer.echo(f"stopped: {len(report.errors)} pages failed to parse", err=True)
         raise typer.Exit(1)
-    if not report.doc_ids:
+    if report.withheld == "redistribute":
+        typer.echo(
+            "stopped: the rbi source has redistribute: false in config/sources.json; "
+            "nothing written",
+            err=True,
+        )
+        raise typer.Exit(2)
+    if report.withheld == "no_docs":
         typer.echo("stopped: no lens page is held in the raw folder; nothing written", err=True)
         raise typer.Exit(1)

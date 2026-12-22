@@ -3,13 +3,15 @@
 ``normalize`` applies, in order:
 
 1. NFKC;
-2. ``‘’‚‛′`` to ``'``, ``“”„‟″`` to ``"`` and ``‐‑‒–—―−`` to ``-``;
-3. zero-width characters removed;
+2. ``‘’‚‛′‵`` to ``'``, ``“”„‟″‶`` to ``"`` and ``‐‑‒–—―−`` to ``-``;
+3. zero-width characters and invisible format characters removed: the soft hyphen, the
+   bidirectional marks, embeddings, overrides and isolates, and the invisible operators;
 4. every other Unicode whitespace character to a space;
 5. runs of spaces collapsed, and the ends stripped.
 
 Case and ``₹`` are kept. Because NFKC runs first, ``″`` (double prime) has already become
-two primes by step 2, so it ends up as ``''``; and ``…`` becomes ``...``.
+two primes by step 2, so it ends up as ``''``; so does ``‶`` (reversed double prime, two
+reversed primes); and ``…`` becomes ``...``.
 
 The character sets are explicit code points (not ``str.isspace``) so that the TypeScript
 port matches them exactly; ``tests/shared/normalize_cases.json`` is the shared contract.
@@ -23,13 +25,20 @@ import unicodedata
 
 _PUNCT = str.maketrans(
     {
-        **dict.fromkeys("\u2018\u2019\u201a\u201b\u2032", "'"),
-        **dict.fromkeys("\u201c\u201d\u201e\u201f\u2033", '"'),
+        **dict.fromkeys("\u2018\u2019\u201a\u201b\u2032\u2035", "'"),
+        **dict.fromkeys("\u201c\u201d\u201e\u201f\u2033\u2036", '"'),
         **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"),
     }
 )
 ZERO_WIDTH = "\u200b\u200c\u200d\u2060\ufeff\u180e"
-_DROP = str.maketrans(dict.fromkeys(ZERO_WIDTH))
+# Invisible format characters: soft hyphen; Arabic letter mark; left-to-right and
+# right-to-left marks; bidirectional embeddings and overrides (U+202A-U+202E); invisible
+# operators (U+2061-U+2064); bidirectional isolates (U+2066-U+2069).
+INVISIBLE = (
+    "\xad\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2061\u2062\u2063\u2064"
+    "\u2066\u2067\u2068\u2069"
+)
+_DROP = str.maketrans(dict.fromkeys(ZERO_WIDTH + INVISIBLE))
 # The Unicode White_Space property.
 WHITESPACE = (
     "\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008"
