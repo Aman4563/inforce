@@ -636,13 +636,13 @@ class Graph:
                     continue
                 if source is None:
                     continue
+                seen.add((self.doc_of(e.src), when))  # the answer is the same for its other edges
                 if date_in_doubt(source, when, doc):
                     why = "date"
                 elif when <= wording and not_noted(source, doc):
                     why = "wording"
                 else:
                     continue
-                seen.add((self.doc_of(e.src), when))
                 out.append((e, when, self._ended(e.src), why, None))
         return out
 
