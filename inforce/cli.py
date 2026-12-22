@@ -447,11 +447,19 @@ def edges_propose(
 ) -> None:
     """Ask the model which withdrawn instruction each unnamed repeal clause carried
     forward. Verified answers are written as proposed inferred SUPERSEDES edges, which show
-    as "possible" until reviewed; every answer goes to proposals.jsonl."""
+    as "possible" until reviewed; every answer goes to proposals.jsonl, and the pairs the
+    rule leaves out go to not_asked.jsonl with the reason."""
     import json
     from pathlib import Path
 
-    from inforce.graph.infer import candidates, merge_edges, propose, write_proposals
+    from inforce.graph.infer import (
+        merge_edges,
+        not_asked_counts,
+        pairings,
+        propose,
+        write_not_asked,
+        write_proposals,
+    )
     from inforce.graph.status import Graph
     from inforce.llm import LLMConfigError
     from inforce.store import write_edges
@@ -461,7 +469,7 @@ def edges_propose(
         raise typer.Exit(1)
     snap = _snapshot_or_exit(snapshot)
     day = _day(on)
-    cands = candidates(snap, Graph(snap))
+    cands, skipped = pairings(snap, Graph(snap))
     if dry_run:
         from inforce.llm import BATCH_SIZE
 
@@ -469,9 +477,8 @@ def edges_propose(
             "candidates": len(cands),
             "clauses": len({c.clause_para for c in cands}),
             "old_nodes": len({c.old for c in cands}),
-            "by_title_words": sum(c.shared_words >= 2 for c in cands),
-            "by_entity_type_only": sum(c.shared_words < 2 for c in cands),
             "batches": -(-len(cands) // BATCH_SIZE),
+            "not_asked": not_asked_counts(skipped),
         }, sort_keys=True))
         return
     try:
@@ -486,7 +493,25 @@ def edges_propose(
     edges, merged = merge_edges(snap.edges, res.edges)
     write_edges(edges, snapshot)
     write_proposals(snapshot, res.records)
+    write_not_asked(snapshot, skipped)
     typer.echo(json.dumps({**res.counts, **merged}, sort_keys=True))
+
+
+@edges_app.command("not-asked")
+def edges_not_asked(snapshot: str = SNAPSHOT_OPT) -> None:
+    """List what `propose` does not ask about, one JSON line per old document: the clauses it
+    was not paired with, by reason. No model call, no write. A document listed here is
+    withdrawn; whether a Direction carried it forward is simply not known."""
+    import json
+
+    from inforce.graph.infer import not_asked_counts, pairings
+    from inforce.graph.status import Graph
+
+    snap = _snapshot_or_exit(snapshot)
+    _, skipped = pairings(snap, Graph(snap))
+    for n in skipped:
+        typer.echo(json.dumps(n.to_dict(), sort_keys=True, ensure_ascii=False))
+    typer.echo(json.dumps(not_asked_counts(skipped), sort_keys=True), err=True)
 
 
 @edges_app.command("review")

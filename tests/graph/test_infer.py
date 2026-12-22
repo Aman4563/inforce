@@ -3,6 +3,7 @@ what verification keeps. Every model call here is a fake runner."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import re
@@ -11,10 +12,13 @@ from pathlib import Path
 
 from graph_fixtures import ALL, DL, SBR, build
 
+from inforce.graph.clauses import repeal_clauses
 from inforce.graph.infer import (
     PROMPT_PATH,
     PROMPT_VERSION,
     candidates,
+    not_asked_counts,
+    pairings,
     propose,
     read_proposals,
     render,
@@ -99,12 +103,48 @@ def test_candidates_include_named_cases():
     assert len({c.cand_id for c in cands}) == len(cands)
 
 
-def test_candidates_pair_by_title_words_or_entity_type():
+def test_a_pair_shares_the_date_and_two_title_words():
     snap, g = graph()
-    by_pair = {(c.old, c.new): c for c in candidates(snap, g)}
-    assert by_pair[(SBR, "rbi:md:12965")].shared_words >= 2  # "scale based regulation"
-    dl = by_pair[(DL, "rbi:md:12957")]
-    assert dl.shared_words < 2 and dl.shared_entities == ["nbfc"]
+    cands, skipped = pairings(snap, g)
+    by_pair = {(c.old, c.new): c for c in cands}
+    assert by_pair[(DL, "rbi:md:12957")].shared_words == ["digital", "lending"]
+    assert by_pair[(SBR, "rbi:md:12965")].shared_words == ["based", "regulation", "scale"]
+    # the scale based Direction has no heading about digital lending
+    assert (DL, "rbi:md:12965") not in by_pair
+    dl = next(n for n in skipped if n.old == DL)
+    assert dl.asked == 1
+    assert dl.skipped == {
+        "fewer than 2 words of its title are in the Direction's headings": [SBR_CLAUSE]}
+
+
+def test_every_pair_is_asked_or_listed_with_a_reason():
+    snap, g = graph()
+    cands, skipped = pairings(snap, g)
+    clauses = {c.para_id for c in repeal_clauses(snap)}
+    listed = {(n.old, p) for n in skipped for ps in n.skipped.values() for p in ps}
+    asked = {(c.old, c.clause_para) for c in cands}
+    assert not listed & asked
+    olds = {o for o, _ in listed | asked}
+    # a clause is never paired with its own document; no old node here is one
+    assert listed | asked == {(o, p) for o in olds for p in clauses}
+    # a circular the list withdraws with no date, and one withdrawn on another day
+    reasons = {r for n in skipped for r in n.skipped}
+    assert "RBI's list gives no withdrawal date" in reasons
+    never = [n for n in skipped if n.asked == 0]
+    assert never and not_asked_counts(skipped)["old_nodes_never_asked"] == len(never)
+    assert all("Not asked" in n.to_dict()["note"] for n in skipped)
+
+
+def test_an_old_document_withdrawn_on_another_day_is_not_asked():
+    snap, _ = graph()
+    snap.edges = [
+        dataclasses.replace(e, effective=date(2025, 12, 5))
+        if e.type == "WITHDRAWN_BY" and e.dst == DL else e for e in snap.edges]
+    cands, skipped = pairings(snap, Graph(snap))
+    assert DL not in {c.old for c in cands}
+    (dl,) = [n for n in skipped if n.old == DL]
+    assert list(dl.skipped) == [
+        "it stopped counting on 2025-12-05, not on the day the Direction took effect"]
 
 
 def test_proposal_becomes_a_verified_inferred_edge(tmp_path):
@@ -277,17 +317,21 @@ def test_propose_cli_writes_proposals_that_only_show_as_possible(tmp_path, monke
 
     ws = workspace(tmp_path)
     monkeypatch.setattr(llm, "default_runner", fake_runner({("rbi:md:12957", DL): DL_ANSWER}))
+    monkeypatch.setattr(llm, "installed_cli_version",
+                        lambda: llm.load_config()["claude"]["cli_version"])
     result = propose_cli(ws, tmp_path)
     assert result.exit_code == 0, result.output
     counts = json.loads(result.stdout)
-    assert (counts["candidates"], counts["proposed"], counts["added"]) == (8, 1, 1)
+    assert (counts["candidates"], counts["proposed"], counts["added"]) == (2, 1, 1)
     snap = read_snapshot(ws)
     (e,) = [e for e in snap.edges if e.provenance == "inferred"]
     assert (e.src, e.dst, e.review, e.verified) == (DL_CLAUSE, DL, "proposed", True)
     st = Graph(snap).status_on(DL, date(2026, 12, 22))
     assert (st.status, st.since, st.possible) == ("withdrawn", date(2025, 11, 28), [e.edge_id])
     records = [json.loads(x) for x in (ws / "proposals.jsonl").read_text().splitlines()]
-    assert len(records) == 8 and sum(r["status"] == "proposed" for r in records) == 1
+    assert len(records) == 2 and sum(r["status"] == "proposed" for r in records) == 1
+    skipped = [json.loads(x) for x in (ws / "not_asked.jsonl").read_text().splitlines()]
+    assert skipped and all(n["skipped"] and "Not asked" in n["note"] for n in skipped)
     # a rerun answers from the cache and keeps an owner's decision
     import dataclasses
 
@@ -325,9 +369,11 @@ def test_propose_dry_run_counts_without_calling(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "default_runner", never)
     result = propose_cli(ws, tmp_path, "claude", "--dry-run")
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout) == {"batches": 1, "by_entity_type_only": 7,
-                                         "by_title_words": 1, "candidates": 8, "clauses": 2,
-                                         "old_nodes": 4}
+    not_asked = {"old_nodes_never_asked": 7, "pairs_not_asked": {
+        "RBI's list gives no withdrawal date": 10,
+        "fewer than 2 words of its title are in the Direction's headings": 6}}
+    assert json.loads(result.stdout) == {"batches": 1, "candidates": 2, "clauses": 2,
+                                         "old_nodes": 2, "not_asked": not_asked}
     assert (ws / "edges.jsonl").read_bytes() == before and not (tmp_path / "cache").exists()
 
 
@@ -344,3 +390,19 @@ def test_a_failed_rerun_keeps_the_last_answer(tmp_path):
     assert b == {**good, "cand_id": "b"}  # an answer replaces an error
     write_proposals(tmp_path, [{**good, "status": "unrelated", "edge_id": None}])
     assert "rerun_error" not in read_proposals(tmp_path)[0]
+
+
+def test_not_asked_cli_lists_each_old_document_with_its_reasons(tmp_path):
+    from typer.testing import CliRunner
+
+    from inforce.cli import app
+
+    ws = workspace(tmp_path)
+    before = {p.name for p in ws.iterdir()}
+    result = CliRunner().invoke(app, ["edges", "not-asked", "--snapshot", str(ws)])
+    assert result.exit_code == 0, result.output
+    rows = [json.loads(x) for x in result.stdout.splitlines()]
+    assert sum(r["asked"] == 0 for r in rows) == 7
+    assert all(r["old_status"].startswith(("withdrawn", "superseded")) for r in rows)
+    assert json.loads(result.stderr)["old_nodes_never_asked"] == 7
+    assert {p.name for p in ws.iterdir()} == before  # nothing written

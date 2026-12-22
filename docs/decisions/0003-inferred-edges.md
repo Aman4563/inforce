@@ -25,24 +25,27 @@ A model proposes the links, code verifies each proposal, and the owner confirms 
 
 ### Which pairs the model sees
 
-`candidates` in `inforce/graph/infer.py` pairs each clause that names no document with each node that:
+`pairings` in `inforce/graph/infer.py` starts from each clause that names no document and each old node that is withdrawn or superseded, was replaced by no held document, and is in the lens (its title names NBFCs or payments). It asks about a pair only if:
 
-- is withdrawn or superseded,
-- was replaced by no document (no qualifying SUPERSEDES, CONSOLIDATES or REPEALS from a held document),
-- is in the lens (its title names NBFCs or payments),
-- is dated on or before the clause's Direction, and
-- shares with the clause at least two content words between the clause's subject and its own title, or an entity type.
+- the old node stopped counting on the day the Direction took effect, and
+- at least two content words of the old title are found in the Direction's headings.
 
-The entity-type arm is needed: the Digital Lending clause's subject ("credit facilities for Non-Banking Financial Companies") shares no content word with "Reserve Bank of India (Digital Lending) Directions, 2025". It also makes the set large (see "Cost" below).
+The first version of the rule compared the old title with the clause's subject, or accepted any shared entity type. It had to: the Digital Lending clause's subject ("credit facilities for Non-Banking Financial Companies") shares no content word with "Reserve Bank of India (Digital Lending) Directions, 2025". But nearly every pair then passed on "NBFC" alone. The headings carry the detail the subject leaves out ("Chapter III - Digital Lending"), so they do the same work with far fewer pairs.
+
+**What is not asked is listed, not dropped in silence.** Each old document with a clause it was not paired with gets a line in `not_asked.jsonl`, with the clauses and the reason: withdrawn on another day, no withdrawal date on RBI's list, or too few title words in the headings. `inforce edges not-asked` prints the same list without a model call. Such a document is withdrawn all the same. The list says only that nobody has looked for what carried it forward.
+
+A known gap: the Directions of July 31, 2026 (Department of Supervision) get no pair at all, because the withdrawn list gives no date for the circulars they replaced. The owner can link those by hand with `inforce edges add`.
 
 ### What the model is asked, and what is kept
 
-The prompt (`prompts/infer_successor.md`, version `v1`; a test pins its hash, so a changed prompt needs a new version and never reuses a cached answer) gives the clause, the Direction's title and headings, and the old node's title and status. For each pair the model answers `related`, `target_heading`, `evidence_quote` and `rationale`.
+The prompt (`prompts/infer_successor.md`, version `v2`; a test pins its hash, so a changed prompt needs a new version and never reuses a cached answer) gives the clause, the Direction's title and headings, and the old node's title and status. For each pair the model answers `related`, `target_heading`, `evidence_quote` and `rationale`.
 
-- The quote must lie inside the clause sentence, and the edge must verify. Otherwise the proposal is dropped and counted as `dropped_unverifiable`.
+- The quote must lie inside the clause sentence and include the clause's subject, and the edge must verify. Otherwise the proposal is dropped and counted as `dropped_unverifiable`.
 - The heading becomes the anchor only if it is one of the Direction's own headings; otherwise the edge has no anchor and the record notes why.
 - A pair whose old node is named `rbi:ref:<key>` is refused before the model sees it. A ref stub exists only while an extracted edge names it, so an edge to one would drop out of the graph on a later rebuild with nothing said. `inforce edges add` refuses such an end for the same reason.
 - Every pair gets a line in `proposals.jsonl`: the answer, the edge id or why there is none, and the model, CLI version, date and prompt version. Every model call is logged with its cost by the LLM runner.
+- A rerun that fails does not replace an earlier answer: the record stays, with the failure in `rerun_error`.
+- Before its first call a run asks the installed CLI for its version, and stops if it is not the configured one.
 
 ### Page text in the prompt
 
@@ -100,10 +103,12 @@ Finding a quote in the right paragraph is not enough: the quote must say what th
 - **A list quote under an edge type the list does not state.** A withdrawn-circulars list backs WITHDRAWN_BY only, and the Master Directions list backs SUPERSEDES only.
 - **A WITHDRAWN_BY or REPEALS edge from notice 13170 that does not quote the notice's withdrawal sentence.** Any other WITHDRAWN_BY quote must say that something is withdrawn.
 - **A REPEALS edge from notice 13170 to a circular outside its Annex.** The Annex is the rows of the Department of Regulation list dated on or before 2025-11-28.
-- **A REPEALS edge whose quote does not name its dst, or does not state a repeal.** A row of a list introduced as repealed counts as stating one.
-- **An inferred edge that is not shaped as above:** not SUPERSEDES, list evidence, a quote that neither repeals nor supersedes, a src other than the clause's paragraph, or a date other than the Direction's.
+- **A quote that does not name its dst**, for REPEALS, WITHDRAWN_BY, SUPERSEDES and CONSOLIDATES. In a repeal the name must stand before "stand repealed", because a document named after it announced the repeal. In a supersession it must follow "supersede", or precede "is superseded by these".
+- **A quote that does not state the relation.** A row of a list introduced as repealed states a repeal, and a row of a "List of Circulars Consolidated" states a consolidation. An AMENDS quote must say something is amended, and its dst must be named or be the document the source amends.
+- **A repeal, withdrawal or supersession of part of a document**, or one with an exception. The whole row or sentence is read, so a quote cannot leave the scope out.
+- **An inferred edge that is not shaped as above:** not SUPERSEDES, list evidence, a src that is not one of the repeal clauses, a quote outside that clause or without its subject, or a date other than the Direction's. The word "repealed" on its own backs nothing.
 
-These checks were run over the research copies of 61 RBI pages and the frozen listings: the same 10,086 edges were built, none changed its verified flag, and none failed.
+Over the 256 parsed pages and the frozen listings the extractors build 10,636 edges, and all of them verify.
 
 ## Lists of repealed circulars
 
@@ -115,9 +120,10 @@ Some Directions end their repeal chapter with "the following circulars ... stand
 
 A list in a table and a lettered list are both read, and day-first dates such as "14.06.2021" are understood.
 
-Two cases are reported for review rather than turned into edges:
+Three cases are reported for review rather than turned into edges:
 
 - a row that names no circular, such as a press release or a clarification sent to IBA;
+- a row that repeals only part of a document: "Paragraph 60 and Annex XVII of the Master Direction ... Scale Based Regulation) Directions, 2023" (12620) and "Para 5 and 6 of Prepaid Payment Instruments ..." (13761, row 15). The document itself stays in force. These are the only two such rows among 270 in the corpus;
 - a list whose sentence makes an exception ("are hereby repealed except for an existing PA - CB ...").
 
 | Direction | Rows that became REPEALS | Reported | Fixture |
@@ -127,10 +133,10 @@ Two cases are reported for review rather than turned into edges:
 | 12896 (Payment Aggregator) | 0 | the list (it makes an exception) | committed, trimmed |
 | 13526 | 1 | 1 row | local copy only |
 | 13760 | 25 | 0 | local copy only |
-| 13761 | 17 | 0 | local copy only |
+| 13761 | 16 | 1 row, a partial repeal | committed, trimmed |
 | 13762 | 11 | 0 | local copy only |
 
-Over the seven, 66 rows became REPEALS edges, all verified. They replace 65 REFERS_TO edges that the same rows gave before, and no other edge changed.
+Over the seven, 65 rows became REPEALS edges, all verified.
 
 12896 has two more repeal paragraphs that are not handled. Para 20 repeals a named circular "except only in relation to" some cases. Para 21 repeals "the circulars listed in Annexure-3", a list that sits in an annex. Both stay as unresolved repeals in the build report.
 
@@ -154,12 +160,12 @@ The build report lists every refreshed edge. It also lists each inferred edge th
 
 - **Accept the chapter heading as evidence.** The heading names a subject but says nothing is repealed, and accepting it would weaken the one rule every edge shares. It is the anchor instead.
 - **REPEALS for a carried-forward link.** It would tell a reader the rules are gone, when they live on in the newer Direction.
-- **Pair on shared title words only.** That misses the Digital Lending case, the motivating example.
-- **Let the model see every withdrawn circular for every clause.** Even with the lens and the date filter, the entity-type arm already gives a large set; widening it further would only add cost.
+- **Pair on words shared with the clause's subject.** That misses the Digital Lending case, the motivating example.
+- **Pair on a shared entity type.** Nearly every document in the lens is about NBFCs, so it selects almost everything.
 
 ## Cost
 
-On the research copies of the pages there are 37 clauses that name nothing and 629 candidate old nodes, which gives 20,200 pairs: 420 share title words, and the rest share an entity type only. At 25 pairs per call that is 808 model calls. `inforce edges propose --dry-run` prints these counts for the real snapshot without calling the model, so the run can be sized, or the rule narrowed in a new decision, before any money is spent.
+On the held pages the rule gives 2,018 pairs: 27 clauses and 348 old documents, in 81 calls of 25 pairs. The first version gave over 20,000 pairs. 237 old documents are not asked about at all: RBI's lists give no withdrawal date for 112, and 125 share too few title words with every Direction of their date. `inforce edges propose --dry-run` prints these counts for the current snapshot without calling the model.
 
 ## Results
 
