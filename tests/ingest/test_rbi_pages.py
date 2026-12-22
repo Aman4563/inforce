@@ -299,7 +299,8 @@ def test_dropped_counts(name):
 def test_no_contact_details(name):
     for p in golden(name)["paragraphs"]:
         assert not has_contact(p["text"]), p["para_id"]
-        assert not re.search(r"[\w.+-]+@[\w-]+\.\w", p["text"]), p["para_id"]
+        for m in re.finditer(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)", p["text"]):
+            assert m.group(1).lower() == "rbi.org.in", p["para_id"]  # institutional only
         assert not re.search(r"(?<!\d)\d{10}(?!\d)", p["text"]), p["para_id"]
         assert "yours faithfully" not in p["text"].lower()
         assert "yours sincerely" not in p["text"].lower()
@@ -308,8 +309,15 @@ def test_no_contact_details(name):
 
 
 def test_contact_predicate():
-    # real md13590 text (para 45), and number shapes from the golden pages
-    assert has_contact("furnished through e-mail ( fmgconbfc@rbi.org.in ) only")
+    # Controller ruling (fix round 1): an institutional @rbi.org.in address is not a contact
+    # detail; personal addresses and phone numbers are. Real md13590 text (para 45):
+    assert not has_contact("furnished through e-mail ( fmgconbfc@rbi.org.in ) only")
+    assert not has_contact("write to FMGCONBFC@RBI.ORG.IN")
+    assert has_contact("write to officer@example.com")
+    assert has_contact("fmgconbfc@rbi.org.in or officer@example.com")  # one personal is enough
+    assert has_contact("write to fmgconbfc@rbi.org.in.example.com")  # not the RBI domain
+    assert has_contact("write to fmgconbfc@notrbi.org.in")
+    assert has_contact("fmgconbfc@rbi.org.in, phone 0123456789")  # a phone still drops
     assert has_contact("call 0123456789 now")  # a bare 10-digit run
     assert has_contact("call 01234 56789 now")
     assert not has_contact("Total | 1280695 | 1288885 | 981 | 9171")
@@ -318,79 +326,286 @@ def test_contact_predicate():
     assert not has_contact("@-circulars shall be repealed with effect from January 01, 2026")
 
 
-def test_contact_paragraphs_dropped():
-    target = PageTarget("rbi:md:13590", MD_URL.format(id=13590), "md_current", ["nbfc"])
-    result = parse_page_full((FIX / "md13590.html").read_text(encoding="utf-8"), target)
-    assert result.dropped["contact"] == 2  # paras 45 and 57 carry an e-mail address
+MD13590 = PageTarget("rbi:md:13590", MD_URL.format(id=13590), "md_current", ["nbfc"])
+
+
+def test_rbi_addresses_are_kept():
+    # paras 45 and 57 give the RBI's own fmgconbfc@rbi.org.in address: they stay
+    result = parse_page_full((FIX / "md13590.html").read_text(encoding="utf-8"), MD13590)
+    assert result.dropped["contact"] == 0
     assert result.dropped["signature"] == 1  # bare "(Name) Chief General Manager" text
+    p45 = numbered(result.doc, "45")
+    p57 = numbered(result.doc, "57")
+    assert "(fmgconbfc@rbi.org.in)" in p45.text
+    assert "(fmgconbfc@rbi.org.in)" in p57.text
+    assert p45.chapter == "Chapter VI - Reporting to Reserve Bank of India"
+
+
+def test_personal_address_is_dropped():
+    # the same page with para 45's address swapped for a personal one
+    html = (FIX / "md13590.html").read_text(encoding="utf-8")
+    i = html.index("45. The Applicable NBFC")
+    j = html.index("</p>", i)
+    html = html[:i] + html[i:j].replace("fmgconbfc@rbi.org.in", "officer@example.com") + html[j:]
+    result = parse_page_full(html, MD13590)
+    assert result.dropped["contact"] == 1
     texts = [p.text for p in result.doc.paragraphs]
-    assert "Chapter VI - Reporting to Reserve Bank of India" in texts  # neighbours stay
-    assert not any(t.startswith(("45.", "57.")) for t in texts)
-    assert "@" not in result.doc.text
+    assert not any(t.startswith("45.") for t in texts)
+    assert any(t.startswith("57.") for t in texts)  # its neighbours stay
+    assert "Chapter VI - Reporting to Reserve Bank of India" in texts
+    assert "officer@example.com" not in result.doc.text
 
 
 # ------------------------------------------------------------------ H1: text is in the source
+#
+# An independent reading of the page, with no parser code: the main region split into block
+# segments, in page order. The parser's kept paragraphs and dropped blocks, put back in page
+# order, must tile the document body exactly: each paragraph, cell and dropped block is one
+# or more whole consecutive segments, and no segment is left over. That checks both
+# directions: nothing is invented, cut at either end, moved or reordered, and every word of
+# the body lands in a kept paragraph or in a counted drop. Outside the body cell the region
+# may hold only the title and the page chrome: the breadcrumb and PDF size above, and the
+# year and month archive links below.
+
+# HTML elements that start a new line (rendered as blocks), plus <br>
+SOURCE_BLOCKS = (
+    "address, article, aside, blockquote, br, caption, center, dd, details, dialog, div, dl, "
+    "dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hr, li, "
+    "main, nav, ol, p, pre, section, summary, table, tbody, td, tfoot, th, thead, tr, ul"
+)
+HEAD = re.compile(r"^(?:Home|Notifications|Master Directions|\(\d+ kb\))$")
+_MONTH_NAMES = "January|February|March|April|May|June|July|August|September|October|November"
+TAIL = re.compile(rf"^(?:\d{{4}}|Archives|All Months|{_MONTH_NAMES}|December)$")
+# an anchor on the page that is not a footnote reference (#F1, #FN1, #FT1, #FM1)
+IN_PAGE = re.compile(r"^#(?!F[A-Z]{0,2}\d+$)", re.IGNORECASE)
+CONTENTS_LABELS = {"table of contents", "contents", "index"}
+BODY_START, BODY_END, TOC_START, TOC_END = "", "", "", ""
 
 
-def simple_region_text(html: str) -> str:
-    """Independent extractor: lexbor text of the main region, no parser code.
+def direct_rows(table) -> list:
+    rows = []
+    for child in table.iter():
+        if child.tag in ("thead", "tbody", "tfoot"):
+            rows.extend(r for r in child.iter() if r.tag == "tr")
+        elif child.tag == "tr":
+            rows.append(child)
+    return rows
 
-    Scripts and styles are removed; a newline goes around each block element and <br> so
-    that separate blocks never run together. Inline elements add nothing.
-    """
-    tree = LexborHTMLParser(html)
-    region = (
-        tree.css_first("div[role=main]") or tree.css_first("div.content_area") or tree.body
+
+def direct_cells(row) -> list[str]:
+    return [normalize(c.text(separator="")) for c in row.iter() if c.tag in ("td", "th")]
+
+
+def previous_element(node):
+    node = node.prev
+    while node is not None and not node.is_element_node:
+        node = node.prev
+    return node
+
+
+def is_contents_table(table) -> bool:
+    """A contents table, read off the DOM: its first row or the element just before it
+    says so, or at least 3 rows (and 60% of them) link to an anchor on the page that is not
+    a footnote."""
+    rows = direct_rows(table)
+    if not rows:
+        return False
+    if " ".join(c for c in direct_cells(rows[0]) if c).lower() in CONTENTS_LABELS:
+        return True
+    before = previous_element(table)
+    if before is not None and normalize(before.text(separator="")).lower() in CONTENTS_LABELS:
+        return True
+    linked = sum(
+        any(IN_PAGE.match((a.attributes.get("href") or "").strip()) for a in r.css("a[href]"))
+        for r in rows
     )
-    for node in region.css("script, style"):
+    return linked >= 3 and linked >= 0.6 * len(rows)
+
+
+@dataclasses.dataclass
+class Source:
+    head: list[str]  # region segments above the body cell
+    body: list[str]  # body segments, in page order
+    in_contents: list[bool]  # body[i] lies inside a contents table
+    tail: list[str]  # region segments below the body cell
+
+
+def read_source(html: str) -> Source:
+    tree = LexborHTMLParser(html)
+    region = tree.css_first("div[role=main]") or tree.body
+    body = region.css_first("tr.tablecontent2 > td")
+    for table in body.css("table"):
+        if is_contents_table(table):
+            table.insert_before(f"\n{TOC_START}\n")
+            table.insert_after(f"\n{TOC_END}\n")
+    body.insert_before(f"\n{BODY_START}\n")
+    body.insert_after(f"\n{BODY_END}\n")
+    for node in region.css("script, style, template, noscript"):
         node.decompose()
-    blocks = "br, p, div, li, ol, ul, td, th, tr, table, h1, h2, h3, h4, h5, h6, hr"
-    for node in region.css(blocks):
+    for node in region.css(SOURCE_BLOCKS):
         node.insert_before("\n")
         node.insert_after("\n")
-    return normalize(region.text(deep=True, separator=""))
+    src = Source([], [], [], [])
+    where, toc = "head", False
+    for piece in (normalize(x) for x in region.text(deep=True, separator="").split("\n")):
+        if piece in (BODY_START, BODY_END):
+            where = "body" if piece == BODY_START else "tail"
+        elif piece in (TOC_START, TOC_END):
+            toc = piece == TOC_START
+        elif piece and where == "body":
+            src.body.append(piece)
+            src.in_contents.append(toc)
+        elif piece:
+            (src.head if where == "head" else src.tail).append(piece)
+    return src
 
 
-def assert_in_source(doc, html: str) -> None:
-    source = simple_region_text(html)
-    assert doc.title in source
-    for p in doc.paragraphs:
-        pieces = p.text.split(" | ") if p.kind == "table_row" else [p.text]
-        for piece in pieces:
-            assert piece in source, (p.para_id, piece[:80])
+def page_order(result) -> list:
+    """(kept, unit) and (rule, unit) in page order; drop.after counts the kept paragraphs
+    before it."""
+    order: list = []
+    drops = list(result.drops)
+    for n, p in enumerate([None, *result.doc.paragraphs]):
+        if p is not None:
+            order.append(("kept", p))
+        while drops and drops[0].after == n:
+            d = drops.pop(0)
+            order.append((d.rule, d))
+    assert not drops, f"drops placed after the last paragraph: {drops[:2]}"
+    return order
 
 
-@pytest.mark.parametrize("name", NAMES + ["md13590"])
+def pieces_of(unit) -> list[str]:
+    is_row = unit.kind == "table_row" if hasattr(unit, "kind") else bool(unit.cells)
+    return [c for c in unit.text.split(" | ") if c] if is_row else [unit.text]
+
+
+def take(src: Source, i: int, piece: str, what: str) -> int:
+    """The end of the run of whole segments from i that spells piece."""
+    assert i < len(src.body), (what, "nothing left in the source for", piece[:80])
+    acc, j = src.body[i], i + 1
+    while len(acc) < len(piece) and j < len(src.body):
+        acc, j = f"{acc} {src.body[j]}", j + 1
+    assert acc == piece, (what, "source:", acc[:120], "parsed:", piece[:120])
+    return j
+
+
+def assert_in_source(result, html: str) -> None:
+    src = read_source(html)
+    doc = result.doc
+    assert src.head and src.head[-1] == doc.title, src.head
+    assert all(HEAD.match(c) for c in src.head[:-1]), src.head
+    assert all(TAIL.match(c) for c in src.tail), src.tail[:5]
+    rules = [r for r in result.dropped if r != "image"]
+    counted = {r: 0 for r in rules}
+    i = 0
+    for what, unit in page_order(result):
+        start = i
+        for piece in pieces_of(unit):
+            i = take(src, i, piece, getattr(unit, "para_id", what))
+        inside = src.in_contents[start:i]
+        if what == "kept":
+            assert not any(inside), (unit.para_id, "kept from a contents table", unit.text[:80])
+        else:
+            counted[what] += 1
+            if what == "contents" and unit.text.lower() not in CONTENTS_LABELS:
+                assert inside and all(inside), ("dropped as contents", unit.text[:80])
+    assert i == len(src.body), ("left over in the source", src.body[i : i + 3])
+    assert counted == {r: result.dropped[r] for r in rules}
+
+
+SOURCE_TARGETS = {**TARGETS, "md13590": MD13590}
+
+
+@pytest.mark.parametrize("name", list(SOURCE_TARGETS))
 def test_paragraphs_in_source(name):
     html = read(name)
-    if name == "md13590":
-        target = PageTarget("rbi:md:13590", MD_URL.format(id=13590), "md_current", [])
-    else:
-        target = TARGETS[name]
-    assert_in_source(parse_page(html, target), html)
+    assert_in_source(parse_page_full(html, SOURCE_TARGETS[name]), html)
 
 
-@pytest.mark.parametrize(
-    "alter",
-    [
-        lambda t: t.replace("₹1 crore", "₹2 crore"),  # an altered word
-        lambda t: t.replace("ticket size", "ticketsize"),  # merged words
-        lambda t: t.replace("minimum ", ""),  # a dropped word
-        lambda t: t.replace("issuance", "issue"),  # a reworded word
-    ],
-)
-def test_in_source_check_catches_altered_text(alter):
-    # Not caught, by design: two adjacent blocks merged into one paragraph, because block
-    # boundaries normalise to a single space. The goldens pin paragraph boundaries.
-    html = read("md12951")
-    doc = parse_page(html, TARGETS["md12951"])
-    p26 = numbered(doc, "26")
-    bad = dataclasses.replace(p26, text=alter(p26.text))
-    altered = dataclasses.replace(
-        doc, paragraphs=[bad if p is p26 else p for p in doc.paragraphs]
+def _on_doc(change):
+    return lambda r: dataclasses.replace(r, doc=change(r.doc))
+
+
+def _edit(doc, number: str, change):
+    paras = [
+        dataclasses.replace(p, text=change(p.text)) if p.number == number else p
+        for p in doc.paragraphs
+    ]
+    return dataclasses.replace(doc, paragraphs=paras)
+
+
+def _without(doc, number: str):
+    return dataclasses.replace(doc, paragraphs=[p for p in doc.paragraphs if p.number != number])
+
+
+def _edit_row(doc, row: int, change):
+    rows = [p for p in doc.paragraphs if p.kind == "table_row"]
+    target = rows[row]
+    cells = change(target.text.split(" | "))
+    bad = dataclasses.replace(target, text=" | ".join(cells))
+    return dataclasses.replace(
+        doc, paragraphs=[bad if p is target else p for p in doc.paragraphs]
     )
+
+
+def _swap(doc, a: str, b: str):
+    paras = list(doc.paragraphs)
+    i = next(k for k, p in enumerate(paras) if p.number == a)
+    j = next(k for k, p in enumerate(paras) if p.number == b)
+    paras[i], paras[j] = paras[j], paras[i]
+    return dataclasses.replace(doc, paragraphs=paras)
+
+
+def _keep_contents_row(result):
+    """Move the first dropped contents row into the document, where it stood."""
+    k = next(k for k, d in enumerate(result.drops) if d.rule == "contents" and d.cells)
+    d = result.drops[k]
+    row = dataclasses.replace(result.doc.paragraphs[0], kind="table_row", text=d.text)
+    paras = list(result.doc.paragraphs)
+    paras.insert(d.after, row)
+    drops = [
+        x if j < k else dataclasses.replace(x, after=x.after + 1)
+        for j, x in enumerate(result.drops)
+        if j != k
+    ]
+    dropped = {**result.dropped, "contents": result.dropped["contents"] - 1}
+    doc = dataclasses.replace(result.doc, paragraphs=paras)
+    return dataclasses.replace(result, doc=doc, drops=drops, dropped=dropped)
+
+
+def _forget_drop(result):
+    """A signature block dropped but not recorded."""
+    k = next(k for k, d in enumerate(result.drops) if d.rule == "signature")
+    dropped = {**result.dropped, "signature": result.dropped["signature"] - 1}
+    drops = result.drops[:k] + result.drops[k + 1 :]
+    return dataclasses.replace(result, drops=drops, dropped=dropped)
+
+
+MUTATIONS = {
+    "altered word": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.replace("₹1", "₹2")))),
+    "merged words": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.replace("et s", "ets")))),
+    "dropped word": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.replace("minimum ", "")))),
+    "reworded": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.replace("issuance", "issue")))),
+    "last word cut": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.rsplit(" ", 1)[0]))),
+    "first word cut": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.split(" ", 1)[1]))),
+    "paragraph dropped": ("md12951", _on_doc(lambda d: _without(d, "27"))),
+    "paragraphs swapped": ("md12951", _on_doc(lambda d: _swap(d, "26", "27"))),
+    "cell dropped": ("md12799", _on_doc(lambda d: _edit_row(d, 1, lambda c: c[:1] + c[2:]))),
+    "cells swapped": ("md12799", _on_doc(lambda d: _edit_row(d, 1, lambda c: [c[1], c[0], *c[2:]]))),
+    "contents row kept": ("md12951", _keep_contents_row),
+    "drop not recorded": ("n13755", _forget_drop),
+}
+
+
+@pytest.mark.parametrize("mutation", list(MUTATIONS))
+def test_in_source_check_catches_altered_text(mutation):
+    name, mutate = MUTATIONS[mutation]
+    html = read(name)
+    result = parse_page_full(html, TARGETS[name])
+    assert_in_source(result, html)  # the unaltered result passes
     with pytest.raises(AssertionError):
-        assert_in_source(altered, html)
+        assert_in_source(mutate(result), html)
 
 
 def raw_pages() -> list[Path]:
@@ -405,6 +620,6 @@ def test_paragraphs_in_source_raw():
     for path in pages:
         kind, ident = path.stem.split("_")[1:3]
         url = (MD_URL if kind == "md" else NT_URL).format(id=ident)
-        html = path.read_text(encoding="utf-8", errors="replace")
-        doc = parse_page(html, PageTarget(f"rbi:{kind}:{ident}", url, "md_current", []))
-        assert_in_source(doc, html)
+        html = path.read_bytes().decode("utf-8")  # strict, as parse_and_write decodes
+        target = PageTarget(f"rbi:{kind}:{ident}", url, "md_current", [])
+        assert_in_source(parse_page_full(html, target), html)

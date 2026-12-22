@@ -16,7 +16,8 @@ Dropped, and counted in ``ParseResult.dropped``:
   paragraph, heading, annex, table or rule (``<hr>``), and any paragraph of more than 150
   characters also ends it; plus a bare "(Name) <designation>" signature paragraph, which
   most Master Directions end with and which carries no "Yours faithfully";
-- ``contact``: any paragraph with an e-mail address or a 10-digit phone number.
+- ``contact``: any paragraph with a personal e-mail address or a 10-digit phone number.
+  The RBI's own ``@rbi.org.in`` addresses are institutional and stay.
 """
 
 from __future__ import annotations
@@ -88,6 +89,7 @@ _SIGN_OFF_MAX = 150
 _PLEASE_REFER = re.compile(r"^please refer to\b", re.IGNORECASE)
 
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+RBI_DOMAIN = "rbi.org.in"
 PHONE = re.compile(
     r"(?<![\d/.-])(?:\+91[\s-]?)?"
     r"(?:\d{10}|\d{5}[\s-]\d{5}|\d{3}[\s-]\d{3}[\s-]\d{4}|\d{4}[\s-]\d{3}[\s-]\d{3}"
@@ -107,9 +109,20 @@ _LISTED: dict[Reason, ListedStatus] = {
 DROP_RULES = ("contents", "previous_versions", "signature", "contact")
 
 
+def _personal(address: str) -> bool:
+    domain = address.rsplit("@", 1)[1].lower()
+    return not (domain == RBI_DOMAIN or domain.endswith("." + RBI_DOMAIN))
+
+
 def has_contact(text: str) -> bool:
-    """True if the text carries an e-mail address or a 10-digit phone number."""
-    return EMAIL.search(text) is not None or PHONE.search(text) is not None
+    """True if the text carries a personal e-mail address or a 10-digit phone number.
+
+    An institutional address of the RBI (``@rbi.org.in``, or a subdomain of it) is not a
+    contact detail: md13590 paras 45 and 57 tell entities to report to one, and they stay.
+    """
+    if any(_personal(m.group(0)) for m in EMAIL.finditer(text)):
+        return True
+    return PHONE.search(text) is not None
 
 
 def parse_date(text: str) -> date:
@@ -383,9 +396,22 @@ class _Walker:
 
 
 @dataclass(frozen=True)
+class Drop:
+    """A dropped block: its rule, its text and (for a table row) its cells. ``after`` is the
+    ordinal of the kept paragraph it followed (0 before the first), so kept and dropped
+    blocks can be put back in page order. Not part of the snapshot."""
+
+    rule: str
+    text: str
+    cells: list[str]
+    after: int
+
+
+@dataclass(frozen=True)
 class ParseResult:
     doc: Doc
     dropped: dict[str, int]
+    drops: list[Drop] = field(default_factory=list)
 
 
 def _is_anchor_index(rows: list[_Block]) -> bool:
@@ -398,9 +424,16 @@ def _is_anchor_index(rows: list[_Block]) -> bool:
     return anchored >= 3 and anchored >= 0.6 * len(rows)
 
 
-def _drop(blocks: list[_Block]) -> tuple[list[_Block], dict[str, int]]:
+def _drop(blocks: list[_Block]) -> tuple[list[_Block], dict[str, int], list[Drop]]:
     dropped = dict.fromkeys(DROP_RULES, 0)
+    drops: list[Drop] = []
     kept: list[_Block] = []
+
+    def drop(rule: str, b: _Block) -> None:
+        dropped[rule] += 1
+        cells = b.text.split(" | ") if b.kind == "row" else []
+        drops.append(Drop(rule, b.text, cells, len(kept)))
+
     in_sign_off = False
     i = 0
     while i < len(blocks):
@@ -414,11 +447,10 @@ def _drop(blocks: list[_Block]) -> tuple[list[_Block], dict[str, int]]:
             after_heading = bool(kept) and kept[-1].heading and _CONTENTS.match(kept[-1].text)
             if _CONTENTS.match(first_text) or after_heading or _is_anchor_index(rows):
                 if after_heading:
-                    kept.pop()
-                    dropped["contents"] += 1
-                while i < len(blocks) and blocks[i].kind != "table_end":
-                    dropped["contents"] += blocks[i].kind == "row"
-                    i += 1
+                    drop("contents", kept.pop())
+                for row in rows:
+                    drop("contents", row)
+                i = end
             continue
         if b.kind in ("hr", "table_end"):
             in_sign_off = False
@@ -433,22 +465,22 @@ def _drop(blocks: list[_Block]) -> tuple[list[_Block], dict[str, int]]:
             ):
                 in_sign_off = False
             else:
-                dropped["signature"] += 1
+                drop("signature", b)
                 continue
         if _SIGN_OFF.match(b.text):
             in_sign_off = True
-            dropped["signature"] += 1
+            drop("signature", b)
         elif len(b.text) <= _SIGNATURE_MAX and _SIGNATURE.match(b.text):
-            dropped["signature"] += 1
+            drop("signature", b)
         elif b.text.lower() == "previous versions" or any(
             "notificationpreversion" in h.lower() for h in b.hrefs
         ):
-            dropped["previous_versions"] += 1
+            drop("previous_versions", b)
         elif has_contact(b.text):
-            dropped["contact"] += 1
+            drop("contact", b)
         else:
             kept.append(b)
-    return kept, dropped
+    return kept, dropped, drops
 
 
 def _title_key(text: str) -> str:
@@ -481,7 +513,7 @@ def parse_page_full(html: str, target: PageTarget) -> ParseResult:
 
     walker = _Walker()
     walker.walk(root)
-    kept, dropped = _drop(walker.blocks)
+    kept, dropped, drops = _drop(walker.blocks)
     refs, issued = _header(kept)
     m = _UPDATED.search(title)
     version_date = parse_date(m.group(1)) if m else issued
@@ -559,7 +591,7 @@ def parse_page_full(html: str, target: PageTarget) -> ParseResult:
         parent_ids=parent_ids,
         paragraphs=paragraphs,
     )
-    return ParseResult(doc, dropped)
+    return ParseResult(doc, dropped, drops)
 
 
 def parse_page(html: str, target: PageTarget) -> Doc:
