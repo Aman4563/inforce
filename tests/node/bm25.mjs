@@ -10,39 +10,67 @@ import { join } from "node:path";
 
 const dir = process.argv[2];
 const file = readFileSync(join(dir, "bm25.bin"));
-const { vocab, idf } = JSON.parse(readFileSync(join(dir, "bm25-vocab.json"), "utf8"));
+const { vocab = [], idf = [] } = JSON.parse(readFileSync(join(dir, "bm25-vocab.json"), "utf8"));
 const queries = JSON.parse(readFileSync(join(dir, "queries.json"), "utf8"));
 
+const need = (ok, what) => {
+  if (!ok) throw new Error(`bm25 files: ${what}`);
+};
+
+need(file.byteLength >= 40, "bm25.bin ends inside its header");
 const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
 const [version, nTerms, nTexts, nPostings] = [0, 4, 8, 12].map((at) => view.getUint32(at, true));
 const [k1, b, average] = [16, 24, 32].map((at) => view.getFloat64(at, true));
-if (version !== 2 || nTerms !== vocab.length) throw new Error("not a version 2 bm25.bin");
+need(version === 2, `bm25.bin has version ${version}, not 2`);
 
 const dfAt = 40;
 const lengthAt = dfAt + 4 * nTerms;
 const lowAt = lengthAt + 2 * nTexts;
 const highAt = lowAt + nPostings;
 const countAt = highAt + nPostings;
-if (file.byteLength !== countAt + nPostings) throw new Error("wrong length");
+const size = countAt + nPostings;
+need(file.byteLength === size, `bm25.bin has ${file.byteLength} bytes, not ${size}`);
+need(nTerms > 0 && vocab.length === nTerms && idf.length === nTerms, "the files differ in terms");
+need(vocab.every((w, t) => t === 0 || vocab[t - 1] < w), "the vocabulary is not strictly ascending");
+need(k1 >= 0 && k1 < Infinity && b >= 0 && b <= 1, "k1 or b is out of range");
 
+const lengths = Array.from({ length: nTexts }, (_, i) => view.getUint16(lengthAt + 2 * i, true));
+const tokens = lengths.reduce((x, y) => x + y, 0);
 const offsets = new Uint32Array(nTerms + 1);
+let sum = 0;
+for (let t = 0; t < nTerms; t++) {
+  const df = view.getUint32(dfAt + 4 * t, true);
+  need(df >= 1, "a df is 0");
+  sum += df;
+  offsets[t + 1] = sum;
+}
+need(sum === nPostings, "the df do not add up: a df is wrong");
+need(nTexts > 0 && average === tokens / nTexts, "the average is not that of the lengths");
+
 const ids = new Uint32Array(nPostings);
 const scores = new Float32Array(nPostings);
-const norm = new Float64Array(nTexts);
-for (let i = 0; i < nTexts; i++) {
-  norm[i] = k1 * (1 - b + (b * view.getUint16(lengthAt + 2 * i, true)) / average);
-}
+const held = new Uint32Array(nTexts);
+const norm = lengths.map((n) => k1 * (1 - b + (b * n) / average));
 for (let t = 0; t < nTerms; t++) {
-  offsets[t + 1] = offsets[t] + view.getUint32(dfAt + 4 * t, true);
+  const df = offsets[t + 1] - offsets[t];
   const weight = Math.fround(idf[t]);
+  const want = Math.log(1 + (nTexts - df + 0.5) / (df + 0.5));
   let id = 0;
   for (let p = offsets[t]; p < offsets[t + 1]; p++) {
-    id += file[lowAt + p] + 256 * file[highAt + p];
+    const gap = file[lowAt + p] + 256 * file[highAt + p];
+    need(gap >= 1 || p === offsets[t], "a gap after a term's first is 0");
+    id += gap;
+    need(id < nTexts, "an id is past the last text");
     const count = file[countAt + p];
+    need(count >= 1, "a count is 0");
+    held[id] += count;
     ids[p] = id;
     scores[p] = (weight * count) / (count + norm[id]); // stored as float32
   }
+  const close = Math.abs(weight - want) <= 1e-6 * want;
+  need(Number.isFinite(idf[t]) && Number.isFinite(weight) && close, "an idf is not that of its df");
 }
+need(held.every((n, i) => n === lengths[i]), "the counts of a text do not add up to its length");
 
 const term = new Map(vocab.map((w, t) => [w, t]));
 function search(terms, k) {

@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import json
 import math
+import re
 import subprocess
 from pathlib import Path
 
@@ -99,13 +100,17 @@ def assert_matches_bm25s(index, reference, q, k=10):
     assert {i for i, s in ours if s > last} == {i for i, s in theirs if s > last}
 
 
-def in_node(tmp_path: Path, bm25: bytes, vocab: bytes, queries: list[dict]) -> list:
-    """The hits tests/node/bm25.mjs finds, reading the files as the web app will."""
+def run_node(tmp_path: Path, bm25: bytes, vocab: bytes, queries: list[dict]):
     for name, data in (("bm25.bin", bm25), ("bm25-vocab.json", vocab),
                        ("queries.json", json.dumps(queries).encode())):
         (tmp_path / name).write_bytes(data)
-    p = subprocess.run(["node", str(NODE_SCRIPT), str(tmp_path)], capture_output=True, text=True,
-                       check=False)
+    return subprocess.run(["node", str(NODE_SCRIPT), str(tmp_path)], capture_output=True,
+                          text=True, check=False)
+
+
+def in_node(tmp_path: Path, bm25: bytes, vocab: bytes, queries: list[dict]) -> list:
+    """The hits tests/node/bm25.mjs finds, reading the files as the web app will."""
+    p = run_node(tmp_path, bm25, vocab, queries)
     assert p.returncode == 0, p.stderr
     return [[(i, s) for i, s in hits] for hits in json.loads(p.stdout)]
 
@@ -298,14 +303,90 @@ def test_read_gives_back_the_index(index):
         assert np.array_equal(a, b), name
 
 
-def test_read_refuses_a_file_that_does_not_fit(index):
-    data, vocab = postings_bytes(index), vocab_bytes(index)
-    with pytest.raises(ValueError, match="version"):
-        read_bm25(b"\x01" + data[1:], vocab)
-    with pytest.raises(ValueError, match="bytes"):
-        read_bm25(data[:-1], vocab)
-    with pytest.raises(ValueError, match="terms"):
-        read_bm25(data, b'{"vocab": ["loan"], "idf": [1.0]}')
+DAMAGE_TEXTS = ["loan value", "loan loan rate", "deposit", "loan deposit value"]
+
+
+class Files:
+    """The two files of a small index, with the parts of bm25.bin to damage."""
+
+    def __init__(self):
+        idx = build_bm25(DAMAGE_TEXTS)
+        assert idx.vocab == ["deposit", "loan", "rate", "value"]
+        self.data = bytearray(postings_bytes(idx))
+        self.vocab = json.loads(vocab_bytes(idx))
+        self.lengths_at = 40 + 4 * 4
+        self.low_at = self.lengths_at + 2 * 4
+        self.high_at = self.low_at + 8
+        self.counts_at = self.high_at + 8
+
+    def u32(self, at, value):
+        self.data[at : at + 4] = int(value).to_bytes(4, "little")
+
+    def f64(self, at, value):
+        self.data[at : at + 8] = np.float64(value).tobytes()
+
+    def pair(self) -> tuple[bytes, bytes]:
+        return bytes(self.data), json.dumps(self.vocab).encode()
+
+
+def _set(at, value):
+    def damage(f):
+        f.data[at(f)] = value
+    return damage
+
+
+def _df_zero(f):
+    f.u32(40, 0)
+    f.u32(44, 5)
+
+
+# deposit is in texts 2 and 3; loan in 0, 1 and 3; rate in 1; value in 0 and 3
+DAMAGE = {
+    "no header": ("header", lambda f: f.data.__delitem__(slice(0, None))),
+    "a cut header": ("header", lambda f: f.data.__delitem__(slice(39, None))),
+    "another version": ("version", lambda f: f.u32(0, 1)),
+    "a byte short": ("bytes", lambda f: f.data.pop()),
+    "a byte long": ("bytes", lambda f: f.data.append(0)),
+    "a vocabulary of another size": ("terms", lambda f: f.vocab["vocab"].pop()),
+    "an idf short": ("terms", lambda f: f.vocab["idf"].pop()),
+    "no vocabulary": ("terms", lambda f: f.vocab.pop("vocab")),
+    "a word twice": ("ascending", lambda f: f.vocab["vocab"].__setitem__(1, "deposit")),
+    "words out of order": ("ascending", lambda f: f.vocab["vocab"].reverse()),
+    "df too large in all": ("df", lambda f: f.u32(40, 3)),
+    "a term with no postings": ("df", _df_zero),
+    "the same text twice": ("gap", _set(lambda f: f.low_at + 1, 0)),
+    "an id past the last text": ("id", _set(lambda f: f.high_at + 7, 1)),
+    "an id just past the last text": ("id", _set(lambda f: f.low_at + 7, 4)),
+    "a count of nothing": ("count", _set(lambda f: f.counts_at, 0)),
+    "a count that is not in the length": ("length", _set(lambda f: f.counts_at, 2)),
+    "another average": ("average", lambda f: f.f64(32, 2.0)),
+    "an average that is no number": ("average", lambda f: f.f64(32, np.nan)),
+    "k1 that is no number": ("k1", lambda f: f.f64(16, np.nan)),
+    "b over 1": ("k1", lambda f: f.f64(24, 1.5)),
+    "an endless idf": ("idf", lambda f: f.vocab["idf"].__setitem__(0, 1e39)),
+    "an idf that is no number": ("idf", lambda f: f.vocab["idf"].__setitem__(0, None)),
+    "the idf of another df": ("idf", lambda f: f.vocab["idf"].__setitem__(
+        0, f.vocab["idf"][1])),
+}
+
+
+def test_undamaged_files_are_read(tmp_path):
+    data, vocab = Files().pair()
+    assert read_bm25(data, vocab).vocab == ["deposit", "loan", "rate", "value"]
+    assert len(in_node(tmp_path, data, vocab, [{"terms": ["loan"], "k": 9}])[0]) == 3
+
+
+@pytest.mark.parametrize("name", DAMAGE)
+def test_damaged_files_are_refused_in_both_languages(name, tmp_path):
+    word, damage = DAMAGE[name]
+    f = Files()
+    damage(f)
+    data, vocab = f.pair()
+    with pytest.raises(ValueError, match=rf"bm25.*\b{word}\b"):
+        read_bm25(data, vocab)
+    p = run_node(tmp_path, data, vocab, [{"terms": ["loan"], "k": 9}])
+    assert p.returncode != 0
+    assert re.search(rf"Error: bm25.*\b{word}\b", p.stderr), p.stderr
 
 
 def test_gaps_past_one_byte_and_counts_at_the_limit():

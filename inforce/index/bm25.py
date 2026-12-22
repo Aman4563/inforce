@@ -17,6 +17,9 @@ it, ``length[i]`` its number of tokens, and ``average`` the mean length.
   differ in the last bit, so nothing else may take one.
 - The terms of a query are its distinct tokens in ascending order (``query_terms``). They are
   added in that order, because float32 sums depend on it. An unknown term adds nothing.
+- The grouping is binding. ``b * (length / average)`` or ``idf * (count / (count + norm))`` is
+  equal on paper and may differ in float64's last bit. That reaches a float32 score so
+  rarely that no shared case shows it, so it has to be right by reading.
 - Results go by descending total, ties to the lower index. A text with none of the terms is not
   a result.
 
@@ -31,6 +34,7 @@ import struct
 from bisect import bisect_left
 from collections import Counter
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 
@@ -40,6 +44,7 @@ from inforce.index.topk import top_k
 K1 = 1.5
 B = 0.75
 VERSION = 2  # of the file layout; 1 stored finished scores
+IDF_TOLERANCE = 1e-6  # of a stored idf against its formula, when a file is read
 _HEADER = struct.Struct("<4I3d")
 
 
@@ -129,6 +134,19 @@ def postings_bytes(idx: Bm25Index) -> bytes:
 
     A posting's gap is its doc id less the one before it in the same term; a term's first gap is
     its first doc id. Low and high bytes are kept apart because they then compress better.
+
+    A reader must refuse the pair of files unless all of these hold:
+
+    - the header is complete, the version is 2, and the file is exactly as long as T, N and P say;
+    - the vocabulary has T words and T idf, T is at least 1, and the words are strictly ascending;
+    - k1 is finite and not negative, and b is from 0 to 1;
+    - every df is at least 1, and they add up to P;
+    - N is at least 1, and average equals the sum of the lengths divided by N, exactly;
+    - every gap after a term's first is at least 1, and every doc id is below N;
+    - every count is at least 1, and the counts of a text add up to its length;
+    - every idf is finite as a float32 and within one part in a million of the formula for its df.
+      This comparison is the one place a reader may take a logarithm: the stored idf is what
+      it scores with.
     """
     ids = idx.doc_ids.astype(np.int64)
     gaps = np.diff(ids, prepend=0)
@@ -153,25 +171,51 @@ def vocab_bytes(idx: Bm25Index) -> bytes:
 
 
 def read_bm25(postings: bytes, vocab: bytes) -> Bm25Index:
-    """The index from its two files. Raises ValueError if they are not a pair of this version."""
+    """The index from its two files. Raises ValueError unless every check listed with the
+    layout (``postings_bytes``) passes: a damaged file would give wrong results, not an error."""
+
+    def need(ok: bool, what: str) -> None:
+        if not ok:
+            raise ValueError(f"bm25 files: {what}")
+
+    need(len(postings) >= _HEADER.size, "bm25.bin ends inside its header")
     version, terms, texts, n, k1, b, average = _HEADER.unpack_from(postings)
-    if version != VERSION:
-        raise ValueError(f"bm25.bin has version {version}, not {VERSION}")
-    names = json.loads(vocab)
-    if not terms == len(names["vocab"]) == len(names["idf"]):
-        raise ValueError(f"bm25.bin has {terms} terms, the vocabulary {len(names['vocab'])}")
+    need(version == VERSION, f"bm25.bin has version {version}, not {VERSION}")
     size = _HEADER.size + 4 * terms + 2 * texts + 3 * n
-    if len(postings) != size:
-        raise ValueError(f"bm25.bin has {len(postings)} bytes, not {size}")
+    need(len(postings) == size, f"bm25.bin has {len(postings)} bytes, not {size}")
+    names = json.loads(vocab)
+    words, stored = names.get("vocab") or [], names.get("idf") or []
+    need(terms == len(words) == len(stored) and terms > 0,
+         f"bm25.bin has {terms} terms, the vocabulary {len(words)} and {len(stored)} idf")
+    need(all(x < y for x, y in pairwise(words)),
+         "the vocabulary is not strictly ascending")
+    need(0 <= k1 < np.inf and 0 <= b <= 1, "k1 or b is out of range")
+
     at = _HEADER.size
     df = np.frombuffer(postings, "<u4", terms, at).astype(np.int64)
+    need(df.min() >= 1 and df.sum() == n, "a df is 0, or they do not add up to the postings")
     at += 4 * terms
     lengths = np.frombuffer(postings, "<u2", texts, at).astype(np.uint16)
+    need(texts > 0 and average == int(lengths.sum()) / texts,
+         "the average is not that of the lengths")
     at += 2 * texts
     low, high, counts = np.frombuffer(postings, np.uint8, 3 * n, at).reshape(3, n)
+    gaps = low.astype(np.int64) + 256 * high.astype(np.int64)
+    first = np.cumsum(df) - df  # where each term begins
+    later = np.ones(n, dtype=bool)
+    later[first] = False
+    need((gaps[later] >= 1).all(), "a gap after a term's first is 0")
     # running sum of all gaps, less what had been summed before each term began
-    total = np.cumsum(low.astype(np.int64) + 256 * high.astype(np.int64))
-    before = np.concatenate([[0], total])[np.cumsum(df) - df]
-    ids = (total - np.repeat(before, df)).astype(np.uint32)
-    idf = np.array(names["idf"], dtype=np.float32)
-    return _index(names["vocab"], idf, df, ids, counts.copy(), lengths, k1, b, average)
+    total = np.cumsum(gaps)
+    ids = total - np.repeat(np.concatenate([[0], total])[first], df)
+    need(ids.max() < texts, "an id is past the last text")
+    need(counts.min() >= 1, "a count is 0")
+    held = np.bincount(ids, weights=counts, minlength=texts)
+    need(np.array_equal(held, lengths), "the counts of a text do not add up to its length")
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        idf = np.array(stored, dtype=np.float32)
+        want = np.log(1 + (texts - df + 0.5) / (df + 0.5))
+        need(np.isfinite(idf).all() and (np.abs(idf - want) <= IDF_TOLERANCE * want).all(),
+             "an idf is not finite, or not that of its df")
+    return _index(words, idf, df, ids.astype(np.uint32), counts.copy(), lengths, k1, b, average)
