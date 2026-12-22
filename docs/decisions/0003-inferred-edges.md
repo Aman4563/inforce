@@ -120,12 +120,12 @@ Some Directions end their repeal chapter with "the following circulars ... stand
 
 A list in a table and a lettered list are both read, and day-first dates such as "14.06.2021" are understood.
 
-Four cases are reported for review rather than turned into edges:
+Four cases are reported for review and never become REPEALS edges:
 
 - a row that names no circular, such as a press release or a clarification sent to IBA;
 - a row that repeals only part of a document: "Paragraph 60 and Annex XVII of the Master Direction ... Scale Based Regulation) Directions, 2023" (12620) and "Para 5 and 6 of Prepaid Payment Instruments ..." (13761, row 15). The document itself stays in force. These are the only two such rows in the corpus;
 - a row that repeals one notification of a page holding several. Page 224 is "Notification Nos. 134-140", and 10563 repeals No. 134. The graph has one node per page, so an edge would repeal all seven. Only a page we hold can be checked, so a row that names a notification on a page we do not hold is reported too, unless it gives a full reference. There are eleven such rows (10563 rows 3, 5, 7 and 14, 10564 row 2, 10690 rows 1, 3, 5, 7, 8 and 9);
-- a list whose sentence makes an exception ("are hereby repealed except for an existing PA - CB ...").
+- a list whose sentence makes an exception ("are hereby repealed except for an existing PA - CB ..."). It is reported, and its rows become MAY_REPEAL edges (below).
 
 | Direction | Rows that became REPEALS | Reported | Fixture |
 |---|---|---|---|
