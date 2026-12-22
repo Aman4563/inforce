@@ -1,5 +1,6 @@
 /**
- * Runs the retrieval spike (G1 S1–S3) in Chrome on WebGPU and on WASM (navigator.gpu removed),
+ * Runs the retrieval spike (gates S1–S3: embedder, reranker, late interaction) in Chrome on
+ * WebGPU and on WASM (navigator.gpu removed),
  * each served plain and with COOP same-origin + COEP credentialless, and writes the results JSON.
  *
  *   cd web && npx playwright test spike/run.spec.ts --project=spike-chrome

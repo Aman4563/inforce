@@ -1,5 +1,5 @@
 /**
- * Runs the on-device answer spike (G1 S4, WebGPU only) in Chrome and writes an `answers` section
+ * Runs the on-device answer spike (gate S4, WebGPU only) in Chrome and writes an `answers` section
  * into the results JSON (other sections are kept).
  *
  *   cd web && npx playwright test spike/answer.spec.ts --project=spike-chrome
@@ -25,7 +25,7 @@
  * - SPIKE_OUT (default ../docs/decisions/0001-browser-spike.json).
  * - ANSWER_OUTPUTS_DIR (default ../data/cache/spike-answers, gitignored): the models' full outputs
  *   go to <dir>/<invocation_id>.json. The results JSON keeps only each output's sha256 and length,
- *   since outputs quote (and sometimes alter) RBI text.
+ *   since outputs quote (and sometimes alter) RBI text, which must not be published altered.
  */
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";

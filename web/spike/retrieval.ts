@@ -1,5 +1,6 @@
 /**
- * Browser spike, part 1: retrieval models in the browser (gates S1–S3 of G1).
+ * Browser spike, part 1: retrieval models in the browser. Gate G1 is the spike's decision; this
+ * part measures S1 (embedder), S2 (reranker) and S3 (late interaction).
  *
  * Every model comes from models.lock.json (repo, revision, dtype, ONNX file). Spike inputs come
  * from web/spike/data (written by spike/prepare.py). `window.spike.runSession()` measures one
@@ -68,7 +69,8 @@ export interface SessionOptions {
 const BASE = new URL("./", location.href);
 const RUNS_DEFAULT = 30;
 
-// Runtime and cache setup: the onnxruntime-web module and binary are same-origin files.
+// Runtime and cache setup: the onnxruntime-web module and binary are same-origin files, as the
+// CSP requires.
 // useWasmCache=false keeps the module a same-origin URL; Transformers.js would otherwise turn it
 // into a blob: URL, which `script-src 'self'` blocks.
 env.allowLocalModels = false;
@@ -190,7 +192,7 @@ type PyColbert = {
   queries: { input_ids: number[]; vectors: number[][] }[];
 };
 
-// --- BM25, dense int8, RRF (bm25.bin / dense.bin layouts of the app's data files) --------------------------
+// --- BM25, dense int8, RRF (the bm25.bin / dense.bin layouts the app will use) --------------
 
 export function bm25Tokenize(text: string): string[] {
   return text.toLowerCase().match(/[\p{L}\p{N}_]{2,}/gu) ?? [];

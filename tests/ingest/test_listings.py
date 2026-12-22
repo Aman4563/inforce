@@ -195,7 +195,7 @@ def test_lens_title_examples():
     assert not LENS_TITLE.search("Commercial Banks - Credit Facilities")
 
 
-# ---- lens edges ---------------------------------------------------------
+# ---- lens edges -------------------------------------------------------------------------
 
 
 def test_lens_regexes_do_not_drift():

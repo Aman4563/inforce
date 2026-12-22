@@ -114,7 +114,7 @@ def saved_lock(tmp_path: Path) -> Lock:
     return lock_at(tmp_path)  # re-read from disk
 
 
-# ---- core run behaviour -------------------------------------------------------------------
+# ---- selection, caps, validators and resume ------------------------------------------------
 
 
 def test_second_run_zero_changed(tmp_path):
@@ -256,7 +256,8 @@ def test_dry_run_fetches_listings_only(tmp_path):
 
 
 def test_first_seen_never_moves(tmp_path):
-    """first_seen is set when a doc_key first appears and never changes."""
+    """first_seen is set when a doc_key first appears and never changes, so it can date
+    undated listing evidence: a re-fetch does not move it."""
     fake = FakeRBI()
     md_list = RBI_LISTINGS["md"]
     fake.etag_for[md_list] = '"list-v1"'
@@ -505,7 +506,7 @@ def test_listing_urls():
     }
 
 
-# ---- G2 --------------------------------------------------------------------------------------
+# ---- gate G2: is repealed text served? (H1 both pages, H1-partial one, H0 neither) ---------
 
 
 def report_with(html: dict[str, int], stubs: list[str] = ()) -> FetchReport:
@@ -574,7 +575,7 @@ def cli(tmp_path: Path, *args: str):
     return CliRunner().invoke(app, ["fetch", *args, *common])
 
 
-# ---- rehash, import keeps validators, import robustness ----------------------
+# ---- rehash, import keeps validators, import robustness ------------------------------------
 
 MD_URL_12943 = "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12943"
 NT_URL_12848 = "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12848&Mode=0"

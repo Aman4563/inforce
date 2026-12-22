@@ -24,11 +24,13 @@ _PAYMENTS_TITLE = re.compile(
     r"|bharat bill|white label atm|cross-border payment",
     re.IGNORECASE,
 )
-# The lens alternation, built from the two halves so they cannot drift. Known gap:
+# The lens's title alternation, built from the two halves so they cannot drift. Known gap:
 # "Non Banking" without the hyphen does not match.
 LENS_TITLE = re.compile(_NBFC_TITLE.pattern + "|" + _PAYMENTS_TITLE.pattern, re.IGNORECASE)
 
-PINNED = ("rbi:nt:13170",)  # the mass-withdrawal notice
+# The mass-withdrawal notice of November 28, 2025: every withdrawn-list edge dated by it
+# quotes it, so it is fetched whatever the lens says.
+PINNED = ("rbi:nt:13170",)
 
 Reason = Literal["md_current", "md_superseded", "amendment", "rss", "repealed_direction", "pinned"]
 

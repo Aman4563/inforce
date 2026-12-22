@@ -1,5 +1,7 @@
 # 0002: RBI corpus fetch (gate G2)
 
+Gate G2 asks whether RBI still serves the text of repealed Directions. Its outcomes: H1 (both test pages served), H1-partial (one) and H0 (neither); see "Gate G2" below.
+
 **Status: the owner allowed 266 pages on 2026-12-22.** The dry run selected 266 pages, more than the earlier 250-page cap (`max_pages`). The owner decided to allow 266 pages. The selection rules are unchanged, and the default `max_pages` is now 266. The cap still works as a stop: if the selection ever grows past 266, the run stops with exit 4 before it fetches any document. (Before this decision, `inforce fetch rbi --dry-run` stopped with exit 4 at 250.)
 
 ## What was fetched

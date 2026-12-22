@@ -1,5 +1,7 @@
 # 0001: Browser spike (gate G1)
 
+Labels: gate G1 is this decision. Its parts are S1 (embedder: E1 `embedder`, E2 `embedder_alt`), S2 (reranker: R20 or R30, reranking depth 20 or 30), S3 (late interaction: LI1 a 1-bit index in the browser, LI2 encoding on the fly in the browser, LI0 offline only) and S4 (on-device answers: W1 `llm_main`, W2 `llm_small`, W0 none).
+
 **Status: decided 2026-12-22, revised the same day.** The config did not change; the revision changed how parts of it are worked out. It is not provisional, and `decide()` now enforces the load rule itself (see "Load on a shared machine").
 
 G1 is the decision this record makes from the spike's measurements: which models and options the browser app uses.

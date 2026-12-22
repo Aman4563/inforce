@@ -1,4 +1,9 @@
-"""Generated part of the G1 decision record (docs/decisions/0001-browser-spike.md).
+"""Generated part of the browser-spike decision record (docs/decisions/0001-browser-spike.md).
+
+Gate G1 is that decision. Its parts: S1 embedder (E1, E2), S2 reranker (R20, R30: depth),
+S3 late interaction (LI1 1-bit in the browser, LI2 on the fly, LI0 offline), S4 on-device
+answers (W1 `llm_main`, W2 `llm_small`, W0 none). The labels are defined in
+inforce.browser_config.
 
 Every number in the record's generated block comes from the spike results JSON through `render()`,
 so it can be regenerated and checked: the block sits between GENERATED_START and GENERATED_END,
@@ -82,7 +87,8 @@ ROLE_OF = {"E1": "embedder", "E2": "embedder_alt", "S2": "reranker", "S3": "colb
 
 def _file(r: dict, results: dict) -> str:
     """How a row's file stands now: pinned, the role's WebGPU file, or a variant. A row measured
-    as a WebGPU file that the lock no longer pins as one is a variant."""
+    as a WebGPU file that the lock no longer pins as one (only the reranker keeps one) is a
+    variant."""
     file = r.get("file") or ("variant" if r.get("variant") else "pinned")
     if file == "webgpu":
         role = ROLE_OF.get(r["option"]) or ROLE_OF.get(r["gate"])

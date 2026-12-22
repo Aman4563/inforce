@@ -1,11 +1,18 @@
-"""Gate G1 (the browser spike): turn the spike's measured results into config/browser.json.
+"""Gate G1, the browser-spike decision: turn the spike's measured results into
+config/browser.json.
+
+Labels: S1 is the embedder gate (options E1 `embedder`, E2 `embedder_alt`), S2 the reranker
+gate (R20/R30: reranking depth 20 or 30), S3 the late-interaction gate (LI1: a 1-bit index in
+the browser; LI2: encoding on the fly in the browser; LI0: offline only) and S4 the on-device
+answer gate (W1 `llm_main`, W2 `llm_small`, W0: no answer model).
 
 `decide(results)` is pure: it reads only the results dict that web/spike/run.spec.ts and
-web/spike/answer.spec.ts write (docs/decisions/0001-browser-spike.json) and applies the G1 table
-with these rules:
+web/spike/answer.spec.ts write (docs/decisions/0001-browser-spike.json) and applies the gates'
+pass criteria (the tables in docs/decisions/0001-browser-spike.md) and these rules:
 
-- S1-S3 and isolation must pass on both backends (WebGPU and WASM); S4 is WebGPU only.
-- p50 decides timings and overlaps; G1 names the mean for cosines.
+- S1-S3 and isolation must pass on both backends (WebGPU and WASM), since a visitor may get
+  either; S4 is WebGPU only, since WASM is far too slow for a language model.
+- p50 decides timings and overlaps; cosines are judged on their mean.
 - Isolation is decided first, because it applies site-wide; S1-S3 are then judged on the sessions
   served that way (isolated sessions if isolation passes, plain ones if not).
 - Only the reranker has a per-backend file
@@ -13,24 +20,26 @@ with these rules:
   WebGPU it is judged on that file. Every other row must be the pinned file (`variant` false): the
   embedders use their pinned q8 file on both backends (so the query and the offline q8 index come
   from one file), and ColBERT its int8 file. A per-backend file for any other role is refused.
-- Cap: everything evidence mode downloads
-  automatically per visit counts against 100 MB (1e6 bytes each): the model files
+- Cap: everything evidence mode downloads automatically per visit counts against 100 MB, since
+  that is what a visitor pays for before seeing an answer (1e6 bytes each): the model files
   (`model_bytes`), the ORT runtime (`sizes` "ort/..."), the data and index files (`sizes`: chunks,
   BM25, the chosen embedder's dense index, the 1-bit file for LI1) and the page JS (`sizes`
   "spike_js", standing in for the app's). Options are tried in table order and one that pushes the
   total over fails. The opt-in answer models (and their page JS) are outside the cap.
-- Only rows of the session of record (same invocation_id) count; sessions judged together
-  must share one load1_basis; cosine rows are not assumed to have 30 runs.
-- Load: the decision is provisional if a deciding
+- Only rows of the session of record (same invocation_id) count, so one run's conditions hold
+  for a whole decision; sessions judged together must share one load1_basis, since load measured
+  at a block's start and at its end are not comparable; cosine rows are not assumed to have 30
+  runs.
+- Load: the machine is shared, so the decision is provisional if a deciding
   timing row ran at load1 >= its session's threshold (`load_flag`; cosines, overlaps and the
   load_ms presence check do not count, since load does not move them), or if any session of record
   (or answer model's warm run) raised load_max above 4 but started at load1 >= its start_max.
-- allowed_hosts: CSP `connect-src` sources, taken from the CSP the spike ran
-  under (`method.csp`, zero violations): every source in the family (registrable domain) of a host
-  that was contacted. `evidence` uses the hosts of the isolated network session that the isolation
-  host check accepts; `llm` the hosts the answer models' downloads contacted, recorded
-  even under W0. Wildcard sources are broad, so the loader must check each file's sha256 from
-  models.lock.json.
+- allowed_hosts: CSP `connect-src` sources, taken from the CSP the spike ran under
+  (`method.csp`, zero violations): every source in the family (registrable domain) of a host
+  that was contacted. `evidence` uses the hosts of the isolated network session that the
+  isolation host check accepts; `llm` the hosts the answer models' downloads contacted, recorded
+  even under W0, so offering a model later needs no new measurement. Wildcard sources are broad,
+  so the loader must check each file's sha256 from models.lock.json.
 
 Data that cannot support a decision (a missing row with no recorded error, too few runs, mixed
 load bases) raises MeasurementError rather than falling back silently. S1 with every option
@@ -53,12 +62,14 @@ CONFIG_PATH = ROOT / "config" / "browser.json"
 
 BACKENDS = ("webgpu", "wasm")
 CAP_BYTES = 100_000_000  # 100 MB per visit, automatic, evidence mode
+# Only the reranker gains from an fp16 WebGPU file; the embedders keep one q8 file on both
+# backends so queries match the offline q8 index built from the same file.
 WEBGPU_FILE_ROLES = {"reranker"}
 # What else evidence mode downloads on every visit (keys of results["sizes"], gzip bytes).
 RUNTIME_PREFIX = "ort/"
 DATA_FILES = ("chunks.json", "bm25.bin", "bm25-vocab.json")  # + dense_<embedder>.bin
 APP_JS = "spike_js"
-# TODO: the app's build-time test_size_cap enforces this same full total on the real app build
+# TODO: a build-time test_size_cap should enforce this same full total on the real app build
 # (its JS, runtime and the full corpus's data files), which will grow past the spike's numbers.
 
 # S1 embedder
@@ -88,7 +99,7 @@ SCHEMA_VALID_MIN = 8
 # Isolation
 ISOLATION_GAIN_MIN = 0.20
 
-# Least runs a deciding row needs (G1: one warm-up plus 30 runs; 200 chunks for the chunk cosine;
+# Least runs a deciding row needs (one warm-up plus 30 runs; 200 chunks for the chunk cosine;
 # query-token cosines count tokens, so they only need the 30 queries' worth).
 MIN_N = {
     "query_embed_ms": 30,
@@ -691,7 +702,7 @@ def _s4(res: _Results) -> tuple[list[str], list[dict], _Gate]:
 def _provisional(
     sessions: list[tuple[str, dict]], used_rows: list[dict], used_answers: list[dict]
 ) -> str | None:
-    """The load rule. Returns the reason, or None."""
+    """Why the decision is provisional because of machine load, or None."""
     parts = []
     for name, s in sessions:
         load_max, start_max = s.get("load_max") or 4, s.get("start_max") or 4
@@ -723,7 +734,7 @@ def _provisional(
 
 
 def decide(results: dict) -> BrowserConfig:
-    """Apply the G1 table to the spike results. Pure: reads only `results`."""
+    """Apply the gates' pass criteria to the spike results. Pure: reads only `results`."""
     res = _Results(results)
     isolation, g_iso = _isolation(res)
     sessions = {b: res.session(b, isolation) for b in BACKENDS}

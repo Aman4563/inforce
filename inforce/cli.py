@@ -45,7 +45,7 @@ def fetch_rbi(
     lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
     raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
     report_path: str = typer.Option(
-        "data/cache/fetch-report.json", "--report", help="Where to write the report."
+        "data/cache/fetch-report.json", "--report", help="Where to write the fetch report."
     ),
     max_pages: int = typer.Option(266, "--max-pages", help="Stop (exit 4) above this many."),
 ) -> None:

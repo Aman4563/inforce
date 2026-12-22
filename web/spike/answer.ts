@@ -1,5 +1,5 @@
 /**
- * Browser spike, part 2: on-device answers (gate S4 of G1, WebGPU only).
+ * Browser spike, part 2: on-device answers (gate S4 of the spike's decision, WebGPU only).
  *
  * Both models come from models.lock.json (llm_main, llm_small: WebLLM id, revision-pinned model
  * URL, commit-pinned model library). WebLLM 0.2.89 downloads them from its own hosts into Cache
@@ -38,7 +38,7 @@ type Role = (typeof LLM_ROLES)[number];
 export const MAX_TOKENS = 400;
 export const TOP_K = 6;
 
-/** Draft claims schema (the app fixes the final one). */
+/** Draft claims schema (the answer feature, if built, fixes the final one). */
 export const CLAIMS_SCHEMA = {
   type: "object",
   properties: {
@@ -173,7 +173,7 @@ export function chunkKey(id: string): string {
 }
 
 /** Loose form of a quote or chunk for the diagnostic count: NFKC, curly quotes and en/em dashes
- * made plain, whitespace collapsed. The app has the real verifier. */
+ * made plain, whitespace collapsed. Not the app's quote verifier, which is textnorm's. */
 export function looseText(s: string): string {
   return s
     .normalize("NFKC")
@@ -327,7 +327,8 @@ async function ask(role: Role, q: Question): Promise<Omit<AnswerRow, "load1" | "
     claims: claims ? claims.length : null,
     refuse: valid ? (parsed as Claims).refuse : null,
     need_more: valid ? (parsed as Claims).need_more : null,
-    // Diagnostics for the answer verifier (not G1 criteria). Cited ids are looked up without the square
+    // Diagnostics for a later answer verifier (not spike criteria). Cited ids are looked up
+    // without the square
     // brackets the prompt writes around them.
     chunk_ids_known: claims ? claims.every((c) => ids.has(chunkKey(c.chunk_id))) : null,
     // The quote is an exact substring of the chunk its claim cites.

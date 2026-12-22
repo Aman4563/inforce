@@ -11,8 +11,7 @@ from inforce import models_lock
 ROOT = Path(__file__).resolve().parent.parent
 ROLES = {"embedder", "embedder_alt", "reranker", "colbert"}
 LLM_ROLES = {"llm_main", "llm_small"}
-# Only the embedder and reranker roles may pin a per-backend (WebGPU) file.
-# Only the reranker pins a per-backend (WebGPU) file; the embedders keep
+# Only the reranker pins a per-backend (WebGPU) file, where fp16 is much faster; the embedders keep
 # their fp16 file as a variant (measured, not shipped).
 WEBGPU_ROLES = {"reranker"}
 FP16_VARIANT_ROLES = {"embedder", "embedder_alt"}
@@ -184,7 +183,7 @@ def test_committed_lock_llm_shape():
         assert e["size_mb"] == round(e["size_bytes"] / 1e6, 1), role
         assert "files" not in e and e["webllm_files"][0] == "mlc-chat-config.json", role
         assert e["license"] in {"mit", "apache-2.0", "llama3.2"}, role
-        if e["license"] == "llama3.2":  # attribution goes on the picker label
+        if e["license"] == "llama3.2":  # its licence requires attribution, on the picker label
             assert e["attribution"].startswith("Llama 3.2 is licensed under the Llama 3.2")
             assert e["attribution_display"] == "Built with Llama"
     assert lock["llm_main"]["model_id"] == "Qwen3-1.7B-q4f16_1-MLC"
