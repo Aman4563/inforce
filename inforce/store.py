@@ -4,7 +4,7 @@
 ``paragraphs.jsonl``, written by ``inforce parse``, and the graph: ``stubs.jsonl``,
 ``lists.jsonl`` and ``edges.jsonl``, written only by ``inforce graph build``. Every file has
 sorted keys, rows sorted by id, LF line ends and UTF-8. ``write_snapshot`` never touches the
-graph files, so a re-parse keeps the edges the owner has reviewed (pre-flight H4).
+graph files, so a re-parse keeps the edges the owner has reviewed.
 ``to_sqlite`` builds a rebuildable query copy (gitignored).
 """
 

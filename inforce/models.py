@@ -46,7 +46,7 @@ class LockEntry:
 class ListSnapshot:
     """One listing as evidence: its heading, the verbatim text of each row, its footnotes.
 
-    One type serves both stages (Task 5's listing parse and Task 9's list evidence):
+    One type serves both stages, so the parsed list and the evidence cannot drift apart:
 
     - The listing parsers fill ``rows`` (the parsed ``ListingRow`` of each row) and
       ``row_titles``: ``row_titles[i]`` is the verbatim (whitespace-collapsed) title cell of
@@ -55,10 +55,12 @@ class ListSnapshot:
       single-cell note rows of a list, such as the "@" repeal note.
     - ``inforce graph build`` turns each row into a graph node and keeps the list as
       evidence in ``Snapshot.lists`` and ``lists.jsonl``: ``stub_ids[i]`` is the node row i
-      names (a stub, or a held document with the same id), and ``rows`` is emptied, since
-      every row now lives on as its stub. ``fetched_on`` and ``first_seen`` come from the
-      listing page's lock entry; ``first_seen`` is every undated list edge's ``observed``
-      (pre-flight M13), so a re-fetch does not move it.
+      names (a stub, or a held document with the same id), ``row_dates[i]`` its date cell,
+      and ``superseded_by[i]`` the page its "[superseded by ...]" link names (empty when no
+      row has one). ``rows`` is emptied, since every row now lives on as its stub.
+      ``fetched_on`` and ``first_seen`` come from the listing page's lock entry;
+      ``first_seen`` is every undated list edge's ``observed``, so a re-fetch of the page
+      does not move it.
 
     ``list_id`` is ``rbi:list:wd_dor``, ``rbi:list:wd_rra``, ``rbi:list:wd_dos`` (graph
     nodes, one per withdrawn list) or ``rbi:list:md``. These are not the lock keys: the lock
@@ -74,6 +76,8 @@ class ListSnapshot:
     fetched_on: date | None = None
     first_seen: date | None = None
     stub_ids: list[str] = field(default_factory=list)
+    row_dates: list[date] = field(default_factory=list)
+    superseded_by: list[str | None] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """The evidence form; a list that still carries ``rows`` cannot be written."""
@@ -87,6 +91,8 @@ class ListSnapshot:
             "fetched_on": _iso(self.fetched_on),
             "first_seen": _iso(self.first_seen),
             "stub_ids": list(self.stub_ids),
+            "row_dates": [d.isoformat() for d in self.row_dates],
+            "superseded_by": list(self.superseded_by),
         }
 
     @classmethod
@@ -100,6 +106,8 @@ class ListSnapshot:
             fetched_on=_date(data["fetched_on"]),
             first_seen=_date(data["first_seen"]),
             stub_ids=list(data["stub_ids"]),
+            row_dates=[date.fromisoformat(d) for d in data["row_dates"]],
+            superseded_by=list(data["superseded_by"]),
         )
 
 
@@ -263,7 +271,7 @@ class Doc:
         )
 
 
-# ------------------------------------------------------------------ graph (Task 9)
+# ------------------------------------------------------------------ graph
 
 StubSource = Literal["wd_dor", "wd_rra", "wd_dos", "link", "ref"]
 
@@ -279,8 +287,9 @@ class Stub:
     - ``source``: the withdrawn list it came from, ``link`` (a page linked from a held
       document's evidence, or from a listing row, and not held itself) or ``ref``.
     - ``aliases``: other ids that name the same document, such as the page a ref sits in a
-      link to (H3: ``rbi:md:11959`` is an alias of the PSL 2020 ref stub). ``Graph``
-      (Task 10) resolves an alias to the stub, and a held Doc wins over a stub with its id.
+      link to: ``rbi:md:11959`` is an alias of the PSL 2020 ref stub, so the 2020
+      Directions are one node whether named by ref or by page. Readers of the graph resolve
+      an alias to its stub, and a held Doc wins over a stub with its id.
     - ``first_seen``: when the stub was first observed, for a list stub the listing page's
       ``first_seen``; edges from the list take it as ``observed``. None for link and ref
       stubs, which are known only through the document that names them.
@@ -333,7 +342,7 @@ class Evidence:
     ``"<heading> | <row title>"``, with ``" | <footnote>"`` after an "@" row; the
     Master Directions listing has no heading, so its quote is the row title alone. Such a
     quote joins separate pieces of the list page and is never shown as one RBI quote: the
-    UI shows the heading and the row apart (pre-flight S11).
+    UI shows the heading and the row apart.
     """
 
     doc_id: str

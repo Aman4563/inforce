@@ -1,5 +1,5 @@
 {
-  "description": "Shared contract for RBI reference numbers: inforce/refs.py and any later port must pass every case. canonical_ref: remove all whitespace, upper-case, strip trailing dots; in a department ref (anything not starting with RBI/) turn '-' into '.' in the file code, the segment just before the year (in the usual three-segment ref this is the segment between the first and second '/'); shorten a year 'YYYY-YYYY' to 'YYYY-YY'. find_refs: every RBI ref (RBI/[DEPT/]YYYY-YY/N) and department ref (prefix.serial/file.code/YYYY-YY) in the text, verbatim as written (inner spaces kept), in order of appearance. A leading 'No.' is not part of a ref, and a space joins an upper-case code to the 'No.' that opens its serial ('DBOD No.BP.BC.19'). A ref that would start at a bare 'No.<serial>' or at a word joined by '/' ('Master Direction/') is cut back or dropped, never returned short. Refs without a four-digit year (pre-2000 shapes such as 'DBOD.No.BP.BC.30/21.04.048/97') are out of scope. Department-ref strings are real refs from RBI pages and listings.",
+  "description": "Shared contract for RBI reference numbers: inforce/refs.py and any later port must pass every case. Whitespace means the Unicode White_Space characters, listed by code point in inforce/textnorm.py WHITESPACE (U+0009-U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F, U+3000); other separators such as U+001F are not whitespace. canonical_ref: remove all whitespace, upper-case, strip trailing dots; in a department ref (anything not starting with RBI/) turn '-' into '.' in the file code, the segment just before the year (in the usual three-segment ref this is the segment between the first and second '/'); shorten a year 'YYYY-YYYY' to 'YYYY-YY'. find_refs: every RBI ref (RBI/[DEPT/]YYYY-YY/N) and department ref (prefix.serial/file.code/YYYY-YY) in the text, verbatim as written (inner spaces kept), in order of appearance. A leading 'No.' is not part of a ref, a space joins an upper-case code to the 'No.' that opens its serial ('DBOD No.BP.BC.19'), and 'No.' to the serial after it ('No. 1381'); a space may follow the year's hyphen ('2012- 13'). A ref that would start at a bare 'No.<serial>' or at a word joined by '/' ('Master Direction/') is cut back or dropped, never returned short. Refs without a four-digit year (pre-2000 shapes such as 'DBOD.No.BP.BC.30/21.04.048/97') are out of scope. Department-ref strings are real refs from RBI pages and listings.",
   "canonical": [
     {"input": "DOR.STR.REC.258/21-04-177/2026-27", "canonical": "DOR.STR.REC.258/21.04.177/2026-27"},
     {"input": "DOR.STR.REC.258/21.04.177/2026-27", "canonical": "DOR.STR.REC.258/21.04.177/2026-27"},
@@ -16,7 +16,12 @@
     {"input": "CO.FIDD.PCD.No.S725/ 04.09.001/2022-23", "canonical": "CO.FIDD.PCD.NO.S725/04.09.001/2022-23"},
     {"input": "DBOD.BP.No.17/08.12.01/2005-2006", "canonical": "DBOD.BP.NO.17/08.12.01/2005-06"},
     {"input": "UBD.BSD.I/6/12.05.00/2000-2001", "canonical": "UBD.BSD.I/6/12.05.00/2000-01"},
-    {"input": "DOR.CRE.REC.No.266/07-01-008/2025-26", "canonical": "DOR.CRE.REC.NO.266/07.01.008/2025-26"}
+    {"input": "DOR.CRE.REC.No.266/07-01-008/2025-26", "canonical": "DOR.CRE.REC.NO.266/07.01.008/2025-26"},
+    {"input": "DNBS(PD-MGC)C.C.No.6/23.11.01/2010-11", "canonical": "DNBS(PD-MGC)C.C.NO.6/23.11.01/2010-11"},
+    {"input": "RPCD.CO.RRB.BC No.29/03.05.28-A/2006-07", "canonical": "RPCD.CO.RRB.BCNO.29/03.05.28.A/2006-07"},
+    {"input": "DPSS.CO.OSD.No.1604/ 06.06.005/2012- 13", "canonical": "DPSS.CO.OSD.NO.1604/06.06.005/2012-13"},
+    {"input": "DOR.STR.REC.258/ 21-04-177/ 2026-27", "canonical": "DOR.STR.REC.258/21.04.177/2026-27"},
+    {"input": "DOR.STR.REC.258/\u001f21-04-177/2026-27", "canonical": "DOR.STR.REC.258/\u001f21.04.177/2026-27"}
   ],
   "equal": [
     ["DOR.STR.REC.258/21-04-177/2026-27", "DOR.STR.REC.258/21.04.177/2026-27", "dor.str.rec.258/21.04.177/2026-2027."],
@@ -67,6 +72,10 @@
     {"text": "DNBS (PD) CC. No.108/03.02.21/2007-08", "refs": ["DNBS (PD) CC. No.108/03.02.21/2007-08"]},
     {"text": "Circular No.DOR.STR.REC.1/21.06.201/2026-27", "refs": ["DOR.STR.REC.1/21.06.201/2026-27"]},
     {"text": "Master Direction/DBR.FSD.No.101/24.01.041/2015-16", "refs": ["DBR.FSD.No.101/24.01.041/2015-16"]},
-    {"text": "UBD BPD.AD Cir No.17/13.01.000/2008-09", "refs": []}
+    {"text": "UBD BPD.AD Cir No.17/13.01.000/2008-09", "refs": []},
+    {"text": "5. | DPSS.CO.OSD. No. 1381/ 06.08.001/ 2010-2011 | 27.12.2010", "refs": ["DPSS.CO.OSD. No. 1381/ 06.08.001/ 2010-2011"]},
+    {"text": "7. | DPSS No. 2174 / 02.14.004 / 2010-2011 | 23.03.2011", "refs": ["DPSS No. 2174 / 02.14.004 / 2010-2011"]},
+    {"text": "12. | DPSS.CO.OSD.No.1604/ 06.06.005/2012- 13 | 14.03.2013", "refs": ["DPSS.CO.OSD.No.1604/ 06.06.005/2012- 13"]},
+    {"text": "under Circular No. 1381/06.08.001/2010-11", "refs": []}
   ]
 }

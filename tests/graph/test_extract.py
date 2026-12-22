@@ -4,19 +4,26 @@ import dataclasses
 import hashlib
 from datetime import date
 
-from graph_fixtures import ALL, LISTED_ON, build, by, fixture_lists, numbered, parse, rows_of, stub
+from graph_fixtures import (
+    ALL,
+    DEFERRAL_NOTE,
+    LISTED_ON,
+    build,
+    by,
+    dor_list,
+    dor_row,
+    fixture_lists,
+    numbered,
+    parse,
+    rows_of,
+    stub,
+)
 
 from inforce.graph.edges import edge_id
-from inforce.graph.extract import (
-    R10_DATE,
-    R10_DEFERRED,
-    R10_NOTICE,
-    extract,
-    extract_explicit,
-    repeal_clauses,
-)
+from inforce.graph.extract import extract, extract_explicit, repeal_clauses, sentences
 from inforce.graph.stubs import wd_stub_id
 from inforce.graph.verify import verify
+from inforce.graph.withdrawal import DEFERRAL_DATE, WITHDRAWAL_DATE, WITHDRAWAL_NOTICE
 from inforce.ingest.rbi_listings import ListingRow
 from inforce.models import ListSnapshot, Paragraph
 from inforce.refs import canonical_ref
@@ -131,7 +138,7 @@ def test_psl_supersedes():
     ref = stub(snap, PSL_REF)
     assert ref.source == "ref" and ref.aliases == ["rbi:md:11959"]
     assert ref.date == date(2020, 9, 4)
-    # one node, not two: the listing row's page is an alias of the ref stub (H3)
+    # one node, not two: the listing row's page is an alias of the ref stub
     assert "rbi:md:11959" not in {s.doc_id for s in snap.stubs}
 
 
@@ -188,7 +195,7 @@ def test_passive_superseded_by_is_not_a_supersedes_edge():
     )
 
 
-# ------------------------------------------------------------------ WITHDRAWN_BY (R10)
+# ------------------------------------------------------------------ WITHDRAWN_BY
 
 
 def test_withdrawal_dates():
@@ -200,8 +207,8 @@ def test_withdrawal_dates():
 
     # row 44, Digital Lending (May 8, 2025): withdrawn by the notice of November 28, 2025
     (dl,) = by(wd, dst="rbi:nt:12848")
-    assert dl.src == "rbi:nt:13170" == R10_NOTICE
-    assert dl.effective == date(2025, 11, 28) == R10_DATE
+    assert dl.src == "rbi:nt:13170" == WITHDRAWAL_NOTICE
+    assert dl.effective == date(2025, 11, 28) == WITHDRAWAL_DATE
     assert dl.evidence.doc_id == "rbi:nt:13170"
     para3 = numbered(snap.doc("rbi:nt:13170"), "3")
     assert dl.evidence.quote in para3.text  # a span of the parsed paragraph, not a typed literal
@@ -212,7 +219,7 @@ def test_withdrawal_dates():
     # the "@" row: repealed from January 1, 2026, by the list's own footnote
     (at,) = by(wd, dst="rbi:nt:12407")
     assert at.src == "rbi:nt:13170"
-    assert at.effective == date(2026, 1, 1) == R10_DEFERRED
+    assert at.effective == date(2026, 1, 1) == DEFERRAL_DATE
     assert at.evidence.doc_id == "rbi:list:wd_dor"
     assert at.evidence.quote == (
         f"{DOR} | Eligibility Criteria for offering Internet Banking Facility by Regional Rural "
@@ -258,23 +265,23 @@ def test_withdrawn_stubs_carry_the_row():
     assert dor.heading == DOR and dor.first_seen == LISTED_ON
 
 
-def test_r10_needs_the_notice_held():
+def test_dated_rows_need_the_notice_held():
     # Without n13170 the dated rows still get their edges; they fail verification.
     snap, edges = build()
-    dated = by(edges, type="WITHDRAWN_BY", src=R10_NOTICE)
+    dated = by(edges, type="WITHDRAWN_BY", src=WITHDRAWAL_NOTICE)
     assert len(dated) == 8  # DoR rows 44-50 and 208, dated on or before November 28, 2025
     assert not any(e.verified for e in dated)  # src rbi:nt:13170 must resolve
-    (deferred,) = [e for e in dated if e.effective == R10_DEFERRED]
+    (deferred,) = [e for e in dated if e.effective == DEFERRAL_DATE]
     # the "@" row's evidence is the list footnote, which is there: only its src fails
     assert verify(deferred, snap).reasons == [
         "src rbi:nt:13170 is not a known document, paragraph, stub or list"
     ]
 
 
-def test_r10_report():
+def test_notice_report():
     snap = Snapshot(docs=[parse("n13170")], lists=fixture_lists())
     result = extract(snap, rows_of(snap.lists))
-    assert result.r10 == {
+    assert result.notice == {
         "notice": "rbi:nt:13170",
         "cutoff": "2025-11-28",
         "rows": 8,
@@ -284,16 +291,17 @@ def test_r10_report():
     }
 
 
-def test_footnote_date_is_r10_deferred():
+def test_footnote_date_is_the_deferral_date():
     from inforce.ingest.rbi_pages import parse_date
 
     dor = next(s for s in fixture_lists() if s.list_id == "rbi:list:wd_dor")
-    assert [parse_date(f) for f in dor.footnotes] == [R10_DEFERRED]
+    assert [parse_date(f) for f in dor.footnotes] == [DEFERRAL_DATE]
 
 
 def test_colliding_rows_share_one_stub():
     # The live DoR list names one page in several rows (one per version of a Direction).
-    # Constructed rows (M16): the same page, two dates and two titles, either side of the cutoff.
+    # Constructed rows, since no fixture row repeats a page: the same page, two dates and two
+    # titles, either side of the cutoff.
     def row(day, title):
         return ListingRow(
             source="wd_dor", page_kind="nt", page_id=999001, ref="DOR.X.1/01.01.001/2025-26",
@@ -313,7 +321,7 @@ def test_colliding_rows_share_one_stub():
     assert s.title == "Direction (Updated as on 01-02-2026)"  # the first row's
     assert s.date == date(2025, 2, 1)  # the earliest row's
     assert result.merged_rows == 1
-    assert {e.src for e in result.edges} == {"rbi:list:wd_dor", R10_NOTICE}
+    assert {e.src for e in result.edges} == {"rbi:list:wd_dor", WITHDRAWAL_NOTICE}
     assert all(e.verified for e in result.edges), result.edges
     # the same src and dst from two rows is one edge
     twice = [row(date(2025, 3, 1), "A"), row(date(2025, 2, 1), "B")]
@@ -401,7 +409,7 @@ def test_unnamed_repeal_is_clause_not_edge():
         assert c.quote in p.text and "stand repealed" in c.quote
     # No supersession edge comes from either paragraph. Para 69 also names the notice that
     # communicated the repeal ("as communicated vide circular DOR.RRC.REC.302/..."): that is a
-    # reference after the verb, so it stays a REFERS_TO and never a REPEALS (see the report).
+    # reference after the verb, so it stays a REFERS_TO and never a REPEALS.
     assert by(edges, type="REPEALS") == []
 
     def from_para(e, p):
@@ -495,3 +503,104 @@ def test_extraction_is_deterministic():
     _, a = build(*ALL)
     _, b = build(*reversed(ALL))
     assert [e.to_dict() for e in a] == [e.to_dict() for e in b]
+
+
+# ------------------------------------------------------------------ sentences and reports
+
+
+def test_abbreviation_before_a_capital_ends_the_sentence():
+    # "Annex.", "Dept.", "Co." and "Ltd." end sentences when a capital follows; read as
+    # abbreviations they joined the next sentence, whose ref became a false SUPERSEDES dst.
+    then = " The circular DOR.ABC.REC.7/01.01.001/2021-22 shall continue to apply."
+    for first in (
+        "These Directions shall supersede the instructions in the circulars listed in the Annex.",
+        "These Directions shall supersede the circular issued by the Dept.",
+        "These Directions shall supersede the guidelines issued to XYZ Co. Ltd.",
+    ):
+        text = first + then
+        assert text[sentences(text)[-1][0]:].startswith("The circular DOR.ABC"), text
+        doc, _ = _with_paragraph(parse("md12951"), text)
+        _, edges = build(lists=False, docs=[doc])
+        assert by(edges, type="SUPERSEDES") == [], text
+    # still abbreviations before a number or a lower-case word
+    text = "See Annex. 2 and the Dept. of Regulation. Then this."
+    assert [text[a:b] for a, b in sentences(text)] == [
+        "See Annex. 2 and the Dept. of Regulation.", "Then this."
+    ]
+
+
+def test_supersede_naming_nothing_is_reported():
+    # md12616 para 4: "... shall supersede the regulations cited in para 1." It names no
+    # document, so there is no edge to make; the sentence is reported for review.
+    md = parse("md12616")
+    result = extract(Snapshot(docs=[md]), [])
+    assert by(result.edges, type="SUPERSEDES") == []
+    para4 = numbered(md, "4")
+    assert {
+        "kind": "supersedes", "doc_id": "rbi:md:12616", "para_id": para4.para_id,
+        "text": "4. These Directions shall be applicable from April 01, 2024 and shall "
+                "supersede the regulations cited in para 1.",
+    } in result.unresolved
+
+
+def test_repeal_naming_nothing_is_reported():
+    doc, extra = _with_paragraph(
+        parse("md12951"), "The circulars listed in the Annex stand repealed. Thus."
+    )
+    result = extract(Snapshot(docs=[doc, parse("md12965"), parse("md12957")]), [])
+    repeals = [u for u in result.unresolved if u["kind"] == "repeals"]
+    assert repeals == [{
+        "kind": "repeals", "doc_id": "rbi:md:12951", "para_id": extra.para_id,
+        "text": "The circulars listed in the Annex stand repealed.",
+    }]  # md12965 para 69 and md12957 para 112 are repeal clauses, not reported
+
+
+# ------------------------------------------------------------------ withdrawn rows: edge cases
+
+
+def test_deferred_row_after_the_cutoff_is_undated():
+    # Only rows the notice withdrew take the footnote's date; any other "@" row is the
+    # list's own edge with its date unknown, quoted without the footnote.
+    row = dor_row(999010, date(2026, 2, 1), "A circular", deferred=True)
+    snap = Snapshot(docs=[parse("n13170")], lists=[dor_list([row], [DEFERRAL_NOTE])])
+    (e,) = extract_explicit(snap, [row])
+    assert e.src == "rbi:list:wd_dor" and e.effective is None
+    assert e.evidence.quote == "Circulars Withdrawn by the Department of Regulation | A circular@"
+    assert e.verified
+
+
+def test_deferred_row_takes_the_footnote_date():
+    note = "@-circulars shall be repealed with effect from February 02, 2026"
+    row = dor_row(999011, date(2025, 3, 1), "A circular", deferred=True)
+    snap = Snapshot(docs=[parse("n13170")], lists=[dor_list([row], [note])])
+    (e,) = extract_explicit(snap, [row])
+    assert e.src == WITHDRAWAL_NOTICE and e.effective == date(2026, 2, 2) and e.verified
+
+
+def test_deferred_row_without_a_dated_footnote_is_reported():
+    for notes in ([], ["@-circulars shall be repealed later"]):
+        row = dor_row(999012, date(2025, 3, 1), "A circular", deferred=True)
+        snap = Snapshot(docs=[parse("n13170")], lists=[dor_list([row], notes)])
+        result = extract(snap, [row])
+        assert result.edges == [], notes  # never quoted without its footnote
+        assert result.unresolved == [{
+            "kind": "withdrawn_footnote", "doc_id": "rbi:list:wd_dor",
+            "para_id": "rbi:nt:999012", "text": "A circular@",
+        }], notes
+
+
+def test_dedup_conflicts_are_counted():
+    # One page in two rows that disagree: "@" on one only (so two effective dates for one
+    # edge), and in two lists (so two sources for one stub). The first row wins; the
+    # disagreements are counted, not hidden.
+    rows = [dor_row(999020, date(2025, 3, 1), "A circular", deferred=True),
+            dor_row(999020, date(2025, 2, 1), "A circular")]
+    rra = dor_row(999020, date(2019, 1, 1), "A circular", source="wd_rra")
+    lists = [dor_list(rows, [DEFERRAL_NOTE]),
+             ListSnapshot(list_id="rbi:list:wd_rra", heading="Circulars Withdrawn (RRA)",
+                          rows=[rra], row_titles=[rra.title], fetched_on=LISTED_ON,
+                          first_seen=LISTED_ON)]
+    result = extract(Snapshot(docs=[parse("n13170")], lists=lists), [*rows, rra])
+    # the "@" row made the stub: the plain DoR row and the RRA row differ in "@" (2), the RRA
+    # row in its list (1); the two DoR rows give one notice edge with two dates (1)
+    assert result.conflicts == {"effective": 1, "deferred": 2, "source": 1}

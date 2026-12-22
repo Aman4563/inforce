@@ -5,10 +5,10 @@ document, an existing stub or one of its aliases, or a new stub:
 
 - a withdrawn-list row becomes a list stub, ``rbi:nt:<id>``/``rbi:md:<id>`` when it links a
   page and ``rbi:wd:<sha1(source|date|title)[:12]>`` when it does not. A list stub is made
-  even when a held document has the same id: ``Graph`` (Task 10) lets the Doc win;
+  even when a held document has the same id, and readers of the graph let the Doc win;
 - a ref that resolves to nothing becomes a ``ref`` stub ``rbi:ref:<canonical_ref>``. If the
   ref sits inside a link to a page we do not hold, that page is an alias of the ref stub,
-  not a second node (pre-flight H3: PSL 2020 is one node, ``rbi:md:11959`` its alias);
+  not a second node (PSL 2020 is one node, ``rbi:md:11959`` its alias);
 - a linked page with no ref becomes a ``link`` stub, titled from the link text.
 
 The first stub made for an id wins; a later list row with the same id is merged into it
@@ -62,6 +62,8 @@ class Nodes:
         self.alias: dict[str, str] = {}
         self.by_ref: dict[str, str] = {}
         self.merged_rows = 0
+        # merged rows that disagree with the stub's first row (which wins)
+        self.conflicts = {"deferred": 0, "source": 0}
         for d in sorted(self.docs.values(), key=lambda d: d.doc_id):
             for key in doc_ref_keys(d):
                 self.by_ref.setdefault(key, d.doc_id)
@@ -95,6 +97,8 @@ class Nodes:
         old = self.stubs.get(nid)
         if old is not None:
             self.merged_rows += 1
+            self.conflicts["deferred"] += row.deferred != old.deferred
+            self.conflicts["source"] += row.source != old.source
             day = row.date if old.date is None or row.date < old.date else old.date
             aliases = list(old.aliases)
             own = set(ref_keys(old.ref)) if old.ref else set()

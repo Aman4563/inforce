@@ -44,3 +44,11 @@ def test_found_refs_are_verbatim_substrings():
     for case in CASES["find_refs"]:
         for ref in find_refs(case["text"]):
             assert ref in case["text"]
+
+
+def test_whitespace_is_textnorms_set():
+    # The same explicit code points as textnorm, so a port can match them exactly.
+    from inforce import refs, textnorm
+
+    assert refs.WHITESPACE == textnorm.WHITESPACE
+    assert canonical_ref("A.B.1/01.01.001/2020-21\u001f") != "A.B.1/01.01.001/2020-21"

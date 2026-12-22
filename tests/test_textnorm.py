@@ -94,7 +94,7 @@ def test_map_on_whole_fixture(name):
     assert m == sorted(m)
 
 
-# ------------------------------------------------------------------ find_normalized (M15)
+# ------------------------------------------------------------------ find_normalized
 
 
 def test_find_normalized_spans_land_on_source():

@@ -114,7 +114,6 @@ def normalize_with_map(s: str) -> tuple[str, list[int]]:
     return "".join(out), out_map
 
 
-
 def find_normalized(quote: str, text: str) -> list[tuple[int, int]]:
     """Every place ``quote`` occurs in ``text`` once both are normalised: the one quote rule.
 

@@ -30,12 +30,18 @@ TARGETS = {
     "n13778": PageTarget("rbi:nt:13778", NT_URL.format(id=13778), "rss", []),
     "n13170": PageTarget("rbi:nt:13170", NT_URL.format(id=13170), "pinned", []),
 }
+# Pages for single tests, not part of ALL: md12616's para 4 supersedes "the regulations cited
+# in para 1" without naming them.
+EXTRA = {
+    "md12616": PageTarget("rbi:md:12616", MD_URL.format(id=12616), "md_current", []),
+}
 ALL = tuple(TARGETS)
 
 
 @cache
 def parse(name: str) -> Doc:
-    return parse_page((FIX / f"{name}.html").read_text(encoding="utf-8"), TARGETS[name])
+    target = TARGETS.get(name) or EXTRA[name]
+    return parse_page((FIX / f"{name}.html").read_text(encoding="utf-8"), target)
 
 
 def fixture_lists() -> list[ListSnapshot]:
@@ -74,3 +80,27 @@ def numbered(doc: Doc, number: str):
     hits = [p for p in doc.paragraphs if p.number == number]
     assert len(hits) == 1, (number, [p.text[:40] for p in hits])
     return hits[0]
+
+
+def dor_list(rows: list[ListingRow], footnotes: list[str] | None = None) -> ListSnapshot:
+    """A constructed Department of Regulation withdrawn list holding ``rows``. As on the
+    real page, an "@" row's title cell ends with the "@" its parsed title leaves out."""
+    return ListSnapshot(
+        list_id="rbi:list:wd_dor", heading=DOR_HEADING, rows=rows,
+        row_titles=[r.title + ("@" if r.deferred else "") for r in rows],
+        footnotes=list(footnotes or []),
+        fetched_on=LISTED_ON, first_seen=LISTED_ON,
+    )
+
+
+DOR_HEADING = "Circulars Withdrawn by the Department of Regulation"
+DEFERRAL_NOTE = "@-circulars shall be repealed with effect from January 01, 2026"
+
+
+def dor_row(page_id: int, day: date, title: str, *, deferred: bool = False,
+            source: str = "wd_dor") -> ListingRow:
+    """A constructed withdrawn-list row naming notification page ``page_id``."""
+    return ListingRow(
+        source=source, page_kind="nt", page_id=page_id, ref=f"DOR.X.{page_id}/01.01.001/2025-26",
+        title=title, date=day, department="Department of Regulation", deferred=deferred,
+    )

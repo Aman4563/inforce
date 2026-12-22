@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shutil
 from pathlib import Path
 
-from graph_fixtures import ALL, FIX, LISTED_ON, parse
+from graph_fixtures import ALL, FIX, LISTED_ON, fixture_lists, parse, rows_of
 from typer.testing import CliRunner
 
 from inforce.cli import app
+from inforce.graph import build_graph
 from inforce.graph.edges import make_edge
 from inforce.ingest.lock import Lock
 from inforce.models import Edge, Evidence, LockEntry
@@ -56,7 +58,7 @@ def test_graph_build_writes_files_and_reports(tmp_path):
     assert report["by_type"]["WITHDRAWN_BY"] == 23
     assert report["by_provenance"]["withdrawn_no_successor"] == 23
     assert sum(report["by_type"].values()) == report["edges"] == len(read_edges(ws["snapshot"]))
-    assert report["r10"] == {
+    assert report["notice_13170"] == {
         "notice": "rbi:nt:13170", "cutoff": "2025-11-28", "rows": 8, "nodes": 8,
         "stated": 9445, "difference": 8 - 9445,
     }
@@ -67,7 +69,8 @@ def test_graph_build_writes_files_and_reports(tmp_path):
     dor = next(x for x in lists if x["list_id"] == "rbi:list:wd_dor")
     assert dor["first_seen"] == "2026-12-22" and dor["fetched_on"] == "2026-12-23"
     assert dor["footnotes"] == ["@-circulars shall be repealed with effect from January 01, 2026"]
-    # M13: an undated list edge is observed from the page's first_seen, not its fetched_on
+    # an undated list edge is observed from the page's first_seen, not its fetched_on, so a
+    # re-fetch of the listing does not move it
     undated = [e for e in read_edges(ws["snapshot"])
                if e["type"] == "WITHDRAWN_BY" and e["effective"] is None]
     assert undated and {e["observed"] for e in undated} == {"2026-12-22"}
@@ -89,6 +92,7 @@ def test_unverified_explicit_edge_fails_build(tmp_path):
     assert all(
         f["reasons"] == ["evidence rbi:nt:13170 is not a held document or list"] for f in failed
     )
+    assert not any(f["carried"] for f in failed)
 
 
 def test_build_keeps_reviewed_and_inferred_edges(tmp_path):
@@ -114,8 +118,54 @@ def test_build_keeps_reviewed_and_inferred_edges(tmp_path):
     assert json.loads(result.stdout)["carried"] == 2
     after = {e["edge_id"]: e for e in read_edges(ws["snapshot"])}
     assert after[target["edge_id"]] == target  # the review survives the rebuild
-    assert Edge.from_dict(after[inferred.edge_id]) == inferred
+    # kept as it was, except verified, which is always recomputed
+    kept = Edge.from_dict(after[inferred.edge_id])
+    assert kept == dataclasses.replace(inferred, verified=kept.verified)
+    assert kept.verified  # the quote is in md12957
     assert len(after) == len(edges) + 1
+
+
+def fresh():
+    lists = fixture_lists()
+    return Snapshot(docs=[parse(n) for n in ALL], lists=lists), rows_of(lists)
+
+
+def test_carried_edges_are_verified_again():
+    snap, rows = fresh()
+    first = build_graph(snap, rows, previous=[])
+    absent = make_edge(
+        "SUPERSEDES", "rbi:md:12957", "rbi:nt:12848", effective=None, observed=LISTED_ON,
+        provenance="inferred", evidence=Evidence("rbi:md:12957", "Not a sentence of md12957."),
+        extractor="owner", review="confirmed", verified=True,
+    )
+    e0 = first.edges[0]
+    rejected = dataclasses.replace(
+        e0, review="rejected", verified=True,
+        evidence=Evidence(e0.evidence.doc_id, "not there either"),
+    )
+    snap2, rows2 = fresh()
+    again = build_graph(snap2, rows2, previous=[*first.edges, absent, rejected])
+    out = {e.edge_id: e for e in again.edges}
+    for e in (absent, rejected):
+        kept = out[e.edge_id]
+        assert kept.verified is False, e.provenance  # recomputed, not carried over
+        assert (kept.review, kept.provenance) == (e.review, e.provenance)
+    assert again.failed == []  # inferred and rejected edges never fail the build
+
+
+def test_carried_edge_with_a_lost_end_is_reported():
+    snap, rows = fresh()
+    first = build_graph(snap, rows, previous=[])
+    e0 = first.edges[0]
+    stale = dataclasses.replace(e0, review="confirmed", dst="rbi:ref:GONE/01.01.001/2020-21")
+    snap2, rows2 = fresh()
+    again = build_graph(snap2, rows2, previous=[stale])
+    assert again.report["carried_unresolved"] == [{
+        "edge_id": stale.edge_id, "type": stale.type, "src": stale.src, "dst": stale.dst,
+        "missing": ["dst"],
+    }]
+    (f,) = [f for f in again.failed if f["edge_id"] == stale.edge_id]
+    assert f["carried"] is True
 
 
 def test_build_is_deterministic(tmp_path):

@@ -2,8 +2,9 @@
 
 ``inforce graph build`` reads the parsed snapshot and the held listing pages, and writes
 ``stubs.jsonl``, ``lists.jsonl`` and ``edges.jsonl`` (inforce.store.write_graph). It
-regenerates only the edges the extractors own; an edge that is ``inferred`` or carries a
-review (``review != "none"``) is carried over unchanged (pre-flight H4).
+regenerates only the edges the extractors own. An edge that is ``inferred`` or carries a
+review (``review != "none"``) holds the owner's work, so a rebuild carries it over with its
+review and provenance as they were; only ``verified`` is recomputed, as for every edge.
 """
 
 from __future__ import annotations
@@ -81,28 +82,37 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
     """Extract and verify the graph of ``snap`` (whose ``lists`` hold the parsed lists),
     carry over ``previous`` reviewed and inferred edges, and report.
 
-    Sets ``snap.stubs`` and ``snap.lists``; the caller writes them with the edges. An edge
-    fails if it is not inferred, not rejected by a review, and does not verify.
+    Sets ``snap.stubs`` and ``snap.lists``; the caller writes them with the edges. Every
+    edge's ``verified`` is recomputed. An edge fails if it is not inferred, not rejected by a
+    review, and does not verify; a failed edge says whether it was carried over. Carried
+    edges whose src or dst no longer resolves are listed in ``carried_unresolved``.
     """
     snap.stubs = []
     result = extract(snap, rows)
     carried = carried_over(previous)
     keep = {e.edge_id for e in carried}
-    edges = sorted(
-        [e for e in result.edges if e.edge_id not in keep] + carried,
-        key=lambda e: e.edge_id,
-    )
     verifier = Verifier(snap)
+    checks = {}
+    edges = []
+    for e in sorted([e for e in result.edges if e.edge_id not in keep] + carried,
+                    key=lambda e: e.edge_id):
+        checks[e.edge_id] = verifier.verify(e)
+        edges.append(dataclasses.replace(e, verified=checks[e.edge_id].ok))
     stubs = {s.doc_id: s for s in snap.stubs}
-    failed, stub_dst = [], []
+    failed, stub_dst, lost = [], [], []
     for e in edges:
-        if e.provenance != "inferred" and e.review != "rejected":
-            check = verifier.verify(e)
-            if not check.ok:
-                failed.append(
-                    {"edge_id": e.edge_id, "type": e.type, "src": e.src, "dst": e.dst,
-                     "reasons": check.reasons}
-                )
+        if e.edge_id in keep:
+            # stubs are rebuilt from scratch, so an end a carried edge named may be gone
+            missing = [end for end, node in (("src", e.src), ("dst", e.dst))
+                       if verifier.node(node) is None]
+            if missing:
+                lost.append({"edge_id": e.edge_id, "type": e.type, "src": e.src,
+                             "dst": e.dst, "missing": missing})
+        if e.provenance != "inferred" and e.review != "rejected" and not e.verified:
+            failed.append(
+                {"edge_id": e.edge_id, "type": e.type, "src": e.src, "dst": e.dst,
+                 "carried": e.edge_id in keep, "reasons": checks[e.edge_id].reasons}
+            )
         dst = verifier.node(e.dst)
         if dst in stubs and stubs[dst].source in ("link", "ref"):
             stub_dst.append(
@@ -114,16 +124,18 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
         "by_type": dict(sorted(Counter(e.type for e in edges).items())),
         "by_provenance": dict(sorted(Counter(e.provenance for e in edges).items())),
         "stub_dst_edges": stub_dst,
-        "r10": result.r10,
+        "notice_13170": result.notice,
         "failed": failed,
         "unresolved": result.unresolved,
         "carried": len(carried),
+        "carried_unresolved": lost,
         "stubs": {
             "total": len(snap.stubs),
             "by_source": dict(sorted(Counter(s.source for s in snap.stubs).items())),
             "merged_rows": result.merged_rows,
         },
         "duplicate_edges": result.duplicate_edges,
+        "conflicts": result.conflicts,
         "written": False,
     }
     return BuildResult(edges, report)

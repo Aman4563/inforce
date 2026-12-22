@@ -4,14 +4,20 @@
 
 1. the withdrawn-list rows become list stubs, and each list records the node of each row;
 2. per held document (sorted by id): AMENDS, SUPERSEDES, REPEALS, CONSOLIDATES, REFERS_TO;
-3. per list row: WITHDRAWN_BY (R10), and SUPERSEDES from "[superseded by ...]" rows.
+3. per list row: WITHDRAWN_BY (by notice 13170 or by the list; see inforce.graph.withdrawal),
+   and SUPERSEDES from the Master Directions listing's "[superseded by ...]" rows.
 
 Every edge is then verified (inforce.graph.verify). Withdrawn-list edges have provenance
 ``withdrawn_no_successor``; all others are ``explicit``. ``observed`` is the evidence
 text's version date for a document, and the listing page's ``first_seen`` for a list.
 
+What cannot be resolved is reported in ``Extraction.unresolved``, never guessed: a clause
+whose target paragraph or row is not found, a supersede or repeal sentence that names no
+document, and a deferred row whose footnote has no date.
+
 ``repeal_clauses(snap)`` finds the "existing Directions ... relating to <subject> ... stand
-repealed" clauses that name no document. They are Task 12's input and never edges here.
+repealed" clauses that name no document. They are kept for owner review and never become
+edges here.
 """
 
 from __future__ import annotations
@@ -25,23 +31,18 @@ from datetime import date
 from inforce.graph.edges import make_edge
 from inforce.graph.stubs import Nodes, doc_ref_keys, row_node_id
 from inforce.graph.verify import SEP, Verifier
+from inforce.graph.withdrawal import (
+    NOTICE_SENTENCE,
+    WITHDRAWAL_DATE,
+    WITHDRAWAL_NOTICE,
+    footnote_date,
+    under_notice,
+)
 from inforce.ingest.rbi_listings import ListingRow
 from inforce.ingest.rbi_pages import DATE, parse_date
 from inforce.models import Doc, Edge, EdgeType, Evidence, Link, ListSnapshot, Paragraph
 from inforce.refs import canonical_ref, find_ref_spans
 
-# R10: the mass withdrawal of November 28, 2025. Every Department of Regulation row dated on
-# or before the notice was withdrawn by it; "@" rows from January 1, 2026, as the list's own
-# footnote says ("@-circulars shall be repealed with effect from January 01, 2026").
-R10_NOTICE = "rbi:nt:13170"
-R10_DATE = date(2025, 11, 28)
-R10_DEFERRED = date(2026, 1, 1)
-# Paragraph 3 of the notice: "... 9445 circulars listed in the Annex, which are either ...,
-# are withdrawn by the Reserve Bank with immediate effect and are hereby repealed." The
-# quote is the parsed paragraph's own span, never a literal typed here (pre-flight H2).
-_R10_SENTENCE = re.compile(
-    r"(\d[\d,]*) circulars listed in the Annex\b.*?\bhereby repealed\.", re.IGNORECASE
-)
 WITHDRAWN_SOURCES = ("wd_rra", "wd_dor", "wd_dos")
 
 
@@ -55,21 +56,32 @@ class RepealClause:
 
 @dataclass
 class Extraction:
+    """The edges, and what the build reports about them.
+
+    ``notice`` counts the Department of Regulation rows assigned to notice 13170 against the
+    count the notice states. ``conflicts`` counts rows that disagree with the row that won:
+    a repeated edge with another ``effective``, and a merged stub row with another
+    ``deferred`` mark or from another list.
+    """
+
     edges: list[Edge]
     unresolved: list[dict[str, str]] = field(default_factory=list)
-    r10: dict[str, object] = field(default_factory=dict)
+    notice: dict[str, object] = field(default_factory=dict)
     merged_rows: int = 0
     duplicate_edges: int = 0
+    conflicts: dict[str, int] = field(default_factory=dict)
 
 
 # ------------------------------------------------------------------ sentences
 
-# Words whose trailing dot is not a sentence end.
+# Words whose trailing dot is not a sentence end even before a capital: titles before a name
+# and labels before a number or a ref ("No. DOR...", "Ref. FIDD..."). Words that also end
+# sentences ("Annex.", "Dept.", "Co.", "Ltd.", "Govt.") are not here: a sentence only ends
+# before a capital, so before a number or a lower-case word they never split anyway.
 _ABBREV = frozenset(
     {
         "no", "nos", "ref", "sr", "rs", "dr", "mr", "mrs", "ms", "shri", "smt", "viz", "vs",
-        "co", "ltd", "pvt", "govt", "dept", "para", "paras", "sec", "cl", "art", "ch",
-        "annex", "fig", "vol", "rev", "st",
+        "pvt", "para", "paras", "sec", "cl", "art", "ch", "fig", "vol", "rev", "st",
     }
 )
 # A paragraph's own number or label: "112.", "1.2", "27A.", "(a).", "iv.", "A."
@@ -340,7 +352,10 @@ class _DocPass:
                 if m is None:
                     continue
                 quote = p.text[a:b]
-                for node in self.names(p, m.end(), b):
+                named = list(self.names(p, m.end(), b))
+                if not named:
+                    self.unresolved("supersedes", p, quote)  # "the regulations cited in para 1"
+                for node in named:
                     self.edge("SUPERSEDES", self.doc.doc_id, node, quote, "supersedes_clause",
                               _effective(self.doc))
 
@@ -354,7 +369,11 @@ class _DocPass:
                 span = _repeal_span(p.text, a, b)
                 if span is None:
                     continue
-                for node in self.names(p, *span):
+                named = list(self.names(p, *span))
+                if not named and _RELATING.search(p.text, a, b) is None:
+                    # names nothing, and is not a "relating to <subject>" repeal clause
+                    self.unresolved("repeals", p, p.text[a:b])
+                for node in named:
                     self.edge("REPEALS", self.doc.doc_id, node, p.text[a:b], "repeals_named",
                               _effective(self.doc))
 
@@ -494,20 +513,24 @@ class _Out:
     def __init__(self) -> None:
         self.edges: dict[str, Edge] = {}
         self.duplicates = 0
+        self.effective_conflicts = 0
         self.unresolved: list[dict[str, str]] = []
 
     def add(self, edge: Edge) -> None:
-        if edge.edge_id in self.edges:
-            self.duplicates += 1
-        else:
+        old = self.edges.get(edge.edge_id)
+        if old is None:
             self.edges[edge.edge_id] = edge
+            return
+        self.duplicates += 1
+        if old.effective != edge.effective:
+            self.effective_conflicts += 1  # the first edge's date wins; counted, not hidden
 
 
-def _r10_sentence(notice: Doc | None) -> tuple[str, int | None]:
+def _notice_sentence(notice: Doc | None) -> tuple[str, int | None]:
     if notice is None:
         return "", None
     for p in notice.paragraphs:
-        m = _R10_SENTENCE.search(p.text)
+        m = NOTICE_SENTENCE.search(p.text)
         if m:
             return m.group(0), int(m.group(1).replace(",", ""))
     return "", None
@@ -518,25 +541,37 @@ def _footnote_for(title: str, footnotes: list[str]) -> str | None:
 
 
 def _withdrawn(lst: ListSnapshot, rows: list[ListingRow], ids: list[str], nodes: Nodes,
-               out: _Out, r10: dict[str, object]) -> None:
+               out: _Out, notice: dict[str, object]) -> None:
+    """One WITHDRAWN_BY edge per row (see inforce.graph.withdrawal).
+
+    A row the notice withdrew is the notice's edge: dated the notice's date, quoting the
+    notice; an "@" row instead takes the date of the list's "@" footnote and quotes the row
+    with the footnote. If that footnote is missing or has no date, the row is reported and
+    gets no edge. Any other row, "@" or not, is the list's own edge, date unknown, quoting
+    the heading and the row.
+    """
     if lst.first_seen is None:
         raise ValueError(f"{lst.list_id}: first_seen is unknown, so edges have no observed")
-    quote_13170 = str(r10["quote"])
+    notice_quote = str(notice["quote"])
     for row, title, nid in zip(rows, lst.row_titles, ids, strict=True):
-        foot = _footnote_for(title, lst.footnotes) if row.deferred else None
-        list_quote = f"{lst.heading}{SEP}{title}" + (f"{SEP}{foot}" if foot else "")
-        if row.source == "wd_dor" and row.date <= R10_DATE:
-            r10["rows"] += 1  # type: ignore[operator]
-            r10["nodes"].add(nid)  # type: ignore[union-attr]
-            src, extractor = R10_NOTICE, "withdrawn_r10"
+        row_quote = f"{lst.heading}{SEP}{title}"
+        if under_notice(lst.list_id, row.date):
+            notice["rows"] += 1  # type: ignore[operator]
+            notice["nodes"].add(nid)  # type: ignore[union-attr]
+            src, extractor = WITHDRAWAL_NOTICE, "withdrawn_notice"
             if row.deferred:
-                effective, ev = R10_DEFERRED, Evidence(lst.list_id, list_quote)
+                foot = _footnote_for(title, lst.footnotes)
+                day = footnote_date(foot) if foot else None
+                if foot is None or day is None:
+                    out.unresolved.append({"kind": "withdrawn_footnote", "doc_id": lst.list_id,
+                                           "para_id": nid, "text": title})
+                    continue
+                effective, ev = day, Evidence(lst.list_id, f"{row_quote}{SEP}{foot}")
             else:
-                effective, ev = R10_DATE, Evidence(R10_NOTICE, quote_13170)
+                effective, ev = WITHDRAWAL_DATE, Evidence(WITHDRAWAL_NOTICE, notice_quote)
         else:
             src, extractor = lst.list_id, "withdrawn_list"
-            effective = R10_DEFERRED if foot else None
-            ev = Evidence(lst.list_id, list_quote)
+            effective, ev = None, Evidence(lst.list_id, row_quote)
         out.add(
             make_edge(
                 "WITHDRAWN_BY", src, nid, effective=effective, observed=lst.first_seen,
@@ -612,19 +647,20 @@ def extract(snap, rows: list[ListingRow]) -> Extraction:
         _DocPass(doc, nodes, out).run()
 
     # 3. list edges
-    quote, stated = _r10_sentence(nodes.docs.get(R10_NOTICE))
-    r10: dict[str, object] = {"quote": quote, "rows": 0, "nodes": set()}
+    quote, stated = _notice_sentence(nodes.docs.get(WITHDRAWAL_NOTICE))
+    notice: dict[str, object] = {"quote": quote, "rows": 0, "nodes": set()}
     for source, srows in grouped.items():
         lst = lists[f"rbi:list:{source}"]
         if source == "md":
             _listing_supersedes(lst, srows, nodes, out)
         else:
-            _withdrawn(lst, srows, ids[source], nodes, out, r10)
+            _withdrawn(lst, srows, ids[source], nodes, out, notice)
 
     snap.stubs = nodes.stub_list()
     snap.lists = sorted(
         (
-            dataclasses.replace(x, rows=[], stub_ids=ids[x.list_id.removeprefix("rbi:list:")])
+            _evidence_form(x, grouped[x.list_id.removeprefix("rbi:list:")],
+                           ids[x.list_id.removeprefix("rbi:list:")])
             if x.list_id.removeprefix("rbi:list:") in ids
             else x
             for x in snap.lists
@@ -636,32 +672,45 @@ def extract(snap, rows: list[ListingRow]) -> Extraction:
         (dataclasses.replace(e, verified=verifier.verify(e).ok) for e in out.edges.values()),
         key=lambda e: e.edge_id,
     )
-    n_rows = int(r10["rows"])  # type: ignore[call-overload]
+    n_rows = int(notice["rows"])  # type: ignore[call-overload]
     return Extraction(
         edges=edges,
         unresolved=out.unresolved,
-        r10={
-            "notice": R10_NOTICE,
-            "cutoff": R10_DATE.isoformat(),
+        notice={
+            "notice": WITHDRAWAL_NOTICE,
+            "cutoff": WITHDRAWAL_DATE.isoformat(),
             "rows": n_rows,
-            "nodes": len(r10["nodes"]),  # type: ignore[arg-type]
+            "nodes": len(notice["nodes"]),  # type: ignore[arg-type]
             "stated": stated,
             "difference": n_rows - stated if stated is not None else None,
         },
         merged_rows=nodes.merged_rows,
         duplicate_edges=out.duplicates,
+        conflicts={"effective": out.effective_conflicts, **nodes.conflicts},
+    )
+
+
+def _evidence_form(lst: ListSnapshot, rows: list[ListingRow], ids: list[str]) -> ListSnapshot:
+    """``lst`` as evidence: the node, date and "[superseded by]" page of each row kept, the
+    parsed rows dropped (each lives on as its stub)."""
+    newer = [f"rbi:md:{r.superseded_by}" if r.superseded and r.superseded_by else None
+             for r in rows]
+    return dataclasses.replace(
+        lst, rows=[], stub_ids=ids, row_dates=[r.date for r in rows],
+        superseded_by=newer if any(newer) else [],
     )
 
 
 def extract_explicit(snap, rows: list[ListingRow]) -> list[Edge]:
-    """The brief's interface: ``extract(snap, rows).edges``."""
+    """Only the edges: ``extract(snap, rows).edges``."""
     return extract(snap, rows).edges
 
 
 def repeal_clauses(snap) -> list[RepealClause]:
     """Repeal clauses that name no document: "the existing Directions, instructions, and
-    guidelines relating to <subject> ... stand repealed". Task 12 reads these; they never
-    become edges here. A clause that names what it repeals is a REPEALS edge instead."""
+    guidelines relating to <subject> ... stand repealed". They are kept for owner review,
+    since what they repeal must be read from the subject; they never become edges here. A
+    clause that names what it repeals is a REPEALS edge instead."""
     out: list[RepealClause] = []
     for doc in sorted(snap.docs, key=lambda d: d.doc_id):
         own = set(doc_ref_keys(doc))

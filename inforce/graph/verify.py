@@ -7,15 +7,22 @@
 2. the evidence:
    - from a document: the document is held and is ``src``'s own text, and the quote,
      normalised, is inside one paragraph, normalised (``textnorm.find_normalized``: both
-     sides are normalised). A quote that crosses a table row's cells must cover whole
-     cells, compared cell by cell, because a row with empty cells (``"a |  | b"``) is not
-     stable under ``normalize``;
-   - from a list (pre-flight S11, H2, H3): the quote is ``"<heading> | <row title>"``
-     (the row title alone for the headless Master Directions listing), compared with
-     ``normalize_ws`` like all listing text. The heading must be the list's heading, the
-     row title must be the title of a row of the list that names ``dst``, and for a stub
-     made from list rows the stub's title must be the title of a row naming it. An "@" row
-     may add ``" | <footnote>"``: a footnote of the list whose mark ends the row title;
+     sides are normalised); inside ``src`` itself when ``src`` is a paragraph. A quote that
+     crosses a table row's cells must cover whole cells, compared cell by cell, because a
+     row with empty cells (``"a |  | b"``) is not stable under ``normalize``. An edge from
+     notice 13170 that quotes the notice must name a Department of Regulation list row
+     dated on or before the notice;
+   - from a list: the quote is ``"<heading> | <row title>"`` (the row title alone for the
+     headless Master Directions listing), compared with ``normalize_ws`` like all listing
+     text. It joins separate pieces of the listing page, so it is shown as its parts
+     (``split_list_quote``), never as one RBI quote. The heading must be the list's
+     heading, the row title must be the title of a row of the list that names ``dst``, and
+     for a stub made from list rows the stub's title must be the title of a row naming it.
+     An "@" row may add ``" | <footnote>"``: a footnote of the list whose mark ends the row
+     title, and then ``effective`` must be the footnote's date. ``src`` must be what the
+     list says acts: the list itself; notice 13170, for a footnoted row dated on or before
+     the notice; or, for a "[superseded by ...]" row of the Master Directions listing, the
+     page it is superseded by;
 3. ``effective``, if set, is not before ``dst``'s issue date (a paragraph's is its
    document's; a stub's is its date, when known).
 """
@@ -25,6 +32,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
+from inforce.graph.withdrawal import (
+    DOR_LIST,
+    WITHDRAWAL_DATE,
+    WITHDRAWAL_NOTICE,
+    footnote_date,
+    under_notice,
+)
 from inforce.ingest.rbi_listings import normalize_ws
 from inforce.models import Doc, Edge, ListSnapshot, Paragraph, Stub
 from inforce.textnorm import find_normalized, normalize
@@ -39,8 +53,8 @@ class VerifyResult:
 
 
 def split_list_quote(quote: str, heading: str | None) -> tuple[str | None, str, str | None]:
-    """``(heading, row title, footnote)`` of a list quote, for display (S11): the UI shows
-    the heading and the row apart, never the joined string as one RBI quote."""
+    """``(heading, row title, footnote)`` of a list quote, for display: the UI shows the
+    heading and the row apart, never the joined string as one RBI quote."""
     rest = quote
     if heading is not None and quote.startswith(heading + SEP):
         rest = quote[len(heading) + len(SEP) :]
@@ -102,11 +116,15 @@ class Verifier:
             reasons.append(f"dst {edge.dst} is not a known document, paragraph, stub or list")
         ev = edge.evidence
         if ev.doc_id in self.lists:
-            reasons.extend(self._list_quote(edge, self.lists[ev.doc_id], dst))
+            reasons.extend(self._list_quote(edge, self.lists[ev.doc_id], src, dst))
         elif ev.doc_id in self.docs:
             if src is not None and self.doc_of(src) != ev.doc_id:
                 reasons.append(f"evidence {ev.doc_id} is not the text of src {edge.src}")
-            reasons.extend(self._doc_quote(ev.quote, self.docs[ev.doc_id]))
+            para = self.paras.get(src) if src is not None else None
+            reasons.extend(self._doc_quote(ev.quote, self.docs[ev.doc_id], para))
+            if (edge.type == "WITHDRAWN_BY" and src is not None and dst is not None
+                    and src == self.node(WITHDRAWAL_NOTICE)):
+                reasons.extend(self._withdrawn_by_notice(dst))
         else:
             reasons.append(f"evidence {ev.doc_id} is not a held document or list")
         if edge.effective is not None and dst is not None:
@@ -123,17 +141,31 @@ class Verifier:
             out = self._norm[doc.doc_id] = [normalize(p.text) for p in doc.paragraphs]
         return out
 
-    def _doc_quote(self, quote: str, doc: Doc) -> list[str]:
+    def _doc_quote(self, quote: str, doc: Doc, only: Paragraph | None = None) -> list[str]:
+        """The quote must be inside one paragraph of ``doc``; inside ``only``, if given."""
         needle = normalize(quote)
         if not needle:
             return ["quote is empty"]
         for p, hay in zip(doc.paragraphs, self._normalised(doc), strict=True):
+            if only is not None and p.para_id != only.para_id:
+                continue
             if needle not in hay or not find_normalized(quote, p.text):
                 continue
             if p.kind == "table_row" and "|" in needle and not _whole_cells(needle, p.cells):
                 continue
             return []
+        if only is not None:
+            return [f"quote is not in src paragraph {only.para_id}"]
         return [f"quote is not in any one paragraph of {doc.doc_id}"]
+
+    def _withdrawn_by_notice(self, dst: str) -> list[str]:
+        """The notice withdrew only Department of Regulation rows dated on or before it."""
+        lst = self.lists.get(DOR_LIST)
+        rows = zip(lst.stub_ids, lst.row_dates, strict=False) if lst is not None else []
+        if not any(self.node(sid) == dst and under_notice(DOR_LIST, day) for sid, day in rows):
+            cutoff = WITHDRAWAL_DATE.isoformat()
+            return [f"dst {dst} is not a row of {DOR_LIST} dated on or before {cutoff}"]
+        return []
 
     def _row_index(self, lst: ListSnapshot) -> dict[str, list[int]]:
         idx = self._rows.get(lst.list_id)
@@ -159,7 +191,8 @@ class Verifier:
             self._titles = titles
         return self._titles
 
-    def _list_quote(self, edge: Edge, lst: ListSnapshot, dst: str | None) -> list[str]:
+    def _list_quote(self, edge: Edge, lst: ListSnapshot, src: str | None,
+                    dst: str | None) -> list[str]:
         quote = normalize_ws(edge.evidence.quote)
         rest = quote
         if lst.heading is not None:
@@ -183,13 +216,38 @@ class Verifier:
             return [f"{lst.list_id} records no node for its rows"]
         if dst is None:
             return []  # already reported
-        if not any(self.node(lst.stub_ids[i]) == dst for i in rows if i < len(lst.stub_ids)):
+        hits = [i for i in rows if i < len(lst.stub_ids) and self.node(lst.stub_ids[i]) == dst]
+        if not hits:
             return [f"the quoted row of {lst.list_id} does not name dst {edge.dst}"]
         stub = self.stubs.get(dst)
         made_from_rows = stub is not None and stub.source.startswith("wd_")
         if made_from_rows and normalize_ws(stub.title) not in self._listed_titles().get(dst, ()):
             return [f"stub title of {dst} is not the title of a row naming it"]
-        return []
+        reasons = []
+        if foot is not None:
+            day = footnote_date(foot)
+            if day is None:
+                reasons.append(f"footnote {foot!r} gives no date")
+            elif edge.effective != day:
+                reasons.append(f"effective {edge.effective} is not the footnote's date {day}")
+        if src is None:
+            return reasons  # already reported
+        if src == self.node(WITHDRAWAL_NOTICE):
+            if foot is None:
+                reasons.append("an edge from the notice that quotes a list must quote "
+                               + "the list's footnote")
+            dates = [lst.row_dates[i] for i in hits if i < len(lst.row_dates)]
+            if not any(under_notice(lst.list_id, d) for d in dates):
+                reasons.append(f"the quoted row is not a row of {DOR_LIST} dated on or before "
+                               f"{WITHDRAWAL_DATE.isoformat()}")
+        elif lst.list_id == "rbi:list:md":
+            newer = {self.node(lst.superseded_by[i]) for i in hits
+                     if i < len(lst.superseded_by) and lst.superseded_by[i]}
+            if src not in newer:
+                reasons.append(f"src {edge.src} is not the page the quoted row is superseded by")
+        elif src != lst.list_id:
+            reasons.append(f"src {edge.src} is neither {lst.list_id} nor the notice")
+        return reasons
 
 
 def _whole_cells(needle: str, cells: list[str]) -> bool:

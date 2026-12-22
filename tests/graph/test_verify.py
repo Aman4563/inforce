@@ -118,7 +118,8 @@ def test_verify_list_quote_needs_the_stub_title():
 
 
 def test_split_list_quote():
-    # S11: list evidence is shown as its parts, never as one RBI quote.
+    # A list quote joins separate pieces of the listing page: it is shown as its parts,
+    # never as one RBI quote.
     q = f"{DOR} | Some circular title@ | @-circulars shall be repealed with effect from x"
     assert split_list_quote(q, DOR) == (
         DOR, "Some circular title@", "@-circulars shall be repealed with effect from x"
@@ -142,7 +143,8 @@ def test_verify_row_quote_cell_by_cell():
     )
     v = Verifier(snap)
     assert v.verify(base).ok  # "(iii) | Investments | " with its empty last cell
-    assert v.verify(with_quote(base, empty_first.text)).ok  # " | (a) | ..." empty first cell
+    first = dataclasses.replace(base, src=empty_first.para_id)  # a paragraph quotes itself
+    assert v.verify(with_quote(first, empty_first.text)).ok  # " | (a) | ..." empty first cell
     assert v.verify(with_quote(base, "(iii) | Investments")).ok  # whole cells
     assert v.verify(with_quote(base, "Investments")).ok  # inside one cell
     assert not v.verify(with_quote(base, "(iii) | Invest")).ok  # cuts a cell
@@ -161,3 +163,78 @@ def test_edges_verify_after_read_back(tmp_path):
     v = Verifier(again)
     failed = [(e.edge_id, v.verify(e).reasons) for e in again.edges if not v.verify(e).ok]
     assert failed == []
+
+
+# ------------------------------------------------------------------ list evidence binds src
+
+
+def test_footnote_fixes_effective():
+    snap, edges = build("n13170")
+    (at,) = by(edges, dst="rbi:nt:12407")
+    v = Verifier(snap)
+    assert v.verify(at).ok
+    early = dataclasses.replace(at, effective=date(2025, 11, 28))  # not the footnote's date
+    assert any("footnote" in r for r in v.verify(early).reasons)
+    undated = dataclasses.replace(at, effective=None)
+    assert not v.verify(undated).ok
+
+
+def test_notice_edge_from_a_list_needs_the_footnote():
+    snap, edges = build("n13170")
+    (at,) = by(edges, dst="rbi:nt:12407")
+    no_foot = with_quote(at, at.evidence.quote.rsplit(" | ", 1)[0])
+    result = Verifier(snap).verify(no_foot)
+    assert not result.ok and any("footnote" in r for r in result.reasons)
+
+
+def test_list_edge_src_must_be_the_list():
+    snap, edges = build("n13170", "md12951")
+    (row1,) = by(edges, dst="rbi:nt:13297")  # February 13, 2026: after the notice
+    v = Verifier(snap)
+    other = dataclasses.replace(row1, src="rbi:md:12951")
+    assert any("src" in r for r in v.verify(other).reasons)
+    as_notice = dataclasses.replace(row1, src="rbi:nt:13170")
+    assert not v.verify(as_notice).ok
+
+
+def test_listing_supersedes_src_must_be_the_newer_page():
+    snap, _ = build("md12799", "md12951")
+    md = next(x for x in snap.lists if x.list_id == "rbi:list:md")
+    i = next(i for i, t in enumerate(md.row_titles) if "superseded by" in t)
+    base = make_edge(
+        "SUPERSEDES", "rbi:md:12799", md.stub_ids[i], effective=None, observed=LISTED_ON,
+        provenance="explicit", evidence=Evidence("rbi:list:md", md.row_titles[i]),
+        extractor="test",
+    )
+    v = Verifier(snap)
+    assert v.verify(base).ok, v.verify(base).reasons
+    wrong = dataclasses.replace(base, src="rbi:md:12951")
+    assert any("superseded by" in r for r in v.verify(wrong).reasons)
+
+
+# ------------------------------------------------------------------ document evidence binds src
+
+
+def test_paragraph_src_quotes_its_own_paragraph():
+    snap, edges = build("md12965", lists=False)
+    md = snap.doc("rbi:md:12965")
+    p69 = numbered(md, "69")
+    heading = next(p for p in md.paragraphs if p.text.startswith("A. Repeal"))
+    (ref,) = by(edges, type="REFERS_TO", src=p69.para_id)
+    v = Verifier(snap)
+    assert v.verify(ref).ok
+    moved = dataclasses.replace(ref, src=heading.para_id)  # para 69's words, heading's src
+    assert any("paragraph" in r for r in v.verify(moved).reasons)
+
+
+def test_notice_edge_needs_a_dated_dor_row():
+    snap, edges = build("n13170", "md12951")
+    (dl,) = by(edges, dst="rbi:nt:12848")
+    v = Verifier(snap)
+    assert v.verify(dl).ok
+    # held, but on no withdrawn list
+    unlisted = dataclasses.replace(dl, dst="rbi:md:12951")
+    assert any("rbi:list:wd_dor" in r for r in v.verify(unlisted).reasons)
+    # on the DoR list, but dated after the notice (February 13, 2026)
+    later = dataclasses.replace(dl, dst="rbi:nt:13297", effective=None)
+    assert any("rbi:list:wd_dor" in r for r in v.verify(later).reasons)

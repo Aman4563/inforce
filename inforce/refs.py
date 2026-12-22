@@ -13,29 +13,40 @@ from __future__ import annotations
 
 import re
 
+from inforce.textnorm import WHITESPACE
+
+# Whitespace is textnorm's explicit set of code points (the Unicode White_Space property),
+# not Python's ``\s``, so a port matches it exactly. Inside a ref only one ASCII space
+# ever joins two tokens; ``_W`` is for the stray spaces around a slash or a hyphen.
+_W = "[" + "".join(f"\\u{ord(c):04x}" for c in WHITESPACE) + "]"
+
 RBI_REF = re.compile(r"(?<![\w/])RBI/(?:[A-Z]+/)?\d{4}-\d{2,4}/\d+(?!\d)")
 # The end of a department ref: "/<file code>/<year>", with the stray spaces and dots RBI
 # sometimes leaves around a slash ("No.11 /04.09.001", "S725/ 04.09.001", "BC.4./21.06"),
 # and a file code's letter suffix ("03.05.28(B)", "03.05.28-A").
 _DEPT_TAIL = re.compile(
-    r"\.?\s?/\s?\d{2}[.-]\d{2}[.-]\d{2,3}(?:[.-]\d{2,3})?(?:\([A-Z]\)|-[A-Z])?"
-    r"\s?/\s?(?:19|20)\d{2}-\d{2,4}(?![\d])"
+    rf"\.?{_W}?/{_W}?\d{{2}}[.-]\d{{2}}[.-]\d{{2,3}}(?:[.-]\d{{2,3}})?(?:\([A-Z]\)|-[A-Z])?"
+    rf"{_W}?/{_W}?(?:19|20)\d{{2}}-{_W}?\d{{2,4}}(?![\d])"
 )
 # "No." before a department code ("Notification No.DOR.MRG.77/...") is not part of the ref.
 _LEADING_NO = re.compile(r"[Nn][Oo]\.(?=[A-Za-z])")
 # "No." opening the serial ("DBOD No.BP.BC.19", "CC No.340"): a space may join the code
 # before it, and a ref that would start here has lost its code.
 _SERIAL_NO = re.compile(r"[Nn][Oo][.:]")
-_BARE_SERIAL = re.compile(r"[Nn][Oo][.:]?\s?\d")
+_BARE_SERIAL = re.compile(r"[Nn][Oo][.:]? ?\d")
+# "No. " (with one space) before the serial: "DPSS.CO.OSD. No. 1381/..."
+_NO_SPACE = re.compile(r"[Nn][Oo][.:] $")
 
 
 def _code(token: str) -> bool:
     """An upper-case department code token: "DBOD", "CC", "DNBS(PD)CC", "(PCB)CIR"."""
     return any(ch.isalpha() for ch in token) and not any(ch.islower() for ch in token)
+
+
 # Characters of one token of a department ref's prefix ("DoR(NBFC)", "No:9", "(PD-MGC)C").
 _TOKEN = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789()-:&")
 _SEPARATORS = "./"
-_WS = re.compile(r"\s+")
+_WS = re.compile(f"{_W}+")
 _LONG_YEAR = re.compile(r"(?<![\d.])((?:19|20)\d{2})-(?:19|20)(\d{2})(?![\d.])")
 
 
@@ -46,9 +57,9 @@ def canonical_ref(s: str) -> str:
 
     ``FIDD.CO. Plan.BC.5/04.09.01/2020-21`` -> ``FIDD.CO.PLAN.BC.5/04.09.01/2020-21``;
     ``dor.str.rec.258/21-04-177/2026-2027.`` -> ``DOR.STR.REC.258/21.04.177/2026-27``.
-    The brief names the file code "the segment between the first and second /"; that is the
-    same segment in the usual three-segment ref, and the segment before the year is the one
-    that is right for refs with a slash in their prefix (``DoS.CO.PPG/SEC.13/11.01.005/...``).
+    In the usual three-segment ref the file code is also the segment between the first and
+    second "/"; in a ref with a slash in its prefix (``DoS.CO.PPG/SEC.13/11.01.005/...``)
+    only the segment before the year is a file code.
     """
     c = _WS.sub("", s).upper().rstrip(".")
     if not c.startswith("RBI/"):
@@ -100,6 +111,9 @@ def _prefix_start(text: str, end: int) -> int | None:
         if c != " " or start < 2:
             break
         before = text[start - 2]
+        if text[start].isdigit() and _NO_SPACE.search(text, max(0, start - 4), start):
+            start -= 4  # "No. 1381": the serial's "No." and one space
+            continue
         if _SERIAL_NO.match(text, start):
             k = start - 2 if before == "." else start - 1  # "CC No." or "CC. No."
             t = _token_start(text, k)
