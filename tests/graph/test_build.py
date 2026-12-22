@@ -8,18 +8,19 @@ import shutil
 from datetime import date
 from pathlib import Path
 
-from graph_fixtures import ALL, FIX, LISTED_ON, fixture_lists, parse, rows_of
+from graph_fixtures import ALL, FIX, LISTED_ON, carried_forward, fixture_lists, parse, rows_of
 from typer.testing import CliRunner
 
 from inforce.cli import app
 from inforce.graph import build_graph
-from inforce.graph.edges import make_edge
+from inforce.graph.edges import edge_id, make_edge
 from inforce.graph.extract import repeal_clauses
 from inforce.ingest.lock import Lock
 from inforce.models import Edge, Evidence, LockEntry
 from inforce.store import Snapshot, write_snapshot
 
 LISTINGS = {"rbi:list:wd": "withdrawn.html", "rbi:list:md": "md_list.html"}
+PSL_REF = "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21"
 
 
 def workspace(tmp_path: Path, names=ALL, listings=LISTINGS) -> dict[str, str]:
@@ -136,14 +137,16 @@ def test_carried_edges_are_verified_again():
     snap, rows = fresh()
     first = build_graph(snap, rows, previous=[])
     absent = make_edge(
-        "SUPERSEDES", "rbi:md:12957", "rbi:nt:12848", effective=None, observed=LISTED_ON,
+        "SUPERSEDES", "rbi:md:12957", "rbi:nt:12848", effective=date(2025, 11, 28),
+        observed=LISTED_ON,
         provenance="inferred", evidence=Evidence("rbi:md:12957", "Not a sentence of md12957."),
         extractor="owner", review="confirmed", verified=True,
     )
-    e0 = first.edges[0]
-    rejected = dataclasses.replace(
-        e0, review="rejected", verified=True,
-        evidence=Evidence(e0.evidence.doc_id, "not there either"),
+    rejected = make_edge(  # an edge the extractors do not make, so nothing refreshes it
+        "REPEALS", "rbi:md:12957", "rbi:nt:12848", effective=date(2025, 11, 28),
+        observed=LISTED_ON, provenance="explicit",
+        evidence=Evidence("rbi:md:12957", "not there either"), extractor="owner",
+        review="rejected", verified=True,
     )
     snap2, rows2 = fresh()
     again = build_graph(snap2, rows2, previous=[*first.edges, absent, rejected])
@@ -159,7 +162,9 @@ def test_carried_edge_with_a_lost_end_is_reported():
     snap, rows = fresh()
     first = build_graph(snap, rows, previous=[])
     e0 = first.edges[0]
-    stale = dataclasses.replace(e0, review="confirmed", dst="rbi:ref:GONE/01.01.001/2020-21")
+    gone = "rbi:ref:GONE/01.01.001/2020-21"
+    stale = dataclasses.replace(e0, review="confirmed", dst=gone,
+                                edge_id=edge_id(e0.type, e0.src, gone, e0.audience))
     snap2, rows2 = fresh()
     again = build_graph(snap2, rows2, previous=[stale])
     assert again.report["carried_unresolved"] == [{
@@ -170,25 +175,57 @@ def test_carried_edge_with_a_lost_end_is_reported():
     assert f["carried"] is True
 
 
-def test_reviewed_edge_whose_date_the_evidence_changed_fails():
-    # A reviewed listing SUPERSEDES edge made while the newer page was not held is undated;
-    # once the page is held its date is known. The review is kept, never rewritten, so the
-    # edge fails, marked carried, until it is reviewed again.
+def test_reviewed_edge_whose_date_the_evidence_changed_is_refreshed():
+    # A reviewed listing SUPERSEDES edge made while the newer page was not held is undated.
+    # Once md12799 is held, the build makes the same relation from its own "shall supersede"
+    # sentence, dated, and naming the older Direction by its ref stub (the listing's page is
+    # now that stub's alias). The carried edge takes that edge's id, ends and evidence, and a
+    # confirmed review goes back to "proposed": it verifies and waits to be reviewed again.
     parsed = fixture_lists()
     first = build_graph(Snapshot(docs=[], lists=parsed), rows_of(parsed), previous=[])
     (sup,) = [e for e in first.edges if e.type == "SUPERSEDES" and e.src == "rbi:md:12799"]
-    assert sup.effective is None and sup.verified
-    confirmed = dataclasses.replace(sup, review="confirmed")
+    assert sup.effective is None and sup.verified and sup.dst == "rbi:md:11959"
+    for review, after in (("confirmed", "proposed"), ("rejected", "rejected")):
+        reviewed = dataclasses.replace(sup, review=review)
+        parsed2 = fixture_lists()
+        again = build_graph(Snapshot(docs=[parse("md12799")], lists=parsed2),
+                            rows_of(parsed2), previous=[reviewed])
+        (kept,) = [e for e in again.edges if e.type == "SUPERSEDES" and e.src == sup.src]
+        assert (kept.review, kept.effective, kept.verified) == (after, date(2025, 4, 1), True)
+        assert (kept.dst, kept.extractor) == (PSL_REF, "supersedes_clause")
+        assert kept.evidence.doc_id == "rbi:md:12799"
+        assert [f for f in again.failed if f["carried"]] == []  # (the notice is not held)
+        assert again.report["refreshed"] == [{
+            "edge_id": sup.edge_id, "replaced_by": kept.edge_id,
+            "fields": ["dst", "effective", "observed", "evidence", "extractor"],
+            "review_before": review, "review_after": after,
+        }]
+
+
+def test_refresh_keeps_the_review_when_only_observed_moves():
+    parsed = fixture_lists()
+    first = build_graph(Snapshot(docs=[], lists=parsed), rows_of(parsed), previous=[])
+    e0 = next(e for e in first.edges if e.type == "WITHDRAWN_BY" and e.effective is None)
+    old = dataclasses.replace(e0, review="confirmed", observed=date(2026, 1, 1))
     parsed2 = fixture_lists()
-    again = build_graph(Snapshot(docs=[parse("md12799")], lists=parsed2), rows_of(parsed2),
-                        previous=[confirmed])
-    (kept,) = [e for e in again.edges if e.edge_id == sup.edge_id]
-    assert (kept.review, kept.effective, kept.verified) == ("confirmed", None, False)
-    (f,) = [f for f in again.failed if f["edge_id"] == sup.edge_id]
-    assert f["carried"] is True
-    assert f["reasons"] == [
-        "effective None is not 2025-04-01, the date of the page the row is superseded by"
-    ]
+    again = build_graph(Snapshot(docs=[], lists=parsed2), rows_of(parsed2), previous=[old])
+    (kept,) = [e for e in again.edges if e.edge_id == e0.edge_id]
+    assert (kept.review, kept.observed) == ("confirmed", e0.observed)
+    assert again.report["refreshed"] == [{
+        "edge_id": e0.edge_id, "replaced_by": None, "fields": ["observed"],
+        "review_before": "confirmed", "review_after": "confirmed",
+    }]
+
+
+def test_refresh_dates_an_inferred_edge_from_its_source_document():
+    snap, _ = fresh()
+    confirmed = carried_forward(snap, "confirmed", "sbr")
+    stale = dataclasses.replace(confirmed, effective=date(2026, 1, 1))
+    snap2, rows2 = fresh()
+    again = build_graph(snap2, rows2, previous=[stale])
+    (kept,) = [e for e in again.edges if e.edge_id == stale.edge_id]
+    assert (kept.effective, kept.review, kept.verified) == (date(2025, 11, 28), "proposed", True)
+    assert again.report["refreshed"][0]["fields"] == ["effective"]
 
 
 def test_build_is_deterministic(tmp_path):

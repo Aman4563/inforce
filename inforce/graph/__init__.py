@@ -5,7 +5,15 @@ and the in-force calculator (inforce.graph.status).
 ``stubs.jsonl``, ``lists.jsonl`` and ``edges.jsonl`` (inforce.store.write_graph). It
 regenerates only the edges the extractors own. An edge that is ``inferred`` or carries a
 review (``review != "none"``) holds the owner's work, so a rebuild carries it over with its
-review and provenance as they were; only ``verified`` is recomputed, as for every edge.
+review and provenance as they were; ``verified`` is recomputed, as for every edge.
+
+What a carried edge derives from its evidence is refreshed (``refresh``): if the extractors
+still make the edge (with its id, or of its type between the same nodes), it takes their
+id, ends, ``effective``, ``observed``, ``evidence``, ``extractor`` and ``provenance``; an
+inferred edge takes its source document's effective date, else its issue date. When an
+end, the date or the evidence a review judged has changed, a confirmed edge goes back to
+``proposed``, to be reviewed again; a rejected one stays rejected. The build report lists
+every refreshed edge.
 """
 
 from __future__ import annotations
@@ -79,18 +87,69 @@ def carried_over(edges: list[Edge]) -> list[Edge]:
     return [e for e in edges if e.provenance == "inferred" or e.review != "none"]
 
 
+_DERIVED = ("effective", "observed", "evidence", "extractor", "provenance")
+_JUDGED = ("src", "dst", "effective", "evidence")  # what a review looked at
+
+
+def refresh(carried: list[Edge], fresh: list[Edge], snap) -> tuple[list[Edge], list[dict]]:
+    """``carried`` with what they derive from their evidence brought up to date (see the
+    module docstring), and a record of each edge that changed.
+
+    A carried edge that is not inferred is matched to the fresh edge with its id, else to
+    the fresh edge of its type between the same nodes (an end named by an alias, such as a
+    page the build now knows by its ref stub, is the same node); it then takes that edge's
+    id, ends and derived fields. A record holds the old ``edge_id``, ``replaced_by`` (the
+    new id, or None), the changed ``fields``, and the review before and after.
+    """
+    v = Verifier(snap)
+
+    def ends(e: Edge) -> tuple:
+        return (e.type, v.node(e.src) or e.src, v.node(e.dst) or e.dst, e.audience)
+
+    by_id = {e.edge_id: e for e in fresh}
+    by_ends: dict[tuple, Edge] = {}
+    for e in fresh:
+        by_ends.setdefault(ends(e), e)
+    taken = {e.edge_id for e in carried}
+    out, changed = [], []
+    for e in carried:
+        new = e
+        if e.provenance == "inferred":
+            doc = v.docs.get(v.doc_of(e.src))
+            if doc is not None and e.effective != (doc.effective or doc.issued):
+                new = dataclasses.replace(e, effective=doc.effective or doc.issued)
+        else:
+            f = by_id.get(e.edge_id) or by_ends.get(ends(e))
+            if f is not None and (f.edge_id == e.edge_id or f.edge_id not in taken):
+                new = dataclasses.replace(e, edge_id=f.edge_id, src=f.src, dst=f.dst,
+                                          **{k: getattr(f, k) for k in _DERIVED})
+                taken.add(f.edge_id)
+        fields = [k for k in ("src", "dst", *_DERIVED) if getattr(new, k) != getattr(e, k)]
+        if fields:
+            if e.review == "confirmed" and any(k in _JUDGED for k in fields):
+                new = dataclasses.replace(new, review="proposed")
+            changed.append({
+                "edge_id": e.edge_id,
+                "replaced_by": new.edge_id if new.edge_id != e.edge_id else None,
+                "fields": fields, "review_before": e.review, "review_after": new.review,
+            })
+        out.append(new)
+    return out, changed
+
+
 def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResult:
     """Extract and verify the graph of ``snap`` (whose ``lists`` hold the parsed lists),
     carry over ``previous`` reviewed and inferred edges, and report.
 
     Sets ``snap.stubs`` and ``snap.lists``; the caller writes them with the edges. Every
-    edge's ``verified`` is recomputed. An edge fails if it is not inferred, not rejected by a
-    review, and does not verify; a failed edge says whether it was carried over. Carried
-    edges whose src or dst no longer resolves are listed in ``carried_unresolved``.
+    edge's ``verified`` is recomputed, after carried edges are refreshed (``refresh``; listed
+    in ``refreshed``). An edge fails if it is not inferred, not rejected by a review, and
+    does not verify; a failed edge says whether it was carried over. Carried edges whose src
+    or dst no longer resolves are listed in ``carried_unresolved``.
     """
     snap.stubs = []
     result = extract(snap, rows)
-    carried = carried_over(previous)
+    carried, refreshed = refresh(carried_over(previous), result.edges, snap)
     keep = {e.edge_id for e in carried}
     verifier = Verifier(snap)
     checks = {}
@@ -130,6 +189,7 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
         "unresolved": result.unresolved,
         "carried": len(carried),
         "carried_unresolved": lost,
+        "refreshed": refreshed,
         "stubs": {
             "total": len(snap.stubs),
             "by_source": dict(sorted(Counter(s.source for s in snap.stubs).items())),
