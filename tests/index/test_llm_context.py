@@ -7,7 +7,7 @@ import json
 import re
 
 import pytest
-from index_fixtures import golden, golden_chunks, golden_docs
+from index_fixtures import golden, golden_chunks, golden_docs, issuing_notice
 from typer.testing import CliRunner
 
 from inforce.cli import app
@@ -83,9 +83,9 @@ def test_rows(tmp_path, tok):
         "model": "m-1", "cli_version": "9.9.9 (test)", "date": RUN_DATE,
         "prompt_version": PROMPT_VERSION}
     assert res.failed == {}
-    assert res.counts == {"documents": 6, "chunks": 12, "written": 12, "failed": 0,
+    assert res.counts == {"documents": 6, "chunks": 11, "written": 11, "failed": 0,
                           "cost_usd": 3.0}
-    assert read_contexts(path)["rbi:nt:13755#0002"] == "Context for rbi:nt:13755#0002."
+    assert read_contexts(path)["rbi:md:12957#0002"] == "Context for rbi:md:12957#0002."
 
 
 def test_each_call_is_one_document_and_at_most_25_chunks(tmp_path, tok):
@@ -93,7 +93,7 @@ def test_each_call_is_one_document_and_at_most_25_chunks(tmp_path, tok):
     fake = Fake()
     n = len(chunk_doc(long, tok))
     assert n > 25
-    run(tmp_path, tok, fake, docs=[long, golden("rbi:nt:13755")])
+    run(tmp_path, tok, fake, docs=[long, golden("rbi:md:12957")])
     sizes = []
     for p in fake.prompts:
         (document,), chunks = blocks(p)
@@ -118,22 +118,22 @@ def test_a_rerun_is_answered_from_the_cache_until_the_document_changes(tmp_path,
 
 @pytest.mark.parametrize("bad", ["", "  ", None, 7, "x" * (MAX_CHARS + 1)])
 def test_an_unusable_answer_is_asked_once_more_then_reported(tmp_path, tok, bad):
-    target = "rbi:nt:13755#0002"
+    target = "rbi:md:12957#0002"
     fake = Fake(lambda it: bad if it["id"] == target else "Fine.")
-    res = run(tmp_path, tok, fake, docs=[golden("rbi:nt:13755")])
+    res = run(tmp_path, tok, fake, docs=[golden("rbi:md:12957")])
     assert len(fake.prompts) == 2
     assert [c["id"] for c in blocks(fake.prompts[1])[1]] == [target]
     assert list(res.failed) == [target]
-    assert set(read_contexts(tmp_path / "snap" / CONTEXT_FILE)) == {"rbi:nt:13755#0001"}
+    assert set(read_contexts(tmp_path / "snap" / CONTEXT_FILE)) == {"rbi:md:12957#0001"}
 
 
 def test_a_second_answer_can_repair_the_first(tmp_path, tok):
     answers = iter(["", " Now \n fine. "])
     fake = Fake(lambda it: next(answers) if it["id"].endswith("2") else "Fine.")
-    res = run(tmp_path, tok, fake, docs=[golden("rbi:nt:13755")])
+    res = run(tmp_path, tok, fake, docs=[golden("rbi:md:12957")])
     assert res.failed == {}
     got = read_contexts(tmp_path / "snap" / CONTEXT_FILE)
-    assert got["rbi:nt:13755#0002"] == "Now fine."
+    assert got["rbi:md:12957#0002"] == "Now fine."
 
 
 def test_a_failed_run_keeps_the_old_file(tmp_path, tok):
@@ -174,7 +174,7 @@ def test_llm_context_never_in_text(tmp_path, tok):
 
 
 def test_pages_with_no_rule_are_not_sent(tmp_path, tok):
-    doc = golden("rbi:nt:13755")
+    doc = issuing_notice()
     stub = dataclasses.replace(doc, doc_id="rbi:nt:12550", paragraphs=[doc.paragraphs[i] for i in (0, 1, 2, 4)])
     fake = Fake()
     run(tmp_path, tok, fake, docs=[stub, doc])
@@ -184,7 +184,7 @@ def test_pages_with_no_rule_are_not_sent(tmp_path, tok):
 def test_plan_counts_the_calls_without_a_model(tok):
     got = plan(Snapshot(docs=list(golden_docs())), tok)
     assert got["documents"] == 6
-    assert got["chunks"] == 12
+    assert got["chunks"] == 11
     assert got["calls"] == 6
     assert got["input_tokens_estimate"] > sum(c.tokens for c in golden_chunks())
 
@@ -224,7 +224,7 @@ def test_cli_unconfigured_backend(tmp_path, monkeypatch):
 
 
 def test_generate_loads_the_pinned_tokenizer_itself(tmp_path):
-    res = generate(Snapshot(docs=[golden("rbi:nt:13755")]), backend="claude",
+    res = generate(Snapshot(docs=[golden("rbi:md:12957")]), backend="claude",
                    out_dir=tmp_path / "snap", cache_dir=tmp_path / "cache", runner=Fake(),
                    config=CONFIG, run_date=RUN_DATE)
     assert res.counts["written"] == 2

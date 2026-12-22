@@ -77,7 +77,7 @@ def test_amends_never_goes_by_parent_ids():
 
 def test_amends_without_para_clause_targets_the_parent():
     n13755 = parse("n13755")
-    cut = dataclasses.replace(n13755, paragraphs=n13755.paragraphs[:7])  # up to para 4
+    cut = dataclasses.replace(n13755, paragraphs=n13755.paragraphs[:6])  # up to para 4
     _, edges = build("md12951", lists=False, docs=[cut])
     amends = by(edges, type="AMENDS")
     assert [e.dst for e in amends] == ["rbi:md:12951"]
@@ -111,20 +111,36 @@ def test_amends_unclosed_quote_is_reported():
     # ("(2) Para 27 shall be ...") ends the quote, and the lost quote is reported.
     n13755, md = parse("n13755"), parse("md12951")
     whole = by(build("md12951", "n13755", lists=False)[1], type="AMENDS")
-    result = extract(Snapshot(docs=[_unclose(n13755, 'investor."'), md]), [])
+    result = extract(Snapshot(docs=[_unclose(n13755, 'complied with."'), md]), [])
     assert sorted(e.dst for e in result.edges if e.type == "AMENDS") == sorted(
         e.dst for e in whole
     )
     (u,) = [u for u in result.unresolved if u["kind"] == "amends_quote"]
     assert u["para_id"] == n13755.paragraphs[8].para_id  # where the quote opened
-    assert u["text"].startswith('"26. The issuance')
+    assert u["text"].startswith('"27. With respect')
+
+
+def test_amends_quote_over_several_paragraphs_is_one_quote():
+    """The new text may run on: its quote opens in one paragraph and closes two later. The two
+    added here are made up."""
+    n13755, md = parse("n13755"), parse("md12951")
+    paras = _unclose(n13755, 'complied with."').paragraphs
+    more = [dataclasses.replace(paras[8], text=t) for t in (
+        "Provided that paragraph 26 shall be deleted.", 'Explanation: None is needed."')]
+    longer = dataclasses.replace(n13755, paragraphs=[
+        dataclasses.replace(p, para_id=f"rbi:nt:13755/{n:04d}", ordinal=n)
+        for n, p in enumerate([*paras[:9], *more, *paras[9:]], 1)])
+    short, long = (extract(Snapshot(docs=[d, md]), []) for d in (n13755, longer))
+    assert [(e.dst, e.evidence.quote) for e in long.edges] == [
+        (e.dst, e.evidence.quote) for e in short.edges]
+    assert not [u for u in long.unresolved if u["kind"] == "amends_quote"]
 
 
 def test_amends_quote_open_at_the_end_is_reported():
     n13755 = parse("n13755")
     result = extract(Snapshot(docs=[_unclose(n13755, 'above."'), parse("md12951")]), [])
     (u,) = [u for u in result.unresolved if u["kind"] == "amends_quote"]
-    assert u["para_id"] == n13755.paragraphs[14].para_id
+    assert u["para_id"] == n13755.paragraphs[10].para_id
     assert u["text"].startswith('"27A.')
 
 

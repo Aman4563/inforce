@@ -323,7 +323,7 @@ def test_list_markers_are_not_invented():
 
 def test_quoted_substitution_has_no_number():
     doc = parse("n13755")
-    quoted = [p for p in doc.paragraphs if p.text.startswith('"26.')]
+    quoted = [p for p in doc.paragraphs if p.text.startswith('"27.')]
     assert len(quoted) == 1 and quoted[0].number is None
 
 

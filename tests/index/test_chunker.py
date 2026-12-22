@@ -374,9 +374,9 @@ def test_breadcrumb_format():
     assert n13755.version_date == n13755.issued
     assert breadcrumb(n13755, _chunk(n13755, [1, 2])) == f"{n13755.title} | issued 23 Nov 2026"
     # numbers mix styles (and repeat across a document): the first and last numbered
-    # paragraphs of 2, 3, 4, (1) and an unnumbered one are 2 and (1)
+    # paragraphs of 3, 4, (1), (2) and an unnumbered one are 3 and (2)
     assert breadcrumb(n13755, _chunk(n13755, [5, 6, 7, 8, 9])) == (
-        f"{n13755.title} › para 2–(1) | issued 23 Nov 2026"
+        f"{n13755.title} › para 3–(2) | issued 23 Nov 2026"
     )
 
 
