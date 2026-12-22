@@ -21,6 +21,13 @@ jobs:
           key: models-${{ hashFiles('models.lock.json') }}
       - if: steps.models.outputs.cache-hit != 'true'
         run: uv run inforce models fetch
+      # passage vectors, kept per text; another model, runtime or processor type starts afresh
+      - uses: actions/cache@v4
+        with:
+          path: data/cache/emb
+          key: emb-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('models.lock.json', 'uv.lock') }}-${{ hashFiles('tests/golden/*.json', 'inforce/index/chunker.py') }}
+          restore-keys: |
+            emb-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('models.lock.json', 'uv.lock') }}-
       - run: uv run ruff check .
       - run: uv run pytest -m "not raw and not live and not llm"
 
