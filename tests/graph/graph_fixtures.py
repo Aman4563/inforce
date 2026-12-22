@@ -7,11 +7,13 @@ from datetime import date
 from functools import cache
 from pathlib import Path
 
-from inforce.graph.extract import extract_explicit
+from inforce.graph.edges import make_edge
+from inforce.graph.extract import extract_explicit, repeal_clauses
+from inforce.graph.verify import Verifier
 from inforce.ingest.rbi_listings import ListingRow, md_list_snapshot, withdrawn_snapshots
 from inforce.ingest.rbi_pages import parse_page
 from inforce.ingest.scope import MD_URL, NT_URL, PageTarget
-from inforce.models import Doc, Edge, ListSnapshot
+from inforce.models import Doc, Edge, Evidence, ListSnapshot
 from inforce.store import Snapshot
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "rbi"
@@ -105,3 +107,34 @@ def dor_row(page_id: int, day: date, title: str, *, deferred: bool = False,
         source=source, page_kind="nt", page_id=page_id, ref=f"DOR.X.{page_id}/01.01.001/2025-26",
         title=title, date=day, department="Department of Regulation", deferred=deferred,
     )
+
+
+# A test input: the day the owner reviewed an inferred edge, which is its observed date.
+REVIEWED_ON = date(2026, 12, 22)
+DL, SBR = "rbi:nt:12848", "rbi:nt:12550"  # Digital Lending (row 44), Scale Based Regulation (45)
+
+
+def carried_forward(snap: Snapshot, review: str, which: str = "dl") -> Edge:
+    """The inferred SUPERSEDES edge an owner proposes, and may confirm, for a withdrawn
+    Direction whose content now lives in a consolidated one. ``snap`` must hold md12957 and
+    md12965. The src is a paragraph of the successor, ``effective`` the successor's effective
+    or issue date, ``observed`` the review date, and ``verified`` is the verifier's.
+
+    - ``"dl"``: Digital Lending, now "Chapter III - Digital Lending" of md12957;
+    - ``"sbr"``: Scale Based Regulation, repealed "relating to" its subject by md12965
+      para 69, the clause quoted as ``repeal_clauses`` finds it.
+    """
+    if which == "dl":
+        doc = snap.doc("rbi:md:12957")
+        src = next(p for p in doc.paragraphs if p.text == "Chapter III - Digital Lending")
+        dst, quote = DL, src.text
+    else:
+        doc = snap.doc("rbi:md:12965")
+        clause = next(c for c in repeal_clauses(snap) if c.doc_id == doc.doc_id)
+        src, dst, quote = snap.para(clause.para_id), SBR, clause.quote
+    e = make_edge(
+        "SUPERSEDES", src.para_id, dst, effective=doc.effective or doc.issued,
+        observed=REVIEWED_ON, provenance="inferred", evidence=Evidence(doc.doc_id, quote),
+        extractor="owner_review", review=review,  # type: ignore[arg-type]
+    )
+    return dataclasses.replace(e, verified=Verifier(snap).verify(e).ok)

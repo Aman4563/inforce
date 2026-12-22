@@ -1,4 +1,5 @@
-"""Graph v1: canonical refs, explicit and withdrawn edges, stubs, list evidence, verification.
+"""Graph v1: canonical refs, explicit and withdrawn edges, stubs, list evidence, verification,
+and the in-force calculator (inforce.graph.status).
 
 ``inforce graph build`` reads the parsed snapshot and the held listing pages, and writes
 ``stubs.jsonl``, ``lists.jsonl`` and ``edges.jsonl`` (inforce.store.write_graph). It

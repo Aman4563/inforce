@@ -1,0 +1,310 @@
+"""The in-force calculator: a node's status on a date, and what replaced it.
+
+``Graph(snap)`` reads the held documents, the stubs and the edges of a snapshot. Every date
+is an argument; nothing here reads today's date.
+
+**Nodes.** A node is a held document, one of its paragraphs, or a stub. ``resolve`` maps any
+id that names one to its canonical id, by table lookup only (ref-stub ids contain "/", so a
+"/" does not mark a paragraph):
+
+- a held document's id is itself, and wins over a stub with the same id (a Direction can be a
+  held page and a row of a withdrawn list at once);
+- a stub resolves to a held document that is one of its aliases or carries its ref (the
+  stub was made by a build that did not hold the page); otherwise to itself;
+- an alias resolves as its stub does (``rbi:md:11959`` names the PSL 2020 ref stub);
+- ``rbi:ref:<canonical ref>`` resolves to a held document carrying that ref.
+
+**Which edges count.** An edge into the node *qualifies* if it is verified, its review is not
+"rejected", and, if it is inferred, its review is "confirmed". A verified inferred edge that
+is neither confirmed nor rejected is only listed in ``possible``: it never changes a status.
+REPEALS sets "repealed", WITHDRAWN_BY "withdrawn", SUPERSEDES and CONSOLIDATES "superseded",
+and RESCINDS_FOR "repealed" for its audience only. An edge with an audience counts only when
+the query names that audience; with no audience asked, an audience edge in force by then
+adds a note ("rescinded for nbfc") instead. AMENDS never changes a document's status.
+
+**An edge's date** is its ``effective`` date. A list edge may have none (the withdrawn lists
+give no dates): then its date is ``observed``, when the list was first seen to carry it, and
+the note "<withdrawal> date not stated; on RBI's list by <observed>" says so, naming the
+edge's kind. A CONSOLIDATES date is the earliest the consolidation can hold, which is the
+consolidated circular's own date when that is later than the consolidating Direction's.
+
+**status_on(node, on, audience)**, in order:
+
+1. ``on`` before the node's start (a document's effective date, else its issue date; a
+   stub's date, if it has one): ``not_yet_effective``;
+2. else the earliest qualifying edge dated on or before ``on`` decides; on the same date
+   REPEALS (and RESCINDS_FOR) outranks WITHDRAWN_BY, which outranks SUPERSEDES,
+   CONSOLIDATES and AMENDS; then the lower edge id;
+3. else, if a qualifying edge with no date was first seen after ``on``, the node may already
+   have gone: ``unknown``;
+4. else ``in_force``.
+
+A paragraph has its document's start and edges, plus the AMENDS edges that target it. An
+AMENDS edge dated on or before the held version's date is already in the held wording, so it
+is ignored; any other supersedes the paragraph from its date. When the document went first,
+the paragraph goes with it. When the held version is later than ``on`` (and the node was in
+force at some point), the note "wording as updated on <version>; wording in force on <on>
+not held" says that the text shown is not the text of that day.
+
+**StatusResult.** ``since`` is the date the status holds from: the deciding edge's date, the
+start for ``in_force`` (None for a stub with no date), and None for ``not_yet_effective`` and
+``unknown``. ``by`` is the deciding edge, or for ``unknown`` the undated edges that make it
+unknown. ``pending`` lists the qualifying edges dated after ``on``, earliest first.
+``possible`` lists the unconfirmed inferred edges. All three hold edge ids.
+
+**successors(node, on)** are the documents that replaced the node: the sources of its
+qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges (for a paragraph, also of the AMENDS
+edges that superseded it) that are dated on or before ``on`` and whose source document is in
+force on ``on``. A paragraph source stands for its document. An audience edge replaces
+nothing for everyone, so it is left out.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from typing import Any, Literal
+
+from inforce.graph.stubs import doc_ref_keys, ref_keys
+from inforce.models import Doc, Edge, Stub
+from inforce.store import Snapshot
+
+Status = Literal["in_force", "not_yet_effective", "superseded", "repealed", "withdrawn", "unknown"]
+
+_STATUS_OF: dict[str, Status] = {
+    "REPEALS": "repealed",
+    "RESCINDS_FOR": "repealed",
+    "WITHDRAWN_BY": "withdrawn",
+    "SUPERSEDES": "superseded",
+    "CONSOLIDATES": "superseded",
+}
+# Same-day order: the strongest change decides.
+_RANK: dict[str, int] = {"repealed": 0, "withdrawn": 1, "superseded": 2}
+# The kind of change, for the note on an undated edge and on an audience edge.
+_NOUN = {
+    "REPEALS": "repeal", "RESCINDS_FOR": "rescission", "WITHDRAWN_BY": "withdrawal",
+    "SUPERSEDES": "supersession", "CONSOLIDATES": "consolidation", "AMENDS": "amendment",
+}
+_VERB = {
+    "REPEALS": "repealed", "RESCINDS_FOR": "rescinded", "WITHDRAWN_BY": "withdrawn",
+    "SUPERSEDES": "superseded", "CONSOLIDATES": "superseded", "AMENDS": "amended",
+}
+_REPLACING = ("SUPERSEDES", "CONSOLIDATES", "REPEALS")
+_REF = "rbi:ref:"
+
+
+@dataclass(frozen=True)
+class StatusResult:
+    """A node's status on a date (see the module docstring)."""
+
+    status: Status
+    since: date | None
+    by: list[str]
+    pending: list[str]
+    possible: list[str]
+    notes: list[str]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "since": self.since.isoformat() if self.since is not None else None,
+            "by": list(self.by),
+            "pending": list(self.pending),
+            "possible": list(self.possible),
+            "notes": list(self.notes),
+        }
+
+
+def qualifies(e: Edge) -> bool:
+    """True if ``e`` may change a status: verified, not rejected, and confirmed if inferred."""
+    if not e.verified or e.review == "rejected":
+        return False
+    return e.provenance != "inferred" or e.review == "confirmed"
+
+
+def is_possible(e: Edge) -> bool:
+    """True if ``e`` is a verified inferred edge still awaiting the owner's review."""
+    return e.verified and e.provenance == "inferred" and e.review not in ("confirmed", "rejected")
+
+
+def edge_date(e: Edge) -> date:
+    """``effective``, or for an edge with no stated date, ``observed``."""
+    return e.effective if e.effective is not None else e.observed
+
+
+def _undated_note(e: Edge) -> str:
+    return f"{_NOUN[e.type]} date not stated; on RBI's list by {e.observed.isoformat()}"
+
+
+class Graph:
+    """Statuses and successors over one snapshot's documents, stubs and edges."""
+
+    def __init__(self, snap: Snapshot) -> None:
+        self.docs: dict[str, Doc] = {d.doc_id: d for d in snap.docs}
+        self._para_doc: dict[str, str] = {
+            p.para_id: d.doc_id for d in snap.docs for p in d.paragraphs
+        }
+        self._by_ref: dict[str, str] = {}
+        for d in sorted(snap.docs, key=lambda d: d.doc_id):
+            for key in doc_ref_keys(d):
+                self._by_ref.setdefault(key, d.doc_id)
+        stubs = sorted(snap.stubs, key=lambda s: s.doc_id)
+        self.stubs: dict[str, Stub] = {s.doc_id: s for s in stubs if s.doc_id not in self.docs}
+        self._stub_to: dict[str, str] = {s.doc_id: self._stub_target(s) for s in stubs}
+        self._alias: dict[str, str] = {}
+        for s in stubs:
+            for a in s.aliases:
+                self._alias.setdefault(a, s.doc_id)
+
+        ids = [e.edge_id for e in snap.edges]
+        if len(ids) != len(set(ids)):
+            raise ValueError("duplicate edge ids")
+        self._into: dict[str, list[Edge]] = {}
+        for e in sorted(snap.edges, key=lambda e: e.edge_id):
+            dst = self.resolve(e.dst)
+            if dst is not None:
+                self._into.setdefault(dst, []).append(e)
+
+    # ---- nodes
+
+    def _stub_target(self, s: Stub) -> str:
+        if s.doc_id in self.docs:
+            return s.doc_id
+        for a in s.aliases:
+            if a in self.docs:
+                return a
+        keys = ref_keys(s.ref) if s.ref else []
+        keys += [x.removeprefix(_REF) for x in (s.doc_id, *s.aliases) if x.startswith(_REF)]
+        for key in keys:
+            if key in self._by_ref:
+                return self._by_ref[key]
+        return s.doc_id
+
+    def resolve(self, node_id: str) -> str | None:
+        """The canonical id of the node ``node_id`` names, or None if it names none."""
+        if node_id in self.docs or node_id in self._para_doc:
+            return node_id
+        if node_id in self._stub_to:
+            return self._stub_to[node_id]
+        if node_id in self._alias:
+            return self._stub_to[self._alias[node_id]]
+        if node_id.startswith(_REF):
+            return self._by_ref.get(node_id.removeprefix(_REF))
+        return None
+
+    def doc_of(self, node_id: str) -> str:
+        """The document node of ``node_id``: a paragraph's document, else the node itself."""
+        nid = self._node(node_id)
+        return self._para_doc.get(nid, nid)
+
+    def _node(self, node_id: str) -> str:
+        nid = self.resolve(node_id)
+        if nid is None:
+            raise KeyError(f"{node_id} names no held document, paragraph or stub")
+        return nid
+
+    def _start(self, doc_id: str) -> date | None:
+        doc = self.docs.get(doc_id)
+        if doc is not None:
+            return doc.effective or doc.issued
+        return self.stubs[doc_id].date
+
+    def _edges(self, nid: str) -> list[tuple[Edge, Status]]:
+        """The edges that can set the status of node ``nid``, each with the status it sets:
+        the document's status edges, and for a paragraph also those that target it, AMENDS
+        included unless the held wording already has the change."""
+        doc_id = self._para_doc.get(nid, nid)
+        out = [(e, _STATUS_OF[e.type]) for e in self._into.get(doc_id, ())
+               if e.type in _STATUS_OF]
+        if nid != doc_id:
+            version = self.docs[doc_id].version_date
+            for e in self._into.get(nid, ()):
+                if e.type == "AMENDS":
+                    if edge_date(e) > version:
+                        out.append((e, "superseded"))
+                elif e.type in _STATUS_OF:
+                    out.append((e, _STATUS_OF[e.type]))
+        return out
+
+    # ---- status
+
+    def status_on(self, node_id: str, on: date, audience: str | None = None) -> StatusResult:
+        """The status of ``node_id`` on ``on`` (see the module docstring). Raises KeyError
+        if the id names no held document, paragraph or stub."""
+        nid = self._node(node_id)
+        doc_id = self._para_doc.get(nid, nid)
+        start = self._start(doc_id)
+        notes: list[str] = []
+        applied: list[tuple[Edge, Status]] = []
+        possible: list[str] = []
+        for e, st in self._edges(nid):
+            in_scope = e.audience is None or e.audience == audience
+            if is_possible(e):
+                if in_scope or audience is None:
+                    possible.append(e.edge_id)
+                continue
+            if not qualifies(e):
+                continue
+            if not in_scope:
+                if audience is None and edge_date(e) <= on:
+                    notes.append(f"{_VERB[e.type]} for {e.audience}")
+                continue
+            applied.append((e, st))
+
+        pending = [e.edge_id for e, _ in sorted(applied, key=lambda x: (edge_date(x[0]),
+                                                                         x[0].edge_id))
+                   if e.effective is not None and e.effective > on]
+        by: list[str] = []
+        since: date | None = None
+        if start is not None and on < start:
+            status: Status = "not_yet_effective"
+        else:
+            dated = [(edge_date(e), _RANK[st], e.edge_id, e, st) for e, st in applied
+                     if edge_date(e) <= on]
+            undated = sorted((e for e, _ in applied if e.effective is None and e.observed > on),
+                             key=lambda e: e.edge_id)
+            if dated:
+                since, _, _, first, status = min(dated, key=lambda x: x[:3])
+                by = [first.edge_id]
+                if first.effective is None:
+                    notes.append(_undated_note(first))
+            elif undated:
+                status = "unknown"
+                by = [e.edge_id for e in undated]
+                notes.extend(_undated_note(e) for e in undated)
+            else:
+                status, since = "in_force", start
+
+        doc = self.docs.get(doc_id)
+        if doc is not None and on < doc.version_date and status != "not_yet_effective":
+            notes.append(
+                f"wording as updated on {doc.version_date.isoformat()}; "
+                f"wording in force on {on.isoformat()} not held"
+            )
+        return StatusResult(status=status, since=since, by=by, pending=pending,
+                            possible=sorted(possible), notes=list(dict.fromkeys(notes)))
+
+    # ---- successors
+
+    def successor_edges(self, node_id: str, on: date) -> list[Edge]:
+        """The qualifying edges by which ``node_id`` was replaced by ``on``, from sources in
+        force on ``on``, ordered by source document, then edge id. Each keeps its own src
+        (a paragraph, if the evidence is one), for callers that point at the passage."""
+        nid = self._node(node_id)
+        out: list[tuple[str, str, Edge]] = []
+        for e, _ in self._edges(nid):
+            if e.type not in _REPLACING and e.type != "AMENDS":
+                continue
+            if not qualifies(e) or e.audience is not None or edge_date(e) > on:
+                continue
+            src = self.resolve(e.src)
+            if src is None:
+                continue
+            src_doc = self._para_doc.get(src, src)
+            if self.status_on(src_doc, on).status == "in_force":
+                out.append((src_doc, e.edge_id, e))
+        return [e for _, _, e in sorted(out, key=lambda x: x[:2])]
+
+    def successors(self, node_id: str, on: date) -> list[str]:
+        """The documents that replaced ``node_id`` by ``on`` and are in force on ``on``."""
+        return sorted({self.doc_of(e.src) for e in self.successor_edges(node_id, on)})
