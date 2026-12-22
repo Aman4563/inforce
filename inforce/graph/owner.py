@@ -59,6 +59,20 @@ def read_log(snapshot_dir: str | Path) -> list[dict[str, Any]]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
 
 
+def ref_end_refusal(graph: Graph, name: str, end: str) -> str | None:
+    """Why an edge end named ``rbi:ref:<key>`` may not be written, or None for any other
+    end (see the module docstring)."""
+    if not end.startswith(_REF):
+        return None
+    target = graph.resolve(end)
+    if target in graph.docs:
+        return (f"{name} {end} names the held document {target}: use that id, so the edge "
+                "does not hang on a ref stub")
+    return (f"{name} {end} names no held document: a ref stub exists only while an "
+            "extracted edge names it, so the edge would drop out of the graph on a rebuild; "
+            "name a held document or a page id (rbi:md:<id>, rbi:nt:<id>)")
+
+
 def refusals(snap, edge: Edge, graph: Graph | None = None) -> list[str]:
     """Why ``edge`` may not be written, before verification (see the module docstring)."""
     graph = graph or Graph(snap)
@@ -66,17 +80,9 @@ def refusals(snap, edge: Edge, graph: Graph | None = None) -> list[str]:
     if edge.type not in WRITABLE_TYPES:
         out.append(f"{edge.type} edges are not written; use SUPERSEDES or AMENDS")
     for name, end in (("src", edge.src), ("dst", edge.dst)):
-        if not end.startswith(_REF):
-            continue
-        target = graph.resolve(end)
-        if target in graph.docs:
-            out.append(f"{name} {end} names the held document {target}: use that id, so the "
-                       "edge does not hang on a ref stub")
-        else:
-            out.append(f"{name} {end} names no held document: a ref stub exists only while an "
-                       "extracted edge names it, so the edge would drop out of the graph on a "
-                       "rebuild; name a held document or a page id (rbi:md:<id>, "
-                       "rbi:nt:<id>)")
+        reason = ref_end_refusal(graph, name, end)
+        if reason is not None:
+            out.append(reason)
     anchor = edge.evidence.anchor
     if anchor is not None:
         doc = next((d for d in snap.docs if d.doc_id == edge.evidence.doc_id), None)

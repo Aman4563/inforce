@@ -51,7 +51,8 @@ def _target(kind: str, page_id: int, reason: Reason, entity_types: list[str]) ->
     return PageTarget(f"rbi:{kind}:{page_id}", url, reason, entity_types)
 
 
-def _title_entities(title: str) -> list[str]:
+def title_entities(title: str) -> list[str]:
+    """The lens's entity types a title names: "nbfc", "payments", both or neither."""
     types = []
     if _NBFC_TITLE.search(title):
         types.append("nbfc")
@@ -79,7 +80,7 @@ def select_pages(rows: list[ListingRow]) -> list[PageTarget]:
             and LENS_TITLE.search(r.title)
         ):
             reason = "amendment" if r.source == "amend" else "rss"
-            add(_target(r.page_kind, r.page_id, reason, _title_entities(r.title)))
+            add(_target(r.page_kind, r.page_id, reason, title_entities(r.title)))
     for r in rows:  # 4. withdrawn Directions that have a page
         if (
             r.source.startswith("wd_")
@@ -88,7 +89,7 @@ def select_pages(rows: list[ListingRow]) -> list[PageTarget]:
             and "Direction" in r.title
             and LENS_TITLE.search(r.title)
         ):
-            add(_target(r.page_kind, r.page_id, "repealed_direction", _title_entities(r.title)))
+            add(_target(r.page_kind, r.page_id, "repealed_direction", title_entities(r.title)))
     for doc_id in PINNED:  # 5. pinned, whatever the lens says
         _, kind, ident = doc_id.split(":")
         chosen[doc_id] = _target(kind, int(ident), "pinned", [])

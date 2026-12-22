@@ -3,14 +3,19 @@ review session and the precision report (inforce.graph.review), and their CLI.""
 
 from __future__ import annotations
 
+import dataclasses
+import io
 import json
+from datetime import date
 from pathlib import Path
 
 from graph_fixtures import ALL, DL, SBR, build
+from rich.console import Console
 from typer.testing import CliRunner
 
 from inforce.cli import app
 from inforce.graph.extract import repeal_clauses
+from inforce.graph.review import precision_report, review_session
 from inforce.models import Edge
 from inforce.store import Snapshot, write_graph, write_snapshot
 
@@ -172,3 +177,169 @@ def test_repoint_refuses_what_does_not_verify(tmp_path):
     result = cli("repoint", e["edge_id"], "--dst", PSL_REF, "--snapshot", str(ws))
     assert result.exit_code == 1 and "names no held document" in result.stderr
     assert (ws / "edges.jsonl").read_bytes() == before
+
+
+# ------------------------------------------------------------------ review session
+
+
+def proposed(snap, *olds: str, clause_doc: str = "rbi:md:12957") -> list[Edge]:
+    """Model proposals as ``edges propose`` writes them: the clause paragraph to each old."""
+    from datetime import date as _date
+
+    from inforce.graph.edges import make_edge
+    from inforce.graph.verify import Verifier
+    from inforce.models import Evidence
+
+    c = next(c for c in repeal_clauses(snap) if c.doc_id == clause_doc)
+    out = []
+    for old in olds:
+        e = make_edge("SUPERSEDES", c.para_id, old, effective=_date(2025, 11, 28),
+                      observed=_date(2026, 12, 20), provenance="inferred",
+                      evidence=Evidence(clause_doc, c.quote), extractor="infer_successor",
+                      review="proposed")
+        assert Verifier(snap).verify(e).ok
+        out.append(dataclasses.replace(e, verified=True))
+    return out
+
+
+def proposal_records(edges: list[Edge]) -> list[dict]:
+    return [{"cand_id": f"c{i}", "edge_id": e.edge_id, "status": "proposed",
+             "rationale": f"rationale {i}", "reasons": []} for i, e in enumerate(edges)]
+
+
+def review_workspace(tmp_path: Path, *olds: str):
+    snap, built = build(*ALL)
+    props = proposed(snap, *olds)
+    ws = workspace(tmp_path, built + props)
+    (ws / "proposals.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in proposal_records(props)), encoding="utf-8")
+    return ws, props
+
+
+def keys(*answers: str):
+    it = iter(answers)
+    return lambda prompt="": next(it)
+
+
+def quiet():
+    return Console(file=io.StringIO(), width=120, color_system=None)
+
+
+def test_review_persists_each_decision(tmp_path):
+    ws, props = review_workspace(tmp_path, DL, SBR, "rbi:nt:12030")
+    order = sorted(props, key=lambda e: e.edge_id)  # the session's order
+    before = edges_of(ws)
+    snapshots = []
+
+    def answer(prompt=""):
+        snapshots.append(edges_of(ws))  # what is on disk when each key is asked for
+        return next(script)
+
+    script = iter(["y", "n", "q"])
+    stats = review_session(ws, input=answer, console=quiet(), on=date(2026, 12, 22))
+    after = edges_of(ws)
+    first, second, third = (after[e.edge_id] for e in order)
+    assert (first["review"], first["observed"]) == ("confirmed", DAY)
+    assert (second["review"], second["observed"]) == ("rejected", DAY)
+    assert third == before[order[2].edge_id]  # unchanged
+    assert {k: v for k, v in after.items() if k not in {e.edge_id for e in order[:2]}} == {
+        k: v for k, v in before.items() if k not in {e.edge_id for e in order[:2]}}
+    # saved after each key: the second prompt already sees the first decision on disk
+    assert snapshots[1][order[0].edge_id]["review"] == "confirmed"
+    assert snapshots[2][order[1].edge_id]["review"] == "rejected"
+    assert (stats.shown, stats.confirmed, stats.rejected, stats.skipped, stats.quit) == (
+        3, 1, 1, 0, True)
+    log = log_of(ws)
+    assert [(r["action"], r["edge_id"], r["reviewed_on"]) for r in log] == [
+        ("confirm", order[0].edge_id, DAY), ("reject", order[1].edge_id, DAY)]
+
+
+def test_review_shows_the_quote_in_its_paragraph(tmp_path):
+    ws, props = review_workspace(tmp_path, DL)
+    out = io.StringIO()
+    console = Console(file=out, width=200, color_system=None)
+    stats = review_session(ws, input=keys("s"), console=console, on=date(2026, 12, 22))
+    text = out.getvalue()
+    assert "Reserve Bank of India (Digital Lending) Directions, 2025" in text  # old title
+    assert "withdrawn since 2025-11-28" in text  # its status on the review date
+    assert "Reserve Bank of India (Non-Banking Financial Companies - Credit Facilities)" in text
+    assert "A. Repeal and saving" in text  # the paragraph before the clause
+    assert "112. With the issue of these Directions" in text
+    assert "rationale 0" in text
+    assert stats.skipped == 1 and edges_of(ws)[props[0].edge_id]["review"] == "proposed"
+
+
+def test_review_asks_again_on_an_unknown_key(tmp_path):
+    ws, props = review_workspace(tmp_path, DL)
+    stats = review_session(ws, input=keys("x", "", "Y"), console=quiet(),
+                           on=date(2026, 12, 22))
+    assert stats.confirmed == 1 and edges_of(ws)[props[0].edge_id]["review"] == "confirmed"
+
+
+def test_review_sample_of_explicit_edges(tmp_path):
+    ws, _ = review_workspace(tmp_path, DL)
+    stats = review_session(ws, input=keys("s", "y", "n", "y"), console=quiet(),
+                           on=date(2026, 12, 22), sample_explicit=3)
+    rows = [json.loads(x) for x in (ws / "edge_sample.jsonl").read_text().splitlines()]
+    assert [r["verdict"] for r in rows] == ["correct", "wrong", "correct"]
+    explicit = {k: v for k, v in edges_of(ws).items()
+                if v["provenance"] in ("explicit", "withdrawn_no_successor")}
+    assert all(r["edge_id"] in explicit for r in rows)
+    assert all((r["reviewed_on"], r["seed"]) == (DAY, 4563) for r in rows)
+    assert (stats.sample_checked, stats.sample_correct) == (3, 2)
+    # the sample is seeded: the same seed draws the same edges, and edges already judged
+    # are not asked again
+    again = review_session(ws, input=keys("y", "y", "y"), console=quiet(),
+                           on=date(2026, 12, 22), sample_explicit=3)
+    rows2 = [json.loads(x) for x in (ws / "edge_sample.jsonl").read_text().splitlines()]
+    assert rows2[:3] == rows and again.sample_checked == 0
+    # the sample changes no edge
+    assert {k: v["review"] for k, v in explicit.items()} == {
+        k: edges_of(ws)[k]["review"] for k in explicit}
+
+
+# ------------------------------------------------------------------ precision
+
+
+def test_precision_report(tmp_path):
+    snap, _ = build(*ALL)
+    props = proposed(snap, DL, SBR, "rbi:nt:12030", "rbi:md:10564")
+    edges = [dataclasses.replace(props[0], review="confirmed"),
+             dataclasses.replace(props[1], review="rejected"),
+             dataclasses.replace(props[2], review="confirmed"),
+             props[3],  # not yet reviewed
+             dataclasses.replace(props[0], extractor="owner_added", edge_id="hand")]
+    records = proposal_records(props) + [
+        {"cand_id": "x1", "edge_id": None, "status": "dropped_unverifiable"},
+        {"cand_id": "x2", "edge_id": None, "status": "dropped_unverifiable"},
+        {"cand_id": "x3", "edge_id": None, "status": "unrelated"},
+    ]
+    sample = [{"edge_id": "a", "verdict": "correct"}, {"edge_id": "b", "verdict": "correct"},
+              {"edge_id": "c", "verdict": "wrong"}, {"edge_id": "d", "verdict": "correct"}]
+    assert precision_report(edges, records, sample) == {
+        "proposed": 4, "dropped_unverifiable": 2, "reviewed": 3, "confirmed": 2,
+        "rejected": 1, "precision": 2 / 3,
+        "explicit_sample": {"n": 4, "correct": 3, "precision": 0.75},
+    }
+    empty = precision_report([], [], [])
+    assert empty["precision"] is None and empty["explicit_sample"]["precision"] is None
+
+
+def test_report_cli(tmp_path):
+    ws, _ = review_workspace(tmp_path, DL, SBR)
+    review_session(ws, input=keys("y", "n"), console=quiet(), on=date(2026, 12, 22))
+    result = cli("report", "--snapshot", str(ws))
+    assert result.exit_code == 0, result.output
+    rep = json.loads(result.stdout)
+    assert (rep["proposed"], rep["reviewed"], rep["confirmed"], rep["precision"]) == (
+        2, 2, 1, 0.5)
+
+
+def test_review_cli_reads_keys_from_the_terminal(tmp_path):
+    ws, props = review_workspace(tmp_path, DL)
+    result = CliRunner().invoke(app, ["edges", "review", "--snapshot", str(ws), "--date", DAY],
+                                input="y\n")
+    assert result.exit_code == 0, result.output
+    # (the typed key is not echoed, so the stats follow the prompt on its line)
+    assert json.loads(result.stdout[result.stdout.rindex("{"):])["confirmed"] == 1
+    assert edges_of(ws)[props[0].edge_id]["review"] == "confirmed"

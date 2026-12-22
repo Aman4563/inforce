@@ -409,3 +409,91 @@ def edges_repoint(
     except EdgeRefused as exc:
         _refused(exc)
     _write_edit(snapshot, edges, record)
+
+
+@edges_app.command("propose")
+def edges_propose(
+    backend: str = typer.Option(..., "--backend", help="claude or ollama."),
+    snapshot: str = SNAPSHOT_OPT,
+    cache_dir: str = typer.Option("data/cache/llm", "--cache-dir", help="LLM answer cache."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Count the candidates and stop: no model call, no write."
+    ),
+    on: str = DATE_OPT,
+) -> None:
+    """Ask the model which withdrawn instruction each unnamed repeal clause carried
+    forward. Verified answers are written as proposed inferred SUPERSEDES edges, which show
+    as "possible" until reviewed; every answer goes to proposals.jsonl."""
+    import json
+    from pathlib import Path
+
+    from inforce.graph.infer import candidates, merge_edges, propose, write_proposals
+    from inforce.graph.status import Graph
+    from inforce.llm import LLMConfigError
+    from inforce.store import write_edges
+
+    if backend not in ("claude", "ollama"):
+        typer.echo("--backend must be claude or ollama", err=True)
+        raise typer.Exit(1)
+    snap = _snapshot_or_exit(snapshot)
+    day = _day(on)
+    cands = candidates(snap, Graph(snap))
+    if dry_run:
+        from inforce.llm import BATCH_SIZE
+
+        typer.echo(json.dumps({
+            "candidates": len(cands),
+            "clauses": len({c.clause_para for c in cands}),
+            "old_nodes": len({c.old for c in cands}),
+            "by_title_words": sum(c.shared_words >= 2 for c in cands),
+            "by_entity_type_only": sum(c.shared_words < 2 for c in cands),
+            "batches": -(-len(cands) // BATCH_SIZE),
+        }, sort_keys=True))
+        return
+    try:
+        res = propose(cands, backend, snap=snap, cache_dir=Path(cache_dir),  # type: ignore[arg-type]
+                      run_date=day.isoformat())
+    except LLMConfigError as exc:
+        typer.echo(f"{exc}; nothing written", err=True)
+        raise typer.Exit(1) from None
+    for rec in res.records:
+        if rec["status"] == "refused":
+            typer.echo(f"refused {rec['new']} -> {rec['old']}: {rec['reasons'][0]}", err=True)
+    edges, merged = merge_edges(snap.edges, res.edges)
+    write_edges(edges, snapshot)
+    write_proposals(snapshot, res.records)
+    typer.echo(json.dumps({**res.counts, **merged}, sort_keys=True))
+
+
+@edges_app.command("review")
+def edges_review(
+    sample_explicit: int = typer.Option(
+        0, "--sample-explicit", help="Then check this many asserted edges, drawn at random."
+    ),
+    seed: int = typer.Option(4563, "--seed", help="Seed for the sample."),
+    snapshot: str = SNAPSHOT_OPT,
+    on: str = DATE_OPT,
+) -> None:
+    """Confirm (y), reject (n) or skip (s) each proposed inferred edge; q quits. Every
+    decision is saved at once."""
+    import json
+    from dataclasses import asdict
+
+    from inforce.graph.review import review_session
+
+    _snapshot_or_exit(snapshot)
+    stats = review_session(snapshot, on=_day(on), sample_explicit=sample_explicit, seed=seed)
+    typer.echo(json.dumps(asdict(stats), sort_keys=True))
+
+
+@edges_app.command("report")
+def edges_report(snapshot: str = SNAPSHOT_OPT) -> None:
+    """Precision of the model's proposals as reviewed, and of the asserted-edge sample."""
+    import json
+
+    from inforce.graph.infer import read_proposals
+    from inforce.graph.review import precision_report, read_sample
+
+    snap = _snapshot_or_exit(snapshot)
+    report = precision_report(snap.edges, read_proposals(snapshot), read_sample(snapshot))
+    typer.echo(json.dumps(report, indent=2, sort_keys=True))
