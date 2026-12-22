@@ -41,5 +41,7 @@
   {"note": "a table row with an empty cell", "text": "9 |  | Loans to staff | 100", "tokens": ["9", "loans", "staff", "100"]},
   {"note": "line breaks split", "text": "Chapter I\nPreliminary", "tokens": ["chapter", "preliminary"]},
   {"note": "no text", "text": "", "tokens": []},
-  {"note": "only punctuation", "text": "— ( ) ; …", "tokens": []}
+  {"note": "only punctuation", "text": "— ( ) ; …", "tokens": []},
+  {"note": "today's behaviour: Indian digit grouping splits an amount, so '100000' does not find it", "text": "₹1,00,000", "tokens": ["1", "00", "000"]},
+  {"note": "today's behaviour: a footnote mark joins the number before it", "text": "para 26¹", "tokens": ["para", "261"]}
 ]

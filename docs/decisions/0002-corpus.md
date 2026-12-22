@@ -101,7 +101,7 @@ The 500-word rule decides G2 only, and G2 looks at two pages. What can be quoted
 - **Stubs: eight pages.** Two stop where the Direction should start: `rbi:nt:12550` (see "Gate G2" below) and `rbi:nt:12030` (the Housing Finance Company Directions, 2021). After the title they have only the paragraph that issues the Directions "hereinafter specified", and `rbi:nt:12030` a note on how it was updated. The other six hold only a title and a PDF link, 12 to 21 words each: `rbi:nt:2671`, `rbi:nt:2963`, `rbi:nt:2964`, `rbi:nt:2966`, `rbi:nt:2967` and `rbi:nt:3002`. A stub is listed with its status and link, and is never quoted. Until RBI permits links to its pages, the reference stands in for the link (see `docs/DATA_TERMS.md`).
 - **Quoted: the other 19.** They have text of their own, and some are complete short letters. They were not read one by one.
 
-The index finds the first two by a rule, not by name (`opening_only` in `inforce/index/passages.py`): one paragraph after the title, which issues the Directions "hereinafter specified", and nothing else but notes marked "*". Of the 256 documents, 87 have such a paragraph and only these two have nothing after it. `rbi:nt:12030` was first recorded here as a page to quote; that was wrong.
+The index finds the first two by a rule, not by name (`opening_only` in `inforce/index/passages.py`): one paragraph after the title, which issues the Directions "hereinafter specified", and nothing else but a heading marked "*". Above the title only reference, date, address and salutation lines may stand. When in doubt, the page is kept. Of the 256 documents, 87 have such a paragraph and only these two have nothing after it. `rbi:nt:12030` was first recorded here as a page to quote; that was wrong.
 
 ## Gate G2
 
@@ -175,6 +175,8 @@ The web app will also download files that are not built yet. Their size is an **
 | Everything per visit, WASM | 100,000,000 | 58,449,135 | about 59.5 to 59.6 MB | about 40 MB |
 
 - The per-visit rows take the models, runtime and page JS from the browser spike (`0001-browser-spike.md`).
+- **Not in the estimate:** the thresholds, the manifest and the evaluation file, which are not built yet either.
+- **The figures assume every file is compressed in transit, the `.bin` files too.** A host may not compress `.bin` files. Sent as they are, they would bring the whole to about 6.8 to 6.9 MB (**estimate**), over the cap.
 - **`bm25.bin` stores counts, not scores.** It holds how often each term is in each chunk and how long each chunk is, and the scores are worked out when the file is loaded. With finished scores it was 2,138,023 bytes, and the whole was estimated at 6.9 to 7.0 MB, over the cap. The layout and the formula are in `inforce/index/bm25.py`.
 - **The scores are the same.** On this corpus, the top-10 scores of 20 questions equal those of bm25s, with no difference at all (the test allows one part in a million). 17 of the 20 lists have the same chunks in the same order; the other three differ only among chunks with equal scores. Node, reading the same two files, gives exactly the same top 50. A browser has not been tested yet.
 

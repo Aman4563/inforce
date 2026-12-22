@@ -5,6 +5,11 @@
 drops the words in ``stopwords.txt``. There is no stemming.
 
 ``stopwords.txt`` is bm25s's English list, copied verbatim, one word a line.
+Normalising and lower-casing follow the Unicode tables of the language that runs them, and
+those are not the same version in Python and in each browser. Characters that a newer version
+adds or changes may give other tokens there. ASCII text, and every character in the shared
+cases, does not depend on it.
+
 ``tests/shared/tokenize_cases.json`` is the contract with the web app's copy.
 """
 
