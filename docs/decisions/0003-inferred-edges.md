@@ -1,0 +1,134 @@
+# 0003: Inferred SUPERSEDES edges, and quotes that must support their edge
+
+**Status: built, not yet run on the corpus, 2026-12-22.** The code, its tests and the review tools are in place. The first real run of `inforce edges propose`, and the owner's review of what it proposes, come next; the Results section is filled in after them.
+
+## The problem
+
+On November 28, 2025 RBI issued a set of consolidated Directions for Non-Banking Financial Companies and, by notice 13170, withdrew the circulars they replaced. The two halves rarely name each other:
+
+- The Directions end with a clause such as "the existing Directions, instructions, and guidelines relating to credit facilities for Non-Banking Financial Companies, stand repealed". The clause names a subject, not documents.
+- RBI's lists and the notice withdraw the old circulars without naming what replaced them.
+
+So the graph knows that the Digital Lending Directions, 2025 were withdrawn on 2025-11-28, but not that their content now sits in Chapter III of the Credit Facilities Directions. A reader is told "withdrawn" with nothing to follow. Pairing a clause with the circulars it covers is a judgement, not something the text states, so the tool does not assert it.
+
+## Decision
+
+A model proposes the links, code verifies each proposal, and the owner confirms or rejects it. Until the owner confirms an inferred edge it shows as "possible" and never changes a status (`qualifies` and `is_possible` in `inforce/graph/status.py`).
+
+### The shape of an inferred edge
+
+- **Type SUPERSEDES.** The old content is carried forward, so the link says "replaced by". It is never REPEALS, which would say the content is gone, and never NEW_EDITION_OF.
+- **src is the clause's paragraph** in the newer Direction, and **the quote is words of the clause sentence** in that paragraph. The verifier requires the quote inside the src paragraph, as for every edge; that rule is not loosened for inferred edges.
+- **The chapter heading goes in `evidence.anchor`.** The heading is where the old content now sits, which is what a reader wants to open, but it does not say that anything is repealed, so it cannot be the evidence. The anchor is a pointer the verifier never reads; it is omitted from `edges.jsonl` when empty, so older files are unchanged.
+- **`effective`** is the newer Direction's effective date, else its issue date. **`observed`** is the date the owner reviewed the edge (the run date until then).
+- **provenance `inferred`, review `proposed`, extractor `infer_successor`.** A hand-made edge has extractor `owner_added`, and a re-pointed one `owner_repointed`, so the precision count holds only the model's proposals.
+
+### Which pairs the model sees
+
+`candidates` in `inforce/graph/infer.py` pairs each clause that names no document with each node that:
+
+- is withdrawn or superseded,
+- was replaced by no document (no qualifying SUPERSEDES, CONSOLIDATES or REPEALS from a held document),
+- is in the lens (its title names NBFCs or payments),
+- is dated on or before the clause's Direction, and
+- shares with the clause at least two content words between the clause's subject and its own title, or an entity type.
+
+The entity-type arm is needed: the Digital Lending clause's subject ("credit facilities for Non-Banking Financial Companies") shares no content word with "Reserve Bank of India (Digital Lending) Directions, 2025". It also makes the set large (see "Cost" below).
+
+### What the model is asked, and what is kept
+
+The prompt (`prompts/infer_successor.md`, version `v1`; a test pins its hash, so a changed prompt needs a new version and never reuses a cached answer) gives the clause, the Direction's title and headings, and the old node's title and status. For each pair the model answers `related`, `target_heading`, `evidence_quote` and `rationale`.
+
+- The quote must lie inside the clause sentence, and the edge must verify. Otherwise the proposal is dropped and counted as `dropped_unverifiable`.
+- The heading becomes the anchor only if it is one of the Direction's own headings; otherwise the edge has no anchor and the record notes why.
+- A pair whose old node is named `rbi:ref:<key>` is refused before the model sees it. A ref stub exists only while an extracted edge names it, so an edge to one would drop out of the graph on a later rebuild with nothing said. `inforce edges add` refuses such an end for the same reason.
+- Every pair gets a line in `proposals.jsonl`: the answer, the edge id or why there is none, and the model, CLI version, date and prompt version. Every model call is logged with its cost by the LLM runner.
+
+### Review
+
+`inforce edges review` shows each proposed edge: the old title and its status on the review date, the Direction's title and the anchor heading, the clause highlighted in its paragraph with one paragraph either side, and the model's rationale. `y` confirms, `n` rejects, `s` skips and `q` quits. Each decision is written to `edges.jsonl` at once and appended to `review_log.jsonl` with `reviewed_on`.
+
+`--sample-explicit N` then shows a sample of N edges the extractors asserted, drawn with a fixed seed (4563), for a yes-or-no check of the extractors themselves. Verdicts go to `edge_sample.jsonl` and change no edge.
+
+The owner can also write edges by hand. Each one is verified first, and every edit is logged:
+
+- `inforce edges add` writes a confirmed edge, inferred by default, with an optional `--anchor`. It exits 1 and writes nothing if the edge does not verify.
+- `inforce edges drop <edge_id>` rejects an edge. The edge is kept, so neither a rebuild nor a new proposal brings it back.
+- `inforce edges repoint <edge_id> --dst ...` rejects an edge and writes a verified copy pointing at the new dst.
+
+### Precision
+
+`inforce edges report` gives:
+
+- `proposed`: the model's verified proposals;
+- `dropped_unverifiable`;
+- `reviewed`, `confirmed` and `rejected`;
+- `precision`, which is confirmed / reviewed, or null before anything is reviewed;
+- the same for the extractor sample (`explicit_sample`).
+
+## Quotes that exist but do not support the edge
+
+Finding a quote in the right paragraph is not enough: the quote must say what the edge claims. The verifier (`inforce/graph/verify.py`) now refuses these edges, each with a test:
+
+- **A quote that starts or ends inside a word.** "ith the issue of" is in the text but is not a quotation.
+- **An AMENDS edge into a paragraph whose quote names a different paragraph**, or names none.
+- **A list quote under an edge type the list does not state.** A withdrawn-circulars list backs WITHDRAWN_BY only, and the Master Directions list backs SUPERSEDES only.
+- **A WITHDRAWN_BY or REPEALS edge from notice 13170 that does not quote the notice's withdrawal sentence.** Any other WITHDRAWN_BY quote must say that something is withdrawn.
+- **A REPEALS edge from notice 13170 to a circular outside its Annex.** The Annex is the rows of the Department of Regulation list dated on or before 2025-11-28.
+- **A REPEALS edge whose quote does not name its dst, or does not state a repeal.** A row of a list introduced as repealed counts as stating one.
+- **An inferred edge that is not shaped as above:** not SUPERSEDES, list evidence, a quote that neither repeals nor supersedes, a src other than the clause's paragraph, or a date other than the Direction's.
+
+These checks were run over the research copies of 61 RBI pages and the frozen listings: the same 10,086 edges were built, none changed its verified flag, and none failed.
+
+## Lists of repealed circulars
+
+Some Directions end their repeal chapter with "the following circulars ... stand repealed" and a list. Each listed circular is now a REPEALS edge with provenance `explicit`:
+
+- the quote is its row;
+- the anchor is the paragraph that introduces the list;
+- the circular is named by its ref, or by its page link when the ref is not recognised.
+
+A list in a table and a lettered list are both read, and day-first dates such as "14.06.2021" are understood.
+
+Two cases are reported for review rather than turned into edges:
+
+- a row that names no circular, such as a press release or a clarification sent to IBA;
+- a list whose sentence makes an exception ("are hereby repealed except for an existing PA - CB ...").
+
+| Direction | Rows that became REPEALS | Reported | Fixture |
+|---|---|---|---|
+| 13374 (E-mandate Framework) | 7 | 1 row | committed, trimmed |
+| 13502 (Authorisation to operate a Payment System) | 5 | 1 row | committed, trimmed |
+| 12896 (Payment Aggregator) | 0 | the list (it makes an exception) | committed, trimmed |
+| 13526 | 1 | 1 row | local copy only |
+| 13760 | 25 | 0 | local copy only |
+| 13761 | 17 | 0 | local copy only |
+| 13762 | 11 | 0 | local copy only |
+
+Over the seven, 66 rows became REPEALS edges, all verified. They replace 65 REFERS_TO edges that the same rows gave before, and no other edge changed.
+
+12896 has two more repeal paragraphs that are not handled. Para 20 repeals a named circular "except only in relation to" some cases. Para 21 repeals "the circulars listed in Annexure-3", a list that sits in an annex. Both stay as unresolved repeals in the build report.
+
+## Reviewed edges whose evidence moved
+
+A rebuild used to fail on a reviewed edge whose date or evidence had changed. Now it refreshes the edge (`refresh` in `inforce/graph/__init__.py`):
+
+- **An edge the extractors still make** takes their fields. The match is by id, or by type between the same nodes, where an alias counts as its node. The fields are the id, the ends, `effective`, `observed`, the evidence, the extractor and the provenance.
+- **An inferred edge** takes its Direction's date.
+
+If an end, the date or the evidence changed, a confirmed edge goes back to `proposed`, to be reviewed again; a rejected edge stays rejected. The build report lists every refreshed edge.
+
+## Alternatives not taken
+
+- **Accept the chapter heading as evidence.** The heading names a subject but says nothing is repealed, and accepting it would weaken the one rule every edge shares. It is the anchor instead.
+- **REPEALS for a carried-forward link.** It would tell a reader the rules are gone, when they live on in the newer Direction.
+- **Pair on shared title words only.** That misses the Digital Lending case, the motivating example.
+- **Let the model see every withdrawn circular for every clause.** Even with the lens and the date filter, the entity-type arm already gives a large set; widening it further would only add cost.
+
+## Cost
+
+On the research copies of the pages there are 37 clauses that name nothing and 629 candidate old nodes, which gives 20,200 pairs: 420 share title words, and the rest share an entity type only. At 25 pairs per call that is 808 model calls. `inforce edges propose --dry-run` prints these counts for the real snapshot without calling the model, so the run can be sized, or the rule narrowed in a new decision, before any money is spent.
+
+## Results
+
+Numbers come after the first reviewed run.
