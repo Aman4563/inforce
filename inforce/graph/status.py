@@ -60,11 +60,13 @@ consolidated circular's own date when that is later than the consolidating Direc
 5. else ``in_force``.
 
 A paragraph has its document's start and edges, plus the AMENDS edges that target it. An
-AMENDS edge dated on or before the held version's date is already in the held wording, so it
-is ignored; any other supersedes the paragraph from its date, unless the
-amending document was itself withdrawn, repealed or superseded before that date: such an
-amendment never took effect, and is ignored. When the document went first,
-the paragraph goes with it. When the held version is later than ``on`` (and the node was in
+AMENDS edge dated on or before the held version's date (``clauses.wording_date``) is already in
+the held wording, so it is ignored. So is one whose document was itself withdrawn, repealed or
+superseded before that date: it never took effect. Any other counts from its date, by what
+``paragraph_changes`` says of this very paragraph, a sub-paragraph included: deleted or replaced
+text is superseded, and text changed in part keeps the status it has, with a note. If every edge that did so by ``on`` is an amendment that has itself ended by then, nothing
+says whether the paragraph came back, and it is ``unknown``. When the document went first, the
+paragraph goes with it. When the held version is later than ``on`` (and the node was in
 force at some point), the note "wording as updated on <version>; wording in force on <on>
 not held" says that the text shown is not the text of that day.
 
@@ -76,20 +78,28 @@ that make it unknown (none in steps 1 and 4). ``pending`` lists the qualifying e
 
 **successors(node, on)** are the documents that replaced the node: the sources of its
 qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges (for a paragraph, also of the AMENDS
-edges that superseded it) that are dated on or before ``on`` and whose source document is in
+edges that superseded it or changed a part of it) that are dated on or before ``on`` and whose source document is in
 force on ``on``. A paragraph source stands for its document. An audience edge replaces
 nothing for everyone, so it is left out. A number with two dates has no successors.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, timedelta
 from functools import cached_property
 from typing import Any, Literal
 
-from inforce.graph.changes import ParagraphChange, paragraph_changes
-from inforce.graph.clauses import same_title
+from inforce.graph.amend_clauses import Effect, annex_named, only_adds, paragraphs_named
+from inforce.graph.amendments import (
+    AMENDMENT_LIST,
+    UNSETTLED_LIST,
+    date_in_doubt,
+    not_held,
+    not_noted,
+)
+from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_changes
+from inforce.graph.clauses import same_title, wording_date
 from inforce.graph.stubs import CITED
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
@@ -120,6 +130,9 @@ _VERB = {
 }
 _REPLACING = ("SUPERSEDES", "CONSOLIDATES", "REPEALS")
 _REF = "rbi:ref:"
+_ENDED_NOTE = ("the amendment that ended it was withdrawn or replaced from {}; what applies since "
+               "is not known")
+_PART_NOTE = "changed in part by {} from {}; the rest may still hold"
 _DOUBT_NOTE = "a repeal is stated with an exception or a later date; read the passage"
 _CITED_NOTE = "known only from a citation; RBI's page or list entry for it is not held"
 _START_NOTE = "its start is not known"
@@ -153,6 +166,11 @@ def qualifies(e: Edge) -> bool:
     if not e.verified or e.review == "rejected":
         return False
     return e.provenance != "inferred" or e.review == "confirmed"
+
+
+def _counts(e: Edge) -> bool:
+    """True if the edge counts for everyone."""
+    return qualifies(e) and e.audience is None
 
 
 def is_possible(e: Edge) -> bool:
@@ -191,10 +209,75 @@ def page_pairs(graph: Graph) -> list[dict[str, Any]]:
     return out
 
 
+@dataclass(frozen=True)
+class DocumentAmendment:
+    """``by`` amends the document from ``effective``, and we cannot say what that does to the
+    text shown. ``why``:
+
+    - ``paragraphs``: the held wording does not have the change yet, and we could not tell which
+      paragraphs it changes: any may be one of them. ``names``: what its clause names, if the
+      document's text is not held;
+    - ``date``: the page does not plainly say when it takes effect, so the held wording may or may
+      not have the change, and nothing it changes is shown as gone;
+    - ``wording``: it took effect by the date of the held wording, whose endnotes name other
+      amendments and not this one;
+    - ``annex``: it changes ``names``, an annex that is not on the page we hold;
+    - ``page``: RBI lists it as an amendment of this document, and its page is not held. There is
+      no edge, and ``effective`` is the date in the list;
+    - ``target``: this may be the document it amends, and that is left for a person to settle.
+      There is no edge.
+
+    ``in_effect`` is False while that is still to come on the date asked about."""
+
+    by: str
+    effective: date
+    in_effect: bool
+    edge_id: str | None
+    ended: date | None = None  # by the date asked about, when ``by`` was withdrawn or replaced
+    why: Literal["paragraphs", "date", "wording", "annex", "page", "target"] = "paragraphs"
+    names: str | None = None
+
+    @property
+    def note(self) -> str:
+        verb = "amended" if self.in_effect else "upcoming: to be amended"
+        text = f"{verb} by {self.by} from {self.effective.isoformat()}; "
+        if self.why == "annex":
+            text = (f"{self.by} changes {self.names} from {self.effective.isoformat()}; "
+                    f"{self.names} is not held here")
+        elif self.why == "page":
+            text = (f"{self.by} of {self.effective.isoformat()} amends this document, and its page "
+                    "is not held; what it changes, and from when, is not known")
+        elif self.why == "target":
+            text = (f"{self.by} may amend this document from {self.effective.isoformat()}; what it "
+                    "amends is not settled")
+        elif self.why == "wording":
+            text = (f"{self.by} amends this document from {self.effective.isoformat()}, and no "
+                    "endnote of it says so; the wording held may not have the change")
+        elif self.why == "date":
+            text = (f"amended by {self.by}; its date of effect is not certain "
+                    f"({self.effective.isoformat()} or later), so the wording held may not have "
+                    "the change")
+        elif self.names is not None:
+            text += f"it names {self.names}, and that text is not held"
+        else:
+            text += "paragraphs not identified"
+        return text if self.ended is None else (
+            f"{text}; {self.by} was withdrawn or replaced from {self.ended.isoformat()}, and what "
+            "applies since is not known")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "effective": self.effective.isoformat(), "note": self.note,
+                "ended": self.ended.isoformat() if self.ended is not None else None}
+
+
 class Graph:
     """Statuses and successors over one snapshot's documents, stubs and edges."""
 
-    def __init__(self, snap: Snapshot) -> None:
+    def __init__(self, snap: Snapshot, effects: dict[str, dict[str, Effect]] | None = None
+                 ) -> None:
+        """``effects`` is for a snapshot without its texts: what each AMENDS edge of a held
+        paragraph does to it and to those that belong to it (inforce.graph.changes), by edge id."""
+        self.effects = effects
         self.docs: dict[str, Doc] = {d.doc_id: d for d in snap.docs}
         self._para_doc: dict[str, str] = {
             p.para_id: d.doc_id for d in snap.docs for p in d.paragraphs
@@ -214,6 +297,9 @@ class Graph:
         ids = [e.edge_id for e in snap.edges]
         if len(ids) != len(set(ids)):
             raise ValueError("duplicate edge ids")
+        self._unsettled_list = [x for x in snap.lists if x.list_id == UNSETTLED_LIST]
+        self._amendment_list = [x for x in snap.lists if x.list_id == AMENDMENT_LIST]
+        self._by_id: dict[str, Edge] = {e.edge_id: e for e in snap.edges}
         self._twin: dict[str, str] = {}
         for md, nt in self.numbered_twice():
             if same_title(self._title(md), self._title(nt)):
@@ -318,14 +404,24 @@ class Graph:
         out = [(e, _STATUS_OF[e.type]) for e in self._into.get(doc_id, ())
                if e.type in _STATUS_OF]
         if nid != doc_id:
-            version = self.docs[doc_id].version_date
-            for e in self._into.get(nid, ()):
-                if e.type == "AMENDS":
-                    if edge_date(e) > version and not self._never_applied(e):
-                        out.append((e, "superseded"))
-                elif e.type in _STATUS_OF:
-                    out.append((e, _STATUS_OF[e.type]))
+            out += [(e, _STATUS_OF[e.type]) for e in self._into.get(nid, ())
+                    if e.type in _STATUS_OF]
+            out += [(e, "superseded") for e in self._amending(nid) if not _counts(e)]
+            out += [(self._by_id[c.edge_id], "superseded")
+                    for c in self.paragraph_changes.get(nid, ()) if c.effect != "amended"]
         return out
+
+    def _amending(self, para_id: str) -> list[Edge]:
+        """The AMENDS edges that name the paragraph, except those the held wording already has
+        and those that never took effect."""
+        version = wording_date(self.docs[self._para_doc[para_id]])
+        return [e for e in self._into.get(para_id, ()) if e.type == "AMENDS"
+                and edge_date(e) > version and not self._never_applied(e)]
+
+    def _in_part(self, nid: str) -> list[tuple[Edge, date | None]]:
+        """The amendments that change the paragraph in part, each with when it ended."""
+        return [(self._by_id[c.edge_id], c.by_ended) for c in self.paragraph_changes.get(nid, ())
+                if c.effect == "amended"] if nid in self._para_doc else []
 
     def _ended(self, node_id: str) -> date | None:
         """When the document of ``node_id`` was withdrawn, repealed or superseded, if ever."""
@@ -363,9 +459,12 @@ class Graph:
                 continue
             applied.append((e, st))
 
-        pending = [e.edge_id for e, _ in sorted(applied, key=lambda x: (edge_date(x[0]),
-                                                                         x[0].edge_id))
+        part = self._in_part(nid)
+        pending = [e.edge_id for e in sorted([e for e, _ in applied] + [e for e, _ in part],
+                                             key=lambda e: (edge_date(e), e.edge_id))
                    if e.effective is not None and e.effective > on]
+        part = [(e, ended) for e, ended in part if edge_date(e) <= on]
+        gone = {e.edge_id: ended for e, ended in part if ended is not None and ended <= on}
         by: list[str] = []
         since: date | None = None
         if start is not None and on < start:
@@ -385,6 +484,16 @@ class Graph:
                 by = [first.edge_id]
                 if first.effective is None:
                     notes.append(_undated_note(first))
+                ended = [self._ended(e.src) if e.type == "AMENDS" else None
+                         for _, _, _, e, _ in dated]
+                known = [d for d in ended if d is not None and d <= on]
+                if len(known) == len(dated):
+                    status, since = "unknown", None
+                    by = sorted(e.edge_id for _, _, _, e, _ in dated)
+                    notes.append(_ENDED_NOTE.format(max(known).isoformat()))
+            elif gone:
+                status, by = "unknown", sorted(gone)
+                notes.append(_ENDED_NOTE.format(max(gone.values()).isoformat()))
             elif undated or doubts:
                 status = "unknown"
                 by = sorted({e.edge_id for e in (*undated, *doubts)})
@@ -409,6 +518,8 @@ class Graph:
                         notes.append("the document that ends it says it was in force until "
                                      f"{deemed.isoformat()}")
 
+        notes += [_PART_NOTE.format(self.doc_of(e.src), edge_date(e).isoformat())
+                  for e, _ in part if status == "in_force"]
         doc = self.docs.get(doc_id)
         if doc is not None and on < doc.version_date and status != "not_yet_effective":
             notes.append(
@@ -428,7 +539,8 @@ class Graph:
         if self._two_dates(self._para_doc.get(nid, nid)):
             return []  # which of the two circulars an edge replaced is not known
         out: list[tuple[str, str, Edge]] = []
-        for e, _ in self._edges(nid):
+        for e in dict.fromkeys([e for e, _ in self._edges(nid)]
+                               + [e for e, _ in self._in_part(nid)]):
             if e.type not in _REPLACING and e.type != "AMENDS":
                 continue
             if not qualifies(e) or e.audience is not None or edge_date(e) > on:
@@ -451,14 +563,88 @@ class Graph:
         """Every AMENDS edge that counts and names a held paragraph whose wording does not have
         the change yet: the paragraph's id, the edge, its date, and when the amending document
         itself ended, if it did."""
-        return [(nid, e, edge_date(e), self._ended(e.src)) for nid in sorted(self._into) if nid in self._para_doc
-                for e, _ in self._edges(nid)
-                if e.type == "AMENDS" and qualifies(e) and e.audience is None]
+        return [(nid, e, edge_date(e), self._ended(e.src)) for nid in sorted(self._into)
+                if nid in self._para_doc for e in self._amending(nid) if _counts(e)]
 
     @cached_property
     def paragraph_changes(self) -> dict[str, list[ParagraphChange]]:
         """See inforce.graph.changes."""
         return paragraph_changes(self)
+
+    def unread_amendments(self, doc_id: str) -> list[tuple[Edge, date, date | None]]:
+        """The amendments of ``doc_id`` that the held wording does not have yet and that do not
+        say, in a way we can read, which paragraphs they change; by date, then edge id. Each has
+        its date, and when the amending document itself ended, if it did; one that ended before
+        its date is left out. Any paragraph may be one of those changed. An amendment that only
+        adds text is not in the list. Of a document known only from a list or a link there is
+        no wording to compare, so every such amendment of it counts."""
+        nid = self._node(doc_id)
+        doc = self.docs.get(nid)
+        if doc is None and nid not in self.stubs:
+            return []  # a paragraph
+        out = [(e, edge_date(e), self._ended(e.src)) for e in self._into.get(nid, ())
+               if e.type == "AMENDS" and qualifies(e) and e.audience is None
+               and (doc is None or edge_date(e) > wording_date(doc)) and not self._never_applied(e)
+               and not only_adds(e.evidence.quote)]
+        return sorted(out, key=lambda x: (x[1], x[0].edge_id))
+
+    def document_amendments(self, doc_id: str, on: date) -> list[DocumentAmendment]:
+        """``unread_amendments`` as they stand on ``on``: a warning for the whole document. For
+        one whose text is not held, amendments that have ended by then are left out."""
+        nid = self._node(doc_id)
+        held = nid in self.docs
+        found = [(*x, "paragraphs", None if held else paragraphs_named(x[0].evidence.quote))
+                 for x in self.unread_amendments(doc_id)]
+        if held:
+            found += self._doubtful(nid)
+        unseen = [replace(x, in_effect=x.effective <= on) for x in self._unseen.get(nid, ())]
+        return unseen + [DocumentAmendment(self.doc_of(e.src), when, when <= on, e.edge_id,
+                                  ended if ended is not None and ended <= on else None, why, names)
+                for e, when, ended, why, names in sorted(found, key=lambda x: (x[1], x[0].edge_id))
+                if held or ended is None or ended > on]
+
+    @cached_property
+    def _unseen(self) -> dict[str, list[DocumentAmendment]]:
+        out: dict[str, list[DocumentAmendment]] = {}
+        for x in self._amendment_list:
+            for node, target, _, day in not_held(
+                    self.docs, zip(x.stub_ids, x.row_titles, x.row_dates, strict=True)):
+                out.setdefault(target, []).append(
+                    DocumentAmendment(node, day, True, None, None, "page"))
+        for x in self._unsettled_list:
+            for node, target, day in zip(x.stub_ids, x.row_titles, x.row_dates, strict=True):
+                out.setdefault(target, []).append(
+                    DocumentAmendment(node, day, True, None, None, "target"))
+        return out
+
+    def _doubtful(self, doc_id: str) -> list[tuple[Edge, date, date | None, str, str | None]]:
+        """The amendments of a held document whose date is in doubt or that its endnotes leave out
+        (one edge of each), and those of an annex that is not on its page."""
+        out: list[tuple[Edge, date, date | None, str, str | None]] = []
+        doc, wording = self.docs[doc_id], wording_date(self.docs[doc_id])
+        seen: set[tuple[str, date]] = set()
+        for nid in (doc_id, *(p.para_id for p in doc.paragraphs)):
+            for e in self._into.get(nid, ()):
+                if e.type != "AMENDS" or not _counts(e) or self._never_applied(e) or (
+                        self.doc_of(e.src), edge_date(e)) in seen:
+                    continue
+                when = edge_date(e)
+                source = self.docs.get(self.doc_of(e.src))
+                annex = annex_named(e.evidence.quote) if nid == doc_id else None
+                if annex is not None and not holds_annex(doc, annex):
+                    out.append((e, when, self._ended(e.src), "annex", annex))
+                    continue
+                if source is None:
+                    continue
+                seen.add((self.doc_of(e.src), when))  # the answer is the same for its other edges
+                if date_in_doubt(source, when, doc):
+                    why = "date"
+                elif when <= wording and not_noted(source, doc):
+                    why = "wording"
+                else:
+                    continue
+                out.append((e, when, self._ended(e.src), why, None))
+        return out
 
     # ---- references
 

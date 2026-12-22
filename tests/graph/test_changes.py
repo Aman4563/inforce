@@ -43,7 +43,7 @@ ON = date(2027, 4, 1)
     ("Paragraph 5 shall be substituted in part.", "5", "amended"),
     ("Paragraph 5 shall be substituted by the following proviso:", "5", "amended"),
     ("Paragraph 5 shall be substituted by the following in the table:", "5", "amended"),
-    ("For paragraphs 98 and 99, the following shall be substituted, namely:", "98", "amended"),
+    ("For paragraphs 98 and 99, the following shall be substituted, namely:", "98", "replaced"),
     ("For paragraph 5(2), the following shall be substituted, namely:", "5", "amended"),
     ("For paragraph 5, the following shall be substituted for NBFC-UL:", "5", "amended"),
     # a part of the paragraph
@@ -129,7 +129,9 @@ def test_a_rule_ends_where_rbi_inserted_another(case):
 @pytest.mark.parametrize("text", [
     '"16A. Something new.', "\u201c[16A. Something new.", "16A Something new", "[(16A. Something",
     "13AA. New", "A.3 General Principles", "C2. Additional provisioning", "Chapter VI-A - Relief",
-    "[Section B - Scope", "Annex II", "B. Scope", "2[", "12 An NBFC shall"])
+    "[Section B - Scope",
+    "9[Mandatory compliance with Prudential Norms 4D. A residuary non-banking company",
+    "Annex II", "B. Scope", "2[", "12 An NBFC shall"])
 def test_a_new_number_or_label_ends_the_rule(text):
     assert len(_whole_rule([paragraph("16. Old.", "16"), paragraph(text)], 0)) == 1
 
@@ -171,3 +173,14 @@ def test_an_amendment_withdrawn_later_is_noted(day, observed):
     (change,) = got[para26]
     assert (change.effect, change.effective, change.by_ended) == ("replaced", ON, day or observed)
     assert changes()[1][para26][0].by_ended is None
+
+
+def test_a_numbered_sub_heading_is_inside_the_rule_and_another_section_is_not():
+    """As in 12961: "50. An NBFC desirous ...", "(1) Operational Aspects", "(i) An NBFC ..."."""
+    first = paragraph("50. Old.", "50", id="first")
+    under = dataclasses.replace(paragraph("(i) A part.", "(i)", id="under"), section="(1)")
+    sub = dataclasses.replace(paragraph("(1) Aspects", "(1)", "heading", id="sub"), section="(1)")
+    assert [p.para_id for p in _whole_rule([first, sub, under], 0)] == ["first", "under"]
+    assert [p.para_id for p in _whole_rule([first, under], 0)] == ["first"]
+    title = dataclasses.replace(sub, text="D. Funds", number=None)
+    assert [p.para_id for p in _whole_rule([first, title, under], 0)] == ["first"]

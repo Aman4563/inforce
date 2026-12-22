@@ -12,6 +12,7 @@ from pipeline_fixtures import SHARED, constructed_edge, graph, index, snapshot
 
 from inforce import browser_config
 from inforce.graph.status import Graph
+from inforce.models import Evidence
 from inforce.pipeline import retrieve as retrieve_module
 from inforce.pipeline.retrieve import (
     FULL_CONFIG,
@@ -336,6 +337,9 @@ def test_a_paragraph_whose_amendment_was_withdrawn_later_is_unclear():
     assert (hit.status.status, hit.status.since) == ("unknown", None)
     assert "withdrawn or replaced from 2027-09-01" in hit.status.notes[-1]
     assert {p.status for p in hit.paragraphs} == {"unknown"}
+    for p in (DELETED.dst, REPLACED.dst):  # the calculator, asked directly, says the same
+        assert g.status_on(p, date(2027, 8, 31)).status == "superseded"
+        assert g.status_on(p, date(2027, 9, 1)).status == "unknown"
     # a part changed: the passage stays, and says it is not clear
     part = clause("(4) Paragraph 48(2) shall be inserted as below:", "rbi:md:12938/0019")
     res = ask(HAIRCUT, date(2027, 9, 1), g=with_edges(part, gone))
@@ -356,6 +360,44 @@ def test_with_the_graph_off_a_dead_passage_is_listed_and_says_what_it_is():
               cfg=dataclasses.replace(CFG, graph=False))
     assert res.ranked[0] == WHOLE
     assert res.in_force[0].status.status == "superseded" and res.in_force[0].paragraphs
+
+
+def unread_amendment(quote="Part D of the Chapter VI shall be deleted."):
+    return dataclasses.replace(
+        constructed_edge("AMENDS", "rbi:nt:13755", "rbi:md:12938", LATER),
+        evidence=Evidence("rbi:nt:13755", quote))
+
+
+@pytest.mark.parametrize(("as_of", "in_effect", "note"), [
+    (DAY_BEFORE, False,
+     "upcoming: to be amended by rbi:nt:13755 from 2027-04-01; paragraphs not identified"),
+    (LATER, True, "amended by rbi:nt:13755 from 2027-04-01; paragraphs not identified"),
+])
+def test_every_hit_warns_of_an_amendment_whose_paragraphs_are_not_known(as_of, in_effect, note):
+    e = unread_amendment()
+    res, plain = ask(HAIRCUT, as_of, g=with_edges(e)), ask(HAIRCUT, as_of)
+    assert res.ranked == plain.ranked  # a warning moves nothing
+    hits = res.in_force + res.upcoming + res.superseded
+    assert "rbi:md:12938" in docs(hits)
+    for h in hits:
+        told = [(a.by, a.effective, a.in_effect, a.edge_id, a.note) for a in h.amendments]
+        assert told == ([("rbi:nt:13755", LATER, in_effect, e.edge_id, note)]
+                        if h.doc_id == "rbi:md:12938" else [])
+    json.dumps(res.to_dict())
+
+
+def test_no_warning_for_new_text_only():
+    e = unread_amendment("Paragraph 27A shall be inserted as below")
+    res = ask(HAIRCUT, LATER, g=with_edges(e))
+    assert all(h.amendments == [] for h in res.in_force + res.upcoming + res.superseded)
+
+
+def test_what_the_wording_should_have_warns_only_if_its_endnotes_leave_it_out():
+    """The endnotes of 12938 name the amendments its text has, and 13755 is none of them."""
+    e = dataclasses.replace(unread_amendment(), effective=date(2026, 3, 10))
+    (hit,) = [h for h in ask(HAIRCUT, LATER, g=with_edges(e)).in_force if h.doc_id == e.dst]
+    assert [(a["why"], a["by"]) for a in hit.to_dict()["amendments"]] == [
+        ("wording", "rbi:nt:13755")]
 
 
 def test_the_paragraphs_are_plain_json():

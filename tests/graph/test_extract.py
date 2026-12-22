@@ -67,7 +67,7 @@ def test_amends_para_27_and_inserted_27a():
     assert inserted.evidence.quote == "(3) Paragraph 27A shall be inserted as below"
 
 
-def test_amends_trusts_parent_ids_only_on_amendments():
+def test_amends_never_goes_by_parent_ids():
     # The real n13778 page's "Please refer to" paragraph links a FEMA notification and the
     # Directions being repealed: neither is a parent. n13778 is not an amendment.
     n13778 = dataclasses.replace(parse("n13778"), parent_ids=["rbi:nt:12099", "rbi:md:12765"])
@@ -82,7 +82,7 @@ def test_amends_without_para_clause_targets_the_parent():
     amends = by(edges, type="AMENDS")
     assert [e.dst for e in amends] == ["rbi:md:12951"]
     assert amends[0].verified
-    assert amends[0].evidence.quote.startswith("Please refer to Reserve Bank of India")
+    assert amends[0].evidence.quote.startswith("4. The Amendment Directions modify the")
 
 
 def test_amends_unresolved_paragraph_is_reported():

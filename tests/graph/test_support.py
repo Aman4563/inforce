@@ -88,7 +88,7 @@ def test_amends_quote_says_it_amends_the_parent():
     snap, edges = build("n13755", "md12951")
     (whole,) = by(edges, type="AMENDS", dst="rbi:md:12951")
     assert reasons(whole, snap) == []
-    assert f"dst {DL} is neither named by the quote nor the document src amends" in reasons(
+    assert f"rbi:nt:13755 does not say that it amends {DL}" in reasons(
         dataclasses.replace(whole, dst=DL), snap)
     # "Explanation: Ticket size ..." says nothing is amended
     doc = snap.doc("rbi:nt:13755")

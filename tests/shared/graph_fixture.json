@@ -1,5 +1,5 @@
 {
-  "description": "The graph that 'inforce graph build' makes from the committed RBI fixture pages and listings (tests/fixtures/rbi), the input of every case in status_cases.json. 'docs' are the held documents without their text; 'para_ids' lists each document's paragraphs in order (a paragraph id is '<doc_id>/<ordinal:04d>'). 'stubs' are nodes for documents not held: withdrawn-list rows, linked pages and refs that resolve to nothing held. 'edges' are every extracted edge, verified against its evidence; 'src' is the acting or newer node and 'dst' the affected or older one. Dates are ISO YYYY-MM-DD. Lists are sorted by id.",
+  "description": "The graph that 'inforce graph build' makes from the committed RBI fixture pages and listings (tests/fixtures/rbi), the input of every case in status_cases.json. 'docs' are the held documents without their text; 'para_ids' lists each document's paragraphs in order (a paragraph id is '<doc_id>/<ordinal:04d>'). 'stubs' are nodes for documents not held: withdrawn-list rows, linked pages and refs that resolve to nothing held. 'edges' are every extracted edge, verified against its evidence; 'src' is the acting or newer node and 'dst' the affected or older one. 'effects' says, by edge_id, what an AMENDS edge of a paragraph does to that paragraph and to each one that belongs to it, read from the texts (inforce/graph/changes.py): 'deleted', 'replaced' or 'amended' (changed in part, or not clearly said). Dates are ISO YYYY-MM-DD. Lists are sorted by id.",
   "docs": [
     {
       "doc_id": "rbi:md:12799",
@@ -422,7 +422,7 @@
         "doc_id": "rbi:nt:13755",
         "quote": "(1) Para 26 shall be substituted by the following, namely:"
       },
-      "extractor": "amends_para",
+      "extractor": "amends_title",
       "observed": "2026-11-23",
       "provenance": "explicit",
       "review": "none",
@@ -473,7 +473,7 @@
         "doc_id": "rbi:nt:13755",
         "quote": "(3) Paragraph 27A shall be inserted as below"
       },
-      "extractor": "amends_para",
+      "extractor": "amends_title",
       "observed": "2026-11-23",
       "provenance": "explicit",
       "review": "none",
@@ -558,7 +558,7 @@
         "doc_id": "rbi:nt:13755",
         "quote": "(2) Para 27 shall be substituted by the following, namely:"
       },
-      "extractor": "amends_para",
+      "extractor": "amends_title",
       "observed": "2026-11-23",
       "provenance": "explicit",
       "review": "none",
@@ -941,6 +941,15 @@
       "verified": true
     }
   ],
+  "effects": {
+    "50117bdba575fcdc": {
+      "rbi:md:12951/0010": "replaced",
+      "rbi:md:12951/0011": "replaced"
+    },
+    "8ca2203338f9e84a": {
+      "rbi:md:12951/0012": "replaced"
+    }
+  },
   "stubs": [
     {
       "aliases": [],
