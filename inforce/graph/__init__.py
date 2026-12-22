@@ -148,7 +148,8 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
     does not verify; a failed edge says whether it was carried over. An inferred edge that
     does not verify fails nothing, but it stops counting, so unless it is rejected it is
     listed in ``inferred_unverified`` with its review and the reasons. Carried edges whose
-    src or dst no longer resolves are listed in ``carried_unresolved``.
+    src or dst no longer resolves are listed in ``carried_unresolved``. ``page_pairs`` lists
+    the pages known by an ``rbi:md:`` and an ``rbi:nt:`` id, with any date they differ on.
     """
     snap.stubs = []
     result = extract(snap, rows)

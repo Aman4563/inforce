@@ -11,6 +11,7 @@ from graph_fixtures import by, constructed_edge, parse
 
 from inforce.graph.edges import make_edge
 from inforce.graph.extract import extract
+from inforce.graph.review import _stopped
 from inforce.graph.status import Graph, page_pairs
 from inforce.graph.verify import Verifier, verify
 from inforce.models import Stub
@@ -106,6 +107,30 @@ def test_a_list_of_circulars_or_part_thereof_does_not_say_which():
     x = extract(snap, [])
     assert not by(x.edges, type="REPEALS") and len(by(x.edges, type="MAY_REPEAL")) == 3
     assert all(e.verified for e in by(x.edges, type="MAY_REPEAL"))
+
+
+@pytest.mark.parametrize(("saving", "type"), [("", "REPEALS"), ("Save as provided, ", "MAY_REPEAL")])
+def test_an_appendix_with_no_label_is_read_with_its_sentence(saving, type):
+    # the wording of nt:12704, over n12848's table
+    texts = {"i. With": saving + "the instructions / guidelines contained in the Circulars issued by "
+                                 "the Reserve Bank of India listed in Appendix stand repealed.",
+             "Annex III": "List of Circulars Repealed"}
+    doc = parse("n12848")
+    paras = []
+    for p in doc.paragraphs:
+        new = next((t for start, t in texts.items() if p.text.startswith(start)), p.text)
+        if new == texts["Annex III"]:
+            paras.append(dataclasses.replace(p, para_id=f"{p.para_id}a", text="Appendix"))
+        paras.append(dataclasses.replace(p, text=new))
+    x = extract(Snapshot(docs=[dataclasses.replace(doc, paragraphs=paras)]), [])
+    edges = [e for e in x.edges if e.type in ("REPEALS", "MAY_REPEAL")]
+    assert [e.type for e in edges] == [type] * 3
+    assert {e.evidence.anchor for e in edges} == {"rbi:nt:12848/0005"}
+
+
+def test_review_says_an_unsettled_end_is_not_settled():
+    snap, _ = built("md12896_annex")
+    assert _stopped(snap, snap.edges, "rbi:nt:11822") == "not settled"
 
 
 def test_may_repeal_needs_a_doubt():

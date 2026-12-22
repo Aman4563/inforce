@@ -53,7 +53,7 @@ _LIST_OF_REPEALED = re.compile(
 )
 _TO_BE = re.compile(r"\bto\s+be\s+repealed\b", re.IGNORECASE)
 _ANNEX_LABEL = re.compile(
-    r"\bAnnex(?:ure)?\s*-?\s*(\d{1,2}|[IVX]{1,5}|[A-Z])\b", re.IGNORECASE
+    r"\b(?:Annex(?:ure)?|Appendix)\b(?:\s*-?\s*(\d{1,2}|[IVX]{1,5}|[A-Z])\b)?", re.IGNORECASE
 )
 # An exception to the repeal in the same sentence, before or after the verb. "List of Circulars
 # or part thereof repealed" (nt:10622) does not say which rows are repealed in part.
@@ -224,10 +224,11 @@ def _annexed_list(paras: list[Paragraph], i: int) -> RepealList | None:
     header, items = _table_after(paras, i)
     if not items:
         return None
-    # the annex is named by the heading itself, or by one just above it
-    label = next((m.group(1).upper() for p in reversed(paras[max(0, i - 3) : i + 1])
+    # the annex is named by the heading itself, or by one just above it; one with no label
+    # ("Appendix", nt:12704) has the label ""
+    label = next(((m.group(1) or "").upper() for p in reversed(paras[max(0, i - 3) : i + 1])
                   if (m := _ANNEX_LABEL.search(p.text)) and p.kind == "heading"), None)
-    stated = [(p, p.text[a:b]) for p in paras[:i] if label and p.kind != "table_row"
+    stated = [(p, p.text[a:b]) for p in paras[:i] if label is not None and p.kind != "table_row"
               for a, b in sentences(p.text)
               if "repealed" in p.text[a:b].lower() and _TO_BE.search(p.text, a, b) is None
               and label in {x.upper() for x in _ANNEX_LABEL.findall(p.text[a:b])}]

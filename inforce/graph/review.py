@@ -143,6 +143,8 @@ def _stopped(snap: Snapshot, edges: Iterable[Edge], node: str) -> str:
     st = Graph(dataclasses.replace(snap, edges=list(edges))).status_on(node, date.max)
     if st.status == "in_force":
         return "never"
+    if st.status == "unknown":
+        return "not settled"
     return st.since.isoformat() if st.since is not None else "a date not stated"
 
 
