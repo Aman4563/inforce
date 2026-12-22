@@ -42,7 +42,7 @@ The full corpus was therefore built over two runs, not one. Before the completio
 
 ### Amendment: the archive menu is not hashed
 
-A notification page keeps a year-and-month "Archives" menu inside its main region. RBI adds a year to it each year, so a hash that included it would have reported every one of the 266 document pages as `changed` in 2027 with no change to their text. `content_sha256` now hashes the page without that menu.
+Every document page keeps an "Archives" menu inside its main region: years and months on the 204 notification pages (541 words), years only on the 62 Master Direction pages (13 words). RBI adds a year to it each year, so a hash that included it would have reported every one of the 266 document pages as `changed` in 2027 with no change to their text. `content_sha256` now hashes the page without that menu. Across all 266 pages, the menu is the only text left out, and no text follows it in the main region.
 
 The 266 document entries in `corpus.lock` were re-hashed offline with `inforce fetch rehash`, after checking that all 270 raw files matched their `raw_sha256`. Only `content_sha256` changed. The four listing hashes did not move. No request was made.
 
