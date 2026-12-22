@@ -534,6 +534,23 @@ def test_a_letterhead_and_a_signature_change_nothing():
         assert effects(snap, HFC) == {"151": "deleted"}
 
 
+def test_a_clause_that_stands_twice_is_limited_if_one_of_them_is(monkeypatch):
+    from inforce.graph import changes
+
+    doc = clauses("(1) Paragraph 151 shall be deleted.", "(1) Paragraph 151 shall be deleted.")
+    last = len(doc.paragraphs) - 1
+    monkeypatch.setattr(changes, "limited", lambda _, at: at == last)
+    assert changes._limited(doc, "(1) Paragraph 151 shall be deleted.")
+
+
+def test_a_clause_that_no_statement_governs_is_not_certain():
+    from inforce.graph.amendments import limited, statements
+
+    two = excerpts()["rbi:nt:1173"]
+    assert len(statements(two)) == 2 and statements(two)[0].at > 0
+    assert limited(two, 0)
+
+
 def test_a_quote_that_is_not_on_its_page_is_never_verified():
     """So the graph never asks what limits it."""
     snap, _ = built(12939, docs=[clauses("(1) Paragraph 151 shall be deleted.")])
