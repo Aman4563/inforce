@@ -59,7 +59,8 @@ def normalize_ws(text: str) -> str:
     return _WS.sub(" ", text).strip()
 
 
-def _page_ref(href: str | None) -> tuple[PageKind | None, int | None]:
+def page_ref(href: str | None) -> tuple[PageKind | None, int | None]:
+    """The page kind and id an RBI link points at: ("md", id), ("nt", id) or (None, None)."""
     if not href:
         return None, None
     href = href.strip()
@@ -76,7 +77,7 @@ def _page_ref(href: str | None) -> tuple[PageKind | None, int | None]:
 
 def _first_page_link(node: LexborNode) -> tuple[PageKind | None, int | None]:
     for a in node.css("a"):
-        kind, pid = _page_ref(a.attributes.get("href"))
+        kind, pid = page_ref(a.attributes.get("href"))
         if pid is not None:
             return kind, pid
     return None, None
@@ -110,17 +111,17 @@ def _md_entries(html: str) -> list[tuple[ListingRow, str]]:
                 section = text
             continue
         cell = tr.css_first("td")
-        links = [a for a in tr.css("a.link2") if _page_ref(a.attributes.get("href"))[0] == "md"]
+        links = [a for a in tr.css("a.link2") if page_ref(a.attributes.get("href"))[0] == "md"]
         if cell is None or not links or day is None:
             continue
         cell_text = normalize_ws(cell.text())
         first = next((a for a in links if normalize_ws(a.text())), links[0])
         title = normalize_ws(first.text())
-        _, page_id = _page_ref(first.attributes.get("href"))
+        _, page_id = page_ref(first.attributes.get("href"))
         superseded = "[superseded by" in cell_text
         superseded_by = None
         if superseded:
-            _, superseded_by = _page_ref(links[-1].attributes.get("href"))
+            _, superseded_by = page_ref(links[-1].attributes.get("href"))
         row = ListingRow(
             source="md",
             page_kind="md",
@@ -165,7 +166,7 @@ def parse_amendments(html: str) -> list[ListingRow]:
         link = tr.css_first("a.link2")
         if link is None or day is None:
             continue
-        kind, page_id = _page_ref(link.attributes.get("href"))
+        kind, page_id = page_ref(link.attributes.get("href"))
         rows.append(
             ListingRow(
                 source="amend",
@@ -187,7 +188,7 @@ def parse_rss(xml: str) -> list[ListingRow]:
     rows: list[ListingRow] = []
     for item in root.iter("item"):
         title = normalize_ws(item.findtext("title") or "")
-        kind, page_id = _page_ref(item.findtext("link"))
+        kind, page_id = page_ref(item.findtext("link"))
         # The feed's pubDate has no zone; it is assumed to be Asia/Kolkata, so .date() is the
         # local calendar date as published.
         pub = parsedate_to_datetime(item.findtext("pubDate") or "")

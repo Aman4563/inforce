@@ -1,6 +1,6 @@
 # 0002: RBI corpus fetch (gate G2)
 
-**Status: parked for the owner, 2026-12-22 (Task 6).** The dry run selected 266 pages, more than the 250-page cap (`max_pages`), so `inforce fetch rbi --dry-run` stopped with exit 4 before fetching any document. As the plan requires, the cap was not raised: whether to raise it is the owner's call. **Gate G2 is not decided.** No Direction page was requested, so nothing here says whether repealed Directions are still served as HTML.
+**Status: parked for the owner, 2026-12-22.** The dry run selected 266 pages, more than the 250-page cap (`max_pages`), so `inforce fetch rbi --dry-run` stopped with exit 4 before fetching any document. The cap limits how many pages one run may request from RBI. Raising it is the owner's decision, so it was not raised. **Gate G2 is not decided.** G2 asks whether repealed Directions are still served as HTML pages. No Direction page was requested, so nothing here answers that.
 
 ## What was fetched
 
@@ -16,7 +16,17 @@
 
 `corpus.lock` records these four pages with their hashes; `first_seen` is 2026-12-22 for each. The raw pages stay in `data/raw/`, which is not committed.
 
-The Master Directions listing has no main region, so its content hash at first covered the whole page, site footer included. Comparing this fetch with the 2026-12-21 research copy showed that only the footer had changed: "More Links" gained a colon, and "(652 kb)" became "(652 KB)". The hash now covers the listing's content area (`div.content_area`). Its lock entry was re-hashed from the same raw file with `inforce fetch import`: the raw hash and the dates are unchanged. Under the new hash, all four listings hash the same on 2026-12-21 and 2026-12-22.
+### Amendment: content-hash fallback order
+
+`content_sha256` decides whether a page changed between fetches. It hashes page text, not raw bytes, because RBI pages carry scripts and menus that change on every fetch.
+- **The earlier rule:** hash the text of `div[role=main]`, or the whole `<body>` text if there is no such div.
+- **This amendment:** hash `div[role=main]`, else `div.content_area`, else `<body>`.
+
+**Why.** The Master Directions listing is the only one of the four listings without `div[role=main]`, so under the earlier rule its hash included the site menu and footer. This fetch was compared with a copy of the same page from 2026-12-21. The listing itself, in `div.content_area`, was identical, with the same rows and the same text. Only the footer had changed: "More Links" gained a colon, and "(652 kb)" became "(652 KB)". Under the earlier rule, that footer edit would have counted as a changed listing. Pages that have `div[role=main]` hash exactly as before. Under the amended rule, all four listings hash the same on 2026-12-21 and 2026-12-22.
+
+**The lock entry.** The `rbi:list:md` entry was re-hashed offline from the raw file already held. Only `content_sha256` changed; the raw hash, validators and dates are as fetched.
+- The re-hash was first done with `inforce fetch import`. That changed nothing else here, because the page had sent no validators.
+- `inforce fetch rehash <doc_key>` now does this without touching anything else, and it reports all four entries as current.
 
 ## Pages per reason (the dry run's selection)
 
@@ -73,10 +83,11 @@ None fetched yet. 169 repealed Directions are selected; none is held as HTML or 
 
 **Not decided (parked).** G2 needs the full run.
 
-How the outcome is read once it runs (`g2_outcome` in `inforce/ingest/fetch.py`): a page counts as served only if it comes back as HTML (status `ok` or `not_modified`, not a challenge) and its main region (`div[role=main]`) has at least 500 words.
+How the outcome is read once the full run happens (`g2_outcome` in `inforce/ingest/fetch.py`). A page counts as served only if it comes back as an HTML page (status `ok` or `not_modified`, not a challenge) and the text of its main region (`div[role=main]`) has at least 500 words.
 - **H1:** both `rbi:nt:12848` and `rbi:nt:12550` are served. The full text of every repealed Direction that is served is indexed, labelled with its status.
-- **H1-partial** (pre-flight M17): exactly one is served. Index what is served, stub the other, and tell the owner.
-- **H0:** neither is served. Stubs only. Later tests use the withdrawn-row stubs, and design §10's reason for indexing repealed text is weakened.
+- **H1-partial:** exactly one is served. What is served is indexed, the other becomes a title stub, and the owner is told.
+- **H0:** neither is served. Repealed Directions are kept as title stubs only, and tests that need a repealed Direction use the stubs from the withdrawn lists. The owner is told: the point of indexing repealed text is that answers can quote a superseded rule, and that falls away.
+- **Undecided:** either page was not selected, or its fetch failed (a server error, for example). A failed request says nothing about whether the page is served.
 
 Every repealed Direction that is not served becomes a title stub.
 
@@ -87,9 +98,9 @@ What a full run would involve:
 - 169 of the 266 pages are repealed Directions.
 
 The choices:
-1. **Raise the cap to at least 266.** The selection and G2 stay exactly as the plan defines them. The run is then `uv run inforce fetch rbi --max-pages <n>`, followed by a second run to check that nothing changed.
+1. **Raise the cap to at least 266.** The selection rules and the G2 test stay as they are. The run is then `uv run inforce fetch rbi --max-pages <n>`, followed by a second run to check that nothing changed.
 2. **Keep 250 and narrow the repealed-Direction rule** (rule 4 in `inforce/ingest/scope.py`), for example by circular date. This is a change to the lens, so it is a design decision. G2 still needs `rbi:nt:12848` and `rbi:nt:12550` in the selection.
 
-Until one of these is chosen, M2's acceptance check (a second run with 0 new and 0 changed pages) has not been run.
+Until one of these is chosen, the acceptance check has not been run. It needs a second full run that finds 0 new and 0 changed pages.
 
 Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI.

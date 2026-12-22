@@ -408,3 +408,58 @@ def test_main_region_wins_over_content_area():
             b'<div role="main"><p>main text</p></div></div></body></html>')
     other = page.replace(b"<p>area</p>", b"<p>other</p>")
     assert content_sha256(page) == content_sha256(other)
+
+
+# ---- fix round 1: _is_rss needs a whole tag name; guard_rss needs UTF-8 ------------------
+
+
+@pytest.mark.parametrize(
+    "tag", [b"<feedback>", b"<channels>", b"<rssfeed>", b"<feed-link>"]
+)
+def test_html_with_lookalike_tags_is_hashed_as_html(tag):
+    close = tag.replace(b"<", b"</")
+    page = b"<html><body>" + tag + b"Hello world" + close + b"</body></html>"
+    plain = b"<html><body><p>Hello world</p></body></html>"
+    assert content_sha256(page) == content_sha256(plain)
+
+
+@pytest.mark.parametrize(
+    "head",
+    [b'<rss version="2.0">', b"<rss>", b"<rss\n>", b'<feed xmlns="x">', b"<channel/>"],
+)
+def test_is_rss_accepts_whole_tags(head):
+    from inforce.ingest.http import _is_rss
+
+    assert _is_rss(b"<?xml version='1.0'?>" + head)
+
+
+def test_guard_rss_returns_text_without_bom():
+    from inforce.ingest.http import guard_rss
+
+    body = fixture("notif_rss.xml")
+    assert body.startswith(b"\xef\xbb\xbf")
+    text = guard_rss(body)
+    assert text.startswith("<?xml") and "﻿" not in text[:1]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # UTF-16 hides "<!DOCTYPE" from a byte search
+        "<?xml version='1.0' encoding='utf-16'?><!DOCTYPE rss><rss><channel></channel></rss>"
+        .encode("utf-16"),
+        "<?xml version='1.0'?><rss><channel></channel></rss>".encode("utf-16-le"),  # no BOM
+        "<?xml version='1.0' encoding='latin-1'?><rss><channel><item><title>Caf\xe9</title>"
+        "</item></channel></rss>".encode("latin-1"),
+        b"<?xml version='1.0' encoding='windows-1252'?><rss><channel></channel></rss>",
+        "<?xml version='1.0'?><rss><channel></channel></rss>".encode("utf-32"),
+    ],
+    ids=["utf16-doctype", "utf16le-no-bom", "latin1", "declares-cp1252", "utf32"],
+)
+def test_guard_rss_refuses_non_utf8(body):
+    from inforce.ingest.http import guard_rss, parse_xml
+
+    with pytest.raises(ContentError, match="UTF-8"):
+        guard_rss(body)
+    with pytest.raises(ContentError, match="UTF-8"):
+        parse_xml(body)

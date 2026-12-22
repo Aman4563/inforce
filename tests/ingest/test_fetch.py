@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 from pathlib import Path
@@ -20,7 +21,7 @@ from inforce.ingest.fetch import (
     import_page,
     run_fetch,
 )
-from inforce.ingest.http import Blocked, PoliteClient
+from inforce.ingest.http import Blocked, PoliteClient, content_sha256
 from inforce.ingest.lock import Lock
 
 FIX = Path(__file__).parent.parent / "fixtures" / "rbi"
@@ -534,3 +535,125 @@ def cli(tmp_path: Path, *args: str):
     if args[0] == "rbi":
         common += ["--report", str(tmp_path / "report.json")]
     return CliRunner().invoke(app, ["fetch", *args, *common])
+
+
+# ---- fix round 1: rehash, import keeps validators, import robustness ----------------------
+
+MD_URL_12943 = "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12943"
+NT_URL_12848 = "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12848&Mode=0"
+
+
+def lock_with_etag(tmp_path: Path) -> Lock:
+    """One fetched page with validators, recorded on DAY1 under an older hash."""
+    fake = FakeRBI()
+    fake.etag_for[MD_URL_12943] = '"e1"'
+    lock = lock_at(tmp_path)
+    run_fetch(client_for(fake), lock, tmp_path / "raw", listings={"md": RBI_LISTINGS["md"]},
+              today=DAY1)
+    entry = lock.entries["rbi:md:12943"]
+    assert entry.etag == '"e1"'
+    lock.entries["rbi:md:12943"] = dataclasses.replace(entry, content_sha256="0" * 64)
+    lock.save()
+    return lock_at(tmp_path)
+
+
+def test_rehash_recomputes_content_hash_only(tmp_path):
+    before = lock_with_etag(tmp_path).entries["rbi:md:12943"]
+    raw = tmp_path / "raw" / "rbi_md_12943.html"
+    stat = raw.stat()
+    assert fetch.rehash(lock_at(tmp_path), "rbi:md:12943") is True
+    after = saved_lock(tmp_path).entries["rbi:md:12943"]
+    assert after.content_sha256 == content_sha256(raw.read_bytes())
+    assert after == dataclasses.replace(before, content_sha256=after.content_sha256)
+    assert after.etag == '"e1"'  # validators, dates and raw hash untouched
+    assert raw.stat().st_mtime_ns == stat.st_mtime_ns  # the raw file is not rewritten
+    assert fetch.rehash(lock_at(tmp_path), "rbi:md:12943") is False  # already current
+
+
+def test_rehash_cli(tmp_path):
+    lock_with_etag(tmp_path)
+    result = cli(tmp_path, "rehash", "rbi:md:12943")
+    assert result.exit_code == 0, result.output
+    assert "rbi:md:12943: content_sha256 updated" in result.output
+    assert saved_lock(tmp_path).entries["rbi:md:12943"].etag == '"e1"'
+
+
+def test_rehash_refuses_missing_or_mismatched_raw(tmp_path):
+    lock_with_etag(tmp_path)
+    with pytest.raises(ValueError, match="no lock entry"):
+        fetch.rehash(lock_at(tmp_path), "rbi:md:1")
+    raw = tmp_path / "raw" / "rbi_md_12943.html"
+    raw.write_bytes(raw.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="raw file does not match"):
+        fetch.rehash(lock_at(tmp_path), "rbi:md:12943")
+    raw.unlink()
+    with pytest.raises(ValueError, match="no raw file"):
+        fetch.rehash(lock_at(tmp_path), "rbi:md:12943")
+    result = cli(tmp_path, "rehash", "rbi:md:12943")
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)  # a clean refusal, no traceback
+    assert "refused: " in result.output
+
+
+def test_import_keeps_validators_unless_given(tmp_path):
+    lock_with_etag(tmp_path)
+    page = tmp_path / "saved.html"
+    page.write_bytes(fixture("md12943_b.html"))
+    import_page(lock_at(tmp_path), page, doc_id="rbi:md:12943", url=MD_URL_12943, today=DAY2)
+    kept = saved_lock(tmp_path).entries["rbi:md:12943"]
+    assert kept.etag == '"e1"' and kept.fetched_on == DAY2 and kept.first_seen == DAY1
+    result = cli(tmp_path, "import", str(page), "--doc-id", "rbi:md:12943", "--url",
+                 MD_URL_12943, "--etag", '"e2"', "--last-modified", "Tue, 22 Dec 2026 00:00:00 GMT")
+    assert result.exit_code == 0, result.output
+    given = saved_lock(tmp_path).entries["rbi:md:12943"]
+    assert given.etag == '"e2"'
+    assert given.last_modified == "Tue, 22 Dec 2026 00:00:00 GMT"
+
+
+@pytest.mark.parametrize(
+    "doc_id,url",
+    [
+        ("rbi:nt:12550", NT_URL_12848),  # wrong id
+        ("rbi:md:12848", NT_URL_12848),  # wrong kind: a notification URL for an MD id
+        ("rbi:nt:12943", MD_URL_12943),  # wrong kind the other way
+        ("rbi:nt:12848", "https://www.rbi.org.in/Scripts/NotificationUser.aspx"),  # no id
+        ("rbi:list:md", RBI_LISTINGS["amend"]),  # another listing's URL
+    ],
+)
+def test_import_refuses_id_url_mismatch(tmp_path, doc_id, url):
+    page = tmp_path / "saved.html"
+    page.write_bytes(fixture("md12943_a.html"))
+    with pytest.raises(ValueError, match="does not match"):
+        import_page(lock_at(tmp_path), page, doc_id=doc_id, url=url, today=DAY1)
+    assert not (tmp_path / "corpus.lock").exists()
+
+
+def test_import_accepts_matching_ids(tmp_path):
+    page = tmp_path / "saved.html"
+    page.write_bytes(fixture("md12943_a.html"))
+    lock = lock_at(tmp_path)
+    url = "https://www.rbi.org.in/scripts/notificationuser.aspx?id=12848&Mode=0"  # any case
+    assert import_page(lock, page, doc_id="rbi:nt:12848", url=url, today=DAY1) == "new"
+    assert import_page(lock, page, doc_id="rbi:list:md", url=RBI_LISTINGS["md"],
+                       today=DAY1) == "new"
+
+
+@pytest.mark.parametrize(
+    "body,doc_id,url,message",
+    [
+        # passes the challenge test (it has a page_title) but has no text to hash
+        (b'<html><head><meta class="page_title"></head></html>', "rbi:nt:12848",
+         NT_URL_12848, "no content"),
+        (None, "rbi:xx:1", NT_URL_12848, "not a document id"),
+        (None, "rbi:nt:12550", NT_URL_12848, "does not match"),
+    ],
+    ids=["content-error", "bad-id", "id-mismatch"],
+)
+def test_import_cli_refuses_cleanly(tmp_path, body, doc_id, url, message):
+    page = tmp_path / "saved.html"
+    page.write_bytes(body if body is not None else fixture("md12943_a.html"))
+    result = cli(tmp_path, "import", str(page), "--doc-id", doc_id, "--url", url)
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit)  # no traceback
+    assert "refused: " in result.output and message in result.output
+    assert "Traceback" not in result.output

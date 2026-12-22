@@ -25,7 +25,9 @@ BLOCKING_CODES = frozenset({403, 418, 429})
 RETRY_DELAYS_S = (30.0, 120.0)
 RBIDOCS_HOST = "rbidocs.rbi.org.in"
 RSS_MAX_BYTES = 2 * 1024 * 1024
-_RSS_FORBIDDEN = re.compile(rb"<!(DOCTYPE|ENTITY)", re.IGNORECASE)
+_RSS_FORBIDDEN = re.compile(r"<!(DOCTYPE|ENTITY)", re.IGNORECASE)
+_XML_ENCODING = re.compile(r"""^\s*<\?xml[^>]*?\bencoding\s*=\s*["']([^"']+)["']""")
+_RSS_TAG = re.compile(rb"<(rss|feed|channel)[\s>/]")
 
 Expect = Literal["html", "rss"]
 FetchStatus = Literal["ok", "not_modified", "blocked", "gone", "not_html"]
@@ -155,24 +157,37 @@ def _html_text(body: bytes) -> str:
     return _collapse(fallback.parts)
 
 
-def guard_rss(body: bytes | str) -> None:
-    """Reject a feed before parsing: over 2 MB, or carrying a DOCTYPE or ENTITY declaration.
+def guard_rss(body: bytes | str) -> str:
+    """Check a feed before parsing and return its text (without a byte-order mark).
 
-    The stdlib XML parser does not defend against entity expansion, so a feed that declares
-    anything is refused outright; RBI's feed declares nothing.
+    Refused: over 2 MB; not UTF-8 (strict decoding, no NUL characters, no other declared
+    encoding), so that a UTF-16 feed cannot hide a declaration from the check; and any
+    DOCTYPE or ENTITY declaration. The stdlib XML parser does not defend against entity
+    expansion, so a feed that declares anything is refused outright; RBI's feed declares
+    nothing. Parse the returned text, which is exactly what was checked.
     """
-    data = body.encode("utf-8") if isinstance(body, str) else body
-    if len(data) > RSS_MAX_BYTES:
-        raise ContentError(f"feed is {len(data)} bytes, over the {RSS_MAX_BYTES}-byte cap")
-    if _RSS_FORBIDDEN.search(data):
+    try:
+        data = body.encode("utf-8") if isinstance(body, str) else body
+        if len(data) > RSS_MAX_BYTES:
+            raise ContentError(f"feed is {len(data)} bytes, over the {RSS_MAX_BYTES}-byte cap")
+        text = data.decode("utf-8").removeprefix("\ufeff")
+    except UnicodeError as exc:
+        raise ContentError(f"feed is not UTF-8: {exc}") from exc
+    if "\x00" in text:
+        raise ContentError("feed is not UTF-8: it has NUL characters (UTF-16 or UTF-32?)")
+    declared = _XML_ENCODING.match(text)
+    if declared and declared.group(1).strip().lower().replace("_", "-") not in ("utf-8", "utf8"):
+        raise ContentError(f"feed is not UTF-8: it declares {declared.group(1)!r}")
+    if _RSS_FORBIDDEN.search(text):
         raise ContentError("feed carries a DOCTYPE or ENTITY declaration")
+    return text
 
 
 def parse_xml(body: bytes | str) -> ET.Element:
     """Guarded XML parse for feeds: guard_rss first, and ParseError becomes ContentError."""
-    guard_rss(body)
+    text = guard_rss(body)
     try:
-        return ET.fromstring(body)
+        return ET.fromstring(text)
     except ET.ParseError as exc:
         raise ContentError(f"feed is not well-formed XML: {exc}") from exc
 
@@ -187,9 +202,9 @@ def _rss_text(body: bytes) -> str:
 
 
 def _is_rss(body: bytes) -> bool:
-    # An XML declaration alone is not enough: XHTML pages may carry one too.
-    head = body[:2048].lower()
-    return any(tag in head for tag in (b"<rss", b"<feed", b"<channel"))
+    # An XML declaration alone is not enough: XHTML pages may carry one too. The tag name
+    # must be whole (followed by ">", whitespace or "/"), so <feedback> is not a feed.
+    return _RSS_TAG.search(body[:2048].lower()) is not None
 
 
 def main_text(body: bytes) -> str:

@@ -36,7 +36,12 @@ EXIT_TOO_MANY = 4
 
 @fetch_app.command("rbi")
 def fetch_rbi(
-    dry_run: bool = typer.Option(False, "--dry-run", help="Fetch the listing pages only."),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Fetch the listing pages only and report the selection. The listing pages are "
+        "still recorded in the lock and in data/raw/.",
+    ),
     lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
     raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
     report_path: str = typer.Option(
@@ -96,6 +101,10 @@ def fetch_import(
     file: str = typer.Argument(..., help="A page saved from a browser."),
     doc_id: str = typer.Option(..., "--doc-id", help="e.g. rbi:nt:12848"),
     url: str = typer.Option(..., "--url", help="The page's www.rbi.org.in URL."),
+    etag: str = typer.Option(None, "--etag", help="ETag to record; default: keep the old one."),
+    last_modified: str = typer.Option(
+        None, "--last-modified", help="Last-Modified to record; default: keep the old one."
+    ),
     lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
     raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
 ) -> None:
@@ -106,8 +115,33 @@ def fetch_import(
 
     lock = Lock.load(lock_path, raw_dir=raw_dir)
     try:
-        state = fetch.import_page(lock, file, doc_id=doc_id, url=url, today=fetch.today_ist())
+        state = fetch.import_page(
+            lock, file, doc_id=doc_id, url=url, today=fetch.today_ist(),
+            etag=etag, last_modified=last_modified,
+        )
     except Blocked:
         typer.echo(f"refused: {file} is an RBI challenge page, not the document", err=True)
         raise typer.Exit(EXIT_BLOCKED) from None
+    except (ValueError, OSError) as exc:  # ContentError is a ValueError
+        typer.echo(f"refused: {exc}", err=True)
+        raise typer.Exit(1) from None
     typer.echo(f"{doc_id}: {state}")
+
+
+@fetch_app.command("rehash")
+def fetch_rehash(
+    doc_key: str = typer.Argument(..., help="e.g. rbi:list:md"),
+    lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
+    raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
+) -> None:
+    """Recompute a page's content_sha256 from its raw file (offline; nothing else changes)."""
+    from inforce.ingest import fetch
+    from inforce.ingest.lock import Lock
+
+    lock = Lock.load(lock_path, raw_dir=raw_dir)
+    try:
+        changed = fetch.rehash(lock, doc_key)
+    except (ValueError, OSError) as exc:
+        typer.echo(f"refused: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"{doc_key}: content_sha256 {'updated' if changed else 'unchanged'}")

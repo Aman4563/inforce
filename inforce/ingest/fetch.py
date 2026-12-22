@@ -36,6 +36,7 @@ from inforce.ingest.http import (
 from inforce.ingest.lock import Lock, UpsertState
 from inforce.ingest.rbi_listings import (
     ListingRow,
+    page_ref,
     parse_amendments,
     parse_md_listing,
     parse_rss,
@@ -235,6 +236,8 @@ def run_fetch(
         missing: list[str] = []
         for key, url in listings.items():
             doc_key = f"rbi:list:{key}"
+            # A listing failure (a 5xx included) stops the run below, on purpose, unlike a
+            # per-document 5xx: without every listing the selection would be partial.
             if run.fetch(doc_key, url) is None:  # failure already recorded
                 missing.append(doc_key)
                 continue
@@ -311,16 +314,42 @@ _DOC_ID = re.compile(r"rbi:(md|nt):\d+|rbi:list:(" + "|".join(LISTING_PARSERS) +
 _IMPORT_HOSTS = frozenset({"www.rbi.org.in", "rbi.org.in"})
 
 
-def import_page(lock: Lock, path: Path, *, doc_id: str, url: str, today: str) -> UpsertState:
-    """Add a page saved by hand. Refuses challenge pages (Blocked) and non-RBI URLs."""
+def _check_id_matches_url(doc_id: str, url: str) -> None:
+    _, kind, ident = doc_id.split(":")
+    if kind == "list":
+        if url != RBI_LISTINGS[ident]:
+            raise ValueError(f"{doc_id} does not match {url!r}: expected {RBI_LISTINGS[ident]!r}")
+        return
+    if page_ref(url) != (kind, int(ident)):
+        raise ValueError(f"{doc_id} does not match the page kind and id in {url!r}")
+
+
+def import_page(
+    lock: Lock,
+    path: Path,
+    *,
+    doc_id: str,
+    url: str,
+    today: str,
+    etag: str | None = None,
+    last_modified: str | None = None,
+) -> UpsertState:
+    """Add a page saved by hand.
+
+    Refuses challenge pages (Blocked), non-RBI URLs, and a doc_id whose kind and id differ
+    from the URL's (ValueError). An existing entry keeps its validators unless new ones are
+    given; first_seen is kept as always.
+    """
     if not _DOC_ID.fullmatch(doc_id):
         raise ValueError(f"not a document id: {doc_id!r}")
     host = (urlsplit(url).hostname or "").lower()
     if host not in _IMPORT_HOSTS:
         raise ValueError(f"not a www.rbi.org.in URL: {url!r}")
+    _check_id_matches_url(doc_id, url)
     body = Path(path).read_bytes()
     if is_challenge(body, _expect(doc_id)):
         raise Blocked(url)
+    old = lock.entries.get(doc_id)
     entry = LockEntry(
         doc_key=doc_id,
         url=url,
@@ -328,10 +357,36 @@ def import_page(lock: Lock, path: Path, *, doc_id: str, url: str, today: str) ->
         first_seen=today,
         raw_sha256=hashlib.sha256(body).hexdigest(),
         content_sha256=content_sha256(body),
-        etag=None,
-        last_modified=None,
+        etag=etag if etag is not None else (old.etag if old else None),
+        last_modified=(
+            last_modified if last_modified is not None else (old.last_modified if old else None)
+        ),
         status="ok",
     )
     state = lock.upsert(entry, body=body)
     lock.save()
     return state
+
+
+def rehash(lock: Lock, doc_key: str) -> bool:
+    """Recompute content_sha256 from the raw file already held. No network.
+
+    Everything else (validators, fetched_on, first_seen, status, raw_sha256) is kept, and the
+    raw file is only read. Refused if there is no entry, no raw file, or the raw file is not
+    the one the entry records. Returns True if the hash changed.
+    """
+    entry = lock.entries.get(doc_key)
+    if entry is None:
+        raise ValueError(f"no lock entry for {doc_key}")
+    path = lock.raw_path(doc_key)
+    if not path.exists():
+        raise ValueError(f"no raw file for {doc_key} at {path}")
+    body = path.read_bytes()
+    if hashlib.sha256(body).hexdigest() != entry.raw_sha256:
+        raise ValueError(f"raw file does not match the lock's raw_sha256 for {doc_key}")
+    new = content_sha256(body)
+    if new == entry.content_sha256:
+        return False
+    lock.entries[doc_key] = dataclasses.replace(entry, content_sha256=new)
+    lock.save()
+    return True
