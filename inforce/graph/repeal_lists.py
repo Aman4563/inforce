@@ -75,7 +75,13 @@ _ANNEX_LABEL = re.compile(
 _EXCEPT = re.compile(
     r"\b(?:except|save|excluding|other\s+than|to\s+the\s+extent|in\s+so\s+far\s+as|insofar\s+as"
     r"|or\s+parts?\s+thereof|with\s+the\s+exception\s+of|excepting|barring|unless"
-    r"|only\s+(?:for|in\s+relation\s+to|in\s+respect\s+of))\b",
+    r"|only\s+(?:for|in\s+relation\s+to|in\s+respect\s+of)|apart\s+from|subject\s+to"
+    r"|with\s+the\s+exclusion\s+of|not\s+including|provided\s+that"
+    # "but paragraph 4 shall continue to apply", "however, para 4 will remain in force"
+    r"|(?:but|however|though|although|while|whereas)\b[^.;]*?\b(?:continues?|remains?)"
+    # "one year from the date of issue", "on the expiry of 90 days from the date of ..."
+    r"|(?:days?|weeks?|months?|years?)\s+(?:from|after)\s+the\s+date"
+    r"|(?:on|upon|after)\s+(?:the\s+)?expiry\s+of)\b",
     re.IGNORECASE,
 )
 # A date of the sentence's own: "stand repealed with effect from April 1, 2027".

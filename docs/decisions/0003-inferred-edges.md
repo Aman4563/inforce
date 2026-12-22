@@ -34,7 +34,7 @@ The first version of the rule compared the old title with the clause's subject, 
 
 **What is not asked is listed, not dropped in silence.** Each old document with a clause it was not paired with gets a line in `not_asked.jsonl`, with the clauses and the reason: withdrawn on another day, no withdrawal date on RBI's list, or too few title words in the headings. `inforce edges not-asked` prints the same list without a model call. Such a document is withdrawn all the same. The list says only that nobody has looked for what carried it forward.
 
-A known gap: the Directions of July 31, 2026 (Department of Supervision) get no pair at all, because no old document on record stopped counting on that day: 492 stopped on another day, and RBI's list gives no withdrawal date for 105. The owner can link those by hand with `inforce edges add`.
+A known gap: the Directions of July 31, 2026 (Department of Supervision) get no pair at all, because no old document on record stopped counting on that day: 492 stopped on another day, and RBI's list gives no withdrawal date for 104. The owner can link those by hand with `inforce edges add`.
 
 ### What the model is asked, and what is kept
 
@@ -110,7 +110,7 @@ Finding a quote in the right paragraph is not enough: the quote must say what th
 - **A repeal or supersession dated before the Directions that state it took effect**, or before the amendment that added it to them.
 - **An inferred edge that is not shaped as above:** not SUPERSEDES, list evidence, a src that is not one of the repeal clauses, a quote outside that clause or without its subject, or a date other than the Direction's. The word "repealed" on its own backs nothing.
 
-Over the 256 parsed pages and the frozen listings the extractors build 10,648 edges, and all of them verify.
+Over the 256 parsed pages and the frozen listings the extractors build 10,649 edges, and all of them verify.
 
 ## Lists of repealed circulars
 
@@ -187,7 +187,13 @@ Only 12300 carries such a mark. A row added to another updated page with no mark
   - the document that ends it says the circulars were deemed in force until then (12300, 12896, 13760 and others). It then reads "in force" from its own date to the date the sentence reaches. 12300 says "during the relevant periods, prior to the coming into effect of these directions", which is read as reaching 2022-07-01 and no later.
 - **Nothing reads "in force" before it existed.** A document starts on its own date. If no date is known, it reads "unknown" until the day a current listing shows it. A list row titled "Updated as on ..." gives the date of the update, so the start is unknown.
 - **One number with two dates reads "unknown".** 12156 gives circular 1381 of 2010-11 the date 2010-12-27 and the subject "Collection of Statistics on prepaid instruments". 12896 gives the same number 2010-12-20 and another subject. They may be two circulars, so the number has an entry of its own that reads "unknown". The Review Authority's list has a row with 12156's date and subject, and that row alone is consolidated by 12156.
-- **A list row with no number can still be matched.** The Regulations Review Authority's list gives many circulars a date and a subject only. A numbered circular with that date and nearly that subject is the same one, if exactly one row fits. This joined 22 circulars that had been two entries each.
+- **A list row with no number can still be matched.** The Regulations Review Authority's list gives many circulars a date and a subject only. A numbered circular is matched to such a row if:
+  - the date is equal and the subjects share at least 80% of the shorter one's words;
+  - the department code in the number is not another department's than the row's;
+  - only one row fits the number, and only one number fits the row. If two numbers claim a row, neither gets it.
+
+  The match is ours, not RBI's, so every edge that relies on it says so in its evidence (`matched_by`: "date and subject"), the review screen shows it, and the verifier refuses the edge without it. It holds for 24 rows: 23 circulars, and the row that 12156 describes under number 1381.
+- **The order the pages are read in does not matter.** Every citation in every page is collected first, then what each one names is settled by the rules above, and only then are edges made. Building the whole corpus with the pages reversed or shuffled gives the same edges and the same statuses.
 - **One RBI page has one status.** RBI numbers notifications and Master Directions in one series, so `rbi:md:10622` and `rbi:nt:10622` are the same page. Both ids stay, and they share a start date and every edge into either. Two ids are joined only if their titles agree. The build report lists every such pair (`page_pairs`). If two unjoined ids would differ on any date, the build prints the pair, writes no graph and exits 1. The corpus has five pairs, all joined.
 
 ## Reviewed edges whose evidence moved
@@ -215,7 +221,7 @@ The build report lists every refreshed edge. It also lists each inferred edge th
 
 ## Cost
 
-On the held pages the rule gives 2,136 pairs: 27 clauses and 360 old documents, in 86 calls of 25 pairs. The first version gave over 20,000 pairs. 238 old documents are not asked about at all: RBI's lists give no withdrawal date for 105, and 133 share too few title words with every Direction of their date. `inforce edges propose --dry-run` prints these counts for the current snapshot without calling the model.
+On the held pages the rule gives 2,136 pairs: 27 clauses and 360 old documents, in 86 calls of 25 pairs. The first version gave over 20,000 pairs. 237 old documents are not asked about at all: RBI's lists give no withdrawal date for 104, and 133 share too few title words with every Direction of their date. `inforce edges propose --dry-run` prints these counts for the current snapshot without calling the model.
 
 ## Results
 

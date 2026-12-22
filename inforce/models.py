@@ -388,11 +388,16 @@ class Evidence:
     or the sentence that introduces a list whose row is quoted. It is a pointer, never part
     of the quote, and the verifier does not read it. An edge without one omits it when
     written.
+
+    ``matched_by`` says how ``dst`` was found when the quote names it by a number ``dst``
+    itself does not show: "date and subject" for a row of a withdrawn list that gives only
+    those. The match is ours, not RBI's, so it is shown with the evidence. Omitted when unset.
     """
 
     doc_id: str
     quote: str
     anchor: str | None = None
+    matched_by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -436,6 +441,8 @@ class Edge:
         out["observed"] = self.observed.isoformat()
         if self.evidence.anchor is None:
             del out["evidence"]["anchor"]  # optional; absent rather than null
+        if self.evidence.matched_by is None:
+            del out["evidence"]["matched_by"]
         return out
 
     @classmethod

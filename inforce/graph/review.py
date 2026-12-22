@@ -229,6 +229,8 @@ def _show_asserted(view: _View, e: Edge, n: int, total: int, *, label: str = "sa
     eff = e.effective.isoformat() if e.effective is not None else "not stated"
     view.line("Date:", f"{eff} (observed {e.observed.isoformat()})")
     view.line("Evidence:", e.evidence.doc_id)
+    if e.evidence.matched_by is not None:
+        view.line("Matched:", f"by {e.evidence.matched_by}; the list row gives no number")
     src = g.resolve(e.src)
     if src in view.paras:
         view.passage(src, e.evidence.quote)

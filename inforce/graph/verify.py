@@ -66,6 +66,9 @@
      clause and includes the clause's subject and its verb, and its ``effective`` is that
      document's effective date, else its issue date.
 
+   ``Evidence.matched_by`` must be set exactly when a document's edge ends at a list row that
+   shows no number.
+
    ``Evidence.anchor`` is a pointer for the UI and is never read here.
 """
 
@@ -87,6 +90,7 @@ from inforce.graph.clauses import (
     full_effect,
     in_effect,
     repeal_object,
+    row_refs,
     sentences,
 )
 from inforce.graph.repeal_lists import (
@@ -97,7 +101,7 @@ from inforce.graph.repeal_lists import (
     repeal_lists,
     superseded_lists,
 )
-from inforce.graph.stubs import doc_ref_keys, ref_keys
+from inforce.graph.stubs import MATCHED_BY, doc_ref_keys, ref_keys
 from inforce.graph.withdrawal import (
     DEFERRED_MARK,
     DOR_LIST,
@@ -109,7 +113,7 @@ from inforce.graph.withdrawal import (
 )
 from inforce.ingest.rbi_listings import normalize_ws
 from inforce.models import Doc, Edge, ListSnapshot, Paragraph, Stub
-from inforce.refs import canonical_ref, find_ref_spans
+from inforce.refs import canonical_ref
 from inforce.textnorm import find_normalized, normalize
 
 SEP = " | "
@@ -215,6 +219,7 @@ class Verifier:
             reasons.append(f"evidence {ev.doc_id} is not a held document or list")
         if edge.provenance == "inferred":
             reasons.extend(self._inferred(edge, src))
+        reasons.extend(self._match(edge))
         if edge.effective is not None and dst is not None:
             issued = self.issued(dst)
             if issued is not None and edge.effective < issued:
@@ -222,6 +227,27 @@ class Verifier:
                     f"effective {edge.effective} is before dst's issue date {issued}"
                 )
         return VerifyResult(not reasons, reasons)
+
+    def match_method(self, edge: Edge) -> str | None:
+        """What the ``matched_by`` of ``edge``'s evidence must be. A document names circulars
+        by number, so if ``dst`` is a list row with none, the match was made by date and
+        subject; any other edge needs None."""
+        stub = self.stubs.get(self.node(edge.dst) or "")
+        if (edge.provenance == "explicit" and edge.evidence.doc_id in self.docs
+                and stub is not None and stub.source.startswith("wd_") and stub.ref is None
+                and stub.page_id is None):
+            return MATCHED_BY
+        return None
+
+    def _match(self, edge: Edge) -> list[str]:
+        needed = self.match_method(edge)
+        if edge.evidence.matched_by == needed:
+            return []
+        if needed is None:
+            return [(f"evidence says matched_by {edge.evidence.matched_by!r}, but dst "
+                     f"{edge.dst} is not a list row matched to a number")]
+        return [(f"dst {edge.dst} is a list row with no number: evidence must say matched_by "
+                 f"{needed!r}")]
 
     def _normalised(self, doc: Doc) -> list[str]:
         out = self._norm.get(doc.doc_id)
@@ -466,7 +492,7 @@ class Verifier:
         start, end = span
         out: set[str] = set()
         refs = self._ref_index()
-        for a, b, ref in find_ref_spans(p.text):
+        for a, b, ref in row_refs(p):
             if a < start or b > end:
                 continue
             key = canonical_ref(ref)

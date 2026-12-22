@@ -4,17 +4,22 @@ an amendment, circulars deemed in force, and circulars whose start is not known.
 from __future__ import annotations
 
 import dataclasses
+import io
+import random
 from datetime import date
 
 import pytest
-from graph_fixtures import by, constructed_edge, dor_row, parse
+from graph_fixtures import by, constructed_edge, dor_list, dor_row, parse
+from rich.console import Console
 from test_unsettled import built, status, stub
 
 from inforce.graph.extract import extract
+from inforce.graph.owner import check
+from inforce.graph.review import _show_asserted, _View
 from inforce.graph.status import Graph, page_pairs
-from inforce.graph.stubs import Nodes
+from inforce.graph.stubs import Mention, Nodes
 from inforce.graph.verify import Verifier, verify
-from inforce.models import Evidence
+from inforce.models import Edge, Evidence
 from inforce.store import Snapshot
 
 SEEN = date(2026, 12, 22)
@@ -38,7 +43,7 @@ def test_a_partly_consolidated_table_consolidates_nothing():
     _, x = built("md12156")
     con = by(x.edges, type="CONSOLIDATES")
     assert {e.evidence.quote.split(" | ")[2] for e in con} == {
-        "27.04.2009", "14.08.2009", "04.11.2010", "27.12.2010"}  # Table 1 only
+        "27.04.2009", "14.08.2009", "04.11.2010", "24.11.2010", "27.12.2010"}  # Table 1 only
     partial = [u["text"] for u in x.unresolved if u["kind"] == "consolidates_partial"]
     assert len(partial) == 1 and partial[0].startswith("Table 2: List of Circulars partially")
 
@@ -249,42 +254,197 @@ def test_a_number_given_two_dates_is_unknown():
 
 def bare_row(day, title):
     return dataclasses.replace(dor_row(1, day, title, source="wd_rra"), page_kind=None,
-                               page_id=None, ref=None)
+                               page_id=None, ref=None,
+                               department="Department of Payment and Settlement Systems")
+
+
+def with_rows(docs, rows):
+    """``docs`` with a Regulations Review Authority list of ``rows``, extracted."""
+    lst = dataclasses.replace(dor_list(rows), list_id="rbi:list:wd_rra")
+    snap = Snapshot(docs=docs, lists=[lst])
+    x = extract(snap, rows)
+    snap.edges = x.edges
+    return snap, x
 
 
 REF2074 = "DPSS.CO.PD.No.2074/02.14.006/2013-14"
+N2074 = "rbi:ref:DPSS.CO.PD.NO.2074/02.14.006/2013-14"
 SUBJECT = "Issuance and Operation of Prepaid Payment Instruments in India - Revised Guidelines"
+DAY = date(2014, 3, 28)
+
+
+def settled(rows, *mentions):
+    """The nodes after the list rows ``(day, title)`` and the citations are settled."""
+    nodes = Nodes([])
+    ids = [nodes.list_row(bare_row(day, title), SEEN) for day, title in rows]
+    nodes.settle(mentions)
+    return nodes, ids
 
 
 def test_a_numbered_circular_is_its_list_row_with_no_number():
-    nodes = Nodes([])
-    row = nodes.list_row(bare_row(date(2014, 3, 28), SUBJECT.replace("Prepaid", "Pre-paid")), SEEN)
-    nodes.list_row(bare_row(date(2014, 3, 28), "Submission of System Audit Reports"), SEEN)
-    assert nodes.ref([REF2074], "rbi:nt:8814", SUBJECT, date(2014, 3, 28)) == row
-    assert nodes.resolve("rbi:nt:8814") == nodes.resolve(
-        "rbi:ref:DPSS.CO.PD.NO.2074/02.14.006/2013-14") == row
-    # another date in another document: the number may be two circulars, the row is still one
-    number = nodes.ref([REF2074], None, None, date(2014, 3, 20))
-    assert number == nodes.resolve("rbi:ref:DPSS.CO.PD.NO.2074/02.14.006/2013-14") != row
-    assert nodes.stubs[number].dates_differ and nodes.stubs[number].date == date(2014, 3, 20)
-    assert not nodes.stubs[row].dates_differ and nodes.stubs[row].date == date(2014, 3, 28)
-    assert nodes.ref([REF2074], None, None, None) == number
+    nodes, (row, _) = settled(
+        [(DAY, SUBJECT.replace("Prepaid", "Pre-paid")), (DAY, "Submission of Audit Reports")],
+        Mention((REF2074,), "rbi:nt:8814", SUBJECT, DAY), Mention((REF2074,), None, None, None))
+    assert nodes.ref([REF2074], "rbi:nt:8814", SUBJECT, DAY) == row
+    assert nodes.ref([REF2074], None, None, None) == row
+    assert nodes.resolve("rbi:nt:8814") == nodes.resolve(N2074) == row
+    assert nodes.matched(row)
+
+
+def test_a_number_with_two_dates_keeps_an_entry_of_its_own_in_any_order():
+    fits = Mention((REF2074,), None, SUBJECT, DAY)
+    other = Mention((REF2074,), None, None, date(2014, 3, 20))
+    seen = []
+    for order in ([fits, other], [other, fits]):
+        nodes, (row,) = settled([(DAY, SUBJECT)], *order)
+        assert nodes.ref([REF2074], None, SUBJECT, DAY) == row
+        assert nodes.ref([REF2074], None, None, date(2014, 3, 20)) == N2074
+        assert nodes.ref([REF2074], None, None, None) == nodes.resolve(N2074) == N2074
+        assert nodes.stubs[N2074].dates_differ and not nodes.stubs[row].dates_differ
+        assert nodes.stubs[N2074].date == date(2014, 3, 20)
+        seen.append(nodes.stub_list())
+    assert seen[0] == seen[1]
+
+
+@pytest.mark.parametrize(("day", "titles"), [
+    (date(2014, 3, 27), [SUBJECT]), (DAY, ["Collection of Statistics"]),
+    (DAY, [SUBJECT, SUBJECT + " - Amendments"])])
+def test_no_join_on_another_date_or_subject_or_with_two_rows(day, titles):
+    nodes, _ = settled([(day, t) for t in titles], Mention((REF2074,), None, SUBJECT, DAY))
+    assert nodes.ref([REF2074], None, SUBJECT, DAY) == N2074
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_two_numbers_that_claim_one_row_both_stay_apart(order):
+    refs = [REF2074, "DPSS.CO.PD.No.2075/02.14.006/2013-14"][::order]
+    nodes, (row,) = settled([(DAY, SUBJECT)], *(Mention((r,), None, SUBJECT, DAY) for r in refs))
+    assert row not in {nodes.ref([r], None, SUBJECT, DAY) for r in refs}
+    assert nodes.stubs[row].aliases == [] and not nodes.matched(row)
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_number_of_another_department_does_not_take_the_row(order):
+    ubd = "UBD.BPD.(PCB).Cir.No.45/13.05.000/2013-14"
+    refs = [REF2074, ubd][::order]
+    nodes, (row,) = settled([(DAY, SUBJECT)], *(Mention((r,), None, SUBJECT, DAY) for r in refs))
+    assert nodes.ref([REF2074], None, SUBJECT, DAY) == row
+    assert nodes.ref([ubd], None, SUBJECT, DAY) != row
+
+
+def test_two_spellings_of_one_number_are_one_claim():
+    nodes, (row,) = settled(
+        [(DAY, SUBJECT)], Mention((REF2074,), None, SUBJECT, DAY),
+        Mention(("DPSS.CO.PD.2074/02.14.006/2013-14",), None, SUBJECT, DAY))
+    assert nodes.ref(["DPSS.CO.PD.2074/02.14.006/2013-14"], None, SUBJECT, DAY) == row
+
+
+def test_the_match_is_recorded_in_the_evidence_and_required_there():
+    subject = "Policy Guidelines for issuance and operation of Prepaid Payment Instruments in India"
+    snap, x = with_rows([parse("md12156")], [bare_row(date(2009, 4, 27), subject)])
+    row = next(s.doc_id for s in snap.stubs if s.source == "wd_rra")
+    (e,) = by(x.edges, type="CONSOLIDATES", dst=row)
+    assert e.evidence.matched_by == "date and subject" and e.verified
+    assert Edge.from_dict(e.to_dict()) == e
+    others = [o for o in x.edges if o is not e]
+    assert not any(o.evidence.matched_by or "matched_by" in o.to_dict()["evidence"]
+                   for o in others)
+    v = Verifier(snap)
+    bare = dataclasses.replace(e, evidence=dataclasses.replace(e.evidence, matched_by=None))
+    assert any("matched_by" in r for r in v.verify(bare).reasons)
+    wrong = dataclasses.replace(others[0], evidence=dataclasses.replace(
+        others[0].evidence, matched_by="date and subject"))
+    assert any("matched_by" in r for r in v.verify(wrong).reasons)
+    # an edge the owner writes gets it, and the review screen shows it
+    assert check(snap, bare).evidence.matched_by == "date and subject"
+    out = io.StringIO()
+    console = Console(file=out, width=200)
+    _show_asserted(_View(snap, Graph(snap), console), e, 1, 1)
+    assert "by date and subject; the list row gives no number" in out.getvalue()
+
+
+def test_a_number_split_over_a_slash_in_a_table_cell_is_read():
+    title = "Issuance and Operation of Prepaid Payment Instruments"
+    snap, x = with_rows([parse("md12156")], [bare_row(date(2010, 11, 24), title)])
+    row = next(s for s in snap.stubs if s.source == "wd_rra")
+    assert row.aliases == ["rbi:ref:DPSS.CO.AD.NO.780/02.27.004/2010-11", "rbi:nt:6115"]
+    (e,) = by(x.edges, type="CONSOLIDATES", dst=row.doc_id)
+    assert e.verified and e.effective == date(2021, 8, 27)
+    assert "consolidates" not in {u["kind"] for u in x.unresolved}
+
+
+# ---- the order the pages are read in
+
+
+STATISTICS = "Collection of Statistics on pre-paid instruments"
+
+
+def test_nothing_depends_on_the_order_the_pages_are_read_in():
+    names = ["md12156", "md12896", "md12616", "md13751", "md13752", "md13502", "n12300",
+             "n12620", "md10563", "md13374", "md12951", "n13755", "md12799"]
+    docs = [parse(n) for n in names]
+    rows = [bare_row(date(2010, 12, 27), STATISTICS),
+            bare_row(date(2009, 4, 27), "Policy Guidelines for issuance and operation of "
+                     "Prepaid Payment Instruments in India")]
+    days = [date(2009, 1, 1), date(2010, 12, 20), date(2012, 1, 1), date(2021, 8, 27),
+            date(2023, 1, 1), date(2025, 9, 15), date(2026, 12, 22), date(2028, 4, 1)]
+    seen = []
+    for seed in range(8):
+        order = docs[::-1] if seed == 1 else list(docs)
+        if seed > 1:
+            random.Random(seed).shuffle(order)
+        snap, _ = with_rows(order, rows)
+        g = Graph(snap)
+        ids = sorted({*g.docs, *g.stubs, *(a for s in snap.stubs for a in s.aliases)})
+        seen.append(([e.to_dict() for e in snap.edges], [s.to_dict() for s in snap.stubs],
+                     {(i, d): dataclasses.asdict(g.status_on(i, d)) for i in ids for d in days}))
+    for other in seen[1:]:
+        assert other == seen[0]
+    g = Graph(snap)
+    row = next(s.doc_id for s in snap.stubs if s.title == STATISTICS)
+    assert g.status_on(row, date(2026, 12, 22)).status == "superseded"
+    assert g.status_on(R1381, date(2026, 12, 22)).status == "unknown"
+
+
+# ---- a page linked under a number that is already known
+
+
+def test_the_page_a_known_number_links_to_is_another_name_for_it():
+    held = parse("md13502")
+    ref = held.refs[-1]
+    nodes = Nodes([held])
+    nodes.settle([Mention((ref,), "rbi:nt:13502", ref, None)])
+    snap = Snapshot(docs=[held], stubs=nodes.stub_list())
+    assert Graph(snap).resolve("rbi:nt:13502") == "rbi:md:13502"
+    assert Verifier(snap).node("rbi:nt:13502") is not None
+
+
+def test_two_refs_that_link_one_page_both_name_its_circular():
+    # md13751 gives "RBI/2010-11/340" and md12156 "DPSS.CO.OSD.No.1444/...", one page
+    a, b = ("RBI/2010-11/340",), ("DPSS.CO.OSD.No.1444/06.11.001/2010-11",)
+    nodes, _ = settled([], Mention(a, "rbi:nt:6177", "x", DAY), Mention(b, "rbi:nt:6177", "x", DAY))
+    names = ["rbi:ref:RBI/2010-11/340", "rbi:ref:DPSS.CO.OSD.NO.1444/06.11.001/2010-11"]
+    assert {nodes.resolve(n) for n in names} == {names[1]} == {nodes.resolve("rbi:nt:6177")}
+
+
+def test_every_ref_of_a_citation_names_its_circular():
+    long = "DoS.CO/CSITE/BC.4084/31.01.015/2019-20"
+    nodes, _ = settled([], Mention(("RBI/2019-20/130",), None, "ATM switch controls", DAY),
+                       Mention(("RBI/2019-20/130", long), None, None, None))
+    assert nodes.resolve(f"rbi:ref:{long.upper()}") == "rbi:ref:RBI/2019-20/130"
+
+
+def test_a_page_linked_under_two_numbers_names_neither():
+    nodes, _ = settled([], Mention((REF2074,), None, SUBJECT, DAY),
+                       Mention(("DPSS.CO.PD.No.5/02.14.006/2013-14",), None, "x", DAY),
+                       Mention((REF2074,), "rbi:nt:9", "x", None),
+                       Mention(("DPSS.CO.PD.No.5/02.14.006/2013-14",), "rbi:nt:9", "x", None))
+    assert nodes.resolve("rbi:nt:9") is None
 
 
 def test_an_older_snapshots_stubs_still_load():
     old = stub("rbi:md:7", "link").to_dict()
     del old["listed_on"], old["updated"], old["dates_differ"]
     assert type(stub("x")).from_dict({**old, "listed": True}).listed_on is None
-
-
-@pytest.mark.parametrize(("day", "titles"), [
-    (date(2014, 3, 27), [SUBJECT]), (date(2014, 3, 28), ["Collection of Statistics"]),
-    (date(2014, 3, 28), [SUBJECT, SUBJECT + " - Amendments"])])
-def test_no_join_on_another_date_or_subject_or_with_two_rows(day, titles):
-    nodes = Nodes([])
-    for t in titles:
-        nodes.list_row(bare_row(day, t), SEEN)
-    assert nodes.ref([REF2074], None, SUBJECT, date(2014, 3, 28)).startswith("rbi:ref:")
 
 
 def test_another_spelling_of_a_merged_rows_ref_reaches_its_page():
@@ -302,7 +462,10 @@ def test_another_spelling_of_a_merged_rows_ref_reaches_its_page():
 @pytest.mark.parametrize("limit", [
     "with the exception of paragraph 4", "excepting existing contracts", "barring para 3",
     "unless already implemented", "only for NBFCs", "with effect from April 1, 2027",
-    "from 01.04.2027"])
+    "from 01.04.2027", "apart from para 4", "subject to para 9",
+    "but paragraph 4 shall continue to apply", "but para 4 will remain in force",
+    "one year from the date of issue", "after six months from the date of this circular",
+    "on the expiry of 90 days from the date of these Directions"])
 def test_a_limit_or_a_later_date_in_the_sentence_is_not_a_plain_repeal(limit):
     doc = parse("n12848")
     doc = replace_text(doc, "stand repealed", f"stand repealed {limit}")

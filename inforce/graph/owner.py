@@ -120,7 +120,10 @@ def check(snap, edge: Edge, graph: Graph | None = None) -> Edge:
     """``edge`` with ``verified`` set, or EdgeRefused with every reason it may not be
     written: a refusal, or a failed verification."""
     reasons = refusals(snap, edge, graph)
-    result = Verifier(snap).verify(edge)
+    verifier = Verifier(snap)
+    edge = dataclasses.replace(edge, evidence=dataclasses.replace(
+        edge.evidence, matched_by=verifier.match_method(edge)))
+    result = verifier.verify(edge)
     reasons += result.reasons
     if reasons:
         raise EdgeRefused(reasons)

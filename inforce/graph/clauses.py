@@ -275,6 +275,24 @@ def consolidated_lists(doc: Doc, partly: bool = False) -> list[tuple[Paragraph, 
     return out
 
 
+_STRAY_SLASH = re.compile(r"(No\.)\s*/\s*(?=\d)", re.IGNORECASE)
+
+
+def row_refs(p: Paragraph) -> list[tuple[int, int, str]]:
+    """``find_ref_spans`` of a paragraph. In a table row where that finds nothing, a cell with
+    a stray slash after "No." counts if it is one ref without the slash and its spaces:
+    "DPSS. CO. AD. No. / 780/ 02.27.004 / 2010-11" (md12156)."""
+    spans = find_ref_spans(p.text)
+    at = 0
+    for c in p.cells if not spans else ():
+        ref = re.sub(r"\s+", "", _STRAY_SLASH.sub(r"\1", c))
+        if (_STRAY_SLASH.search(c)
+                and [s[:2] for s in find_ref_spans(ref)] == [(0, len(ref))]):
+            spans.append((at, at + len(c), ref))
+        at += len(c) + len(" | ")
+    return spans
+
+
 def names_in(p: Paragraph, doc: Doc, own: set[str], lo: int, hi: int) -> bool:
     """True if ``p.text[lo:hi]`` names another document by ref or by link."""
     if any(lo <= a and b <= hi and canonical_ref(r) not in own

@@ -3,7 +3,9 @@
 ``extract(snap, rows)`` runs, in this order (the first edge with an id wins):
 
 1. the withdrawn-list rows become list stubs, and each list records the node of each row;
-2. per held document (sorted by id): AMENDS, SUPERSEDES, REPEALS (named in a repeal
+   then every citation in every document is collected and what each names is settled, so
+   that nothing depends on the order the documents are read in (inforce.graph.stubs);
+2. per held document: AMENDS, SUPERSEDES, REPEALS (named in a repeal
    sentence, then each row of a "the following circulars ... stand repealed" list, see
    inforce.graph.repeal_lists), SUPERSEDES from the table under "the following circulars ...
    have been superseded by these Directions", CONSOLIDATES, REFERS_TO;
@@ -64,6 +66,7 @@ from inforce.graph.clauses import (
     repeal_object,
     repeal_span,
     row_date,
+    row_refs,
     sentence_at,
     sentences,
 )
@@ -77,7 +80,7 @@ from inforce.graph.repeal_lists import (
     repeal_lists,
     superseded_lists,
 )
-from inforce.graph.stubs import Nodes, doc_ref_keys, row_node_id
+from inforce.graph.stubs import MATCHED_BY, Mentions, Nodes, doc_ref_keys, row_node_id
 from inforce.graph.verify import SEP, Verifier
 from inforce.graph.withdrawal import (
     NOTICE_SENTENCE,
@@ -179,7 +182,7 @@ _PARA_REF = re.compile(
 class _DocPass:
     """The extractors for one held document."""
 
-    def __init__(self, doc: Doc, nodes: Nodes, out: _Out) -> None:
+    def __init__(self, doc: Doc, nodes: Nodes | Mentions, out: _Out) -> None:
         self.doc = doc
         self.nodes = nodes
         self.out = out
@@ -197,7 +200,9 @@ class _DocPass:
         self.out.add(
             make_edge(
                 type, src, dst, effective=effective, observed=self.doc.version_date,
-                provenance="explicit", evidence=Evidence(self.doc.doc_id, quote, anchor),
+                provenance="explicit", evidence=Evidence(
+                    self.doc.doc_id, quote, anchor,
+                    MATCHED_BY if self.nodes.matched(dst) else None),
                 extractor=extractor, deemed_until=deemed_until,
             )
         )
@@ -301,9 +306,6 @@ class _DocPass:
                     break
 
     def _parent_node(self, parent: str, p: Paragraph) -> str:
-        hit = self.nodes.resolve(parent)
-        if hit is not None:
-            return hit
         ln = next((x for x in p.links if x.target == parent), None)
         parts = page_parts(parent)
         if parts is None:
@@ -471,7 +473,7 @@ class _DocPass:
         lines up with the header), with the row's one page link as the ref's page; else by
         its page link alone; None if it names neither."""
         aligned = header is not None and len(r.cells) == len(header.cells)
-        spans = find_ref_spans(r.text)
+        spans = row_refs(r)
         spans = [s for s in spans if canonical_ref(s[2]) not in self.own]
         if aligned and "ref" in cols:
             lo, hi = _cell_bounds(r.cells)[cols["ref"]]
@@ -519,7 +521,7 @@ class _DocPass:
                           cols: dict[str, int]) -> None:
         aligned = header is not None and len(r.cells) == len(header.cells)
         bounds = _cell_bounds(r.cells)
-        spans = find_ref_spans(r.text)
+        spans = row_refs(r)
         if aligned and "ref" in cols:
             lo, hi = bounds[cols["ref"]]
             spans = [s for s in spans if lo <= s[0] and s[1] <= hi] or spans
@@ -679,7 +681,7 @@ def _withdrawn(lst: ListSnapshot, rows: list[ListingRow], ids: list[str], nodes:
 _SUPERSEDED_BY = re.compile(r"\[superseded by (.+?)\]", re.IGNORECASE)
 
 
-def _listing_supersedes(lst: ListSnapshot, rows: list[ListingRow], nodes: Nodes,
+def _listing_supersedes(lst: ListSnapshot, rows: list[ListingRow], nodes: Nodes | Mentions,
                         out: _Out) -> None:
     for row, title in zip(rows, lst.row_titles, strict=True):
         if not (row.superseded and row.superseded_by and row.page_id):
@@ -710,12 +712,13 @@ def _date_added_rows(docs: list[Doc], out: _Out) -> None:
         if e.type == "REPEALS":
             repealed.setdefault(e.src, set()).add(e.dst)
     for doc in docs:
-        for amendment in amendments_of(doc, docs) if doc.doc_id in repealed else []:
-            for e in list(out.edges.values()):
-                if (e.type == "REPEALS" and e.src == doc.doc_id
-                        and e.dst in repealed.get(amendment.doc_id, ())):
-                    out.edges[e.edge_id] = dataclasses.replace(
-                        e, effective=in_effect(amendment))
+        amendments = amendments_of(doc, docs) if doc.doc_id in repealed else []
+        for e in list(out.edges.values()) if amendments else ():
+            if e.type == "REPEALS" and e.src == doc.doc_id:
+                added = [in_effect(a) for a in amendments
+                         if e.dst in repealed.get(a.doc_id, ())]
+                if added:
+                    out.edges[e.edge_id] = dataclasses.replace(e, effective=min(added))
 
 
 # ------------------------------------------------------------------ entry points
@@ -729,7 +732,7 @@ def extract(snap, rows: list[ListingRow]) -> Extraction:
     ``snap.stubs`` is replaced by the stubs made here, and each list in ``snap.lists``
     becomes its evidence form: ``stub_ids`` filled, ``rows`` emptied.
     """
-    docs = sorted(snap.docs, key=lambda d: d.doc_id)
+    docs = list(snap.docs)  # in any order: nothing below may depend on it
     nodes = Nodes(docs)
     out = _Out()
     lists = {x.list_id: x for x in snap.lists}
@@ -756,7 +759,15 @@ def extract(snap, rows: list[ListingRow]) -> Extraction:
         else:
             ids[source] = [nodes.list_row(r, lst.first_seen) for r in srows]
 
-    # 2. held documents
+    # 2. what every citation names, whatever order the documents come in
+    mentions = Mentions(docs)
+    for doc in docs:
+        _DocPass(doc, mentions, _Out()).run()
+    if "md" in grouped:
+        _listing_supersedes(lists["rbi:list:md"], grouped["md"], mentions, _Out())
+    nodes.settle(mentions.found)
+
+    # held documents
     for doc in docs:
         _DocPass(doc, nodes, out).run()
     _date_added_rows(docs, out)
@@ -799,7 +810,7 @@ def extract(snap, rows: list[ListingRow]) -> Extraction:
     n_rows = int(notice["rows"])  # type: ignore[call-overload]
     return Extraction(
         edges=edges,
-        unresolved=out.unresolved,
+        unresolved=sorted(out.unresolved, key=lambda u: u["doc_id"]),
         notice={
             "notice": WITHDRAWAL_NOTICE,
             "cutoff": WITHDRAWAL_DATE.isoformat(),
