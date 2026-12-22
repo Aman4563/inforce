@@ -4,7 +4,7 @@ Layout on disk: `<dest>/<repo>/<revision>/<file>`. Downloads are anonymous (no t
 A role marked `"source": "local"` holds files exported on this machine; `fetch` skips it.
 A role marked `"source": "webllm"` (an on-device answer model) is loaded by WebLLM in the visitor's
 browser from its own hosts after a consent click; `fetch` skips it too.
-A role's `webgpu` file (G1 ruling 1, amended by fix round 1 (a): fp16 for the reranker only, used
+A role's `webgpu` file (fp16, for the reranker only, used
 on WebGPU when the adapter reports shader-f16) is fetched by default. Its `variants` (other ONNX dtypes measured
 by the browser spike) are fetched only on request.
 """

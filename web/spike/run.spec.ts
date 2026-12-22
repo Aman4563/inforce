@@ -123,7 +123,7 @@ async function waitQuietBlock(): Promise<{ load1: number; waited_s: number }> {
 
 /** Cosine of the pinned-dtype vs WebGPU-dtype Python vectors (py_dense.json), for each role with a
  * WebGPU file and Python vectors: what a WebGPU query would see against the offline index built
- * from the pinned file. Since G1 fix round 1 (a) only the reranker has a WebGPU file, so this is
+ * from the pinned file. Only the reranker has a WebGPU file, so this is
  * empty; the committed cross_dtype describes the embedders' fp16 files, now variants. */
 function crossDtype(dataDir: string): Record<string, unknown> {
   const py = JSON.parse(fs.readFileSync(path.join(dataDir, "py_dense.json"), "utf8")) as Record<string, { chunks: number[][]; queries: number[][] }>;

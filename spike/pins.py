@@ -1,4 +1,4 @@
-"""Resolve the model pins (design §6) and write models.lock.json.
+"""Resolve the model pins and write models.lock.json.
 
 Retrieval roles: for each role this script asks the Hugging Face API for the repo's current
 revision, checks that the files Transformers.js 4.3 needs are present (config.json with a supported
@@ -7,11 +7,11 @@ every pinned file into .models/<repo>/<revision>/ and records its sha256. LFS fi
 cross-checked against the sha256 the API reports. Any licence other than MIT or Apache-2.0 stops
 the run.
 
-On-device answer models (llm_main, llm_small; pre-flight M3, M6): WebLLM loads these itself from
+On-device answer models (llm_main, llm_small): WebLLM loads these itself from
 the Hub and from the prebuilt model-library repo. This script pins the Hub revision and the
 library commit, records the download size WebLLM will fetch (for the consent dialog) and the
 licence. They are opt-in downloads behind a consent click, so their licence set is wider:
-Llama 3.2's community licence is allowed (M3), and its attribution notice is recorded verbatim for
+Llama 3.2's community licence is allowed, and its attribution notice is recorded verbatim for
 the model-picker label. Nothing is downloaded for them here.
 
 Requests are anonymous: no Hugging Face or GitHub token is read or sent.
@@ -36,7 +36,7 @@ ALLOWED_LICENSES = {"mit", "apache-2.0"}
 TRANSFORMERS_JS_TYPES = {"bert", "modernbert"}
 TOKENIZER = ["tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"]
 
-# Per-backend file (G1 ruling 1, as amended by fix round 1 (a)): only the reranker also pins an fp16
+# Per-backend file (only WebGPU uses it): only the reranker also pins an fp16
 # ONNX file of the same revision under "webgpu". The app loads it on WebGPU when the adapter reports
 # shader-f16 and the pinned q8 file otherwise (WASM, or WebGPU without shader-f16). The pinned q8
 # reranker is dynamically quantized (MatMulInteger) and takes 2.4 s for 30 pairs on WebGPU against
@@ -260,7 +260,7 @@ WEBLLM_VERSION = "0.2.89"
 WEBLLM_LIB_REPO = "https://github.com/mlc-ai/binary-mlc-llm-libs.git"
 WEBLLM_LIB_RAW = "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs"
 WEBLLM_LIB_DIR = "web-llm-models/v0_2_87/base"
-# Opt-in downloads behind a consent click (M3): Llama 3.2's community licence is allowed here.
+# Opt-in downloads behind a consent click: Llama 3.2's community licence is allowed here.
 LLM_ALLOWED_LICENSES = {"mit", "apache-2.0", "llama3.2"}
 # Attribution the Llama 3.2 Community License asks for (sections 1.b.i and 1.b.iii), copied
 # verbatim from the licence text at LLAMA32_LICENSE_URL (sha256 LLAMA32_LICENSE_SHA256).

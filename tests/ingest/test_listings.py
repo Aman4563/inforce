@@ -195,7 +195,7 @@ def test_lens_title_examples():
     assert not LENS_TITLE.search("Commercial Banks - Credit Facilities")
 
 
-# ---- fix round 1: lens edges ---------------------------------------------------------
+# ---- lens edges ---------------------------------------------------------
 
 
 def test_lens_regexes_do_not_drift():
@@ -219,7 +219,7 @@ def test_lens_regexes_do_not_drift():
         ("Wildcards in Filing", False),
         ("Tokenisation of Card Transactions", True),
         ("Tokenization of Card Transactions", True),
-        # Known gap of the brief's regex: "Non Banking" without a hyphen does not match.
+        # Known gap of the lens regex: "Non Banking" without a hyphen does not match.
         ("Non Banking Financial Companies", False),
     ],
 )

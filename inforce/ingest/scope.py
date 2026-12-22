@@ -24,7 +24,7 @@ _PAYMENTS_TITLE = re.compile(
     r"|bharat bill|white label atm|cross-border payment",
     re.IGNORECASE,
 )
-# The brief's alternation, built from the two halves so they cannot drift. Known gap:
+# The lens alternation, built from the two halves so they cannot drift. Known gap:
 # "Non Banking" without the hyphen does not match.
 LENS_TITLE = re.compile(_NBFC_TITLE.pattern + "|" + _PAYMENTS_TITLE.pattern, re.IGNORECASE)
 

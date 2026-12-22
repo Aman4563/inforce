@@ -26,7 +26,7 @@ ROLE_OF = {
     "LI1": "colbert",
     "LI2": "colbert",
 }
-# Fix round 1, ruling (a): only the reranker has a per-backend (WebGPU) file.
+# Only the reranker has a per-backend (WebGPU) file.
 BACKEND_FILES = {
     "embedder": {"wasm": "q8", "webgpu": "q8", "webgpu_requires": []},
     "embedder_alt": {"wasm": "q8", "webgpu": "q8", "webgpu_requires": []},
@@ -44,7 +44,7 @@ SMALL_BYTES = {
     "colbert@int8": 20 * MB,
     "colbert@fp32": 70 * MB,
 }
-# model_bytes measured by the spike (docs/decisions/0001-browser-spike.json, Task 2).
+# model_bytes measured by the spike (docs/decisions/0001-browser-spike.json).
 MEASURED_BYTES = {
     "embedder@q8": 34_726_871,
     "embedder@fp16": 67_461_657,
@@ -134,7 +134,7 @@ def _rows_for(backend, isolated):
     rows = []
     gpu = backend == "webgpu"
     for option, role in (("E1", "embedder"), ("E2", "embedder_alt")):
-        # The embedder's fp16 file is only a variant now (ruling (a)); the pinned q8 file decides.
+        # The embedder's fp16 file is only a variant now; the pinned q8 file decides.
         files = [("q8", False)] + ([("fp16", True)] if gpu else [])
         for dtype, variant in files:
             kw = {"dtype": dtype, "variant": variant}
@@ -359,7 +359,7 @@ def cfg(results):
     return decide(results).to_dict()
 
 
-# --- the brief's table ------------------------------------------------------------------------
+# --- the G1 table ------------------------------------------------------------------------
 
 
 def test_everything_passes():
@@ -438,8 +438,8 @@ def test_both_llms_fail():
     )
     c = cfg(r)
     assert c["llm"] == {"offer": [], "default": None}
-    # Ruling 6: the hosts the LLM loads contacted are recorded even when nothing is offered,
-    # as the CSP sources that allowed them (fix round 1, ruling (c)).
+    # The hosts the LLM loads contacted are recorded even when nothing is offered,
+    # as the CSP sources that allowed them.
     assert c["allowed_hosts"]["llm"] == [*HF_SOURCES, "https://raw.githubusercontent.com"]
 
 
@@ -545,7 +545,7 @@ def test_both_embedders_failing_is_no_go():
         decide(r)
 
 
-# --- controller rulings -----------------------------------------------------------------------
+# --- decision rules -----------------------------------------------------------------------
 
 
 def _gate(c, gate):
@@ -560,7 +560,7 @@ def _checks(c, gate, option, backend):
 
 
 def test_measured_totals_and_e1_rejected_on_its_q8_webgpu_query():
-    """Fix round 1, ruling (a): the cap counts models, runtime, data and page JS. With the
+    """The cap counts models, runtime, data and page JS. With the
     measured sizes E2 totals 78.9 MB on WebGPU and 56.4 MB on WASM; E1 fits (89.9 MB) but its q8
     WebGPU query embed (66.1 ms, measured) misses 50 ms."""
     r = make_results()
@@ -614,7 +614,7 @@ def test_a_missing_runtime_size_is_a_measurement_error():
 
 
 def test_webgpu_uses_the_per_backend_file_for_the_reranker_only():
-    """Ruling 1 as amended by fix round 1 (a): the reranker's fp16 rows decide WebGPU (its q8
+    """The reranker's fp16 rows decide WebGPU (its q8
     rows take 8.7 s); the embedder is judged on its pinned q8 file, so a fast fp16 variant row
     cannot rescue it."""
     r = make_results()
@@ -638,7 +638,7 @@ def test_a_per_backend_embedder_file_is_refused():
 
 
 def test_colbert_variant_rows_never_count():
-    """Ruling 1: no per-backend ColBERT file, so the fast fp32 variant cannot rescue LI2."""
+    """No per-backend ColBERT file, so the fast fp32 variant cannot rescue LI2."""
     r = make_results()
     r["sizes"]["colbert_1bit.bin"] = 4_500_000  # LI1 out
     setv(r, "S3", "LI2", "encode30_maxsim_ms", "webgpu", p50=3181)  # int8 misses 500 ms
@@ -646,7 +646,7 @@ def test_colbert_variant_rows_never_count():
 
 
 def test_mixed_load_bases_are_refused():
-    """Ruling 4: never mix block_end legacy rows with block_start ones in one decision."""
+    """Never mix block_end legacy rows with block_start ones in one decision."""
     r = make_results()
     for s in r["sessions"]:
         if s["backend"] == "webgpu" and s["isolated"]:
@@ -706,7 +706,7 @@ def test_a_missing_row_without_an_error_is_refused():
 
 
 def test_flagged_rows_make_the_decision_provisional():
-    """Controller amendment: flagged rows are kept and the decision is marked provisional."""
+    """Load rule: flagged rows are kept and the decision is marked provisional."""
     r = make_results()
     setv(r, "S2", "R30", "pairs_ms", "wasm", isolated=True, load1=5.3, load_flag=True)
     c = cfg(r)
@@ -723,7 +723,7 @@ def test_flagged_rows_outside_the_decision_do_not_count():
 
 
 def test_flagged_quality_and_load_rows_do_not_count():
-    """Fix round 1: only timing rows count; cosines, overlaps and load_ms are not load-bound."""
+    """Only timing rows count; cosines, overlaps and load_ms are not load-bound."""
     r = make_results()
     flag = {"load1": 5.6, "load_flag": True}
     setv(r, "S1", "E1", "chunk_cosine_python", "wasm", isolated=True, **flag)
@@ -738,7 +738,7 @@ def _session(r, backend, isolated):
 
 
 def test_a_raised_threshold_with_a_late_start_is_provisional():
-    """Controller amendment: a session may raise load_max above 4 only if it started below
+    """Load rule: a session may raise load_max above 4 only if it started below
     start_max; one that started at or above it makes the decision provisional."""
     r = make_results()
     s = _session(r, "wasm", True)
@@ -762,7 +762,7 @@ def test_an_answer_run_with_a_raised_threshold_and_a_late_start_is_provisional()
 
 
 def test_isolation_off_on_a_csp_violation_in_the_isolated_network_session():
-    """Scope addition (fix round 1): the hosts must load under the CSP the spike ran with."""
+    """The hosts must load under the CSP the spike ran with."""
     r = make_results()
     r["csp_violations"] = [
         {"blockedURI": "https://cdn.example.net/x", "invocation_id": "inv-webgpu-iso"}
@@ -790,7 +790,7 @@ def test_llm_needs_ten_questions():
 
 
 def test_allowed_hosts():
-    """Fix round 1, ruling (c): the CSP sources (from method.csp) of each observed host family."""
+    """The CSP sources (from method.csp) of each observed host family."""
     c = cfg(make_results())
     assert c["allowed_hosts"] == {
         "evidence": HF_SOURCES,
@@ -813,7 +813,7 @@ def test_an_evidence_host_outside_the_csp_is_refused():
         decide(r)
 
 
-# --- threshold edges (fix round 1) ------------------------------------------------------------
+# --- threshold edges ------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

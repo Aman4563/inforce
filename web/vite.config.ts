@@ -7,7 +7,7 @@ import { defineConfig, type Plugin } from "vite";
 const WEB = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(WEB, "spike", "data");
 const ORT_DIST = path.join(WEB, "node_modules", "onnxruntime-web", "dist");
-// Self-hosted onnxruntime-web runtime (M14): the module script must come from 'self'.
+// Self-hosted onnxruntime-web runtime: the module script must come from 'self'.
 const ORT_FILES = ["ort-wasm-simd-threaded.asyncify.mjs", "ort-wasm-simd-threaded.asyncify.wasm"];
 
 // Production-like CSP. Models load from the Hugging Face CDN, so its hosts are in connect-src only.

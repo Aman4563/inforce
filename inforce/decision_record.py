@@ -82,7 +82,7 @@ ROLE_OF = {"E1": "embedder", "E2": "embedder_alt", "S2": "reranker", "S3": "colb
 
 def _file(r: dict, results: dict) -> str:
     """How a row's file stands now: pinned, the role's WebGPU file, or a variant. A row measured
-    as a WebGPU file that the lock no longer pins as one (fix round 1 (a)) is a variant."""
+    as a WebGPU file that the lock no longer pins as one is a variant."""
     file = r.get("file") or ("variant" if r.get("variant") else "pinned")
     if file == "webgpu":
         role = ROLE_OF.get(r["option"]) or ROLE_OF.get(r["gate"])
@@ -210,7 +210,7 @@ def _sizes(results: dict, cfg: BrowserConfig) -> list[str]:
     out += [
         "",
         (
-            "Per-visit automatic download for evidence mode, as decided (fix round 1 (a): models, "
+            "Per-visit automatic download for evidence mode, as decided (models, "
             "the ORT runtime, the data and index files and the page JS; the answer page's JS is "
             "loaded only after the consent click; cap 100 MB = 100,000,000 bytes):"
         ),
