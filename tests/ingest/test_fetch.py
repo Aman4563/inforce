@@ -316,7 +316,9 @@ def test_5xx_is_a_per_document_failure(tmp_path):
     assert len(fake.doc_requests) == N_DOCS  # the run went on past the failure
     assert "rbi:nt:12550" not in saved_lock(tmp_path).entries
     assert "rbi:nt:12550" in report.repealed_stub_only
-    assert report.g2 is None  # a failed fetch of a G2 page is no evidence either way
+    # G2 is the gate on whether RBI still serves repealed Directions' text (see the gate's
+    # tests below); a failed fetch of a G2 page is no evidence either way
+    assert report.g2 is None
 
 
 def test_redirect_to_rbidocs_is_a_per_document_failure(tmp_path):
@@ -347,7 +349,7 @@ def test_not_html_and_gone_become_stubs(tmp_path):
     entries = saved_lock(tmp_path).entries
     assert entries["rbi:nt:12848"].status == "not_html"
     assert entries["rbi:nt:12550"].status == "gone"
-    assert report.g2 == "H0"
+    assert report.g2 == "H0"  # H0: neither repealed Direction is served as text
 
 
 def test_page_gone_after_a_good_fetch_is_a_stub(tmp_path):

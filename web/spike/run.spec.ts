@@ -88,6 +88,9 @@ const CODE_REV = git("rev-parse", "HEAD");
 const CODE_PATHS = ["web", "spike", "models.lock.json"];
 const CODE_DIRTY = git("status", "--porcelain", "--untracked-files=normal", "--", ...CODE_PATHS) !== "";
 
+// The metrics each gate must record, as [gate, option, metric]. Options: E1 and E2 are the
+// two embedders (`embedder`, `embedder_alt`); R20 and R30 rerank the top 20 or 30; LI1 is
+// late interaction on a 1-bit index in the browser, LI2 encodes the top 30 on the fly.
 const REQUIRED: [string, string, string][] = (
   [
     ["S1", "E1", "query_embed_ms"], ["S1", "E1", "chunk_cosine_python"], ["S1", "E1", "retrieval_fusion_ms"],

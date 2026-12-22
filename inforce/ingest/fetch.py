@@ -60,7 +60,9 @@ LISTING_PARSERS: dict[str, Callable[[str], list[ListingRow]]] = {
     "rss": parse_rss,
     "wd": parse_withdrawn,
 }
-G2_DOCS = ("rbi:nt:12848", "rbi:nt:12550")  # Digital Lending 2025, SBR 2023
+# Gate G2 asks whether RBI still serves the text of repealed Directions (see g2_outcome);
+# these are the two repealed Directions it checks: Digital Lending 2025, SBR 2023.
+G2_DOCS = ("rbi:nt:12848", "rbi:nt:12550")
 G2_MIN_WORDS = 500
 SAVE_EVERY = 10
 HELD = ("ok", "not_modified")  # statuses under which the raw file is the current page
@@ -106,7 +108,7 @@ class ListingUnavailable(Exception):
     """A listing page could not be fetched or held, so the selection would be partial.
 
     The run stops before any document: a partial selection would give wrong counts and could
-    leave the two repealed Directions that gate G2 checks out.
+    leave out the two repealed Directions that gate G2 checks (``G2_DOCS``).
     """
 
     def __init__(self, doc_keys: list[str], report: FetchReport) -> None:
