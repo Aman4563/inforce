@@ -5,7 +5,17 @@
 ## What was fetched
 
 - **Date:** 2026-12-22 (Asia/Kolkata).
-- **Requests:** the four listing pages only, one request each. The user agent is `inforce-research/0.1 (non-commercial research project)`, with at least 3 s between requests to a host. There was no challenge and no error.
+- **Requests:** the four listing pages and 266 document pages. The user agent is `inforce-research/0.1 (non-commercial research project)`, with at least 3 s between requests to a host. There was no challenge and no error.
+- **Runs**, all on 2026-12-22 (times UTC):
+
+| Run | Time | Result |
+|---|---|---|
+| Dry run (listings only) | 00:31:32 to 00:31:42 | 4 requests; stopped at the earlier 250-page cap |
+| Full run, first part | started 07:15:56 | Interrupted when the session running it restarted. It wrote no report. It had saved 200 lock entries and 209 raw pages, so it made at least 209 requests |
+| Full run, completion | 07:32:28 to 07:54:25 | 270 requests: 70 new, 200 unchanged, 0 changed, 0 errors |
+| Second run | 07:54:34 to 08:11:52 | 270 requests: 0 new, **0 changed**, 270 unchanged, 0 errors |
+
+The full corpus was therefore built over two runs, not one. Before the completion run, every saved lock entry was checked against its raw file (`raw_sha256` and `content_sha256` both matched); the 9 pages saved after the last lock write were fetched again. No `.aspx` page answered a conditional request with 304 (`not_modified` is 0 in both runs), so each run downloaded every page in full.
 
 | Listing | Lock key | URL |
 |---|---|---|
@@ -14,7 +24,7 @@
 | Notifications feed (as linked from `rss.aspx`) | `rbi:list:rss` | `https://rbi.org.in/notifications_rss.xml` |
 | Circulars withdrawn (all three lists) | `rbi:list:wd` | `https://www.rbi.org.in/Scripts/NotificationUserWithdrawnCircular.aspx` |
 
-`corpus.lock` records these four pages with their hashes; `first_seen` is 2026-12-22 for each. The raw pages stay in `data/raw/`, which is not committed.
+`corpus.lock` records 270 entries (4 listings, 204 notification pages, 62 Master Direction pages), all `ok`, with `first_seen` 2026-12-22. The raw pages (45 MB) stay in `data/raw/`, which is not committed.
 
 ### Amendment: content-hash fallback order
 
@@ -28,7 +38,7 @@
 - The re-hash was first done with `inforce fetch import`. That changed nothing else here, because the page had sent no validators.
 - `inforce fetch rehash <doc_key>` now does this without touching anything else, and it reports all four entries as current.
 
-## Pages per reason (the dry run's selection)
+## Pages per reason
 
 | Reason | Pages |
 |---|---|
@@ -38,69 +48,69 @@
 | `rss`: feed items with a lens title | 0 |
 | `repealed_direction`: withdrawn Directions with a page and a lens title | 169 |
 | `pinned`: the mass-withdrawal notice `rbi:nt:13170` | 1 |
-| **Total** | **266** (cap 250) |
+| **Total** | **266** (cap 266) |
 
 Both G2 pages are in the selection, as `repealed_direction`: `rbi:nt:12848` (Reserve Bank of India (Digital Lending) Directions, 2025) and `rbi:nt:12550` (the NBFC Scale Based Regulation Direction, 2023).
 
-The report, verbatim (`data/cache/fetch-report.json`):
+The second run's report (`data/cache/fetch-report.json`), without the per-page lists `repealed_html` (169 ids) and `repealed_words`:
 
 ```json
 {
   "blocked": 0,
   "blocked_url": null,
   "changed": 0,
-  "dry_run": true,
+  "dry_run": false,
   "errors": [],
   "fetched_on": "2026-12-22",
-  "g2": null,
+  "g2": "H1",
   "gone": 0,
-  "new": 4,
+  "new": 0,
   "not_html": 0,
   "not_modified": 0,
-  "repealed_html": [],
   "repealed_stub_only": [],
-  "repealed_words": {},
-  "requested": 4,
+  "requested": 270,
   "selected": {
     "amendment": 40,
     "md_current": 56,
     "pinned": 1,
     "repealed_direction": 169
   },
-  "too_many": {
-    "max_pages": 250,
-    "n": 266
-  },
-  "unchanged": 0
+  "too_many": null,
+  "unchanged": 270
 }
 ```
 
+Both runs reported `"g2": "H1"`. That value is wrong; see below.
+
 ## Repealed Directions: HTML or stubs
 
-None fetched yet. 169 repealed Directions are selected; none is held as HTML or as a stub.
+All 169 repealed Directions were served as HTML pages; none became a stub. A page being served does not mean it carries the Direction's text: for 27 of the 169, the page has fewer than 500 words of its own (the smallest has 12). Those pages are mostly a title and a cover note, with the text in a PDF, which is not fetched.
 
 ## Gate G2
 
-**Not decided (parked).** G2 needs the full run.
+**Outcome: H1-partial.**
 
-How the outcome is read once the full run happens (`g2_outcome` in `inforce/ingest/fetch.py`). A page counts as served only if it comes back as an HTML page (status `ok` or `not_modified`, not a challenge) and the text of its main region (`div[role=main]`) has at least 500 words.
-- **H1:** both `rbi:nt:12848` and `rbi:nt:12550` are served. The full text of every repealed Direction that is served is indexed, labelled with its status.
+| Page | Words of its own text | Served (at least 500) |
+|---|---|---|
+| `rbi:nt:12848` (Digital Lending Directions, 2025) | 6,386 | yes |
+| `rbi:nt:12550` (NBFC Scale Based Regulation Directions, 2023) | 280 | no |
+
+The HTML page for `rbi:nt:12550` holds the title, the update dates and the opening paragraph; its chapters are only in the PDF. So what is served is indexed, and `rbi:nt:12550` is treated as a title stub. **For the owner:** answers cannot quote the text of the 2023 Scale Based Regulation Direction from this corpus.
+
+**Why the runs reported H1.** A notification page keeps a year-and-month "Archives" menu inside its main region, and the word count included it. That menu alone is over 500 words, so no page could fail the 500-word test (`rbi:nt:12550` counted 821). The count now leaves the menu out (`main_text` in `inforce/ingest/http.py`). The figures above were recomputed offline with the corrected code from the pages the second run held; no further request was made.
+
+**The rule** (`g2_outcome` in `inforce/ingest/fetch.py`). A page counts as served only if it comes back as an HTML page (status `ok` or `not_modified`, not a challenge) and its own text (the main region without the archive menu) has at least 500 words.
+- **H1:** both pages are served. The full text of every repealed Direction that is served is indexed, labelled with its status.
 - **H1-partial:** exactly one is served. What is served is indexed, the other becomes a title stub, and the owner is told.
-- **H0:** neither is served. Repealed Directions are kept as title stubs only, and tests that need a repealed Direction use the stubs from the withdrawn lists. The owner is told: the point of indexing repealed text is that answers can quote a superseded rule, and that falls away.
-- **Undecided:** either page was not selected, or its fetch failed (a server error, for example). A failed request says nothing about whether the page is served.
+- **H0:** neither is served. Repealed Directions are kept as title stubs only, and the owner is told.
+- **Undecided:** either page was not selected, or its fetch failed. A failed request says nothing about whether the page is served.
 
-Every repealed Direction that is not served becomes a title stub.
+## Known limit: the archive menu is still hashed
 
-## For the owner
+`content_sha256` still hashes the main region with the archive menu in it, so that the hashes recorded here stay valid. When RBI adds a year to that menu, pages that have it will read as `changed` although their text has not.
 
-What a full run would involve:
-- 4 listing requests plus 266 pages is 270 requests, about 13.5 minutes at 3 s each (**estimate**: 270 × 3 s, not measured);
-- 169 of the 266 pages are repealed Directions.
+## Acceptance check
 
-The choices:
-1. **Raise the cap to at least 266.** The selection rules and the G2 test stay as they are. The run is then `uv run inforce fetch rbi --max-pages <n>`, followed by a second run to check that nothing changed.
-2. **Keep 250 and narrow the repealed-Direction rule** (rule 4 in `inforce/ingest/scope.py`), for example by circular date. This is a change to the lens, so it is a design decision. G2 still needs `rbi:nt:12848` and `rbi:nt:12550` in the selection.
-
-Until one of these is chosen, the acceptance check has not been run. It needs a second full run that finds 0 new and 0 changed pages.
+Passed: the second run found 0 new and 0 changed pages, and every `content_sha256` is identical between the two runs' locks.
 
 Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI.
