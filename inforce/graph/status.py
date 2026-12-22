@@ -14,6 +14,10 @@ id that names one to its canonical id, by table lookup only (ref-stub ids contai
 - an alias resolves as its stub does (``rbi:md:11959`` names the PSL 2020 ref stub);
 - ``rbi:ref:<canonical ref>`` resolves to a held document carrying that ref.
 
+Refs join nodes only when ``find_refs`` recognises them, which needs a year. A ref line with
+none, such as "A.P. (DIR Series) Circular No. 31", joins nothing: that number comes back
+every year, and the withdrawn lists hold thousands of such lines.
+
 **Which edges count.** An edge into the node *qualifies* if it is verified, its review is not
 "rejected", and, if it is inferred, its review is "confirmed". A verified inferred edge that
 is neither confirmed nor rejected is only listed in ``possible``: it never changes a status.
@@ -65,8 +69,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
 
-from inforce.graph.stubs import doc_ref_keys, ref_keys
 from inforce.models import Doc, Edge, Stub
+from inforce.refs import canonical_ref, find_refs
 from inforce.store import Snapshot
 
 Status = Literal["in_force", "not_yet_effective", "superseded", "repealed", "withdrawn", "unknown"]
@@ -132,6 +136,11 @@ def edge_date(e: Edge) -> date:
     return e.effective if e.effective is not None else e.observed
 
 
+def ref_keys(line: str) -> list[str]:
+    """The canonical refs ``find_refs`` recognises in ``line``; a line with none gives none."""
+    return [canonical_ref(r) for r in find_refs(line)]
+
+
 def _undated_note(e: Edge) -> str:
     return f"{_NOUN[e.type]} date not stated; on RBI's list by {e.observed.isoformat()}"
 
@@ -146,7 +155,7 @@ class Graph:
         }
         self._by_ref: dict[str, str] = {}
         for d in sorted(snap.docs, key=lambda d: d.doc_id):
-            for key in doc_ref_keys(d):
+            for key in (k for line in d.refs for k in ref_keys(line)):
                 self._by_ref.setdefault(key, d.doc_id)
         stubs = sorted(snap.stubs, key=lambda s: s.doc_id)
         self.stubs: dict[str, Stub] = {s.doc_id: s for s in stubs if s.doc_id not in self.docs}
@@ -174,7 +183,8 @@ class Graph:
             if a in self.docs:
                 return a
         keys = ref_keys(s.ref) if s.ref else []
-        keys += [x.removeprefix(_REF) for x in (s.doc_id, *s.aliases) if x.startswith(_REF)]
+        named = [x.removeprefix(_REF) for x in (s.doc_id, *s.aliases) if x.startswith(_REF)]
+        keys += [k for k in named if k in ref_keys(k)]
         for key in keys:
             if key in self._by_ref:
                 return self._by_ref[key]

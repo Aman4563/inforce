@@ -9,11 +9,12 @@ from pathlib import Path
 
 from inforce.graph.edges import make_edge
 from inforce.graph.extract import extract_explicit, repeal_clauses
+from inforce.graph.stubs import wd_stub_id
 from inforce.graph.verify import Verifier
 from inforce.ingest.rbi_listings import ListingRow, md_list_snapshot, withdrawn_snapshots
 from inforce.ingest.rbi_pages import parse_page
 from inforce.ingest.scope import MD_URL, NT_URL, PageTarget
-from inforce.models import Doc, Edge, Evidence, ListSnapshot
+from inforce.models import Doc, Edge, Evidence, ListSnapshot, Stub
 from inforce.store import Snapshot
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "rbi"
@@ -138,3 +139,28 @@ def carried_forward(snap: Snapshot, review: str, which: str = "dl") -> Edge:
         extractor="owner_review", review=review,  # type: ignore[arg-type]
     )
     return dataclasses.replace(e, verified=Verifier(snap).verify(e).ok)
+
+
+# Constructed edges and stubs test rules that no fixture page shows. They are made up, their
+# evidence quote is not RBI text, and they are never displayed.
+CONSTRUCTED = "constructed"
+
+
+def constructed_edge(type: str, src: str, dst: str, effective: date | None,
+                     observed: date | None = None, audience: str | None = None) -> Edge:
+    """A made-up edge that counts: explicit, verified, with no review."""
+    seen = observed or effective or LISTED_ON
+    return make_edge(
+        type, src, dst, effective=effective, observed=seen,  # type: ignore[arg-type]
+        audience=audience, provenance="explicit",
+        evidence=Evidence(src, "constructed; not RBI text"), extractor=CONSTRUCTED,
+        verified=True,
+    )
+
+
+def constructed_list_stub(ref: str, day: date, title: str, source: str = "wd_rra") -> Stub:
+    """A made-up withdrawn-list row with no page, carrying the ref line ``ref``."""
+    return Stub(
+        doc_id=wd_stub_id(source, day, title), source=source, ref=ref,  # type: ignore[arg-type]
+        title=title, date=day, department=None, page_id=None, first_seen=LISTED_ON,
+    )

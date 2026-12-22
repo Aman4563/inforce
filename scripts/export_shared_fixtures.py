@@ -30,6 +30,8 @@ from graph_fixtures import (
     SBR,
     build,
     carried_forward,
+    constructed_edge,
+    constructed_list_stub,
     fixture_lists,
     numbered,
     parse,
@@ -64,9 +66,15 @@ CASES_DESCRIPTION = (
     "edge_id); then status_on(node, on, audience) must equal 'expected' without "
     "'successors', and successors(node, on) must equal 'expected.successors'. "
     "NODES: a held document's id names it, and it wins over a stub with the same id; a stub "
-    "names a held document that is one of its aliases or carries its ref, else itself; an "
-    "alias names what its stub names; 'rbi:ref:<canonical ref>' names a held document "
-    "carrying that ref. Any other id is an error. "
+    "names a held document that is one of its aliases or carries one of its ref keys, else "
+    "itself; an alias names what its stub names; 'rbi:ref:<key>' names a held document "
+    "carrying that key. Any other id is an error. REF KEYS: a document's keys are "
+    "canonical_ref of every ref that find_refs finds in each line of its 'refs' (both are "
+    "specified in refs_cases.json); the first document by doc_id wins a key. A stub's keys "
+    "are those of its 'ref' line, then <key> for its own id and each alias of the form "
+    "'rbi:ref:<key>' when find_refs finds exactly that key in it. A line in which find_refs "
+    "finds no ref (it needs a year, as in 'A.P. (DIR Series) Circular No. 31', a number that "
+    "comes back every year) gives no key and joins nothing. "
     "QUALIFYING EDGES into a node are verified, not reviewed 'rejected', and, if provenance "
     "is 'inferred', reviewed 'confirmed'. A verified inferred edge reviewed neither "
     "'confirmed' nor 'rejected' goes into 'possible' only and never changes a status. "
@@ -100,9 +108,12 @@ CASES_DESCRIPTION = (
     "unique, of qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges into the node (for a "
     "paragraph also the AMENDS edges that supersede it), with no audience, dated on or "
     "before 'on', whose source document is 'in_force' on 'on'. "
-    "Extra edges marked with extractor 'owner_review' are what an owner's review of a "
-    "repeal clause produces; the others are fixture edges in another review or "
-    "verification state."
+    "EXTRAS: an extra edge with extractor 'owner_review' is what an owner's review of a "
+    "repeal clause produces, over a real quote and verified. A case with 'constructed' true "
+    "adds made-up stubs or edges (extractor 'constructed', evidence quote not RBI text) or "
+    "changes a fixture edge, to test a rule that no fixture page shows; it is never "
+    "displayed. Other extras are fixture edges in another review or verification state, or "
+    "stubs from a build that did not hold a page."
 )
 
 
@@ -167,12 +178,13 @@ def _expected(status: str, since: date | None = None, by=(), pending=(), possibl
 
 
 def _case(name: str, node: str, on: date, expected: dict[str, Any], audience: str | None = None,
-          extra_edges=(), extra_stubs=()) -> dict[str, Any]:
+          extra_edges=(), extra_stubs=(), constructed: bool = False) -> dict[str, Any]:
     return {
         "name": name,
         "node": node,
         "on": on.isoformat(),
         "audience": audience,
+        "constructed": constructed,
         "extra_edges": [e.to_dict() for e in extra_edges],
         "extra_stubs": [s.to_dict() for s in extra_stubs],
         "expected": expected,
@@ -203,6 +215,21 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
     sbr = {r: carried_forward(snap, r, "sbr") for r in ("proposed", "confirmed")}
     early, _ = build("n13755", lists=False)  # a build that did not hold md12951
     (stale_12951,) = [s for s in early.stubs if s.doc_id == "rbi:md:12951"]
+    amend26_edge = next(e for e in snap.edges if e.edge_id == amend26)
+
+    # constructed inputs, for rules no fixture page shows
+    in_held_text = dataclasses.replace(amend26_edge, effective=date(2026, 7, 1))
+    psl_gone = constructed_edge("WITHDRAWN_BY", notice, "rbi:md:12799", date(2026, 1, 1))
+    rescinded = constructed_edge("RESCINDS_FOR", "rbi:nt:13778", "rbi:md:12938",
+                                 date(2026, 12, 4), audience="nbfc")
+    repealed_same_day = constructed_edge("REPEALS", "rbi:md:12957", DL, date(2025, 11, 28))
+    same_number = constructed_list_stub("A.P. (DIR Series) Circular No. 31", date(2019, 8, 1),
+                                        "An older circular with the same number")
+    same_number_wd = constructed_edge("WITHDRAWN_BY", "rbi:list:wd_rra", same_number.doc_id,
+                                      None, observed=LISTED_ON)
+    by_ref = constructed_list_stub("DOR.STR.REC.272/21.04.177/2025-26", date(2025, 12, 1),
+                                   "A row naming md12951 by ref", source="wd_dor")
+    sec_note = "wording as updated on 2026-07-01; wording in force on 2026-01-15 not held"
 
     sec_start, dl_start = date(2025, 11, 28), date(2025, 5, 8)
     listed = f"withdrawal date not stated; on RBI's list by {LISTED_ON.isoformat()}"
@@ -290,9 +317,45 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
               _expected("unknown", by=[wd_rra], notes=[listed])),
         _case("dates: undated withdrawal, once the list was seen", rra, LISTED_ON,
               _expected("withdrawn", LISTED_ON, by=[wd_rra], notes=[listed])),
-        # a held document wins over a stub with its id
+        # a held document wins over a stub with its id; refs join nodes
         _case("nodes: a held document wins over a stub with its id", "rbi:md:12951",
               d(2025, 11, 27), _expected("not_yet_effective"), extra_stubs=[stale_12951]),
+        _case("nodes: a ref id names the held document that carries it",
+              "rbi:ref:DOR.RRC.REC.302/33.01.010/2025-26", d(2025, 11, 28),
+              _expected("in_force", d(2025, 11, 28))),
+        _case("nodes: a list row carrying a held document's ref names that document",
+              by_ref.doc_id, d(2026, 1, 15), _expected("in_force", sec_start, notes=[sec_note]),
+              extra_stubs=[by_ref], constructed=True),
+        _case("nodes: a ref line with no year joins nothing", "rbi:nt:13778", d(2026, 12, 21),
+              _expected("in_force", d(2026, 12, 4)),
+              extra_stubs=[same_number], extra_edges=[same_number_wd], constructed=True),
+        # rules no fixture page shows
+        _case("amended: an amendment already in the held wording is ignored", para26,
+              d(2026, 12, 21), _expected("in_force", sec_start),
+              extra_edges=[in_held_text], constructed=True),
+        _case("psl: md12799 still replaces the 2020 Directions the day before it goes",
+              psl, d(2025, 12, 31),
+              _expected("superseded", d(2025, 4, 1), by=[sup_psl],
+                        successors=["rbi:md:12799"]),
+              extra_edges=[psl_gone], constructed=True),
+        _case("psl: a successor no longer in force is not named", psl, d(2026, 1, 1),
+              _expected("superseded", d(2025, 4, 1), by=[sup_psl]),
+              extra_edges=[psl_gone], constructed=True),
+        _case("rescinded: for the audience named", "rbi:md:12938", d(2026, 12, 21),
+              _expected("repealed", d(2026, 12, 4), by=[rescinded.edge_id]),
+              audience="nbfc", extra_edges=[rescinded], constructed=True),
+        _case("rescinded: not for another audience", "rbi:md:12938", d(2026, 12, 21),
+              _expected("in_force", sec_start), audience="bank",
+              extra_edges=[rescinded], constructed=True),
+        _case("rescinded: with no audience asked, a note", "rbi:md:12938", d(2026, 12, 21),
+              _expected("in_force", sec_start, notes=["rescinded for nbfc"]),
+              extra_edges=[rescinded], constructed=True),
+        _case("rescinded: before the rescission, no note", "rbi:md:12938", d(2026, 12, 3),
+              _expected("in_force", sec_start), extra_edges=[rescinded], constructed=True),
+        _case("withdrawn: a same-day repeal outranks the withdrawal", DL, d(2025, 11, 28),
+              _expected("repealed", d(2025, 11, 28), by=[repealed_same_day.edge_id],
+                        successors=["rbi:md:12957"]),
+              extra_edges=[repealed_same_day], constructed=True),
     ]
 
 

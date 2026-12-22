@@ -24,6 +24,8 @@ from graph_fixtures import (
     LISTED_ON,
     SBR,
     build,
+    constructed_edge,
+    constructed_list_stub,
     fixture_lists,
     numbered,
     parse,
@@ -31,10 +33,10 @@ from graph_fixtures import (
 )
 from graph_fixtures import carried_forward as fixture_carried_forward
 
-from inforce.graph.edges import edge_id, make_edge
+from inforce.graph.edges import edge_id
 from inforce.graph.status import Graph, StatusResult
 from inforce.graph.stubs import wd_stub_id
-from inforce.models import Edge, Evidence
+from inforce.models import Edge
 from inforce.store import Snapshot
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -137,9 +139,7 @@ def test_paragraph_without_amendment_takes_document_status():
 def test_amended_paragraph_of_a_withdrawn_document_stays_withdrawn():
     # A constructed withdrawal of md12951 before the amendment's date: the earliest change
     # decides, so para 26 is withdrawn with its document, not superseded by the amendment.
-    gone = make_edge("WITHDRAWN_BY", NOTICE, "rbi:md:12951", effective=date(2027, 1, 1),
-                     observed=date(2027, 1, 1), provenance="explicit",
-                     evidence=Evidence(NOTICE, "constructed"), extractor="test", verified=True)
+    gone = constructed_edge("WITHDRAWN_BY", NOTICE, "rbi:md:12951", date(2027, 1, 1))
     g = graph(gone)
     assert g.status_on(para26(), date(2027, 4, 1)) == result(
         "withdrawn", date(2027, 1, 1), by=[gone.edge_id])
@@ -176,7 +176,7 @@ def test_unverified_and_rejected_edges_never_decide():
         DL, on).possible == []
 
 
-# ------------------------------------------------------------------ withdrawn, content carried forward
+# ------------------------------------------------------------------ content carried forward
 
 
 def test_carried_forward_needs_confirmation():
@@ -217,10 +217,7 @@ def test_same_day_withdrawal_outranks_supersession():
 
 def test_same_day_repeal_outranks_withdrawal():
     # A constructed REPEALS on the notice's day: a repeal outranks a withdrawal on the same date.
-    rep = make_edge("REPEALS", "rbi:md:12957", DL, effective=date(2025, 11, 28),
-                    observed=date(2026, 7, 15), provenance="explicit",
-                    evidence=Evidence("rbi:md:12957", "constructed"), extractor="test",
-                    verified=True)
+    rep = constructed_edge("REPEALS", "rbi:md:12957", DL, date(2025, 11, 28))
     assert graph(rep).status_on(DL, date(2025, 11, 28)) == result(
         "repealed", date(2025, 11, 28), by=[rep.edge_id])
 
@@ -341,10 +338,8 @@ def test_unknown_node_raises():
 
 def test_rescission_applies_to_its_audience():
     # Constructed: release 1 holds no RBI rescission for one type of entity.
-    res = make_edge("RESCINDS_FOR", "rbi:nt:13778", "rbi:md:12938", effective=date(2026, 12, 4),
-                    observed=date(2026, 12, 4), audience="nbfc", provenance="explicit",
-                    evidence=Evidence("rbi:nt:13778", "constructed"), extractor="test",
-                    verified=True)
+    res = constructed_edge("RESCINDS_FOR", "rbi:nt:13778", "rbi:md:12938", date(2026, 12, 4),
+                           audience="nbfc")
     g = graph(res)
     on = date(2026, 12, 21)
     assert g.status_on("rbi:md:12938", on, audience="nbfc") == result(
@@ -385,6 +380,43 @@ def test_held_doc_wins_over_stub():
     # and with no stub at all, a ref id names the held document that carries the ref
     assert graph().resolve(ref_id) == NOTICE
     assert graph().resolve("rbi:ref:DOR.RRC.REC.999/33.01.010/2025-26") is None
+
+
+def test_year_less_ref_line_joins_nothing():
+    # n13778's second ref line, "A.P. (DIR Series) Circular No. 31", has no year: the number
+    # comes back every year. A withdrawn-list row with the same line names another circular,
+    # so it must stay its own node and its withdrawal must not reach n13778.
+    assert "A.P. (DIR Series) Circular No. 31" in parse("n13778").refs
+    old = constructed_list_stub("A.P. (DIR Series) Circular No. 31", date(2019, 8, 1),
+                                "An older circular with the same number")
+    wd = constructed_edge("WITHDRAWN_BY", "rbi:list:wd_rra", old.doc_id, None,
+                          observed=LISTED_ON)
+    g = graph(wd, stubs=[old])
+    assert g.resolve(old.doc_id) == old.doc_id
+    assert g.status_on("rbi:nt:13778", date(2026, 12, 21)) == result(
+        "in_force", date(2026, 12, 4))
+    assert g.status_on(old.doc_id, date(2026, 12, 21)).status == "unknown"
+
+
+def test_list_stub_carrying_a_held_ref_names_the_document():
+    # A list row whose ref line is md12951's own ref names md12951: the document's dates and
+    # wording note apply, not the row's.
+    row = constructed_list_stub("DOR.STR.REC.272/21.04.177/2025-26", date(2025, 12, 1),
+                                "A row naming md12951 by ref", source="wd_dor")
+    g = graph(stubs=[row])
+    assert g.resolve(row.doc_id) == "rbi:md:12951"
+    assert g.status_on(row.doc_id, date(2026, 1, 15)) == g.status_on("rbi:md:12951",
+                                                                     date(2026, 1, 15))
+
+
+def test_successor_must_be_in_force():
+    # A constructed withdrawal of md12799 from 2026-01-01: PSL 2020 stays superseded, but
+    # md12799 no longer counts as what replaced it.
+    gone = constructed_edge("WITHDRAWN_BY", NOTICE, "rbi:md:12799", date(2026, 1, 1))
+    g = graph(gone)
+    assert g.successors(PSL_REF, date(2025, 12, 31)) == ["rbi:md:12799"]
+    assert g.successors(PSL_REF, date(2026, 1, 1)) == []
+    assert g.status_on(PSL_REF, date(2026, 1, 1)).status == "superseded"
 
 
 # ------------------------------------------------------------------ the shared fixtures
