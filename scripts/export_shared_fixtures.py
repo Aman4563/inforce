@@ -44,6 +44,7 @@ from graph_fixtures import (
     rows_of,
 )
 
+from inforce.graph.changes import edge_effects
 from inforce.graph.edges import edge_id
 from inforce.graph.status import Graph
 from inforce.graph.stubs import wd_stub_id
@@ -61,7 +62,10 @@ GRAPH_DESCRIPTION = (
     "order (a paragraph id is '<doc_id>/<ordinal:04d>'). 'stubs' are nodes for documents not "
     "held: withdrawn-list rows, linked pages and refs that resolve to nothing held. 'edges' "
     "are every extracted edge, verified against its evidence; 'src' is the acting or newer "
-    "node and 'dst' the affected or older one. Dates are ISO YYYY-MM-DD. Lists are sorted by "
+    "node and 'dst' the affected or older one. 'effects' says, by edge_id, what an AMENDS edge "
+    "of a paragraph does to that paragraph and to each one that belongs to it, read from the "
+    "texts (inforce/graph/changes.py): 'deleted', 'replaced' or 'amended' (changed in part, or "
+    "not clearly said). Dates are ISO YYYY-MM-DD. Lists are sorted by "
     "id."
 )
 
@@ -127,8 +131,15 @@ CASES_DESCRIPTION = (
     "there is none, with the note 'its start is not known' and, if there is one, '; first "
     "shown on <day>'. (6) Else 'in_force'. A paragraph takes its "
     "document's start and edges, plus the edges that target it; an AMENDS edge into it "
-    "dated after the document's version_date supersedes it from its date, and one dated on "
-    "or before is ignored (the held wording has it). So is one whose source document ENDED "
+    "dated after the document's version_date counts from its date, and one dated on "
+    "or before is ignored (the held wording has it). What it does is in 'effects': to each "
+    "paragraph listed there, so also to sub-paragraphs it does not name (if the edge is not in "
+    "'effects', 'amended' for its dst). 'deleted' and 'replaced' supersede the paragraph. "
+    "'amended' supersedes nothing: if the result is 'in_force' and the edge is dated on or "
+    "before 'on', it adds the note 'changed in part by <source document> from <date>; the rest "
+    "may still hold', before the wording note; if its source ended on or before 'on' and nothing "
+    "decided in step 2, the status is 'unknown', as for the next rule. Never call a paragraph "
+    "superseded because an AMENDS edge points at it. So is one whose source document ENDED "
     "before the edge's date; a document ends on the 'since' of its status on the last day of "
     "all, if that is repealed, withdrawn or superseded. If in step 2 every edge dated on or "
     "before 'on' is an AMENDS edge whose source ended on or before 'on', the status is "
@@ -144,13 +155,16 @@ CASES_DESCRIPTION = (
     "edge_id. 'possible' is sorted by edge_id. Each note appears once. "
     "SUCCESSORS: the document ids (a paragraph src stands for its document), sorted and "
     "unique, of qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges into the node (for a "
-    "paragraph also the AMENDS edges that supersede it), with no audience, dated on or "
+    "paragraph also the AMENDS edges that supersede it or change a part of it), with no audience, dated on or "
     "before 'on', whose source document is 'in_force' on 'on'. A node whose 'dates_differ' is "
     "true has none. "
     "AMENDMENTS warn that a document changes in paragraphs we could not identify: its "
     "qualifying AMENDS edges with no audience, dated after its version_date, whose source has "
     "not ended before that date, and whose quote does more than add text or reword a heading "
-    "(inforce/graph/amend_clauses.py, only_adds), by date then edge_id. 'in_effect' is whether "
+    "(inforce/graph/amend_clauses.py, only_adds), by date then edge_id. 'why' is 'paragraphs' "
+    "for these. Two more kinds are read from the texts, and no case here has one: 'date' (the "
+    "page does not say when it takes effect, and gives a later date) and 'annex' ('names' an "
+    "annex that is not held). 'in_effect' is whether "
     "the date is on or before 'on'; 'ended' is when the source ended, if on or before 'on'. "
     "EXTRAS: an extra edge with extractor 'owner_review' is what an owner's review of a "
     "repeal clause produces, over a real quote and verified: its src is the clause "
@@ -185,7 +199,16 @@ def graph_json(snap: Snapshot) -> dict[str, Any]:
         "docs": docs,
         "stubs": [s.to_dict() for s in sorted(snap.stubs, key=lambda s: s.doc_id)],
         "edges": [e.to_dict() for e in sorted(snap.edges, key=lambda e: e.edge_id)],
+        "effects": effects_json(snap),
     }
+
+
+def effects_json(snap: Snapshot) -> dict[str, dict[str, str]]:
+    docs = {d.doc_id: d for d in snap.docs}
+    held = {p.para_id for d in snap.docs for p in d.paragraphs}
+    return {e.edge_id: edge_effects(docs, e, e.dst)
+            for e in sorted(snap.edges, key=lambda e: e.edge_id)
+            if e.type == "AMENDS" and e.dst in held}
 
 
 def _paragraph(para_id: str, doc_id: str) -> Paragraph:
@@ -206,7 +229,7 @@ def graph_from_fixture(graph: dict[str, Any], case: dict[str, Any]) -> Graph:
     extra = [Edge.from_dict(e) for e in case["extra_edges"]]
     replaced = {e.edge_id for e in extra}
     edges = [Edge.from_dict(e) for e in graph["edges"] if e["edge_id"] not in replaced]
-    return Graph(Snapshot(docs=docs, stubs=stubs, edges=edges + extra))
+    return Graph(Snapshot(docs=docs, stubs=stubs, edges=edges + extra), graph["effects"])
 
 
 # ------------------------------------------------------------------ the cases
@@ -245,6 +268,7 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
     eid = edge_id
     para26 = numbered(parse("md12951"), "26").para_id
     notice = "rbi:nt:13170"
+    in_part = next(p.para_id for p in parse("md12951").paragraphs if p.number == "1")
     psl = "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21"
     second_amendment = "rbi:ref:FIDD.CO.PSD.BC.NO.08/04.09.001/2026-27"
     rra_row = next(r for r in rows_of(fixture_lists()) if r.source == "wd_rra" and not r.page_id)
@@ -262,8 +286,10 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
     wd_dl_edge = next(e for e in snap.edges if e.edge_id == wd_dl)
     dl = {r: carried_forward(snap, r, "dl") for r in ("proposed", "confirmed", "rejected")}
     sbr = {r: carried_forward(snap, r, "sbr") for r in ("proposed", "confirmed")}
-    early, _ = build("n13755", lists=False)  # a build that did not hold md12951
-    (stale_12951,) = [s for s in early.stubs if s.doc_id == "rbi:md:12951"]
+    stale_12951 = Stub(  # as a build that did not hold md12951 made it
+        "rbi:md:12951", "link", None, "Reserve Bank of India (Non-Banking Financial Companies - "
+        "Securitisation Transactions) Directions, 2025", None, None, 12951)
+    under26 = f"{para26[:-4]}{int(para26[-4:]) + 1:04d}"  # a line of paragraph 26, not numbered
     amend26_edge = next(e for e in snap.edges if e.edge_id == amend26)
 
     # constructed inputs, for rules no fixture page shows
@@ -280,8 +306,10 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
             note += (f"; rbi:nt:13755 was withdrawn or replaced from {ended}, and what applies "
                      "since is not known")
         return {"by": "rbi:nt:13755", "effective": "2027-04-01", "in_effect": in_effect,
-                "edge_id": unread.edge_id, "ended": ended, "note": note}
+                "edge_id": unread.edge_id, "ended": ended, "note": note, "why": "paragraphs",
+                "names": None}
 
+    part = constructed_edge("AMENDS", "rbi:nt:13755", in_part, date(2027, 4, 1))
     in_held_text = dataclasses.replace(amend26_edge, effective=date(2026, 7, 1))
     row_only = constructed_edge("REFERS_TO", "rbi:nt:13778", "rbi:md:1", None,
                                 observed=date(2026, 12, 4))
@@ -332,6 +360,11 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         _case("amended: para 26 the day before the amendment", para26, d(2027, 3, 31),
               _expected("in_force", sec_start, pending=[amend26])),
         _case("amended: para 26 superseded from the amendment's date", para26, d(2027, 4, 1),
+              _expected("superseded", d(2027, 4, 1), by=[amend26],
+                        successors=["rbi:nt:13755"])),
+        _case("amended: a line under para 26 before the amendment", under26, d(2027, 3, 31),
+              _expected("in_force", sec_start, pending=[amend26])),
+        _case("amended: a line under para 26 goes with it", under26, d(2027, 4, 1),
               _expected("superseded", d(2027, 4, 1), by=[amend26],
                         successors=["rbi:nt:13755"])),
         _case("amended: the amendment before its effective date", "rbi:nt:13755",
@@ -435,6 +468,19 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
                   ("the amendment that ended it was withdrawn or replaced from 2027-09-01; what "
                   "applies since is not known")]),
               extra_edges=[gone_after], constructed=True),
+        _case("amended: a change in part before its date", in_part, d(2027, 3, 31),
+              _expected("in_force", sec_start, pending=[part.edge_id]),
+              extra_edges=[part], constructed=True),
+        _case("amended: a change in part leaves the paragraph in force", in_part, d(2027, 4, 1),
+              _expected("in_force", sec_start, notes=[
+                  "changed in part by rbi:nt:13755 from 2027-04-01; the rest may still hold"],
+                        successors=["rbi:nt:13755"]),
+              extra_edges=[part], constructed=True),
+        _case("amended: a change in part whose amendment was withdrawn is unknown", in_part,
+              d(2027, 9, 1), _expected("unknown", by=[part.edge_id], notes=[
+                  ("the amendment that ended it was withdrawn or replaced from 2027-09-01; what "
+                   "applies since is not known")]),
+              extra_edges=[part, gone_after], constructed=True),
         _case("amended: paragraphs not identified, upcoming the day before", "rbi:md:12938",
               d(2027, 3, 31), _expected("in_force", sec_start, amendments=[warned(False)]),
               extra_edges=[unread], constructed=True),

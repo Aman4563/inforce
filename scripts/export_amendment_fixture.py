@@ -29,7 +29,7 @@ from inforce.models import Doc, Paragraph
 from inforce.store import read_snapshot
 
 OUT = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "rbi" / "amendments.json"
-AMENDMENTS = (421, 709, 1173, 13294, 13407, 13424, 13428, 13431, 13435, 13493, 13494, 13501,
+AMENDMENTS = (421, 709, 1173, 8663, 13294, 13379, 13388, 13407, 13424, 13428, 13431, 13435, 13493, 13494, 13501,
               13567, 13575, 13672, 13673)
 DIRECTIONS = {
     "rbi:nt:1113": (), "rbi:md:12939": (*map(str, range(150, 158)), "170"),
@@ -39,6 +39,8 @@ DIRECTIONS = {
     "rbi:md:12961": ("3", "4", "6", "32", "33", "40", *map(str, range(45, 57))),
     "rbi:md:12965": ("17", "19"),
 }
+ITEMS = {"rbi:md:12942": range(46, 59),  # what stands under paragraph 7, with its headings
+         "rbi:nt:1113": (6,)}  # the title it gives itself
 
 
 def says_something(doc: Doc, p: Paragraph) -> bool:
@@ -56,7 +58,8 @@ def excerpt(doc: Doc, numbers: tuple[str, ...] | None) -> Doc:
         kept = [p for p in doc.paragraphs if says_something(doc, p)]
     else:
         kept = [p for p in doc.paragraphs if p.kind != "table_row" and (
-            p.number in numbers or p.text.startswith(doc.title[:60])
+            p.number in numbers or p.ordinal in ITEMS.get(doc.doc_id, ())
+            or p.text.startswith(doc.title[:60])
             or (p.ordinal < 6 and "AMENDED" in p.text)
             or (p.number is None and NOTE.match(p.text)
                 and any(ln.target == f"rbi:nt:{n}" for ln in p.links for n in AMENDMENTS)))]

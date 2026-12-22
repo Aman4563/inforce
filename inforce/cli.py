@@ -240,13 +240,14 @@ def graph_build(
     Edges that are inferred or reviewed are kept as they are. Exit 1, writing nothing, if
     any explicit or withdrawn edge fails verification, if the two ids of one RBI page
     (rbi:md:N and rbi:nt:N) have unlike statuses on some date, if a document that looks like
-    an amendment has neither an edge nor an entry in the report's log, if a ticked line of the
+    an amendment, or one that RBI's list of amendments or an endnote of a held Direction names,
+    has neither an edge nor an entry in the report's log, if a ticked line of the
     checklist cannot be read, or if the snapshot or a listing page is missing.
     """
     import json
     from pathlib import Path
 
-    from inforce.graph import MissingListings, build_graph, load_lists
+    from inforce.graph import MissingListings, build_graph, load_amendment_list, load_lists
     from inforce.graph.amendment_list import read_decisions
     from inforce.ingest.lock import Lock
     from inforce.store import read_snapshot, write_graph
@@ -256,7 +257,9 @@ def graph_build(
         raise typer.Exit(1)
     snap = read_snapshot(snapshot)
     try:
-        lists, rows = load_lists(Lock.load(lock_path, raw_dir=raw_dir))
+        lock = Lock.load(lock_path, raw_dir=raw_dir)
+        lists, rows = load_lists(lock)
+        listed = load_amendment_list(lock)
     except MissingListings as exc:
         typer.echo(f"stopped: {exc}", err=True)
         raise typer.Exit(1) from None
@@ -266,7 +269,7 @@ def graph_build(
     except ValueError as exc:
         typer.echo(f"stopped: {exc}", err=True)
         raise typer.Exit(1) from None
-    result = build_graph(snap, rows, previous=snap.edges, decided=decided)
+    result = build_graph(snap, rows, previous=snap.edges, decided=decided, listed=listed)
     unaccounted = result.report["amendments"]["unaccounted"]
     unlike = [x for x in result.report["page_pairs"] if x["disagree_on"]]
     if not result.failed and not unlike and not unaccounted:
@@ -283,7 +286,7 @@ def graph_build(
         typer.echo(f"stopped: {x['md']} and {x['nt']} have one page number and their statuses "
                    f"differ on {x['disagree_on']}; nothing written", err=True)
     for doc_id in unaccounted:
-        typer.echo(f"stopped: {doc_id} looks like an amendment and has neither an edge nor an "
+        typer.echo(f"stopped: {doc_id} is an amendment, or looks like one, and has neither an edge nor an "
                    "entry in the log; nothing written", err=True)
     if result.failed or unlike or unaccounted:
         raise typer.Exit(1)

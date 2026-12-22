@@ -85,7 +85,9 @@ from inforce.graph.amendments import (
     Target,
     confirming,
     governing,
+    headed_target,
     list_header,
+    listed_titles,
     named_in,
     outside_quotes,
     statements,
@@ -426,7 +428,9 @@ class Verifier:
             reasons.append("the quote does not say anything is amended")
         target = self.doc_of(dst)
         if self._directions is None:
-            self._directions = Directions(self.docs, self.stubs)
+            md = self.lists.get("rbi:list:md")
+            self._directions = Directions(self.docs, self.stubs, listed_titles(
+                zip(md.stub_ids, md.row_titles, strict=True)) if md is not None else [])
         known = self._directions
         rule = (edge.extractor.removeprefix("amends_") if edge.extractor.startswith("amends_")
                 else None)
@@ -456,7 +460,7 @@ class Verifier:
         at = next((i for i, q in enumerate(doc.paragraphs) if q is p), None)
         if at is None:
             return []  # the quote is not of this document
-        own = named_in(doc, p, self._directions)
+        own = named_in(doc, p, self._directions) or headed_target(doc, at, self._directions)
         st = governing(doc, at)
         out = [own] if own is not None else []
         return out + ([target_of(doc, st, self._directions)] if st is not None else [])

@@ -134,7 +134,8 @@ def test_changes_from_1_january_2027(src, dst, dead, changed):
         e = from_src[para]
         assert e.verified and e.effective == FROM, number
         assert graph.status_on(para, BEFORE).status == "in_force", number
-        assert graph.status_on(para, FROM).status == "superseded", number
+        assert graph.status_on(para, FROM).status == (
+            "superseded" if number in dead else "in_force"), number
         reading = read_clause(e.evidence.quote)
         effects = {reading.effect_on(number) if reading else None}
         assert (effects <= {"deleted", "replaced"}) == (number in dead), number
@@ -264,7 +265,7 @@ def test_exactly_these_paragraphs_go_and_no_other(src, dst, dead, part):
     got: dict[bool, set] = {True: set(), False: set()}
     for changes in Graph(snap).paragraph_changes.values():
         for c in changes:
-            if c.by == f"rbi:nt:{src}" and c.named in numbers:
+            if c.by == f"rbi:nt:{src}" and c.para_id == c.named and c.named in numbers:
                 assert c.effective == FROM
                 got[c.effect != "amended"].add(numbers[c.named])
     assert got == {True: set(dead), False: set(part)}
@@ -281,7 +282,7 @@ def test_only_new_text_is_no_warning():
 def test_the_report_counts_by_rule_and_accounts_for_all():
     _, result = built()
     r = result.report["amendments"]
-    assert r["found"] == 16 and r["unaccounted"] == []
+    assert r["found"] == 19 and r["unaccounted"] == []
     assert "rbi:nt:13428" in r["by_rule"]["title"] and "rbi:nt:1173" in r["by_rule"]["number"]
     counted = r["linked"] + [x["doc_id"] for x in r["partly_resolved"] + r["unresolved"]]
     assert sorted(counted) == sorted(a["doc_id"] for a in r["all"])

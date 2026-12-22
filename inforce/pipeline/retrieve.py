@@ -304,7 +304,7 @@ class _Search:
         unknown if the amendment that ended it has itself ended since (``Graph.status_on``)."""
         for c in self.graph.paragraph_changes.get(para_id, ()):
             if self.ends(c):
-                return self.status(c.named)
+                return self.status(para_id)
         return self.status(self.graph.doc_of(para_id))
 
     def passage_status(self, doc_id: str, at: int | None) -> StatusResult:

@@ -20,7 +20,8 @@ from inforce.ingest.lock import Lock
 from inforce.models import Edge, Evidence, LockEntry, UnreadDoc
 from inforce.store import Snapshot, read_snapshot, write_edges, write_snapshot
 
-LISTINGS = {"rbi:list:wd": "withdrawn.html", "rbi:list:md": "md_list.html"}
+LISTINGS = {"rbi:list:wd": "withdrawn.html", "rbi:list:md": "md_list.html",
+            "rbi:list:amend": "amend.html"}
 PSL_REF = "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21"
 
 
@@ -319,7 +320,7 @@ def test_graph_build_stops_at_an_amendment_nothing_accounts_for(tmp_path, monkey
     report = json.loads(result.stdout)
     assert report["written"] is False
     assert report["amendments"]["unaccounted"] == ["rbi:nt:13755"]
-    assert "rbi:nt:13755 looks like an amendment and has neither" in result.stderr
+    assert "rbi:nt:13755 is an amendment, or looks like one, and has neither" in result.stderr
     assert not (Path(ws["snapshot"]) / "edges.jsonl").exists()
 
 

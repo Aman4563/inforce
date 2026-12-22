@@ -36,7 +36,7 @@ from graph_fixtures import carried_forward as fixture_carried_forward
 from inforce.graph.edges import edge_id
 from inforce.graph.status import Graph, StatusResult
 from inforce.graph.stubs import wd_stub_id
-from inforce.models import Edge
+from inforce.models import Edge, Stub
 from inforce.store import Snapshot
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -362,11 +362,11 @@ def test_rescission_applies_to_its_audience():
 
 
 def test_held_doc_wins_over_stub():
-    # Stubs from builds that did not hold the page: n13755 alone links md12951, which becomes a
-    # link stub with no date; md12965 alone names notice 13170 by ref.
-    early, _ = build("n13755", lists=False)
+    # Stubs from builds that did not hold the page: a link stub of md12951 with no date, and
+    # md12965 alone names notice 13170 by ref.
     ref_only, _ = build("md12965", lists=False)
-    stale = [s for s in early.stubs + ref_only.stubs if s.source in ("link", "ref")]
+    linked = Stub("rbi:md:12951", "link", None, "Securitisation Transactions", None, None, 12951)
+    stale = [linked] + [s for s in ref_only.stubs if s.source in ("link", "ref")]
     assert {s.doc_id for s in stale} == {"rbi:md:12951",
                                          "rbi:ref:DOR.RRC.REC.302/33.01.010/2025-26"}
     g = graph(stubs=stale)

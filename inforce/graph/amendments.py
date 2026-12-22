@@ -15,7 +15,8 @@ of its own (``statements``).
 - ``named``: the title of the Directions written in the statement;
 - ``number``: the notification number written in the statement;
 - ``dated``: that number's date is the document's date of issue;
-- ``link``: the page the statement links. A link to another amendment is never a sign;
+- ``link``: the page the statement links, one sign whatever its text says. A link to another
+  amendment is never a sign;
 - ``note``: the document's own endnotes say that this amendment changed it ("1 Inserted with
   effect from July 1, 2026, vide ...").
 
@@ -25,7 +26,8 @@ case, spaces and punctuation are gone; words in common are not enough, since "Cr
 Management" and "Concentration Risk Management" are two Directions. There is no target, only a
 reason, when
 
-- two signs name different documents, or one names several;
+- two signs name different documents, or one names several. Titles are looked up among the held
+  Directions, RBI's list of Master Directions and its lists of withdrawn circulars;
 - nothing names a document we hold or have on a list of RBI's. A linked page that is not held
   counts if the link's title is the amendment's own;
 - only one sign names it. Nothing else would confirm the edge, and the rule that made an edge
@@ -38,12 +40,14 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import combinations
 
 from inforce.graph.amend_clauses import named_parts, read_clause
 from inforce.graph.clauses import in_effect, page_parts, sentences
 from inforce.ingest.rbi_pages import DATE, parse_date
 from inforce.models import Doc, Paragraph, Stub
 
+_SAID = {"title": "own title", "named": "title in the text", "number": "number", "link": "link"}
 RULES = {"title": "title", "named": "title", "number": "number", "link": "link"}
 AMENDMENT_TITLE = re.compile(r"\bamendments?\b", re.IGNORECASE)
 STATEMENT = re.compile(
@@ -63,10 +67,19 @@ _OLDER = re.compile(
     r"\s*Directions?,?\s*(?P<year>\d{4})", re.IGNORECASE)
 _PLAIN = re.compile(r"(?:^|')(?P<name>[A-Z][^']{6,120}?)\s*Directions,\s*(?P<year>\d{4})")
 _LEAD = re.compile(
-    r"^\s*(?:amendments?\s+to\s+(?:the\s+)?)?(?:master\s+directions?\s*-?\s*)?", re.IGNORECASE)
-# an endnote on a past change: "1 Inserted with effect from ..."
+    r"^[\s\"']*(?:amendments?\s+to\s+(?:the\s+)?)?(?:the\s+)?(?:master\s+directions?\s*-?\s*)?",
+    re.IGNORECASE)
+# a row of a withdrawn list: "Amended upto 30.06.2005 - Schedule : <title>"
+_ROW = re.compile(r"^\s*amended\s+up\s?to\s+[\d.\- ]*\d\s*[-:]\s*(?:(?:schedules?|master\s+circular)"
+                  r"\s*[-:]\s*)?", re.IGNORECASE)
+_SHORT = (("RNBC", "Residuary Non-Banking Companies"), ("NBFC", "Non-Banking Financial Companies"))
+_CALLED = re.compile(r"\b(?:shall|may)\s+be\s+(?:known|called|cited)\b(?:\s+as)?", re.IGNORECASE)
+# an endnote on a past change: "1 Inserted with effect from ...", also "8 Paras 15A and 15B
+# inserted vide circular ..." and, with the space lost, "49Inserted vide Notification ..."
 NOTE = re.compile(
-    r"\d{1,3}\s+(?:Inserted|Substituted|Deleted|Omitted|Added|Amended|Modified|Replaced)\b")
+    r"\d{1,3}\s*(?:I?nserted|Substituted|Deleted|Omitted|Added|Amended|Modified|Replaced|Introduced"
+    r"|Repealed)\b|\d{1,3}\s*[A-Z][^.]{0,120}\b(?:inserted|substituted|deleted|omitted|introduced"
+    r"|renumbered)\b[^.]{0,40}\bvide\b")
 _AMENDING = re.compile(
     r"\(?\b(?:(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+)?amendment\b\)?",
     re.IGNORECASE)
@@ -74,6 +87,7 @@ _NUMBER = re.compile(
     r"\bNotification\s*(?:Nos?\b\s*\.?)?\s*(?P<no>D[A-Z]{2,4}\b(?:(?!dated)[^,;]){3,45}?)"
     rf"\s*(?:dated\s+(?:the\s+)?(?P<day>{DATE})?|[,;]|$)", re.IGNORECASE)
 _NO = re.compile(r"\bNos?\b\.?|\bNotification\b|[^A-Za-z0-9]", re.IGNORECASE)
+_ANY_DATE = re.compile(DATE, re.IGNORECASE)
 _FROM = re.compile(rf"\bwith\s+effect\s+from\s+({DATE})", re.IGNORECASE)
 # Wording a page may use when it amends something, whatever it says about what.
 _LIKE_A_CLAUSE = re.compile(
@@ -91,6 +105,7 @@ class Statement:
     said: tuple[tuple[Paragraph, int, int], ...]  # where the amended document is named
     effective: date
     alone: bool  # the page has no other, so the page's own title is about this one
+    assumed: bool = False  # nothing on the page says from when: ``effective`` is its own date
 
 
 @dataclass(frozen=True)
@@ -118,6 +133,24 @@ def direction_title(text: str) -> tuple[str, str | None, bool] | None:
             name = _LEAD.sub("", m["name"]) + _AMENDING.sub("", rest)
             return title_key(name), m["year"], AMENDMENT_TITLE.search(rest) is not None
     return None
+
+
+def row_title(title: str) -> str | None:
+    """The key of the Directions that a row of a withdrawn list names, however it does."""
+    text = _ROW.sub("", title)
+    for short, long in _SHORT:
+        text = re.sub(rf"\b{short}\b", long, text)
+    return own_title(text)
+
+
+def titles_of(doc: Doc) -> set[str]:
+    """The key of ``doc``'s title, and of the one it gives itself ("shall be known as ...")."""
+    out = {own_title(doc.title)}
+    for p in doc.paragraphs[:40]:
+        m = _CALLED.search(p.text)
+        found = direction_title(p.text[m.end():]) if m else None
+        out.add(found[0] if found is not None and not found[2] else None)
+    return {k for k in out if k}
 
 
 def own_title(title: str) -> str | None:
@@ -182,8 +215,102 @@ def statements(doc: Doc) -> list[Statement]:
         m = _FROM.search(p.text)
         out.append(Statement(
             i, at[n + 1] if n + 1 < len(at) else len(paras), tuple(said),
-            parse_date(m[1]) if m else in_effect(doc), len(at) == 1))
+            parse_date(m[1]) if m else in_effect(doc), len(at) == 1,
+            m is None and doc.effective is None))
     return out
+
+
+_WHICHEVER = re.compile(r"\bwhichever\s+is\s+(?:earlier|later)\b", re.IGNORECASE)
+_NEAR = 90  # characters
+
+
+def later_dates(doc: Doc, after: date) -> tuple[list[date], bool]:
+    """The dates after ``after`` that the page gives near "applicable", "effect" or "force", in
+    its own words, and whether it says "whichever is earlier" of when it applies."""
+    found: set[date] = set()
+    either = False
+    for p in own_words(doc):
+        if p is None or p.kind == "table_row":
+            continue
+        for m in _ANY_DATE.finditer(p.text):
+            near = p.text[max(0, m.start() - _NEAR) : m.end() + _NEAR]
+            if _BINDS.search(near):
+                found |= {d for d in dates_in(m[0]) if d > after}
+        either = either or (_WHICHEVER.search(p.text) is not None
+                            and _BINDS.search(p.text) is not None)
+    return sorted(found), either
+
+
+def date_in_doubt(doc: Doc, effective: date, target: Doc, wording: date) -> bool:
+    """True if ``target``'s wording of ``wording`` may lack what ``doc`` changes in it although
+    ``effective`` is no later: the page does not say that it takes effect then, and it names a
+    later date, or leaves the day open. An endnote of ``target`` that names ``doc`` settles it."""
+    if effective > wording or not any(
+            s.assumed and s.effective == effective for s in statements(doc)):
+        return False
+    later, either = later_dates(doc, effective)
+    if later:
+        open_ = later[-1] > wording
+    else:
+        open_ = either
+    return open_ and not notes_name(target, doc.doc_id)
+
+
+_HEADER = re.compile(r"[:,\-\u2013]\s*$|\bfollowing\b|\bas\s+(?:under|below|follows)\b", re.IGNORECASE)
+# what such a line says besides the title: a change, or nothing at all
+_CHANGES = re.compile(
+    r"\b(?:chang|amend|modif|substitut|insert|delet|replac)|^\s*(?:\(?\w{1,5}[.)]\s*)?in\b",
+    re.IGNORECASE)
+_TOP = re.compile(r"\s*(\d{1,2})\.\s")
+
+
+def header_over(doc: Doc, at: int) -> tuple[Paragraph | None, bool]:
+    """The line above the paragraph at ``at`` that names other Directions for the clauses under
+    it ("5. In the <title> Directions, 2025, the following changes shall be made:"), and
+    whether it still governs: not once a number of its own level ("6.") has come."""
+    st = governing(doc, at)
+    if st is None:
+        return None, False
+    own = own_words(doc)
+    for i in range(at, st.at, -1):
+        p = own[i]
+        if p is None or not is_header(p):
+            continue
+        level = _TOP.match(p.text)
+        between = [q for q in own[i + 1 : at + 1] if q is not None]
+        return p, not (level and any(_TOP.match(q.text) for q in between))
+    return None, False
+
+
+def is_header(p: Paragraph) -> bool:
+    found = direction_title(p.text)
+    if found is None or found[2] or p.kind == "table_row":
+        return False
+    m = _MODERN.search(p.text)
+    alone = m is not None and len(p.text) - (m.end() - m.start()) < 12
+    return ((alone or (_HEADER.search(p.text) is not None and _CHANGES.search(p.text) is not None))
+            and IN_THE_FOLLOWING.search(p.text) is None
+            and not any(read_clause(p.text[a:b]) for a, b in sentences(p.text)))
+
+
+NOT_SAID = "a line above names other Directions, and it is not clear if this clause is of them"
+
+
+def listed_titles(rows: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The pages of RBI's list of Master Directions, each with its title there, for
+    ``Directions.listed``. A list keeps them as ``stub_ids`` and ``row_titles``."""
+    return [(node, title) for node, title in rows if node and title]
+
+
+def headed_target(doc: Doc, at: int, known: Directions) -> Target | None:
+    """What the clause at ``at`` amends by the line above it (``header_over``), or None if there
+    is no such line."""
+    p, governs = header_over(doc, at)
+    if p is None:
+        return None
+    if not governs:
+        return Target(None, None, (), NOT_SAID)
+    return _settle(doc, ((p, 0, len(p.text)),), known, None)
 
 
 def _defined(before: list[Paragraph]) -> list[tuple[Paragraph, int, int]]:
@@ -210,26 +337,39 @@ def looks_like_one(doc: Doc) -> bool:
 
 @dataclass
 class Directions:
-    """What an amendment can name: the held documents, and the rows of RBI's lists."""
+    """What an amendment can name: the held documents, and the rows of RBI's lists. ``listed``
+    holds the pages of RBI's list of Master Directions, each with its title there."""
 
     docs: dict[str, Doc]
     stubs: dict[str, Stub] = field(default_factory=dict)
+    listed: list[tuple[str, str]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        self.by_title: dict[str, list[Doc]] = {}
+        self.by_title: dict[str, list[tuple[str, str]]] = {}  # id and title
         self.by_number: dict[str, list[str]] = {}
         for d in sorted(self.docs.values(), key=lambda d: d.doc_id):
             if not AMENDMENT_TITLE.search(d.title) and d.title.lower().startswith(
                     ("reserve bank of india", "master direction")):
                 key = own_title(d.title)
                 if key:
-                    self.by_title.setdefault(key, []).append(d)
+                    self.by_title.setdefault(key, []).append((d.doc_id, d.title))
             for line in d.refs:
                 if line.lower().startswith("notification"):
                     self.by_number.setdefault(number_key(line), []).append(d.doc_id)
         for s in sorted(self.stubs.values(), key=lambda s: s.doc_id):
             if s.ref and s.ref.lower().startswith("notification"):
                 self.by_number.setdefault(number_key(s.ref), []).append(s.doc_id)
+        rows = [(s.doc_id, s.title) for s in self.stubs.values() if s.source.startswith("wd_")]
+        for node, title in sorted({*rows, *self.listed}):
+            key = row_title(title or "")
+            if key and self.held(node) not in self.docs:
+                self.by_title.setdefault(key, []).append((node, title))
+
+    def bears(self, number: str, key: str) -> bool:
+        """True if a document with that number has the title ``key``, by its page or by a row."""
+        ids = self.by_number.get(number, ())
+        return any(key in titles_of(self.docs[i]) for i in ids if i in self.docs) or any(
+            row_title(self.stubs[i].title or "") == key for i in ids if i in self.stubs)
 
     def held(self, node: str) -> str:
         """``node``, or the held document that is the same RBI page under its other id."""
@@ -244,9 +384,8 @@ class Directions:
         return d.issued if d is not None else self.stubs[node].date if node in self.stubs else None
 
     def titled(self, key: str | None, year: str | None = None) -> set[str]:
-        found = [d for d in self.by_title.get(key or "", ())
-                 if year is None or _year(d.title) in (None, year)]
-        ids = {d.doc_id for d in found}
+        ids = {i for i, title in self.by_title.get(key or "", ())
+               if year is None or _year(title) in (None, year)}
         return {i for i in ids if not (i.startswith("rbi:nt:")
                                        and i.replace(":nt:", ":md:") in ids)}
 
@@ -261,10 +400,29 @@ def _year(title: str) -> str | None:
     return found[1] if found else None
 
 
+def endnotes(doc: Doc) -> list[tuple[Paragraph, list[str]]]:
+    """The endnotes of ``doc`` on its past changes, each with the pages it names as their source."""
+    return [(p, [ln.target for ln in p.links if page_parts(ln.target) is not None])
+            for p in doc.paragraphs if p.number is None and NOTE.match(p.text)]
+
+
+AMENDMENT_LIST = "rbi:list:amend"
+
+
+def not_held(docs: dict[str, Doc], rows: Iterable[tuple[str, str, date]]
+             ) -> list[tuple[str, str, str, date]]:
+    """The amendments in RBI's own list (each a page id, title and date) whose page is not held
+    and whose title is that of a held Direction: page id, the Direction, title and date. One that
+    an endnote of the Direction names is in its wording, and is left out."""
+    known = Directions(docs)
+    return [(node, target, title, day) for node, title, day in rows if known.held(node) not in docs
+            for target in sorted(known.titled(own_title(title)))
+            if not notes_name(docs[target], node)]
+
+
 def notes_name(target: Doc, amendment: str) -> bool:
     """True if an endnote of ``target`` says that ``amendment`` changed it."""
-    return any(NOTE.match(p.text) and any(ln.target == amendment for ln in p.links)
-               for p in target.paragraphs if p.number is None)
+    return any(amendment in named for _, named in endnotes(target))
 
 
 def target_of(doc: Doc, st: Statement, known: Directions) -> Target:
@@ -304,6 +462,7 @@ def _settle(doc: Doc, said: Iterable[tuple[Paragraph, int, int]], known: Directi
             own: str | None) -> Target:
     signs: dict[str, set[str]] = {}
     absent: list[str] = []
+    checked = False  # the title was only compared with that of the number's document
     if own is not None:
         signs["title"] = known.titled(own)
     days: list[tuple[str, date]] = []
@@ -312,7 +471,15 @@ def _settle(doc: Doc, said: Iterable[tuple[Paragraph, int, int]], known: Directi
         found = direction_title(text)
         if found is not None and not found[2]:
             signs["named"] = known.titled(found[0], found[1])
-        for number, day in _numbers(text):
+        numbers = _numbers(text)
+        if "named" in signs and numbers:
+            # later rows of RBI's lists have the title too, each with a number of its own
+            key = found[0]  # type: ignore[index]
+            agree = [n for n, _ in numbers if known.bears(n, key)]
+            if agree:
+                checked = signs["named"] != set().union(*(known.numbered(n) for n in agree))
+                signs["named"] = set().union(*(known.numbered(n) for n in agree))
+        for number, day in numbers:
             nodes = known.numbered(number)
             if not nodes:
                 absent.append(f"notification number {number}")
@@ -329,10 +496,9 @@ def _settle(doc: Doc, said: Iterable[tuple[Paragraph, int, int]], known: Directi
             if node not in known.docs and (own is None or title is None or title[0] != own):
                 absent.append(f"linked page {node}")
                 continue
-            if node not in known.docs:
-                signs.setdefault("title", set()).add(node)
             signs.setdefault("link", set()).add(node)
     signs = {k: v for k, v in signs.items() if v}
+    alone = [k for k, v in signs.items() if len(v) == 1 and not (k == "named" and checked)]
     # a title two Directions share ("Core Investment Companies", of 2016 and of 2025) is a sign
     # of the one that every other sign fits too
     both = set.intersection(*signs.values()) if signs else set()
@@ -343,12 +509,13 @@ def _settle(doc: Doc, said: Iterable[tuple[Paragraph, int, int]], known: Directi
         why = "; ".join(dict.fromkeys(absent))
         return Target(None, None, (), f"the target is not held: {why}" if why else
                       "nothing in it names the document it amends")
+    if any(a.isdisjoint(b) for a, b in combinations(signs.values(), 2)):
+        return Target(None, None, tuple(signs), "its signs disagree: " + ", ".join(
+            f"{_SAID[k]} {' or '.join(sorted(v))}" for k, v in signs.items()), unsure)
     if any(len(v) > 1 for v in signs.values()):
         several = next(k for k, v in signs.items() if len(v) > 1)
-        return Target(None, None, tuple(signs), f"its {several} fits several documents", unsure)
-    if len(unsure) > 1:
-        return Target(None, None, tuple(signs), "its signs disagree: " + ", ".join(
-            f"{k} {next(iter(v))}" for k, v in signs.items()), unsure)
+        return Target(None, None, tuple(signs), f"its {_SAID[several]} fits several documents",
+                      unsure)
     node = unsure[0]
     dated = [day for n, day in days if n == node]
     if dated and any(day != known.day(node) for day in dated):
@@ -358,9 +525,11 @@ def _settle(doc: Doc, said: Iterable[tuple[Paragraph, int, int]], known: Directi
         names.append("dated")
     if node in known.docs and notes_name(known.docs[node], doc.doc_id):
         names.append("note")
-    rule = next(RULES[k] for k in ("title", "named", "number", "link") if k in signs)
+    order = ("title", "named", "number", "link")
+    rule = next((RULES[k] for k in order if k in alone), None) or next(
+        RULES[k] for k in order if k in signs)
     if not confirming(names, rule):
-        return Target(None, None, tuple(names), f"only its {names[0]} names a document", unsure)
+        return Target(None, None, tuple(names), f"only its {_SAID[names[0]]} names a document", unsure)
     return Target(node, rule, tuple(names))
 
 
@@ -379,6 +548,48 @@ def governing(doc: Doc, at: int) -> Statement | None:
     if len(found) == 1:
         return found[0]
     return next((s for s in reversed(found) if s.at <= at), None)
+
+
+_ABOVE = re.compile(
+    r"\babove\b|\bafore(?:said|mentioned)\b|\bthese\s+(?:amendment\s+)?directions\b"
+    r"|\b(?:these|said)\s+(?:amendment|change|deletion|substitution|modification)s?\b",
+    re.IGNORECASE)
+_ONLY_SOME = re.compile(
+    r"\bnot\s+(?:be\s+)?appl|\bappl\w+\s+(?:only|exclusively)\b|\bonly\s+(?:to|for|in|from|after)\b"
+    r"|\bexcept\b|\bexempt|\bunless\b|\buntil\b|\bother\s+than\b|\bcease\b", re.IGNORECASE)
+_BINDS = re.compile(r"\b(?:force|effect|effective|appl\w+)\b", re.IGNORECASE)
+
+
+def limited(doc: Doc, at: int) -> bool:
+    """True if a later line of the page limits what the clause at ``at`` does ("The above shall
+    not apply to HFCs in the Base Layer"), or gives it a later date."""
+    st = governing(doc, at)
+    if st is None:
+        return False
+    return any(p is not None and limits_above(p, st.effective)
+               for p in own_words(doc)[at + 1 : st.end])
+
+
+def limits_above(p: Paragraph, effective: date) -> bool:
+    return p.kind != "table_row" and _ABOVE.search(p.text) is not None and (
+        _ONLY_SOME.search(p.text) is not None or (
+            _BINDS.search(p.text) is not None and any(d > effective for d in dates_in(p.text))))
+
+
+def own_words(doc: Doc) -> list[Paragraph | None]:
+    """The paragraphs of ``doc``, with None for those that quote new text."""
+    return [p if own else None
+            for p, own in zip(doc.paragraphs, outside_quotes(doc.paragraphs), strict=True)]
+
+
+def dates_in(text: str) -> list[date]:
+    out = []
+    for m in _ANY_DATE.finditer(text):
+        try:
+            out.append(parse_date(m[0]))
+        except ValueError:  # "31st June"
+            continue
+    return out
 
 
 def suggestions(doc: Doc, known: Directions) -> list[str]:

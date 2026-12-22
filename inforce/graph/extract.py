@@ -56,6 +56,7 @@ from inforce.graph.amend_clauses import (
     Effect,
     Part,
     Reading,
+    clauses_of,
     context_of,
     leading_number,
     named_parts,
@@ -69,6 +70,14 @@ from inforce.graph.amendments import (
     Directions,
     Statement,
     Target,
+    date_in_doubt,
+    endnotes,
+    headed_target,
+    is_header,
+    later_dates,
+    limited,
+    limits_above,
+    listed_titles,
     looks_like_one,
     mentioned,
     named_in,
@@ -78,6 +87,7 @@ from inforce.graph.amendments import (
     suggestions,
     target_of,
 )
+from inforce.graph.changes import printed_number
 from inforce.graph.clauses import (
     OTHER_REPEAL,
     RELATING,
@@ -134,7 +144,8 @@ class Extraction:
     a repeated edge with another ``effective``, and a merged stub row with another
     ``deferred`` mark or from another list. ``amendments`` has one entry for each document that
     looks like an amendment: its targets, with the rule and the signs that name each, the
-    paragraphs changed, and what is not settled.
+    paragraphs changed, and what is not settled. ``endnotes`` lists the endnotes of held
+    documents that name an amendment with no edge to them.
     """
 
     edges: list[Edge]
@@ -144,6 +155,7 @@ class Extraction:
     duplicate_edges: int = 0
     conflicts: dict[str, int] = field(default_factory=dict)
     amendments: list[dict] = field(default_factory=list)
+    endnotes: list[dict[str, str | None]] = field(default_factory=list)
 
 
 def _quote(p: Paragraph, pos: int) -> str:
@@ -214,7 +226,12 @@ class _Work:
 
 
 _QUOTED = re.compile(r'"[^"]*(?:"|$)')
-_ABOUT_ABOVE = re.compile(r"\s*(?:\d+\.\s*)?(?:the\s+above|consequent)", re.IGNORECASE)
+_ABOUT_ABOVE = re.compile(r"\s*(?:\d+\.\s*)?consequent", re.IGNORECASE)
+
+
+def _changes_something(text: str) -> bool:
+    return any(read_clause(text[a:b]) is not None or named_parts(text[a:b])
+               for a, b in sentences(text))
 
 
 def _more_follows(text: str) -> bool:
@@ -227,6 +244,14 @@ def _more_follows(text: str) -> bool:
 def _amending_at(text: str) -> int:
     m = STATEMENT.search(text)
     return m.start() if m else 0
+
+
+def inserted_among(doc: Doc, part: Part, covered: list[Paragraph]) -> bool:
+    """True if a paragraph with no number of its own on the page begins like one of the range."""
+    ids = {p.para_id for p in covered}
+    at = [i for i, p in enumerate(doc.paragraphs) if p.para_id in ids]
+    return any(p.number is None and p.kind != "table_row" and (n := printed_number(p)) is not None
+               and part.covers(n) for p in doc.paragraphs[min(at) : max(at)])
 
 
 def held_paragraphs(doc: Doc, part: Part) -> list[Paragraph]:
@@ -270,6 +295,21 @@ def _amend_new_text(out: _Out) -> None:
                             observed=later.version_date, provenance="explicit",
                             evidence=Evidence(later.doc_id, quote),
                             extractor=f"amends_{work.target.rule}"))
+
+
+def _log_endnotes(docs: list[Doc], out: _Out) -> None:
+    """A held Direction's endnotes name the amendments that changed it, some of which say only
+    that they amend another ("consequent to ..."). The change is in the held wording, so it is
+    logged, not made an edge: one sign names it, and nothing it would change is still to come."""
+    linked = {(e.src, e.dst.split("/")[0]) for e in out.edges.values() if e.type == "AMENDS"}
+    for d in sorted(docs, key=lambda d: d.doc_id):
+        for p, named in endnotes(d):
+            for amendment in named or [None]:
+                if (amendment, d.doc_id) not in linked:
+                    out.endnotes.append({"target": d.doc_id, "amendment": amendment,
+                                         "para_id": p.para_id, "text": p.text})
+                    out.unresolved.append({"kind": "amends_note", "doc_id": amendment or d.doc_id,
+                                           "para_id": p.para_id, "text": p.text})
 
 
 class _DocPass:
@@ -369,6 +409,7 @@ class _DocPass:
                 t = Target(picked[0], "person", t.signs)
             if t.node is not None:
                 works.setdefault(t.node, _Work(t, st, st.at))
+                self._assumed(entry, st, t.node)
             elif decided != []:
                 self._no_target(entry, doc.paragraphs[st.at], t.reason,
                                 t.unsure or (() if "not held" in (t.reason or "")
@@ -388,6 +429,18 @@ class _DocPass:
                             "sentence says what it amends", tuple(suggestions(doc, known)))
         for node, work in works.items():
             self._amend_edges(node, work, entry)
+
+    def _assumed(self, entry: dict, st: Statement, node: str) -> None:
+        """Log a date that no words of the page give, and whether that leaves a doubt."""
+        if not st.assumed:
+            return
+        target = self.nodes.docs.get(node)
+        later, _ = later_dates(self.doc, st.effective)
+        row = {"date": st.effective.isoformat(), "later": [d.isoformat() for d in later],
+               "warns": [node] if target is not None and date_in_doubt(
+                   self.doc, st.effective, target, wording_date(target)) else []}
+        if row not in entry.setdefault("dates_assumed", []):
+            entry["dates_assumed"].append(row)
 
     def _no_target(self, entry: dict, p: Paragraph, reason: str, unsure: tuple[str, ...]) -> None:
         entry["unresolved"].append({"para_id": p.para_id, "reason": reason,
@@ -411,11 +464,19 @@ class _DocPass:
             opened = None
             if p.kind == "table_row" or _ABOUT_ABOVE.match(p.text):
                 continue
+            if i > st.at and limits_above(p, st.effective) and not _changes_something(p.text):
+                continue  # read with the clauses above it: ``limited``
             own = named_in(doc, p, self.out.known)
             node = target.node
+            if own is None and i > st.at:
+                own = headed_target(doc, i, self.out.known)
+                headed = own is not None
+            else:
+                headed = False
             if own is not None and i > st.at and own.node != target.node:
                 if own.node is None:
-                    self._no_target(entry, p, own.reason, own.unsure)
+                    if not headed or is_header(p) or _changes_something(p.text):
+                        self._no_target(entry, p, own.reason, own.unsure)
                     continue
                 node = own.node
                 works.setdefault(node, _Work(own, st, i))
@@ -425,20 +486,26 @@ class _DocPass:
                 self._read(works.get(node or ""), Reading("paragraphs", (Part(line, None, True),)),
                            p.text, i)
                 continue
-            for a, b in sentences(p.text):
-                quote = p.text[a:b]
+            spans = [(a + x, a + y, b) for a, b in sentences(p.text)
+                     for x, y in clauses_of(p.text[a:b])]
+            for a, end, b in spans:
+                quote = p.text[a:end].strip()
                 reading = read_clause(quote, context)
-                if i == st.at and (reading is None or not ACTIVE.search(quote)):
+                if i == st.at and reading is not None and not ACTIVE.search(quote):
                     continue
                 if IN_THE_FOLLOWING.search(quote):
                     continue
-                if reading is None and own is not None:
+                if reading is None and own is not None and not headed:
                     reading = Reading("paragraphs", tuple(
                         dataclasses.replace(x, sub=True) for x in named_parts(quote)))
                 if reading is None or (reading.kind == "paragraphs" and not reading.parts):
+                    if named_parts(quote):  # what it says of them is not known here
+                        self._read(works.get(node or ""), Reading("unclear"), quote, i)
                     continue
                 if named_parts(quote):
                     context = None
+                if reading.effect != "amended" and limited(doc, i):
+                    reading = dataclasses.replace(reading, effect="amended")
                 if reading.effect != "amended" and _more_follows(p.text[b:]):
                     # "... shall be deleted. The proviso shall continue to apply.": what follows
                     # may set a limit, so it is quoted too, and the change is one of a part
@@ -464,6 +531,8 @@ class _DocPass:
             return
         target = self.nodes.docs.get(work.target.node or "")
         if target is None:
+            if reading.kind == "unclear":
+                self.unresolved("amends", p, quote)
             return  # no text of it is held, so there is no paragraph to point at
         if reading.kind == "unclear":
             work.unread.append(quote)
@@ -473,6 +542,9 @@ class _DocPass:
             covered = held_paragraphs(target, part)
             if not covered:
                 work.unread.append(quote)
+                self.unresolved("amends", p, quote)
+            if part.last is not None and covered and inserted_among(target, part, covered):
+                work.unread.append(quote)  # "9[64A. ..." has no number of its own on the page
                 self.unresolved("amends", p, quote)
             for q in covered:
                 effect = reading.effect if not part.sub else "amended"
@@ -495,7 +567,8 @@ class _DocPass:
             self.edge("AMENDS", doc.doc_id, para_id, quote, rule, when)
         if work.unread or not work.read or not (work.changes or work.added):
             said = doc.paragraphs[work.at]
-            quote = work.unread[0] if work.unread else _quote(said, _amending_at(said.text))
+            known = [q for q in work.unread if read_clause(q) is not None]
+            quote = known[0] if known else _quote(said, _amending_at(said.text))
             self.edge("AMENDS", doc.doc_id, node, quote, rule, when)
         elif work.added:
             self.edge("AMENDS", doc.doc_id, node, work.added[0], rule, when)
@@ -811,6 +884,7 @@ class _Out:
         self.decided: dict[str, list[str]] = {}
         self.amendments: list[dict] = []
         self.works: list[tuple[Doc, str, _Work]] = []
+        self.endnotes: list[dict[str, str | None]] = []
 
     def add(self, edge: Edge) -> None:
         old = self.edges.get(edge.edge_id)
@@ -970,11 +1044,14 @@ def extract(snap, rows: list[ListingRow],
     nodes.settle(mentions.found)
 
     # held documents
-    out.known = Directions(nodes.docs, dict(nodes.stubs))
+    out.known = Directions(nodes.docs, dict(nodes.stubs), listed_titles(
+        (n, t) for n, t in zip(ids.get("md", ()), lists["rbi:list:md"].row_titles, strict=True))
+        if "md" in grouped else [])
     out.decided = dict(decided or {})
     for doc in docs:
         _DocPass(doc, nodes, out).run()
     _amend_new_text(out)
+    _log_endnotes(docs, out)
     _date_added_rows(docs, out)
 
     # 3. list edges
@@ -1028,6 +1105,7 @@ def extract(snap, rows: list[ListingRow],
         duplicate_edges=out.duplicates,
         conflicts={"effective": out.effective_conflicts, **nodes.conflicts},
         amendments=sorted(out.amendments, key=lambda a: (a["issued"], a["doc_id"])),
+        endnotes=out.endnotes,
     )
 
 
