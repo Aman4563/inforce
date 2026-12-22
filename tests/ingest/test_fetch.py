@@ -254,7 +254,7 @@ def test_dry_run_fetches_listings_only(tmp_path):
 
 
 def test_first_seen_never_moves(tmp_path):
-    """M13: first_seen is set when a doc_key first appears and never changes."""
+    """first_seen is set when a doc_key first appears and never changes."""
     fake = FakeRBI()
     md_list = RBI_LISTINGS["md"]
     fake.etag_for[md_list] = '"list-v1"'

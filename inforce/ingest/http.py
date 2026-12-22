@@ -85,14 +85,24 @@ def _is_content_area(attrs: list[tuple[str, str | None]]) -> bool:
     return any(k == "class" and "content_area" in (v or "").split() for k, v in attrs)
 
 
+def _is_archive_menu(attrs: list[tuple[str, str | None]]) -> bool:
+    # The year-and-month "Archives" sidebar of a notification page, inside its main region.
+    return any(k == "class" and "archives" in (v or "").split() for k, v in attrs)
+
+
 class _TextExtractor(HTMLParser):
     """Collects visible text, skipping script and style.
 
     With a ``region`` test only text inside the first ``div`` whose attributes pass it
-    counts; otherwise only text inside ``<body>`` counts.
+    counts; otherwise only text inside ``<body>`` counts. Text inside a ``div`` that passes
+    ``drop`` is left out.
     """
 
-    def __init__(self, region: Callable[[list[tuple[str, str | None]]], bool] | None) -> None:
+    def __init__(
+        self,
+        region: Callable[[list[tuple[str, str | None]]], bool] | None,
+        drop: Callable[[list[tuple[str, str | None]]], bool] | None = None,
+    ) -> None:
         super().__init__(convert_charrefs=True)
         self.region = region
         self.main_only = region is not None
@@ -102,6 +112,8 @@ class _TextExtractor(HTMLParser):
         self._body = 0
         self._main_depth = 0  # >0 while inside the main div (counts nested divs)
         self._main_done = False
+        self.drop = drop
+        self._drop_depth = 0  # >0 while inside a dropped div (counts nested divs)
 
     def handle_starttag(self, tag, attrs):
         if tag == "body":
@@ -109,6 +121,8 @@ class _TextExtractor(HTMLParser):
         if tag in ("script", "style"):
             self._skip += 1
         if tag == "div":
+            if self._drop_depth or (self.drop is not None and self.drop(attrs)):
+                self._drop_depth += 1
             if self._main_depth:
                 self._main_depth += 1
             elif not self._main_done and self.region is not None and self.region(attrs):
@@ -123,6 +137,8 @@ class _TextExtractor(HTMLParser):
     def handle_endtag(self, tag):
         if tag in ("script", "style") and self._skip:
             self._skip -= 1
+        if tag == "div" and self._drop_depth:
+            self._drop_depth -= 1
         if tag == "div" and self._main_depth:
             self._main_depth -= 1
             if not self._main_depth:
@@ -131,7 +147,7 @@ class _TextExtractor(HTMLParser):
             self._body -= 1
 
     def handle_data(self, data):
-        if self._skip:
+        if self._skip or self._drop_depth:
             return
         inside = self._main_depth > 0 if self.main_only else self._body > 0
         if inside:
@@ -142,16 +158,16 @@ def _collapse(parts: list[str]) -> str:
     return re.sub(r"\s+", " ", " ".join(parts)).strip()
 
 
-def _html_text(body: bytes) -> str:
+def _html_text(body: bytes, drop: Callable | None = None) -> str:
     text = body.decode("utf-8", errors="replace")
     # div[role=main], else div.content_area (the Master Directions listing), else <body>
     for region in (_is_main, _is_content_area):
-        probe = _TextExtractor(region)
+        probe = _TextExtractor(region, drop)
         probe.feed(text)
         probe.close()
         if probe.has_main:
             return _collapse(probe.parts)
-    fallback = _TextExtractor(None)
+    fallback = _TextExtractor(None, drop)
     fallback.feed(text)
     fallback.close()
     return _collapse(fallback.parts)
@@ -208,8 +224,9 @@ def _is_rss(body: bytes) -> bool:
 
 
 def main_text(body: bytes) -> str:
-    """The text content_sha256 hashes for an HTML page (main region, content area or body)."""
-    return _html_text(body)
+    """The page's own text: its main region (else content area, else body) without the archive
+    menu. content_sha256 hashes the same region with the menu still in it."""
+    return _html_text(body, drop=_is_archive_menu)
 
 
 def content_sha256(body: bytes) -> str:

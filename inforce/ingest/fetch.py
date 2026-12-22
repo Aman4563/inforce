@@ -290,8 +290,8 @@ def _classify_repealed(run: _Run, targets: list[PageTarget]) -> None:
 
 
 def g2_outcome(report: FetchReport) -> str | None:
-    """Gate G2 (with pre-flight M17): H1 if both G2 pages are held as HTML with a main region
-    of >= 500 words, H1-partial if exactly one is, H0 if neither.
+    """Gate G2: H1 if both G2 pages are held as HTML with at least 500 words of their own
+    text (main region without the archive menu), H1-partial if exactly one is, H0 if neither.
 
     None (undecided) if a G2 page was not selected or its fetch failed (5xx, refused redirect,
     no content): a failed request is no evidence about whether the page is served.

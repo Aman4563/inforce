@@ -1,3 +1,4 @@
+import hashlib
 import itertools
 import re
 from pathlib import Path
@@ -10,8 +11,10 @@ from inforce.ingest.http import (
     Blocked,
     ContentError,
     PoliteClient,
+    _html_text,
     content_sha256,
     is_challenge,
+    main_text,
 )
 
 FIX = Path(__file__).parent.parent / "fixtures" / "rbi"
@@ -463,3 +466,15 @@ def test_guard_rss_refuses_non_utf8(body):
         guard_rss(body)
     with pytest.raises(ContentError, match="UTF-8"):
         parse_xml(body)
+
+
+def test_main_text_leaves_out_the_archive_menu_but_the_hash_does_not():
+    # A real page keeps its year-and-month archive menu inside the main region. It is over
+    # 500 words on a full page, so counting it would make a cover page look like full text.
+    body = (FIX / "nt12848.html").read_bytes()
+    text = main_text(body)
+    assert "Short title and commencement" in text
+    assert "All Months" not in text
+    hashed = _html_text(body)
+    assert "All Months" in hashed
+    assert content_sha256(body) == hashlib.sha256(hashed.encode("utf-8")).hexdigest()
