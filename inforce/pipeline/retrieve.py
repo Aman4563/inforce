@@ -11,18 +11,21 @@
 3. **Kind of firm.** With ``q.entity`` set, a passage is dropped if its document names kinds of
    firm and that is not one of them. With None, nothing is dropped.
 4. **Status**, if ``graph`` is on. The document's status on ``q.as_of``, for ``q.entity`` as the
-   audience, decides the list: ``in_force`` stays, ``not_yet_effective`` is upcoming, and
-   anything else goes to ``superseded``, which keeps its best ``superseded_k`` by fused score.
-   In force and upcoming together are the *main list*. With ``graph`` off, everything is in the
-   main list and shown as ``in_force``.
+   audience, decides the list: ``in_force`` and ``upcoming`` (``not_yet_effective``) are two
+   separate lists, and anything else goes to ``superseded``, which keeps its best
+   ``superseded_k`` by fused score. With ``graph`` off, everything is in the in-force list,
+   whatever its status.
 
    ``superseded`` is the name of a list, not a status. It also holds withdrawn and repealed
    documents, and those of **unknown** status, which may be live. ``Hit.status`` is always the
    real status, and is what must be shown.
-5. **Reranking.** Late interaction, if on, keeps the best ``li_k`` of the first ``LI_DEPTH``. The
-   cross-encoder then scores the first ``rerank_depth`` of the main list and re-orders them; the
-   rest keep their order after them. Pinned documents are scored but not moved. ``ranked`` is
-   the top ``eval_k`` passages, and the first ``final_k`` hits are shown.
+5. **Reranking**, of the in-force list and then of the upcoming one, each by itself with every
+   limit its own: a rule not yet in force never takes the place of one that is. Late
+   interaction, if on, keeps the best ``li_k`` of the list's first ``LI_DEPTH``. The
+   cross-encoder then scores its first ``rerank_depth`` and re-orders them; the rest keep their
+   order after them. Pinned documents are scored but not moved. ``ranked`` is the top ``eval_k``
+   passages in force and ``ranked_upcoming`` the same of the upcoming list; of each, the first
+   ``final_k`` hits are shown.
 6. **Links**, if ``graph`` is on:
 
    - ``amended_by``: for each amendment in effect on ``q.as_of`` of a paragraph in the hit that
@@ -31,10 +34,11 @@
      match is an edge to the whole document, and is not attached;
    - ``replaced_by``: for a hit in ``superseded``, each document that replaced it and is in force
      on ``q.as_of``, with its best passage by keyword for the question;
-   - ``refers_to``: the first reference made in the top hit, to one document.
+   - ``refers_to``: the first reference made in the top hit of the in-force list, and in that of
+     the upcoming one, to one document.
 7. **Highlight** (inforce.pipeline.highlight).
-8. ``out_of_scope``: the best cross-encoder score of the main list is below
-   ``thresholds["oos"]``. Never set without that threshold, or if nothing was scored.
+8. ``out_of_scope``: the best cross-encoder score of both lists is below ``thresholds["oos"]``.
+   Never set without that threshold, or if nothing was scored.
 
 Equal scores always go by the lower chunk index.
 
@@ -63,7 +67,7 @@ if TYPE_CHECKING:
     from inforce.browser_config import BrowserConfig
     from inforce.index.build import IndexBundle
 
-LI_DEPTH = 50  # how many of the main list late interaction reads
+LI_DEPTH = 50  # how many of a list late interaction reads
 Entity = Literal["nbfc", "payments"]
 
 
@@ -141,12 +145,14 @@ class Hit:
 
 @dataclass(frozen=True)
 class Result:
-    """``ranked`` is the one list every measure uses: chunk ids of the main list, best first."""
+    """``ranked`` is the one list every measure uses: chunk ids of rules in force, best first.
+    ``ranked_upcoming`` is the same for rules not yet in force, such as one asked for by number."""
 
     route: Route
     out_of_scope: bool
     ref_matches: list[str]
     ranked: list[str]
+    ranked_upcoming: list[str]
     in_force: list[Hit]
     upcoming: list[Hit]
     superseded: list[Hit]
@@ -156,6 +162,7 @@ class Result:
         return {
             "route": self.route, "out_of_scope": self.out_of_scope,
             "ref_matches": list(self.ref_matches), "ranked": list(self.ranked),
+            "ranked_upcoming": list(self.ranked_upcoming),
             **{name: [h.to_dict() for h in getattr(self, name)]
                for name in ("in_force", "upcoming", "superseded")},
             "trace": self.trace.to_dict(ms=ms),
@@ -250,6 +257,28 @@ class _Search:
         kinds = self.graph.docs[doc_id].entity_types
         return self.q.entity is None or not kinds or self.q.entity in kinds
 
+    def rerank(self, items: list[_Item], cfg: RetrievalConfig) -> tuple[list[_Item], list[_Item]]:
+        """One list in its final order, and those of it the cross-encoder scored."""
+        first = [c for c in items if c.pinned]
+        rest = [c for c in items if not c.pinned]
+        if cfg.late_interaction and rest:
+            by_place = {c.at: c for c in rest[:LI_DEPTH]}
+            rest = []
+            for at, x in self.idx.colbert.rescore(self.text, list(by_place), cfg.li_k):
+                by_place[at].score = x
+                rest.append(by_place[at])
+        scored = [c for c in (*first, *rest) if c.at is not None][: cfg.rerank_depth or 0]
+        if scored:
+            marks = self.idx.reranker.score(self.text, [self.idx.texts[c.at] for c in scored])
+            for c, x in zip(scored, marks, strict=True):
+                c.score = float(x)
+            moved = [c for c in scored if not c.pinned]
+            rest = sorted(moved, key=lambda c: (-c.score, c.at)) + rest[len(moved):]
+        return first + rest, scored
+
+    def ids(self, items: list[_Item], k: int) -> list[str]:
+        return [self.idx.chunks[c.at].chunk_id for c in items if c.at is not None][:k]
+
     # ---- links
 
     def amended_by(self, at: int) -> list[Attachment]:
@@ -329,47 +358,36 @@ def retrieve(
         taken = {p.at for p in pins}
         found = [_Item(idx.chunks[i].doc_id, i, x) for i, x in fused if i not in taken]
         items = [*pins, *(c for c in found if s.for_entity(c.doc_id))]
-        main, old = items, []
+        now, later, old = items, [], []
         if cfg.graph:
-            main = [c for c in items if s.status(c.doc_id).status in _MAIN]
-            old = [c for c in items if s.status(c.doc_id).status not in _MAIN]
+            by_status = [(c, s.status(c.doc_id).status) for c in items]
+            now = [c for c, x in by_status if x == "in_force"]
+            later = [c for c, x in by_status if x == "not_yet_effective"]
+            old = [c for c, x in by_status if x not in ("in_force", "not_yet_effective")]
         pinned_old = [c for c in old if c.pinned]
         room = max(0, cfg.superseded_k - len(pinned_old))
         old_shown = pinned_old + [c for c in old if not c.pinned][:room]
-        span.counts.update(fused=len(fused), main=len(main), superseded=len(old))
+        span.counts.update(fused=len(fused), in_force=len(now), upcoming=len(later),
+                           superseded=len(old))
 
     reads = cfg.rerank_depth is not None
     with trace.span("rerank", lock[idx.reranker.role]["repo"] if reads else None) as span:
-        first = [c for c in main if c.pinned]
-        rest = [c for c in main if not c.pinned]
         if cfg.late_interaction:
-            by_place = {c.at: c for c in rest[:LI_DEPTH]}
-            rest = []
-            for at, x in idx.colbert.rescore(s.text, list(by_place), cfg.li_k):
-                by_place[at].score = x
-                rest.append(by_place[at])
-            span.counts["late_interaction"] = len(by_place)
-        top = None
-        scored = [c for c in (*first, *rest) if c.at is not None][: cfg.rerank_depth or 0]
-        if scored:
-            marks = idx.reranker.score(s.text, [idx.texts[c.at] for c in scored])
-            for c, x in zip(scored, marks, strict=True):
-                c.score = float(x)
-            top = max(c.score for c in scored)
-            moved = [c for c in scored if not c.pinned]
-            rest = sorted(moved, key=lambda c: (-c.score, c.at)) + rest[len(moved):]
-        main = first + rest
-        span.counts["scored"] = len(scored)
+            span.counts["late_interaction"] = sum(
+                min(LI_DEPTH, sum(not c.pinned for c in group)) for group in (now, later))
+        now, scored = s.rerank(now, cfg)
+        later, scored_later = s.rerank(later, cfg)
+        top = max((c.score for c in (*scored, *scored_later)), default=None)
+        span.counts.update(scored=len(scored), scored_upcoming=len(scored_later))
 
     with trace.span("graph") as span:
-        shown = main[: cfg.final_k]
         lists: dict[str, list[Hit]] = {"in_force": [], "upcoming": [], "superseded": []}
-        for n, c in enumerate(shown):
-            links: list[Attachment] = []
-            if cfg.graph and c.at is not None:
-                links = s.amended_by(c.at) + (s.refers_to(c.at) if n == 0 else [])
-            later = cfg.graph and s.status(c.doc_id).status == "not_yet_effective"
-            lists["upcoming" if later else "in_force"].append(s.hit(c, links))
+        for name, group in (("in_force", now), ("upcoming", later)):
+            for n, c in enumerate(group[: cfg.final_k]):
+                links: list[Attachment] = []
+                if cfg.graph and c.at is not None:
+                    links = s.amended_by(c.at) + (s.refers_to(c.at) if n == 0 else [])
+                lists[name].append(s.hit(c, links))
         for c in old_shown:
             links = s.amended_by(c.at) if c.at is not None else []
             lists["superseded"].append(s.hit(c, links + s.replaced_by(c.doc_id)))
@@ -381,10 +399,7 @@ def retrieve(
         route=kind,
         out_of_scope=limit is not None and top is not None and top < limit,
         ref_matches=[p.doc_id for p in pins],
-        ranked=[idx.chunks[c.at].chunk_id for c in main if c.at is not None][: cfg.eval_k],
+        ranked=s.ids(now, cfg.eval_k), ranked_upcoming=s.ids(later, cfg.eval_k),
         in_force=lists["in_force"], upcoming=lists["upcoming"], superseded=lists["superseded"],
         trace=trace,
     )
-
-
-_MAIN = ("in_force", "not_yet_effective")  # statuses that stay in the main list

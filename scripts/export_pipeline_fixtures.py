@@ -62,6 +62,8 @@ APPS = "What must a digital lending app disclose to borrowers?"
 # name, question, date, kind of firm, configuration changes, thresholds
 QUERIES: list[tuple[str, str, date, str | None, dict[str, Any], dict[str, float]]] = [
     ("a rule in force, and the amendment to come", TICKET, NOW, "nbfc", {}, {}),
+    ("each list has its own cuts", TICKET, NOW, "nbfc",
+     {"rerank_depth": 1, "final_k": 1, "eval_k": 2}, {}),
     ("the amendment in force, and the rule it amends", TICKET, LATER, "nbfc", {}, {}),
     ("a document for other firms is left out", TICKET, NOW, "payments", {}, {}),
     ("a withdrawn document and what replaced it", APPS, NOW, "nbfc", {}, {}),
@@ -114,7 +116,8 @@ class _Recording(_Recorded):
 
     def score(self, query: str, texts: list[str]) -> np.ndarray:
         got = self._model.score(query, texts)
-        self._case["rerank"] = {self._ids[t]: float(x) for t, x in zip(texts, got, strict=True)}
+        # one call for each list
+        self._case["rerank"] |= {self._ids[t]: float(x) for t, x in zip(texts, got, strict=True)}
         return got
 
 

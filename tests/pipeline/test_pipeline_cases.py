@@ -21,8 +21,8 @@ def cosine(a, b) -> float:
     return float(a @ b / np.linalg.norm(a) / np.linalg.norm(b))
 
 
-def test_ten_questions_over_the_whole_snapshot():
-    assert len(QUERIES) == 10
+def test_the_questions_run_over_the_whole_snapshot():
+    assert len(QUERIES) == 11
     assert DATA["chunks"] == [c.chunk_id for c in index().chunks]
     assert DATA["snapshot"] == "tests/fixtures/snapshot"
     assert SNAPSHOT.as_posix().endswith(DATA["snapshot"])
@@ -37,6 +37,10 @@ def test_the_cases_show_what_their_names_say():
 
     assert ("rbi:nt:13755", "not_yet_effective") in hits(
         "a rule in force, and the amendment to come", "upcoming")
+    cut = QUERIES["each list has its own cuts"]
+    assert len(cut["rerank"]) == 2  # the first of each list
+    assert [len(cut["expected"][k]) for k in (
+        "ranked", "ranked_upcoming", "in_force", "upcoming")] == [2, 2, 1, 1]
     amended = QUERIES["the amendment in force, and the rule it amends"]["expected"]["in_force"]
     assert [a["doc_id"] for h in amended for a in h["attached"]] == ["rbi:nt:13755"] * 2
     assert hits("a withdrawn document and what replaced it", "superseded")[0] == (

@@ -226,20 +226,54 @@
        "since": "2025-11-28",
        "status": "in_force"
       }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12799#0002",
+      "doc_id": "rbi:md:12799",
+      "highlight": null,
+      "score": -11.388328552246094,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-04-01",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12957#0002",
+      "doc_id": "rbi:md:12957",
+      "highlight": null,
+      "score": -11.390350341796875,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
      }
     ],
     "out_of_scope": false,
     "ranked": [
-     "rbi:nt:13755#0002",
      "rbi:md:12951#0001",
-     "rbi:nt:13755#0001",
      "rbi:nt:13778#0001",
      "rbi:md:12938#0001",
      "rbi:md:12957#0001",
      "rbi:md:12799#0001",
      "rbi:nt:13170#0001",
      "rbi:md:12799#0002",
-     "rbi:md:12957#0002"
+     "rbi:md:12957#0002",
+     "rbi:md:12938#0002",
+     "rbi:md:12799#0003"
+    ],
+    "ranked_upcoming": [
+     "rbi:nt:13755#0002",
+     "rbi:nt:13755#0001"
     ],
     "ref_matches": [],
     "route": "general",
@@ -317,8 +351,9 @@
        "cache_hit": false,
        "counts": {
         "fused": 15,
-        "main": 13,
-        "superseded": 2
+        "in_force": 11,
+        "superseded": 2,
+        "upcoming": 2
        },
        "model": null,
        "name": "fuse"
@@ -326,7 +361,8 @@
       {
        "cache_hit": false,
        "counts": {
-        "scored": 13
+        "scored": 11,
+        "scored_upcoming": 2
        },
        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
        "name": "rerank"
@@ -334,7 +370,7 @@
       {
        "cache_hit": false,
        "counts": {
-        "hits": 10,
+        "hits": 12,
         "links": 2
        },
        "model": null,
@@ -402,6 +438,259 @@
     "rbi:nt:13755#0001": -9.039420127868652,
     "rbi:nt:13755#0002": 8.032198905944824,
     "rbi:nt:13778#0001": -11.303618431091309
+   },
+   "thresholds": {}
+  },
+  {
+   "bm25": [
+    [
+     "rbi:nt:13755#0002",
+     6.227067947387695
+    ],
+    [
+     "rbi:md:12951#0001",
+     5.117119789123535
+    ],
+    [
+     "rbi:nt:13755#0001",
+     1.1205567121505737
+    ],
+    [
+     "rbi:md:12938#0001",
+     0.5595410466194153
+    ]
+   ],
+   "config": {
+    "eval_k": 2,
+    "final_k": 1,
+    "rerank_depth": 1
+   },
+   "dense": [
+    [
+     "rbi:nt:13755#0002",
+     0.7408857345581055
+    ],
+    [
+     "rbi:md:12951#0001",
+     0.6677805781364441
+    ],
+    [
+     "rbi:nt:13755#0001",
+     0.5233393907546997
+    ],
+    [
+     "rbi:md:12938#0001",
+     0.4857420027256012
+    ],
+    [
+     "rbi:md:12957#0002",
+     0.4786797761917114
+    ],
+    [
+     "rbi:md:12938#0002",
+     0.4754522442817688
+    ],
+    [
+     "rbi:nt:13778#0001",
+     0.46483612060546875
+    ],
+    [
+     "rbi:md:12799#0003",
+     0.46243157982826233
+    ],
+    [
+     "rbi:md:12799#0001",
+     0.4594098925590515
+    ],
+    [
+     "rbi:md:12799#0002",
+     0.4585394561290741
+    ],
+    [
+     "rbi:md:12799#0004",
+     0.4493148922920227
+    ],
+    [
+     "rbi:md:12957#0001",
+     0.4456948935985565
+    ],
+    [
+     "rbi:nt:12848#0002",
+     0.42525896430015564
+    ],
+    [
+     "rbi:nt:13170#0001",
+     0.42496973276138306
+    ],
+    [
+     "rbi:nt:12848#0001",
+     0.41823551058769226
+    ]
+   ],
+   "expected": {
+    "in_force": [
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12951#0001",
+      "doc_id": "rbi:md:12951",
+      "highlight": [
+       610,
+       689
+      ],
+      "score": -0.2812524735927582,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     }
+    ],
+    "out_of_scope": false,
+    "ranked": [
+     "rbi:md:12951#0001",
+     "rbi:md:12938#0001"
+    ],
+    "ranked_upcoming": [
+     "rbi:nt:13755#0002",
+     "rbi:nt:13755#0001"
+    ],
+    "ref_matches": [],
+    "route": "general",
+    "superseded": [
+     {
+      "attached": [
+       {
+        "chunk_id": null,
+        "doc_id": "rbi:md:12957",
+        "edge_id": "31f9e3f94a642154",
+        "kind": "replaced_by"
+       }
+      ],
+      "chunk_id": "rbi:nt:12848#0002",
+      "doc_id": "rbi:nt:12848",
+      "highlight": null,
+      "score": 0.0136986301369863,
+      "status": {
+       "by": [
+        "1f9acd74bbc5fa54"
+       ],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "withdrawn"
+      }
+     },
+     {
+      "attached": [
+       {
+        "chunk_id": null,
+        "doc_id": "rbi:md:12957",
+        "edge_id": "31f9e3f94a642154",
+        "kind": "replaced_by"
+       }
+      ],
+      "chunk_id": "rbi:nt:12848#0001",
+      "doc_id": "rbi:nt:12848",
+      "highlight": null,
+      "score": 0.013333333333333334,
+      "status": {
+       "by": [
+        "1f9acd74bbc5fa54"
+       ],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "withdrawn"
+      }
+     }
+    ],
+    "trace": {
+     "spans": [
+      {
+       "cache_hit": false,
+       "counts": {
+        "matched": 0,
+        "refs": 0
+       },
+       "model": null,
+       "name": "route"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "bm25": 4,
+        "dense": 15
+       },
+       "model": "Snowflake/snowflake-arctic-embed-xs",
+       "name": "retrieve"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "fused": 15,
+        "in_force": 11,
+        "superseded": 2,
+        "upcoming": 2
+       },
+       "model": null,
+       "name": "fuse"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "scored": 1,
+        "scored_upcoming": 1
+       },
+       "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+       "name": "rerank"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "hits": 4,
+        "links": 2
+       },
+       "model": null,
+       "name": "graph"
+      }
+     ]
+    },
+    "upcoming": [
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0002",
+      "doc_id": "rbi:nt:13755",
+      "highlight": [
+       518,
+       674
+      ],
+      "score": 8.032198905944824,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     }
+    ]
+   },
+   "name": "each list has its own cuts",
+   "query": {
+    "as_of": "2026-12-21",
+    "entity": "nbfc",
+    "text": "minimum ticket size for securitisation notes"
+   },
+   "query_vector": [ -0.023884801, 0.04207495, -0.026130546, -0.07853451, -0.028696893, 0.021309497, 0.05506446, 0.030708896, -0.03380425, -0.04283994, -0.008301513, 0.094005145, 0.034569655, 0.040120494, 0.03928393, 0.03407877, 0.047616083, -0.11442042, -0.040784236, -0.041505083, 0.04638613, 0.059680074, 0.017944563, -0.04235083, 0.007777777, 0.018258387, -0.050055534, -0.044021253, -0.033867437, -0.112759076, 0.027879039, -0.022724729, -0.084920056, 0.03975004, -0.003482681, -0.068534635, 0.03915579, 0.035253678, 0.0008714349, 0.079352595, 0.040477768, -0.084463365, -0.011908921, -0.010627796, 0.007931959, 0.0431099, 0.012392324, 0.013706118, 0.042527847, 0.01783396, -0.084093675, 0.048284255, 0.017511597, 0.05607533, -0.06299459, 0.013177215, 0.0457688, 0.027411139, -0.020078681, 0.023846759, 0.043744758, 0.03246436, -0.17104791, 0.03637475, 0.04333092, -0.029965153, 0.05567869, 0.025501568, 0.0693732, 0.06781969, 0.073119484, -0.025676947, 0.025714785, 0.037583742, 0.007150889, 0.019415524, -0.07575319, -0.023919664, -0.02327164, 0.0036497787, 0.019431446, 0.050702874, -0.010764569, -0.020862408, -0.016872015, -0.0360677, -0.021916667, -0.015952187, 0.0794321, 0.04103484, -0.009447438, -0.09652863, 0.028079562, -0.043359976, -0.03619452, -0.025558855, -0.09449721, 0.016508237, 0.122947775, 0.31262824, 0.03594001, 0.035117246, -0.042074215, 0.015999258, 0.0718008, -0.046786785, -0.01665319, 0.004985189, -0.0137739, -0.010082347, 0.031521775, -0.0020573377, -0.007987861, -0.014234932, 0.0002008871, -0.0044985353, -0.05859997, -0.0016426203, -0.0844463, 0.0060597374, -0.018805206, -0.0038846394, 0.017334402, 0.02113393, -0.00045230688, -0.05370661, -0.055016786, 0.0856649, -0.016864829, -0.037047558, -0.020176718, -0.046699945, -0.04908484, 0.03839703, -0.056302324, -0.0016556033, 0.038367026, -0.117785834, -0.026268011, 0.00032995833, 0.025358347, -0.025360709, 0.010998664, 0.036267556, 0.0015379754, -0.0010112787, 0.06725372, -0.0061811074, 0.011251585, 0.0037185412, 0.02719392, 0.018058786, -0.02592458, 0.039478675, 0.070802554, -0.043796346, -0.040705465, -0.008449388, -0.087678224, 0.009950156, -0.015488716, -0.021817364, 0.0059088105, 0.09452715, -0.027164863, -0.05086297, -0.025129093, 0.028621988, -0.040144093, 0.05872845, -0.0867508, 0.005497768, -0.027137397, 0.0072879037, 0.0013373487, 0.041888606, 0.069662504, -0.054086655, 0.033028785, -0.011854953, -0.04533632, -0.012428335, 0.032350603, -0.041639037, -0.019447649, -0.006299943, -0.045541026, -0.013951294, 0.029643832, 0.016417842, -0.05391457, -0.047625586, -0.069857724, -0.02841671, 0.055054758, 0.026571982, -0.018217998, -0.06559182, -0.021316014, 0.07229717, 0.026587896, -0.087806575, -0.06272792, -0.014349336, -0.025546996, -0.011992944, 0.030177759, 0.026016379, -0.028296988, -0.070364326, 0.026805649, -0.008405009, -0.052164488, -0.02599634, 0.067217335, -0.030721221, 0.10602279, -0.0375145, 0.04089872, 0.0148300165, 0.018200854, -0.0044848486, -0.01401837, -0.108812064, -0.120964035, -0.016681401, -0.030278698, 0.061870985, -0.015323494, 0.019014169, 0.0675315, 0.035040885, -0.00451279, 0.06587174, 0.011866216, -0.009606425, 0.07542693, 0.005637134, 0.05182067, -0.12480658, -0.006975811, 0.093092084, 0.05015586, 0.017515354, 0.053221088, 0.0036007774, 0.08667534, 0.09327855, -0.05553371, 0.13003987, -0.049405307, 0.04968878, -0.072336875, -0.0032682605, 0.0007622816, -0.03623001, -0.087464064, -0.005652748, -0.031484567, 0.041552678, 0.020849453, -0.06497364, 0.029534338, 0.01510557, 0.13066486, 0.0093806805, 0.04948299, -0.0030131438, 0.00756505, 0.05016113, -0.16691412, 0.013111147, 0.013198665, -0.018438056, -0.10644362, -0.048471287, -0.017614067, -0.04515522, 0.025806729, -0.027124854, -0.08998223, -0.037705354, 0.0353805, -0.02072125, -0.041528326, -0.0139264045, -0.0025258956, -0.077907555, -0.024380703, -0.0016331875, 0.020274939, 0.074549414, -0.023102952, 0.015990928, 0.065457754, -0.039321944, -0.0008578972, 0.061838776, 0.11190091, 0.04061338, -0.04198821, -0.004658589, -0.008227509, -0.019874288, -0.011167241, -0.025327627, 0.0024127797, 0.01867234, -0.024439506, 0.06064183, 0.007085421, 0.035561, -0.04276398, 0.0016726434, 0.059546564, -0.038894765, 0.0572947, 0.058524847, -0.018667046, -0.09914965, -0.00028252907, -0.07061931, -0.064322844, -0.020593662, 0.0067395577, 0.051731113, 0.04482139, -0.05563801, 0.040396214, 0.012233705, 0.060501378, 0.022972172, -0.056616347, -0.014221468, -0.016392933, -0.06400061, -0.003601929, -0.02830198, -0.05601268, -0.058584917, 0.02051557, 0.063281894, 0.055824373, 0.018178007, 0.016565034, -0.0011744096, 0.05156088, -0.0171318, 0.041252933, -0.041108165, -0.051279042, 0.08139174, 0.069312334, 0.056954186, 0.053291187, 0.08403939, 0.055622034, 0.07046095, 0.009672732, 0.073757336, -0.04057936, 0.040370833, -0.005718087, 0.12824433, 0.0705777, -0.028950443, 0.053948626, 0.02912565, -0.017543508, 0.030790053, 0.04395594, -0.026206141, 0.031076498, -0.00886834, -0.01821069, 0.011246472, -0.027973656, -0.003599881, 0.036732815, -0.0732783, -0.018723127, -0.056967292, -0.039622292, -0.042888127],
+   "rerank": {
+    "rbi:md:12951#0001": -0.2812524735927582,
+    "rbi:nt:13755#0002": 8.032198905944824
    },
    "thresholds": {}
   },
@@ -648,6 +937,7 @@
      "rbi:md:12799#0002",
      "rbi:md:12957#0002"
     ],
+    "ranked_upcoming": [],
     "ref_matches": [],
     "route": "general",
     "superseded": [
@@ -724,8 +1014,9 @@
        "cache_hit": false,
        "counts": {
         "fused": 15,
-        "main": 13,
-        "superseded": 2
+        "in_force": 13,
+        "superseded": 2,
+        "upcoming": 0
        },
        "model": null,
        "name": "fuse"
@@ -733,7 +1024,8 @@
       {
        "cache_hit": false,
        "counts": {
-        "scored": 13
+        "scored": 13,
+        "scored_upcoming": 0
        },
        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
        "name": "rerank"
@@ -994,6 +1286,7 @@
      "rbi:md:12799#0003",
      "rbi:md:12799#0004"
     ],
+    "ranked_upcoming": [],
     "ref_matches": [],
     "route": "general",
     "superseded": [],
@@ -1021,8 +1314,9 @@
        "cache_hit": false,
        "counts": {
         "fused": 15,
-        "main": 8,
-        "superseded": 0
+        "in_force": 8,
+        "superseded": 0,
+        "upcoming": 0
        },
        "model": null,
        "name": "fuse"
@@ -1030,7 +1324,8 @@
       {
        "cache_hit": false,
        "counts": {
-        "scored": 8
+        "scored": 8,
+        "scored_upcoming": 0
        },
        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
        "name": "rerank"
@@ -1282,6 +1577,21 @@
        "since": "2025-11-28",
        "status": "in_force"
       }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12938#0001",
+      "doc_id": "rbi:md:12938",
+      "highlight": null,
+      "score": -11.212905883789062,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
      }
     ],
     "out_of_scope": false,
@@ -1293,9 +1603,13 @@
      "rbi:nt:13778#0001",
      "rbi:md:12799#0002",
      "rbi:md:12951#0001",
-     "rbi:nt:13755#0002",
      "rbi:md:12938#0001",
-     "rbi:md:12938#0002"
+     "rbi:md:12938#0002",
+     "rbi:nt:13170#0001"
+    ],
+    "ranked_upcoming": [
+     "rbi:nt:13755#0002",
+     "rbi:nt:13755#0001"
     ],
     "ref_matches": [],
     "route": "general",
@@ -1379,8 +1693,9 @@
        "cache_hit": false,
        "counts": {
         "fused": 15,
-        "main": 13,
-        "superseded": 2
+        "in_force": 11,
+        "superseded": 2,
+        "upcoming": 2
        },
        "model": null,
        "name": "fuse"
@@ -1388,7 +1703,8 @@
       {
        "cache_hit": false,
        "counts": {
-        "scored": 13
+        "scored": 11,
+        "scored_upcoming": 2
        },
        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
        "name": "rerank"
@@ -1396,7 +1712,7 @@
       {
        "cache_hit": false,
        "counts": {
-        "hits": 10,
+        "hits": 12,
         "links": 2
        },
        "model": null,
@@ -1411,6 +1727,21 @@
       "doc_id": "rbi:nt:13755",
       "highlight": null,
       "score": -11.175434112548828,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0001",
+      "doc_id": "rbi:nt:13755",
+      "highlight": null,
+      "score": -11.299418449401855,
       "status": {
        "by": [],
        "notes": [],
@@ -1669,14 +2000,21 @@
     "ranked": [
      "rbi:nt:12848#0001",
      "rbi:nt:12848#0002",
-     "rbi:md:12957#0001",
      "rbi:md:12799#0001",
      "rbi:md:12799#0004",
      "rbi:md:12799#0003",
+     "rbi:md:12799#0002"
+    ],
+    "ranked_upcoming": [
+     "rbi:md:12957#0001",
      "rbi:nt:13778#0001",
-     "rbi:md:12799#0002",
      "rbi:md:12951#0001",
-     "rbi:nt:13755#0002"
+     "rbi:nt:13755#0002",
+     "rbi:md:12938#0001",
+     "rbi:md:12938#0002",
+     "rbi:nt:13170#0001",
+     "rbi:nt:13755#0001",
+     "rbi:md:12957#0002"
     ],
     "ref_matches": [],
     "route": "general",
@@ -1705,8 +2043,9 @@
        "cache_hit": false,
        "counts": {
         "fused": 15,
-        "main": 15,
-        "superseded": 0
+        "in_force": 6,
+        "superseded": 0,
+        "upcoming": 9
        },
        "model": null,
        "name": "fuse"
@@ -1714,7 +2053,8 @@
       {
        "cache_hit": false,
        "counts": {
-        "scored": 15
+        "scored": 6,
+        "scored_upcoming": 9
        },
        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
        "name": "rerank"
@@ -1722,7 +2062,7 @@
       {
        "cache_hit": false,
        "counts": {
-        "hits": 8,
+        "hits": 14,
         "links": 0
        },
        "model": null,
@@ -1755,6 +2095,96 @@
       "doc_id": "rbi:nt:13778",
       "highlight": null,
       "score": -11.055171966552734,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12951#0001",
+      "doc_id": "rbi:md:12951",
+      "highlight": null,
+      "score": -11.168375968933105,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0002",
+      "doc_id": "rbi:nt:13755",
+      "highlight": null,
+      "score": -11.175434112548828,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12938#0001",
+      "doc_id": "rbi:md:12938",
+      "highlight": null,
+      "score": -11.212905883789062,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12938#0002",
+      "doc_id": "rbi:md:12938",
+      "highlight": null,
+      "score": -11.266542434692383,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13170#0001",
+      "doc_id": "rbi:nt:13170",
+      "highlight": null,
+      "score": -11.291261672973633,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0001",
+      "doc_id": "rbi:nt:13755",
+      "highlight": null,
+      "score": -11.299418449401855,
       "status": {
        "by": [],
        "notes": [],
@@ -2049,6 +2479,7 @@
      "rbi:md:12951#0001",
      "rbi:nt:13755#0002"
     ],
+    "ranked_upcoming": [],
     "ref_matches": [],
     "route": "general",
     "superseded": [],
@@ -2076,8 +2507,9 @@
        "cache_hit": false,
        "counts": {
         "fused": 15,
-        "main": 15,
-        "superseded": 0
+        "in_force": 15,
+        "superseded": 0,
+        "upcoming": 0
        },
        "model": null,
        "name": "fuse"
@@ -2085,7 +2517,8 @@
       {
        "cache_hit": false,
        "counts": {
-        "scored": 15
+        "scored": 15,
+        "scored_upcoming": 0
        },
        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
        "name": "rerank"
@@ -2364,20 +2797,60 @@
        "since": "2025-04-01",
        "status": "in_force"
       }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12799#0002",
+      "doc_id": "rbi:md:12799",
+      "highlight": [
+       990,
+       1136
+      ],
+      "score": -6.75208854675293,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-04-01",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12957#0002",
+      "doc_id": "rbi:md:12957",
+      "highlight": [
+       0,
+       178
+      ],
+      "score": -6.984679222106934,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
      }
     ],
     "out_of_scope": false,
     "ranked": [
-     "rbi:nt:13755#0002",
      "rbi:md:12951#0001",
-     "rbi:nt:13755#0001",
      "rbi:md:12957#0001",
      "rbi:nt:13778#0001",
      "rbi:md:12938#0001",
      "rbi:nt:13170#0001",
      "rbi:md:12799#0001",
      "rbi:md:12799#0002",
-     "rbi:md:12957#0002"
+     "rbi:md:12957#0002",
+     "rbi:md:12938#0002",
+     "rbi:md:12799#0003"
+    ],
+    "ranked_upcoming": [
+     "rbi:nt:13755#0002",
+     "rbi:nt:13755#0001"
     ],
     "ref_matches": [
      "rbi:nt:13755"
@@ -2463,8 +2936,9 @@
        "cache_hit": false,
        "counts": {
         "fused": 15,
-        "main": 13,
-        "superseded": 2
+        "in_force": 11,
+        "superseded": 2,
+        "upcoming": 2
        },
        "model": null,
        "name": "fuse"
@@ -2472,7 +2946,8 @@
       {
        "cache_hit": false,
        "counts": {
-        "scored": 13
+        "scored": 11,
+        "scored_upcoming": 2
        },
        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
        "name": "rerank"
@@ -2480,7 +2955,7 @@
       {
        "cache_hit": false,
        "counts": {
-        "hits": 10,
+        "hits": 12,
         "links": 2
        },
        "model": null,
@@ -2804,6 +3279,24 @@
        "since": "2025-04-01",
        "status": "in_force"
       }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13778#0001",
+      "doc_id": "rbi:nt:13778",
+      "highlight": [
+       1258,
+       1515
+      ],
+      "score": -4.55379581451416,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2026-12-04",
+       "status": "in_force"
+      }
      }
     ],
     "out_of_scope": false,
@@ -2813,10 +3306,14 @@
      "rbi:md:12957#0001",
      "rbi:md:12938#0001",
      "rbi:md:12799#0003",
-     "rbi:nt:13755#0001",
      "rbi:md:12799#0002",
      "rbi:md:12799#0004",
      "rbi:nt:13778#0001",
+     "rbi:md:12799#0001",
+     "rbi:md:12938#0002"
+    ],
+    "ranked_upcoming": [
+     "rbi:nt:13755#0001",
      "rbi:nt:13755#0002"
     ],
     "ref_matches": [
@@ -2920,8 +3417,9 @@
        "cache_hit": false,
        "counts": {
         "fused": 15,
-        "main": 13,
-        "superseded": 3
+        "in_force": 11,
+        "superseded": 3,
+        "upcoming": 2
        },
        "model": null,
        "name": "fuse"
@@ -2929,7 +3427,8 @@
       {
        "cache_hit": false,
        "counts": {
-        "scored": 13
+        "scored": 11,
+        "scored_upcoming": 2
        },
        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
        "name": "rerank"
@@ -2937,7 +3436,7 @@
       {
        "cache_hit": false,
        "counts": {
-        "hits": 11,
+        "hits": 13,
         "links": 2
        },
        "model": null,
@@ -2955,6 +3454,24 @@
        49
       ],
       "score": -0.1644986867904663,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0002",
+      "doc_id": "rbi:nt:13755",
+      "highlight": [
+       1140,
+       1308
+      ],
+      "score": -4.918281555175781,
       "status": {
        "by": [],
        "notes": [],
@@ -3224,6 +3741,21 @@
        "since": "2026-12-04",
        "status": "in_force"
       }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12938#0001",
+      "doc_id": "rbi:md:12938",
+      "highlight": null,
+      "score": -7.848176956176758,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
      }
     ],
     "out_of_scope": false,
@@ -3235,9 +3767,13 @@
      "rbi:md:12799#0002",
      "rbi:nt:13170#0001",
      "rbi:nt:13778#0001",
-     "rbi:nt:13755#0002",
      "rbi:md:12938#0001",
-     "rbi:md:12957#0001"
+     "rbi:md:12957#0001",
+     "rbi:md:12938#0002"
+    ],
+    "ranked_upcoming": [
+     "rbi:nt:13755#0002",
+     "rbi:nt:13755#0001"
     ],
     "ref_matches": [
      "rbi:nt:12711"
@@ -3342,8 +3878,9 @@
        "cache_hit": false,
        "counts": {
         "fused": 15,
-        "main": 13,
-        "superseded": 3
+        "in_force": 11,
+        "superseded": 3,
+        "upcoming": 2
        },
        "model": null,
        "name": "fuse"
@@ -3351,7 +3888,8 @@
       {
        "cache_hit": false,
        "counts": {
-        "scored": 13
+        "scored": 11,
+        "scored_upcoming": 2
        },
        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
        "name": "rerank"
@@ -3359,7 +3897,7 @@
       {
        "cache_hit": false,
        "counts": {
-        "hits": 11,
+        "hits": 13,
         "links": 2
        },
        "model": null,
@@ -3377,6 +3915,24 @@
        1308
       ],
       "score": -7.776978969573975,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0001",
+      "doc_id": "rbi:nt:13755",
+      "highlight": [
+       766,
+       834
+      ],
+      "score": -8.120565414428711,
       "status": {
        "by": [],
        "notes": [],
@@ -3568,20 +4124,54 @@
        "since": "2025-11-28",
        "status": "in_force"
       }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12799#0001",
+      "doc_id": "rbi:md:12799",
+      "highlight": null,
+      "score": -11.173172950744629,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-04-01",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12951#0001",
+      "doc_id": "rbi:md:12951",
+      "highlight": null,
+      "score": -11.186108589172363,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
      }
     ],
     "out_of_scope": true,
     "ranked": [
      "rbi:nt:13170#0001",
-     "rbi:nt:13755#0002",
-     "rbi:nt:13755#0001",
      "rbi:md:12799#0002",
      "rbi:nt:13778#0001",
      "rbi:md:12957#0002",
      "rbi:md:12938#0002",
      "rbi:md:12957#0001",
      "rbi:md:12799#0001",
-     "rbi:md:12951#0001"
+     "rbi:md:12951#0001",
+     "rbi:md:12799#0003",
+     "rbi:md:12799#0004"
+    ],
+    "ranked_upcoming": [
+     "rbi:nt:13755#0002",
+     "rbi:nt:13755#0001"
     ],
     "ref_matches": [],
     "route": "general",
@@ -3659,8 +4249,9 @@
        "cache_hit": false,
        "counts": {
         "fused": 15,
-        "main": 13,
-        "superseded": 2
+        "in_force": 11,
+        "superseded": 2,
+        "upcoming": 2
        },
        "model": null,
        "name": "fuse"
@@ -3668,7 +4259,8 @@
       {
        "cache_hit": false,
        "counts": {
-        "scored": 13
+        "scored": 11,
+        "scored_upcoming": 2
        },
        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
        "name": "rerank"
@@ -3676,7 +4268,7 @@
       {
        "cache_hit": false,
        "counts": {
-        "hits": 10,
+        "hits": 12,
         "links": 2
        },
        "model": null,
