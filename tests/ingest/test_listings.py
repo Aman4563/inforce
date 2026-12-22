@@ -278,3 +278,36 @@ def test_list_snapshot_lives_in_models():
     from inforce.ingest import rbi_listings
 
     assert rbi_listings.ListSnapshot is models.ListSnapshot
+
+
+# The four date cells the live withdrawn page carries that do not fit "%B %d, %Y" (RRA 2.0
+# rows, copied verbatim from the page): a trailing full stop and a missing space.
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("October 20, 2011.", date(2011, 10, 20)),
+        ("August 07,1989", date(1989, 8, 7)),
+        ("December 15,1986", date(1986, 12, 15)),
+        ("September 25,1985", date(1985, 9, 25)),
+        ("February 13, 2026", date(2026, 2, 13)),
+    ],
+)
+def test_withdrawn_date_variants(text, expected):
+    from inforce.ingest.rbi_listings import _parse_date
+
+    assert _parse_date(text) == expected
+
+
+def test_withdrawn_date_rejects_other_shapes():
+    from inforce.ingest.rbi_listings import _parse_date
+
+    with pytest.raises(ValueError):
+        _parse_date("2011-10-20")
+
+
+def test_parse_rss_rejects_doctype():
+    from inforce.ingest.http import ContentError
+
+    feed = read("notif_rss.xml").replace("<rss", '<!DOCTYPE rss [<!ENTITY x "y">]><rss', 1)
+    with pytest.raises(ContentError):
+        parse_rss(feed)

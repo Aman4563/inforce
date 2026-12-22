@@ -7,7 +7,6 @@ Whitespace inside titles is collapsed to single spaces; the words themselves are
 from __future__ import annotations
 
 import re
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date, datetime
 from email.utils import parsedate_to_datetime
@@ -15,6 +14,7 @@ from typing import Literal
 
 from selectolax.lexbor import LexborHTMLParser, LexborNode
 
+from inforce.ingest.http import parse_xml
 from inforce.models import ListSnapshot
 
 Source = Literal["md", "amend", "rss", "wd_dor", "wd_rra", "wd_dos"]
@@ -36,6 +36,7 @@ _WITHDRAWN_DEPARTMENT: dict[str, str] = {
 _DATE_HEADER = re.compile(r"^[A-Z][a-z]{2} \d{1,2}, \d{4}$")
 _ID = re.compile(r"[?&]id=(\d+)", re.IGNORECASE)
 _WS = re.compile(r"\s+")
+_COMMA = re.compile(r"\s*,\s*")
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,9 @@ def _first_page_link(node: LexborNode) -> tuple[PageKind | None, int | None]:
 
 
 def _parse_date(text: str) -> date:
-    return datetime.strptime(normalize_ws(text), "%B %d, %Y").date()
+    # The live withdrawn page has a few cells such as "October 20, 2011." and "August 07,1989".
+    cleaned = _COMMA.sub(", ", normalize_ws(text)).removesuffix(".")
+    return datetime.strptime(cleaned, "%B %d, %Y").date()
 
 
 def _parse_short_date(text: str) -> date:
@@ -180,7 +183,7 @@ def parse_amendments(html: str) -> list[ListingRow]:
 
 
 def parse_rss(xml: str) -> list[ListingRow]:
-    root = ET.fromstring(xml.lstrip("﻿"))
+    root = parse_xml(xml.lstrip("﻿"))  # guarded: size cap, no DOCTYPE/ENTITY
     rows: list[ListingRow] = []
     for item in root.iter("item"):
         title = normalize_ws(item.findtext("title") or "")

@@ -1,3 +1,4 @@
+import itertools
 import re
 from pathlib import Path
 
@@ -286,3 +287,98 @@ def test_blocked_is_an_exception_with_url():
     err = Blocked(URL)
     assert err.url == URL
     assert isinstance(err, Exception)
+
+
+# ---- Task 6 carries: pacing across hosts and redirect hops, RSS guard, _is_rss --------
+
+RSS_URL = "https://rbi.org.in/notifications_rss.xml"
+RSS_BODY = b"<?xml version='1.0'?><rss><channel><item><title>T</title></item></channel></rss>"
+
+
+def rss_page(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, content=RSS_BODY, headers={"content-type": "application/rss+xml"})
+
+
+def gaps(times: list[float]) -> list[float]:
+    return [b - a for a, b in itertools.pairwise(times)]
+
+
+def test_two_hosts_are_paced_independently():
+    ft = FakeTime()
+    seen: list[tuple[str, float]] = []
+
+    def handler(request):
+        seen.append((request.url.host, ft.now))
+        return rss_page(request) if request.url.host == "rbi.org.in" else ok_page(request)
+
+    client = make_client(handler, ft)
+    for _ in range(3):
+        client.get(URL)
+        client.get(RSS_URL, expect="rss")
+    www = [t for h, t in seen if h == "www.rbi.org.in"]
+    bare = [t for h, t in seen if h == "rbi.org.in"]
+    assert len(www) == len(bare) == 3
+    assert all(g >= 3.0 for g in gaps(www))
+    assert all(g >= 3.0 for g in gaps(bare))
+    # the other host's first request does not wait behind www's timer
+    assert bare[0] == www[0]
+
+
+def test_redirect_hop_is_paced_against_its_own_host():
+    ft = FakeTime()
+    seen: list[tuple[str, float]] = []
+
+    def handler(request):
+        seen.append((request.url.host, ft.now))
+        if request.url.host == "rbi.org.in":
+            return httpx.Response(
+                301, headers={"location": "https://www.rbi.org.in/notifications_rss.xml"}
+            )
+        if request.url.path.endswith(".xml"):
+            return rss_page(request)
+        return ok_page(request)
+
+    client = make_client(handler, ft)
+    client.get(URL)
+    result = client.get(RSS_URL, expect="rss")
+    assert result.status == "ok"
+    www = [t for h, t in seen if h == "www.rbi.org.in"]
+    assert len(www) == 2
+    assert www[1] - www[0] >= 3.0  # the hop to www waited its turn
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        RSS_BODY.replace(b"<rss>", b"<!DOCTYPE rss><rss>"),
+        RSS_BODY.replace(b"<channel>", b"<!ENTITY x 'y'><channel>"),
+        RSS_BODY.replace(b"<rss>", b"<!doctype rss><rss>"),
+        RSS_BODY.replace(b"</channel>", b" " * (2 * 1024 * 1024) + b"</channel>"),
+    ],
+    ids=["doctype", "entity", "doctype-lower", "over-2mb"],
+)
+def test_rss_guard_rejects(body):
+    with pytest.raises(ContentError):
+        content_sha256(body)
+
+
+def test_rss_parse_error_is_content_error():
+    with pytest.raises(ContentError):
+        content_sha256(b"<?xml version='1.0'?><rss><channel><item><title>T</item></rss>")
+
+
+def test_xml_declared_html_is_hashed_as_html():
+    page = b"<html><body><p>Hello world</p></body></html>"
+    declared = b"<?xml version='1.0' encoding='utf-8'?>" + page
+    assert content_sha256(declared) == content_sha256(page)
+
+
+def test_refused_host_is_a_value_error():
+    from inforce.ingest.http import RefusedHost
+
+    def handler(request):
+        return httpx.Response(302, headers={"location": "https://rbidocs.rbi.org.in/x.PDF"})
+
+    with pytest.raises(RefusedHost):
+        make_client(handler).get(URL)
+    assert issubclass(RefusedHost, ValueError)

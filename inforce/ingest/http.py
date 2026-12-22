@@ -24,6 +24,8 @@ USER_AGENT = "inforce-research/0.1 (non-commercial research project)"
 BLOCKING_CODES = frozenset({403, 418, 429})
 RETRY_DELAYS_S = (30.0, 120.0)
 RBIDOCS_HOST = "rbidocs.rbi.org.in"
+RSS_MAX_BYTES = 2 * 1024 * 1024
+_RSS_FORBIDDEN = re.compile(rb"<!(DOCTYPE|ENTITY)", re.IGNORECASE)
 
 Expect = Literal["html", "rss"]
 FetchStatus = Literal["ok", "not_modified", "blocked", "gone", "not_html"]
@@ -38,7 +40,14 @@ class Blocked(Exception):
 
 
 class ContentError(ValueError):
-    """The page has no content to hash."""
+    """The page has no usable content: nothing to hash, or a feed that fails the RSS guard."""
+
+
+class RefusedHost(ValueError):
+    """A request (or a redirect hop) would go to rbidocs.rbi.org.in, which is never fetched."""
+
+    def __init__(self) -> None:
+        super().__init__("rbidocs PDFs are never fetched")
 
 
 @dataclass(frozen=True)
@@ -134,8 +143,30 @@ def _html_text(body: bytes) -> str:
     return _collapse(fallback.parts)
 
 
+def guard_rss(body: bytes | str) -> None:
+    """Reject a feed before parsing: over 2 MB, or carrying a DOCTYPE or ENTITY declaration.
+
+    The stdlib XML parser does not defend against entity expansion, so a feed that declares
+    anything is refused outright; RBI's feed declares nothing.
+    """
+    data = body.encode("utf-8") if isinstance(body, str) else body
+    if len(data) > RSS_MAX_BYTES:
+        raise ContentError(f"feed is {len(data)} bytes, over the {RSS_MAX_BYTES}-byte cap")
+    if _RSS_FORBIDDEN.search(data):
+        raise ContentError("feed carries a DOCTYPE or ENTITY declaration")
+
+
+def parse_xml(body: bytes | str) -> ET.Element:
+    """Guarded XML parse for feeds: guard_rss first, and ParseError becomes ContentError."""
+    guard_rss(body)
+    try:
+        return ET.fromstring(body)
+    except ET.ParseError as exc:
+        raise ContentError(f"feed is not well-formed XML: {exc}") from exc
+
+
 def _rss_text(body: bytes) -> str:
-    root = ET.fromstring(body)
+    root = parse_xml(body)
     lines = []
     for item in root.iter("item"):
         fields = [(item.findtext(tag) or "").strip() for tag in ("title", "link", "pubDate")]
@@ -144,8 +175,14 @@ def _rss_text(body: bytes) -> str:
 
 
 def _is_rss(body: bytes) -> bool:
-    head = body[:2048].lstrip().lower()
-    return head.startswith(b"<?xml") or b"<rss" in head
+    # An XML declaration alone is not enough: XHTML pages may carry one too.
+    head = body[:2048].lower()
+    return any(tag in head for tag in (b"<rss", b"<feed", b"<channel"))
+
+
+def main_text(body: bytes) -> str:
+    """The text content_sha256 hashes for an HTML page: div[role=main], else <body>."""
+    return _html_text(body)
 
 
 def content_sha256(body: bytes) -> str:
@@ -166,7 +203,7 @@ def content_sha256(body: bytes) -> str:
 
 def _guard_host(request: httpx.Request) -> None:
     if request.url.host.lower() == RBIDOCS_HOST:
-        raise ValueError("rbidocs PDFs are never fetched")
+        raise RefusedHost()
 
 
 class PoliteClient:
@@ -177,12 +214,16 @@ class PoliteClient:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        # Redirects are followed inside one get(). Every hop goes through the request hooks,
+        # so a hop is refused if it points at rbidocs and is paced against its own host's
+        # timer like any other request. Redirect responses themselves are not
+        # challenge-checked: only the final response's status and body are classified.
         self._http = httpx.Client(
             transport=transport,
             headers={"User-Agent": USER_AGENT},
             follow_redirects=True,
             timeout=60.0,
-            event_hooks={"request": [_guard_host]},
+            event_hooks={"request": [_guard_host, self._pace], "response": [self._mark]},
         )
         self._min_interval_s = min_interval_s
         self._clock = clock
@@ -199,21 +240,33 @@ class PoliteClient:
             if wait > 0:
                 self._sleep(wait)
 
+    def _pace(self, request: httpx.Request) -> None:
+        """Request hook: wait until min_interval_s has passed since this host's last response."""
+        self._wait_turn(request.url.host.lower())
+
+    def _mark(self, response: httpx.Response) -> None:
+        """Response hook: start this host's interval (also for redirect hops)."""
+        self._last[response.request.url.host.lower()] = self._clock()
+
     def _send(self, url: str, headers: dict[str, str]) -> httpx.Response:
-        host = urlsplit(url).hostname or ""
+        host = (urlsplit(url).hostname or "").lower()
         attempt = 0
         while True:
-            self._wait_turn(host)
             try:
                 response = self._http.get(url, headers=headers)
-            except httpx.TransportError:
-                self._last[host] = self._clock()
+            except httpx.TransportError as exc:
+                try:
+                    failed = exc.request.url.host.lower()  # may be a redirect hop's host
+                except RuntimeError:  # no request attached
+                    failed = host
+                self._last[failed] = self._clock()
                 if attempt >= len(RETRY_DELAYS_S):
                     raise
                 self._sleep(RETRY_DELAYS_S[attempt])
                 attempt += 1
                 continue
-            self._last[host] = self._clock()
+            # restart the final host's interval once the whole body has arrived
+            self._last[response.request.url.host.lower()] = self._clock()
             return response
 
     def get(
@@ -225,7 +278,7 @@ class PoliteClient:
         expect: Expect = "html",
     ) -> FetchResult:
         if (urlsplit(url).hostname or "").lower() == RBIDOCS_HOST:
-            raise ValueError("rbidocs PDFs are never fetched")
+            raise RefusedHost()
         headers: dict[str, str] = {}
         if etag:
             headers["If-None-Match"] = etag
