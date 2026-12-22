@@ -36,7 +36,8 @@
    before the amendment that added it;
 4. the quote supports the claim, not merely exists:
    - a document quote starts and ends on word boundaries ("igital lending" is refused);
-   - an AMENDS edge into a paragraph quotes a sentence that names that paragraph's number;
+   - an AMENDS edge into a paragraph quotes a sentence that names that paragraph's number, by
+     itself or in a range;
    - a list backs only what it states: a withdrawn list WITHDRAWN_BY, the Master
      Directions listing SUPERSEDES;
    - a WITHDRAWN_BY or REPEALS edge from notice 13170 quotes its withdrawal sentence
@@ -56,8 +57,8 @@
      - CONSOLIDATES: it is a row naming ``dst`` in a "List of Circulars Consolidated", or
        names it and says it is consolidated, and not only "partially" or "to the extent";
      - AMENDS into a document: it says something is amended, substituted, inserted or
-       deleted, and names ``dst`` unless that is the document ``src`` amends (a document
-       titled an amendment may just name it: "Please refer to ...");
+       deleted. For any AMENDS, ``src``'s amending statement must be about ``dst``'s document
+       by a sign other than the one that made the edge (``_amend_support``);
    - a repeal, withdrawal or supersession must be of the whole document, for everyone: a row
      or sentence scoped to a paragraph, annex, chapter or the like, or one that makes an
      exception, backs none of them, even if the quote leaves the scope out;
@@ -78,6 +79,19 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from inforce.graph.amend_clauses import leading_number, named_parts
+from inforce.graph.amendments import (
+    Directions,
+    Target,
+    confirming,
+    governing,
+    list_header,
+    named_in,
+    outside_quotes,
+    statements,
+    suggestions,
+    target_of,
+)
 from inforce.graph.clauses import (
     PARTLY,
     SUPERSEDE,
@@ -166,6 +180,7 @@ class Verifier:
         self._superseded_items: dict[str, dict[str, RepealList]] = {}
         self._consolidated: dict[tuple[str, bool], set[str]] = {}
         self._clauses: dict[str, list[RepealClause]] = {}
+        self._directions: Directions | None = None
 
     # ---- nodes
 
@@ -303,8 +318,6 @@ class Verifier:
             return []  # it names a subject, not dst; see _inferred
         if edge.type in ("WITHDRAWN_BY", "REPEALS") and from_notice:
             return self._notice_support(edge, dst)
-        if edge.type == "AMENDS" and dst in self.paras:
-            return _names_paragraph(edge.evidence.quote, self.paras[dst])
         if edge.type == "AMENDS":
             return self._amend_support(edge, src, dst, found)
         if edge.type == "REFERS_TO":
@@ -398,20 +411,66 @@ class Verifier:
 
     def _amend_support(self, edge: Edge, src: str, dst: str,
                        found: list[tuple[Paragraph, Span]]) -> list[str]:
-        """An amendment's clause ("Paragraph 27A shall be inserted as below") rarely names
-        the document it amends, which its opening does (``Doc.parent_ids``)."""
+        """The quote amends something, and the page itself says that this is ``dst``. What made
+        the edge is not asked again: ``Edge.extractor`` keeps the rule, and a sign the rule does
+        not read must name ``dst`` too (inforce.graph.amendments). A link in "Please refer to
+        ..." is no sign. For a paragraph, all this is asked of its document."""
         reasons = []
-        doc = self.docs.get(self.doc_of(src))
-        named = any(dst in self._named(p, sp) for p, sp in found)
-        # an amendment by its title may just name its parent: "Please refer to <parent>"
-        titled = doc is not None and _AMEND.search(doc.title) is not None
-        if not _AMEND.search(edge.evidence.quote) and not (named and titled):
+        para = self.paras.get(dst)
+        if para is not None:
+            reasons += _names_paragraph(edge.evidence.quote, para)
+        doc = self.docs[self.doc_of(src)]
+        person = edge.extractor == "amends_person"  # who read the page, and says that it amends
+        if para is None and not person and not _AMEND.search(edge.evidence.quote) and not any(
+                list_header(doc, p) for p, _ in found):
             reasons.append("the quote does not say anything is amended")
-        parents = {self.node(x) for x in doc.parent_ids} if doc is not None else set()
-        if dst not in parents and not named:
-            reasons.append(f"dst {edge.dst} is neither named by the quote nor the document src "
-                           "amends")
+        target = self.doc_of(dst)
+        if self._directions is None:
+            self._directions = Directions(self.docs, self.stubs)
+        known = self._directions
+        rule = (edge.extractor.removeprefix("amends_") if edge.extractor.startswith("amends_")
+                else None)
+        why = ""
+        for p, _ in found:
+            near = self._amended_at(doc, p)
+            if rule in (None, "person") and any(target in t.unsure for t in near):
+                return reasons  # a person chose one of those the page may mean
+            named = [t for t in near if t.node is not None]
+            if any(t.node == target and confirming(t.signs, rule) for t in named):
+                return reasons
+            if any(t.node == target or (t.signs and target in t.unsure and len(t.unsure) == 1)
+                   for t in near):
+                why = f"only the rule that made the edge ({rule}) names {target}"
+            elif para is not None and any(
+                    self._replaces(target, t.node, para, doc) for t in named):
+                return reasons
+        if rule in (None, "person") and target in suggestions(doc, known):
+            return reasons
+        reasons.append(why or f"{doc.doc_id} does not say that it amends {target}")
         return reasons
+
+    def _amended_at(self, doc: Doc, p: Paragraph) -> list[Target]:
+        """What the paragraph ``p`` of ``doc`` amends: the Directions it names, else those of the
+        statement that governs it."""
+        assert self._directions is not None
+        at = next((i for i, q in enumerate(doc.paragraphs) if q is p), None)
+        if at is None:
+            return []  # the quote is not of this document
+        own = named_in(doc, p, self._directions)
+        st = governing(doc, at)
+        out = [own] if own is not None else []
+        return out + ([target_of(doc, st, self._directions)] if st is not None else [])
+
+    def _replaces(self, earlier: str, amended: str | None, para: Paragraph, doc: Doc) -> bool:
+        """True if ``earlier`` is an amendment of ``amended`` too, no newer than ``doc``, and
+        ``para`` is new text it quotes."""
+        page = self.docs.get(earlier)
+        assert self._directions is not None
+        if page is None or page.issued > doc.issued or not any(
+                target_of(page, st, self._directions).node == amended for st in statements(page)):
+            return False
+        own = outside_quotes(page.paragraphs)
+        return not own[next(i for i, q in enumerate(page.paragraphs) if q is para)]
 
     def _relation(self, type: str, p: Paragraph, span: Span) -> bool:
         """True if ``p.text[span]`` says ``src`` has a ``type`` relation to something."""
@@ -720,7 +779,7 @@ class Verifier:
 _WITHDRAW = re.compile(r"\bwithdraw", re.IGNORECASE)
 _REPEAL = re.compile(r"\brepeal", re.IGNORECASE)
 _CONSOLIDATE = re.compile(r"\bconsolidat", re.IGNORECASE)
-_AMEND = re.compile(r"\b(?:amend|substitut|insert|delet|omit|modif|replac)", re.IGNORECASE)
+_AMEND = re.compile(r"\b(?:amend|substitut|insert|delet|omit|modif|replac|renam|added\b|included\b)", re.IGNORECASE)
 _SUPERSESSION = re.compile(r"\bin\s+supersession\s+of\b", re.IGNORECASE)
 # where a repeal or withdrawal sentence stops naming what it acts on
 _VERB_ENDS = re.compile(
@@ -775,7 +834,9 @@ def paragraph_numbers(text: str) -> set[str]:
 
 def _names_paragraph(quote: str, para: Paragraph) -> list[str]:
     named = paragraph_numbers(quote)
-    if para.number is not None and para.number.lower() in named:
+    number = leading_number(para)
+    if number is not None and (number.lower() in named
+                               or any(x.covers(number) for x in named_parts(quote))):
         return []
     if not named:
         return [f"the quote names no paragraph, but dst is para {para.number} ({para.para_id})"]

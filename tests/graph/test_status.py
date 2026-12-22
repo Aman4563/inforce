@@ -457,6 +457,8 @@ def test_shared_cases_run_from_the_json_alone():
         on = date.fromisoformat(case["on"])
         got = g.status_on(case["node"], on, case["audience"]).to_dict()
         got["successors"] = g.successors(case["node"], on)
+        got["amendments"] = [
+            a.to_dict() for a in g.document_amendments(g.doc_of(case["node"]), on)]
         assert got == case["expected"], case["name"]
 
 

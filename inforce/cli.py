@@ -229,6 +229,9 @@ def graph_build(
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
     lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
     raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
+    decisions: str = typer.Option(
+        "config/amendments.md", "--amendments",
+        help="A person's checklist of what an amendment amends; only ticked lines count."),
 ) -> None:
     """Build stubs.jsonl, lists.jsonl and edges.jsonl from the snapshot and the held listing
     pages (no network), and print a JSON report: edges by type and provenance, edges whose
@@ -236,13 +239,15 @@ def graph_build(
 
     Edges that are inferred or reviewed are kept as they are. Exit 1, writing nothing, if
     any explicit or withdrawn edge fails verification, if the two ids of one RBI page
-    (rbi:md:N and rbi:nt:N) have unlike statuses on some date, or if the snapshot or a
-    listing page is missing.
+    (rbi:md:N and rbi:nt:N) have unlike statuses on some date, if a document that looks like
+    an amendment has neither an edge nor an entry in the report's log, if a ticked line of the
+    checklist cannot be read, or if the snapshot or a listing page is missing.
     """
     import json
     from pathlib import Path
 
     from inforce.graph import MissingListings, build_graph, load_lists
+    from inforce.graph.amendment_list import read_decisions
     from inforce.ingest.lock import Lock
     from inforce.store import read_snapshot, write_graph
 
@@ -256,9 +261,15 @@ def graph_build(
         typer.echo(f"stopped: {exc}", err=True)
         raise typer.Exit(1) from None
     snap.lists = lists
-    result = build_graph(snap, rows, previous=snap.edges)
+    try:
+        decided = read_decisions(decisions, {d.doc_id for d in snap.docs})
+    except ValueError as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+    result = build_graph(snap, rows, previous=snap.edges, decided=decided)
+    unaccounted = result.report["amendments"]["unaccounted"]
     unlike = [x for x in result.report["page_pairs"] if x["disagree_on"]]
-    if not result.failed and not unlike:
+    if not result.failed and not unlike and not unaccounted:
         snap.edges = result.edges
         write_graph(snap, snapshot)
         result.report["written"] = True
@@ -271,7 +282,10 @@ def graph_build(
     for x in unlike:
         typer.echo(f"stopped: {x['md']} and {x['nt']} have one page number and their statuses "
                    f"differ on {x['disagree_on']}; nothing written", err=True)
-    if result.failed or unlike:
+    for doc_id in unaccounted:
+        typer.echo(f"stopped: {doc_id} looks like an amendment and has neither an edge nor an "
+                   "entry in the log; nothing written", err=True)
+    if result.failed or unlike or unaccounted:
         raise typer.Exit(1)
     for e in result.report["inferred_unverified"]:
         if e["review"] == "confirmed":

@@ -133,6 +133,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
@@ -177,6 +178,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -193,6 +195,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
@@ -212,6 +215,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
@@ -228,6 +232,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -244,6 +249,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
@@ -260,6 +266,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -276,6 +283,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0002",
       "doc_id": "rbi:md:12957",
@@ -313,6 +321,7 @@
     "route": "general",
     "superseded": [
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -346,6 +355,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -431,6 +441,7 @@
     },
     "upcoming": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -450,6 +461,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
@@ -586,6 +598,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
@@ -693,6 +706,7 @@
     },
     "upcoming": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -812,6 +826,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -831,6 +846,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": "rbi:nt:13755#0001",
@@ -904,6 +920,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
@@ -923,6 +940,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -939,6 +957,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
@@ -958,6 +977,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
@@ -974,6 +994,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -990,6 +1011,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
@@ -1024,6 +1046,7 @@
     "route": "general",
     "superseded": [
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -1057,6 +1080,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -1252,6 +1276,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
@@ -1296,6 +1321,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -1312,6 +1338,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
@@ -1331,6 +1358,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
@@ -1347,6 +1375,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -1363,6 +1392,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
@@ -1379,6 +1409,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -1395,6 +1426,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0002",
       "doc_id": "rbi:md:12957",
@@ -1432,6 +1464,7 @@
     "route": "general",
     "superseded": [
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -1465,6 +1498,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -1550,6 +1584,7 @@
     },
     "upcoming": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -1569,6 +1604,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
@@ -1726,6 +1762,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -1745,6 +1782,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -1761,6 +1799,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
@@ -1777,6 +1816,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
@@ -1793,6 +1833,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0002",
       "doc_id": "rbi:md:12957",
@@ -1809,6 +1850,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -1825,6 +1867,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
@@ -1841,6 +1884,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -1875,6 +1919,7 @@
     "route": "general",
     "superseded": [
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -1982,6 +2027,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -2015,6 +2061,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -2236,6 +2283,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0002",
       "doc_id": "rbi:md:12938",
@@ -2312,6 +2360,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -2328,6 +2377,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
@@ -2344,6 +2394,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0002",
       "doc_id": "rbi:md:12957",
@@ -2360,6 +2411,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -2376,6 +2428,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
@@ -2392,6 +2445,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -2408,6 +2462,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
@@ -2470,6 +2525,7 @@
     "route": "general",
     "superseded": [
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -2503,6 +2559,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -2588,6 +2645,7 @@
     },
     "upcoming": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -2607,6 +2665,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
@@ -2734,6 +2793,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -2750,6 +2810,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
@@ -2769,6 +2830,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -2785,6 +2847,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
@@ -2801,6 +2864,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -2817,6 +2881,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0002",
       "doc_id": "rbi:md:12938",
@@ -2833,6 +2898,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0003",
       "doc_id": "rbi:md:12799",
@@ -2849,6 +2915,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0004",
       "doc_id": "rbi:md:12799",
@@ -3049,6 +3116,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
@@ -3068,6 +3136,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -3087,6 +3156,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0004",
       "doc_id": "rbi:md:12799",
@@ -3106,6 +3176,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0003",
       "doc_id": "rbi:md:12799",
@@ -3125,6 +3196,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -3141,6 +3213,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -3160,6 +3233,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
@@ -3201,6 +3275,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
@@ -3238,6 +3313,7 @@
     "route": "general",
     "superseded": [
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": "rbi:md:12957#0001",
@@ -3274,6 +3350,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": "rbi:md:12957#0001",
@@ -3362,6 +3439,7 @@
     },
     "upcoming": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -3378,6 +3456,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
@@ -3517,6 +3596,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:12848#0001",
       "doc_id": "rbi:nt:12848",
@@ -3539,6 +3619,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:12848#0002",
       "doc_id": "rbi:nt:12848",
@@ -3561,6 +3642,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -3582,6 +3664,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0004",
       "doc_id": "rbi:md:12799",
@@ -3603,6 +3686,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0003",
       "doc_id": "rbi:md:12799",
@@ -3624,6 +3708,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -3720,6 +3805,7 @@
     },
     "upcoming": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
@@ -3739,6 +3825,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -3755,6 +3842,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
@@ -3796,6 +3884,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -3812,6 +3901,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
@@ -3828,6 +3918,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0002",
       "doc_id": "rbi:md:12938",
@@ -3844,6 +3935,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
@@ -3860,6 +3952,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
@@ -4003,6 +4096,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:12848#0001",
       "doc_id": "rbi:nt:12848",
@@ -4024,6 +4118,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:12848#0002",
       "doc_id": "rbi:nt:12848",
@@ -4045,6 +4140,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
@@ -4064,6 +4160,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -4083,6 +4180,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0004",
       "doc_id": "rbi:md:12799",
@@ -4102,6 +4200,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0003",
       "doc_id": "rbi:md:12799",
@@ -4121,6 +4220,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -4137,6 +4237,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -4381,6 +4482,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
@@ -4425,6 +4527,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
@@ -4444,6 +4547,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -4463,6 +4567,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
@@ -4482,6 +4587,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
@@ -4501,6 +4607,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -4520,6 +4627,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -4539,6 +4647,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0002",
       "doc_id": "rbi:md:12957",
@@ -4581,6 +4690,7 @@
     "route": "lookup",
     "superseded": [
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -4617,6 +4727,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -4705,6 +4816,7 @@
     },
     "upcoming": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -4724,6 +4836,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
@@ -4898,6 +5011,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
@@ -4917,6 +5031,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
@@ -4961,6 +5076,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
@@ -4980,6 +5096,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
@@ -4999,6 +5116,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0003",
       "doc_id": "rbi:md:12799",
@@ -5018,6 +5136,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -5037,6 +5156,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0004",
       "doc_id": "rbi:md:12799",
@@ -5056,6 +5176,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -5098,6 +5219,7 @@
     "route": "lookup",
     "superseded": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": null,
       "doc_id": "rbi:nt:12835",
@@ -5116,6 +5238,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -5152,6 +5275,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -5240,6 +5364,7 @@
     },
     "upcoming": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
@@ -5259,6 +5384,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -5417,6 +5543,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0003",
       "doc_id": "rbi:md:12799",
@@ -5436,6 +5563,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
@@ -5480,6 +5608,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -5499,6 +5628,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0004",
       "doc_id": "rbi:md:12799",
@@ -5518,6 +5648,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -5537,6 +5668,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
@@ -5556,6 +5688,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -5572,6 +5705,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
@@ -5611,6 +5745,7 @@
     "route": "lookup",
     "superseded": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": null,
       "doc_id": "rbi:nt:12711",
@@ -5631,6 +5766,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -5667,6 +5803,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -5755,6 +5892,7 @@
     },
     "upcoming": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -5774,6 +5912,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
@@ -5887,6 +6026,7 @@
    "expected": {
     "in_force": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
@@ -5903,6 +6043,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
@@ -5919,6 +6060,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
@@ -5935,6 +6077,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0002",
       "doc_id": "rbi:md:12957",
@@ -5951,6 +6094,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12938#0002",
       "doc_id": "rbi:md:12938",
@@ -5967,6 +6111,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
@@ -5983,6 +6128,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
@@ -5999,6 +6145,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
@@ -6061,6 +6208,7 @@
     "route": "general",
     "superseded": [
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -6094,6 +6242,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [
        {
         "chunk_id": null,
@@ -6179,6 +6328,7 @@
     },
     "upcoming": [
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
@@ -6195,6 +6345,7 @@
       }
      },
      {
+      "amendments": [],
       "attached": [],
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",

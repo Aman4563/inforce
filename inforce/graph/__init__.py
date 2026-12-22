@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from inforce.graph.amendments import looks_like_one
 from inforce.graph.extract import extract
 from inforce.graph.status import Graph, page_pairs
 from inforce.graph.verify import Verifier
@@ -138,7 +139,47 @@ def refresh(carried: list[Edge], fresh: list[Edge], snap) -> tuple[list[Edge], l
     return out, changed
 
 
-def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResult:
+def amendment_report(amendments: list[dict], docs, edges: list[Edge],
+                     unresolved: list[dict[str, str]]) -> dict[str, Any]:
+    """The amendments by how far they are linked, by name, and those nothing accounts for.
+
+    ``unaccounted`` does not go by what the extractor reports. It looks for documents that seem
+    to be amendments (``looks_like_one``), and lists each with neither an AMENDS edge nor an
+    entry in ``unresolved``: a wording not known yet, which must not go unnoticed."""
+    linked = [a for a in amendments if a["targets"] and not a["unresolved"]]
+    partly = [a for a in amendments if a["targets"] and a["unresolved"]]
+    none = [a for a in amendments if not a["targets"]]
+    rules: dict[str, list[str]] = {}
+    for a in amendments:
+        for t in a["targets"]:
+            ids = rules.setdefault(t["rule"], [])
+            if a["doc_id"] not in ids:
+                ids.append(a["doc_id"])
+    known = {e.src for e in edges if e.type == "AMENDS"}
+    known |= {u["doc_id"] for u in unresolved if u["kind"].startswith("amends")}
+    known |= {a["doc_id"] for a in amendments if a.get("decided") == []}
+    return {
+        "found": len(amendments),
+        "linked": [a["doc_id"] for a in linked],
+        "by_rule": dict(sorted(rules.items())),
+        "partly_resolved": [{"doc_id": a["doc_id"], "title": a["title"],
+                             "targets": [t["target"] for t in a["targets"]],
+                             "unresolved": a["unresolved"]} for a in partly],
+        "unresolved": [{"doc_id": a["doc_id"], "title": a["title"],
+                        "unresolved": a["unresolved"]} for a in none if a["unresolved"]],
+        "paragraphs_not_identified": [
+            {"doc_id": a["doc_id"], "target": t["target"], "effective": t["effective"],
+             "clauses": t["not_identified"]}
+            for a in amendments for t in a["targets"]
+            if t["not_identified"] and not t["in_held_wording"]],
+        "unaccounted": sorted(d.doc_id for d in docs
+                              if d.doc_id not in known and looks_like_one(d)),
+        "all": amendments,
+    }
+
+
+def build_graph(snap, rows: list[ListingRow], previous: list[Edge],
+                decided: dict[str, list[str]] | None = None) -> BuildResult:
     """Extract and verify the graph of ``snap`` (whose ``lists`` hold the parsed lists),
     carry over ``previous`` reviewed and inferred edges, and report.
 
@@ -150,9 +191,11 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
     listed in ``inferred_unverified`` with its review and the reasons. Carried edges whose
     src or dst no longer resolves are listed in ``carried_unresolved``. ``page_pairs`` lists
     the pages known by an ``rbi:md:`` and an ``rbi:nt:`` id, with any date they differ on.
+    ``amendments`` is ``amendment_report``; the caller stops if anything is ``unaccounted``.
+    ``decided`` is a person's reading of some amendments (inforce.graph.amendment_list).
     """
     snap.stubs = []
-    result = extract(snap, rows)
+    result = extract(snap, rows, decided)
     carried, refreshed = refresh(carried_over(previous), result.edges, snap)
     keep = {e.edge_id for e in carried}
     verifier = Verifier(snap)
@@ -196,6 +239,7 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
         "notice_13170": result.notice,
         "failed": failed,
         "unresolved": result.unresolved,
+        "amendments": amendment_report(result.amendments, snap.docs, edges, result.unresolved),
         "carried": len(carried),
         "carried_unresolved": lost,
         "inferred_unverified": unbacked,

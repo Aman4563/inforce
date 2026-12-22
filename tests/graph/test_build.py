@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import shutil
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -307,3 +308,27 @@ def test_graph_build_writes_nothing_if_the_two_ids_of_a_page_disagree(tmp_path, 
         assert f"rbi:md:{n} and rbi:nt:{n} have one page number and their statuses differ on {day}" \
             in result.stderr
     assert "rbi:md:3" not in result.stderr
+
+
+def test_graph_build_stops_at_an_amendment_nothing_accounts_for(tmp_path, monkeypatch):
+    module = sys.modules["inforce.graph.extract"]  # the package has a function of that name
+    monkeypatch.setattr(module._DocPass, "amends", lambda self: None)
+    ws = workspace(tmp_path)
+    result = run(ws)
+    assert result.exit_code == 1
+    report = json.loads(result.stdout)
+    assert report["written"] is False
+    assert report["amendments"]["unaccounted"] == ["rbi:nt:13755"]
+    assert "rbi:nt:13755 looks like an amendment and has neither" in result.stderr
+    assert not (Path(ws["snapshot"]) / "edges.jsonl").exists()
+
+
+def test_graph_build_stops_at_a_decision_it_cannot_read(tmp_path):
+    ws = workspace(tmp_path)
+    path = tmp_path / "amendments.md"
+    path.write_text("- [x] rbi:nt:13755 changes something\n")
+    args = ["graph", "build", "--snapshot", ws["snapshot"], "--lock", ws["lock"],
+            "--raw-dir", ws["raw"], "--amendments", str(path)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 1 and "amendments.md:1" in result.stderr
+    assert not (Path(ws["snapshot"]) / "edges.jsonl").exists()

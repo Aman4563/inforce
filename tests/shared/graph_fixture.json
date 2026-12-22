@@ -422,7 +422,7 @@
         "doc_id": "rbi:nt:13755",
         "quote": "(1) Para 26 shall be substituted by the following, namely:"
       },
-      "extractor": "amends_para",
+      "extractor": "amends_title",
       "observed": "2026-11-23",
       "provenance": "explicit",
       "review": "none",
@@ -473,7 +473,7 @@
         "doc_id": "rbi:nt:13755",
         "quote": "(3) Paragraph 27A shall be inserted as below"
       },
-      "extractor": "amends_para",
+      "extractor": "amends_title",
       "observed": "2026-11-23",
       "provenance": "explicit",
       "review": "none",
@@ -558,7 +558,7 @@
         "doc_id": "rbi:nt:13755",
         "quote": "(2) Para 27 shall be substituted by the following, namely:"
       },
-      "extractor": "amends_para",
+      "extractor": "amends_title",
       "observed": "2026-11-23",
       "provenance": "explicit",
       "review": "none",

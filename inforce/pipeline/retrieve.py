@@ -38,8 +38,9 @@
 
    - ``amended_by``: for each amendment in effect on ``q.as_of`` of a paragraph in the hit that
      the held wording does not have yet, the passage where the amendment says so. The amended
-     text itself may be in the next passage. An amendment that names no paragraph we could
-     match is an edge to the whole document, and is not attached;
+     text itself may be in the next passage. An amendment whose paragraphs we could not tell is
+     an edge to the whole document. It is not attached to a passage: every hit of the document
+     carries it in ``Hit.amendments``, before its date too;
    - ``replaced_by``: for a hit in ``superseded``, each document that replaced it and is in force
      on ``q.as_of``, with its best passage by keyword for the question;
    - ``refers_to``: the first reference made in the top hit of the in-force list, and in that of
@@ -61,13 +62,13 @@ late-interaction or fused score. So scores compare only within one of these grou
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal
 
 from inforce import models_lock
 from inforce.graph.changes import Effect, ParagraphChange, is_rule
-from inforce.graph.status import Graph, Status, StatusResult
+from inforce.graph.status import DocumentAmendment, Graph, Status, StatusResult
 from inforce.index.bm25 import bm25_search
 from inforce.index.dense import dense_search
 from inforce.index.passages import Variant
@@ -170,7 +171,8 @@ class Hit:
     """``chunk_id`` is None for a pinned document we hold no text of. ``status`` is the
     document's, or the passage's own if no rule in it holds any more. ``highlight`` is a slice
     of the chunk's own text. ``paragraphs`` names each paragraph with a change of its own, in
-    the order of the text; it is empty for most hits."""
+    the order of the text; it is empty for most hits. ``amendments`` warns of changes to the
+    document whose paragraphs are not known; every hit of the document has them."""
 
     doc_id: str
     chunk_id: str | None
@@ -179,6 +181,7 @@ class Hit:
     highlight: tuple[int, int] | None
     attached: list[Attachment] = field(default_factory=list)
     paragraphs: list[ParagraphStatus] = field(default_factory=list)
+    amendments: list[DocumentAmendment] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -187,6 +190,7 @@ class Hit:
             "highlight": list(self.highlight) if self.highlight is not None else None,
             "attached": [a.to_dict() for a in self.attached],
             "paragraphs": [p.to_dict() for p in self.paragraphs],
+            "amendments": [a.to_dict() for a in self.amendments],
         }
 
 
@@ -296,18 +300,12 @@ class _Search:
         return self._status[doc_id]
 
     def paragraph_status(self, para_id: str) -> StatusResult:
-        """The paragraph's own status if it no longer holds, else its document's. Unknown if the
-        amendment that ended it has itself ended since: nothing says that the rule came back."""
-        of_doc = self.status(self.graph.doc_of(para_id))
-        ended = [c for c in self.graph.paragraph_changes.get(para_id, ()) if self.ends(c)]
-        if not ended:
-            return of_doc
-        own = self.status(ended[0].named)
-        if of_doc.status != "in_force" or not all(self.unclear(c) for c in ended):
-            return own
-        note = (f"the amendment that ended it was withdrawn or replaced from "
-                f"{ended[-1].by_ended.isoformat()}; what applies since is not known")
-        return replace(own, status="unknown", since=None, notes=[*own.notes, note])
+        """The paragraph's own status if it no longer holds, else its document's. The first is
+        unknown if the amendment that ended it has itself ended since (``Graph.status_on``)."""
+        for c in self.graph.paragraph_changes.get(para_id, ()):
+            if self.ends(c):
+                return self.status(c.named)
+        return self.status(self.graph.doc_of(para_id))
 
     def passage_status(self, doc_id: str, at: int | None) -> StatusResult:
         if at in self.gone:
@@ -427,7 +425,7 @@ class _Search:
                              self.dead_text(item.at))
         return Hit(item.doc_id, self.chunk_id(item.at), item.score,
                    self.passage_status(item.doc_id, item.at), span, attached,
-                   self.paragraphs(item.at))
+                   self.paragraphs(item.at), self.graph.document_amendments(item.doc_id, self.q.as_of))
 
     def dead_text(self, at: int) -> list[tuple[int, int]]:
         """Where a passage that still holds has paragraphs that do not, and headings with no

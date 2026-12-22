@@ -12,7 +12,8 @@ from the edge's evidence, the amendment's own clause:
 
 A rule goes on after its numbered paragraph. So a change that takes the whole of it also takes
 what follows, such as an Explanation, a sub-paragraph or a table row, up to the next heading,
-section or paragraph with a number of its own. RBI prints a paragraph or title it inserted as
+section or paragraph with a number of its own. A heading numbered "(1)" is inside the rule, and
+a clause that keeps the notes ("Paragraphs 45 to 49 (except Notes)") stops at them. RBI prints a paragraph or title it inserted as
 "7[16A. ...", which has no number in the parsed page, so text that begins like one ends the rule
 too, even if that is not certain. Headings, and the notes at the end of a page on its past
 changes ("1 Inserted with effect from ..."), are no part of any rule.
@@ -32,35 +33,26 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
+from inforce.graph.amend_clauses import Effect, leading_number, read_clause
 from inforce.models import Paragraph
 
 if TYPE_CHECKING:
     from inforce.graph.status import Graph
 
-Effect = Literal["replaced", "deleted", "amended"]
 
 _NUMBER = r"\d{1,3}[A-Z]?(?:\.\d{1,3}[A-Z]?)*"
-# The clause's own number, if any, then the paragraph, then only an ending known to set no limit.
-_CLAUSE = r"\s*(?:\(\w{1,5}\)|\w{1,5}[.)])?\s*"
-_NAMED = (rf"para(?:graph)?\s+(?P<number>{_NUMBER})"
-          r"(?:\s+of\s+the\s+(?:said\s+)?(?:Master\s+)?Directions?)?")
-_END = r"(?:\s*,?\s*namely)?[\s,.:;-]*"
-_DELETED = re.compile(
-    rf"{_CLAUSE}(?:the\s+)?{_NAMED},?\s+shall\s+(?:be|stand)\s+(?:deleted|omitted)\s*[.;]\s*",
-    re.IGNORECASE)
-_REPLACED = re.compile(
-    rf"{_CLAUSE}(?:(?:the\s+)?{_NAMED},?\s+shall\s+be\s+(?:substituted|replaced)\s+"
-    rf"(?:by\s+the\s+following|as\s+under|as\s+below){_END}"
-    rf"|for\s+{_NAMED.replace('number', 'for_number')},?\s+"
-    rf"the\s+following\s+shall\s+be\s+substituted{_END})",
-    re.IGNORECASE)
 # What an inserted paragraph or title begins with, after footnote marks, brackets and quotes.
 _ANEW = re.compile(
     r"\d|[A-Z]{1,2}\d*(?:\.\d+)*\s*[.):-](?:\s|$)|[A-Z]{1,2}\.?\d"
     r"|(?:Chapter|(?:Sub-?)?Section|Part|Annex(?:ure)?|Appendix|Schedule)\b|$")
 _OPENING = re.compile(r"(?:[\s\[\]\"'\u2018\u2019\u201c\u201d]|\d{1,3}(?=\[))+")
+_AMENDING = re.compile(r"\bamendment\b", re.IGNORECASE)
+_NOTES = re.compile(r"\s*Notes?\s*:", re.IGNORECASE)
+# "9[Mandatory compliance with Prudential Norms 4D. A residuary ...": a title, then its number
+_TITLED = re.compile(
+    r"[\s\[\]\"'\d]*[A-Z][^.;:]{3,90}?\s\d{1,3}[A-Z]{0,2}\.\s*(?:\(\d+\)\s*)?[A-Z]")
 _SUB_PARAGRAPH = re.compile(r"\(\w{1,5}\)")
 _NOTE = re.compile(
     r"\d{1,3}\s+(?:Inserted|Substituted|Deleted|Omitted|Added|Amended|Modified|Replaced)\b")
@@ -81,13 +73,8 @@ class ParagraphChange:
 
 def clause_effect(quote: str, number: str | None) -> Effect:
     """What the clause ``quote`` does to the paragraph numbered ``number``."""
-    effects: tuple[tuple[re.Pattern[str], Effect], ...] = (
-        (_DELETED, "deleted"), (_REPLACED, "replaced"))
-    for pattern, effect in effects:
-        m = pattern.fullmatch(quote)
-        if m and (number or "").upper() in {n.upper() for n in m.groupdict().values() if n}:
-            return effect
-    return "amended"
+    reading = read_clause(quote)
+    return (reading and number and reading.effect_on(number)) or "amended"
 
 
 def is_rule(p: Paragraph) -> bool:
@@ -100,7 +87,10 @@ def _begins_anew(p: Paragraph, first: Paragraph) -> bool:
     if p.kind == "table_row":
         return False
     if p.number:
-        return not p.number.startswith(f"{first.number}.") and re.match(r"[\dA-Z]", p.number) is not None
+        return (not p.number.startswith(f"{leading_number(first)}.")
+                and re.match(r"[\dA-Z]", p.number) is not None)
+    if _TITLED.match(p.text):
+        return True
     marks = {m.start: m.end for m in p.footnotes}
     at = 0
     while True:  # marks and brackets come in either order
@@ -114,14 +104,27 @@ def _begins_anew(p: Paragraph, first: Paragraph) -> bool:
     return _ANEW.match(p.text[at:].lstrip("(")) is not None
 
 
-def _whole_rule(paragraphs: list[Paragraph], at: int) -> list[Paragraph]:
-    """The paragraph at ``at`` and those that belong to it."""
+def _whole_rule(paragraphs: list[Paragraph], at: int, notes_stay: bool = False,
+                quoted: bool = False) -> list[Paragraph]:
+    """The paragraph at ``at`` and those that belong to it. ``notes_stay``: the clause keeps the
+    notes under it. ``quoted``: it is new text in an amendment, which ends where the quote does."""
     first = paragraphs[at]
     out = [first]
+    if quoted and first.text.count('"') % 2 and not first.text.startswith('"'):
+        return out
+    section = first.section
     for p in paragraphs[at + 1 :]:
-        if _begins_anew(p, first) or not is_rule(p) or (p.chapter, p.section) != (first.chapter, first.section):
+        if p.chapter != first.chapter or _begins_anew(p, first) or (
+                notes_stay and _NOTES.match(p.text)):
+            break
+        if p.kind == "heading" and _SUB_PARAGRAPH.match(p.text):
+            section = p.section  # "(1) Operational Aspects", inside the paragraph
+            continue
+        if not is_rule(p) or p.section != section:
             break
         out.append(p)
+        if quoted and p.text.count('"') % 2:
+            break
     return out
 
 
@@ -129,10 +132,14 @@ def paragraph_changes(graph: Graph) -> dict[str, list[ParagraphChange]]:
     """Every change of a held paragraph, by paragraph id, each list by date, then edge id."""
     out: dict[str, list[ParagraphChange]] = {}
     for named, edge, effective, ended in graph.amendments():
-        paragraphs = graph.docs[graph.doc_of(named)].paragraphs
+        doc = graph.docs[graph.doc_of(named)]
+        paragraphs = doc.paragraphs
         at = next(i for i, p in enumerate(paragraphs) if p.para_id == named)
-        effect = clause_effect(edge.evidence.quote, paragraphs[at].number)
-        for p in _whole_rule(paragraphs, at):
+        quote = edge.evidence.quote
+        effect = clause_effect(quote, leading_number(paragraphs[at]))
+        reading = read_clause(quote)
+        notes_stay = reading is not None and reading.notes_stay
+        for p in _whole_rule(paragraphs, at, notes_stay, _AMENDING.search(doc.title) is not None):
             out.setdefault(p.para_id, []).append(ParagraphChange(
                 p.para_id, named, effect, graph.doc_of(edge.src), effective, edge.edge_id,
                 ended))

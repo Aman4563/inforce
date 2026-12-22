@@ -171,6 +171,22 @@ def in_effect(doc: Doc) -> date:
     return doc.effective or doc.issued
 
 
+_AMENDED_UPTO = re.compile(rf"\(\s*as\s+amended\s+up\s?to\s+({DATE})\s*\)", re.IGNORECASE)
+
+
+def wording_date(doc: Doc) -> date:
+    """The date up to which the held wording has the amendments, as RBI states it: the title's
+    "(Updated as on ...)", else the issue date, or an "(AS AMENDED UPTO October 1, 2002)" line
+    at the top of an older page. An amendment in effect by then is taken to be in the wording;
+    RBI's date is trusted for it."""
+    dates = [doc.version_date]
+    for p in doc.paragraphs[:6]:
+        m = _AMENDED_UPTO.fullmatch(p.text.strip())
+        if m is not None:
+            dates.append(parse_date(m[1]))
+    return max(dates)
+
+
 def full_effect(doc: Doc) -> date:
     """The date from which ``doc`` binds everyone it addresses: ``in_effect``, or a later one
     it gives for some of them, or for compliance. A repeal in it is unsettled until then."""

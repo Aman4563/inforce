@@ -47,7 +47,7 @@ from graph_fixtures import (
 from inforce.graph.edges import edge_id
 from inforce.graph.status import Graph
 from inforce.graph.stubs import wd_stub_id
-from inforce.models import Doc, Edge, Paragraph, Stub
+from inforce.models import Doc, Edge, Evidence, Paragraph, Stub
 from inforce.store import Snapshot
 
 SHARED = ROOT / "tests" / "shared"
@@ -70,7 +70,8 @@ CASES_DESCRIPTION = (
     "must pass every case. Load graph_fixture.json; add the case's 'extra_stubs' to its "
     "stubs, and its 'extra_edges' to its edges (an extra edge replaces the edge with its "
     "edge_id); then status_on(node, on, audience) must equal 'expected' without "
-    "'successors', and successors(node, on) must equal 'expected.successors'. "
+    "'successors' and 'amendments', successors(node, on) must equal 'expected.successors', and "
+    "document_amendments(<the node's document>, on) must equal 'expected.amendments'. "
     "NODES: a held document's id names it, and it wins over a stub with the same id; a stub "
     "names a held document that is one of its aliases or carries one of its ref keys, else "
     "itself; an alias that is not also an id names what its stub names; 'rbi:ref:<key>' names a held document "
@@ -127,7 +128,12 @@ CASES_DESCRIPTION = (
     "shown on <day>'. (6) Else 'in_force'. A paragraph takes its "
     "document's start and edges, plus the edges that target it; an AMENDS edge into it "
     "dated after the document's version_date supersedes it from its date, and one dated on "
-    "or before is ignored (the held wording has it). If 'on' is before a held document's "
+    "or before is ignored (the held wording has it). So is one whose source document ENDED "
+    "before the edge's date; a document ends on the 'since' of its status on the last day of "
+    "all, if that is repealed, withdrawn or superseded. If in step 2 every edge dated on or "
+    "before 'on' is an AMENDS edge whose source ended on or before 'on', the status is "
+    "'unknown', 'since' null and 'by' all of them, with the note 'the amendment that ended it "
+    "was withdrawn or replaced from <the latest such date>; what applies since is not known'. If 'on' is before a held document's "
     "version_date and the status is not 'not_yet_effective', add the note 'wording as "
     "updated on <version_date>; wording in force on <on> not held'. Notes keep this order: "
     "audience notes, date notes, the wording note. "
@@ -141,6 +147,11 @@ CASES_DESCRIPTION = (
     "paragraph also the AMENDS edges that supersede it), with no audience, dated on or "
     "before 'on', whose source document is 'in_force' on 'on'. A node whose 'dates_differ' is "
     "true has none. "
+    "AMENDMENTS warn that a document changes in paragraphs we could not identify: its "
+    "qualifying AMENDS edges with no audience, dated after its version_date, whose source has "
+    "not ended before that date, and whose quote does more than add text or reword a heading "
+    "(inforce/graph/amend_clauses.py, only_adds), by date then edge_id. 'in_effect' is whether "
+    "the date is on or before 'on'; 'ended' is when the source ended, if on or before 'on'. "
     "EXTRAS: an extra edge with extractor 'owner_review' is what an owner's review of a "
     "repeal clause produces, over a real quote and verified: its src is the clause "
     "paragraph and its quote the clause sentence. An edge's evidence may also carry "
@@ -202,7 +213,7 @@ def graph_from_fixture(graph: dict[str, Any], case: dict[str, Any]) -> Graph:
 
 
 def _expected(status: str, since: date | None = None, by=(), pending=(), possible=(),
-              notes=(), successors=()) -> dict[str, Any]:
+              notes=(), successors=(), amendments=()) -> dict[str, Any]:
     return {
         "status": status,
         "since": since.isoformat() if since else None,
@@ -211,6 +222,7 @@ def _expected(status: str, since: date | None = None, by=(), pending=(), possibl
         "possible": list(possible),
         "notes": list(notes),
         "successors": list(successors),
+        "amendments": list(amendments),
     }
 
 
@@ -255,6 +267,21 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
     amend26_edge = next(e for e in snap.edges if e.edge_id == amend26)
 
     # constructed inputs, for rules no fixture page shows
+    gone_before = constructed_edge("WITHDRAWN_BY", notice, "rbi:nt:13755", date(2027, 2, 1))
+    gone_after = constructed_edge("WITHDRAWN_BY", notice, "rbi:nt:13755", date(2027, 9, 1))
+    unread = dataclasses.replace(
+        constructed_edge("AMENDS", "rbi:nt:13755", "rbi:md:12938", date(2027, 4, 1)),
+        evidence=Evidence("rbi:nt:13755", "constructed: Part D of the Chapter VI shall be deleted."))
+
+    def warned(in_effect: bool, ended: str | None = None) -> dict[str, Any]:
+        verb = "amended" if in_effect else "upcoming: to be amended"
+        note = f"{verb} by rbi:nt:13755 from 2027-04-01; paragraphs not identified"
+        if ended:
+            note += (f"; rbi:nt:13755 was withdrawn or replaced from {ended}, and what applies "
+                     "since is not known")
+        return {"by": "rbi:nt:13755", "effective": "2027-04-01", "in_effect": in_effect,
+                "edge_id": unread.edge_id, "ended": ended, "note": note}
+
     in_held_text = dataclasses.replace(amend26_edge, effective=date(2026, 7, 1))
     row_only = constructed_edge("REFERS_TO", "rbi:nt:13778", "rbi:md:1", None,
                                 observed=date(2026, 12, 4))
@@ -397,6 +424,27 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         _case("amended: an amendment already in the held wording is ignored", para26,
               d(2026, 12, 21), _expected("in_force", sec_start),
               extra_edges=[in_held_text], constructed=True),
+        _case("amended: an amendment withdrawn before its date is ignored", para26, d(2027, 4, 1),
+              _expected("in_force", sec_start), extra_edges=[gone_before], constructed=True),
+        _case("amended: the day before the amendment is withdrawn", para26, d(2027, 8, 31),
+              _expected("superseded", d(2027, 4, 1), by=[amend26],
+                        successors=["rbi:nt:13755"]),
+              extra_edges=[gone_after], constructed=True),
+        _case("amended: an amendment withdrawn after its date leaves it unknown", para26,
+              d(2027, 9, 1), _expected("unknown", by=[amend26], notes=[
+                  ("the amendment that ended it was withdrawn or replaced from 2027-09-01; what "
+                  "applies since is not known")]),
+              extra_edges=[gone_after], constructed=True),
+        _case("amended: paragraphs not identified, upcoming the day before", "rbi:md:12938",
+              d(2027, 3, 31), _expected("in_force", sec_start, amendments=[warned(False)]),
+              extra_edges=[unread], constructed=True),
+        _case("amended: paragraphs not identified, in effect", "rbi:md:12938", d(2027, 4, 1),
+              _expected("in_force", sec_start, amendments=[warned(True)]),
+              extra_edges=[unread], constructed=True),
+        _case("amended: paragraphs not identified, and the amendment withdrawn since",
+              "rbi:md:12938", d(2027, 9, 1),
+              _expected("in_force", sec_start, amendments=[warned(True, "2027-09-01")]),
+              extra_edges=[unread, gone_after], constructed=True),
         _case("psl: md12799 still replaces the 2020 Directions the day before it goes",
               psl, d(2025, 12, 31),
               _expected("superseded", d(2025, 4, 1), by=[sup_psl],
@@ -512,6 +560,8 @@ def render(record: bool = False) -> dict[Path, bytes]:
         on = date.fromisoformat(case["on"])
         got = g.status_on(case["node"], on, case["audience"]).to_dict()
         got["successors"] = g.successors(case["node"], on)
+        got["amendments"] = [
+            a.to_dict() for a in g.document_amendments(g.doc_of(case["node"]), on)]
         if got != case["expected"]:
             raise AssertionError(f"{case['name']}: got {got}, expected {case['expected']}")
     return {
