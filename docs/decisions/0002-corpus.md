@@ -120,6 +120,28 @@ The HTML page for `rbi:nt:12550` holds the title, the update dates and the openi
 - **H0:** neither is served. Repealed Directions are kept as stubs only, and the owner is told.
 - **Undecided:** either page was not selected, or its fetch failed. A failed request says nothing about whether the page is served.
 
+## Corpus size
+
+Measured on 2026-12-22 with `inforce parse` and `inforce stats` over the held pages, offline. 256 of the 266 pages parse. The other 10 are listed with the reason: the six title-only pages above, and four that have text but no header the parser can read (`rbi:nt:7`, `rbi:nt:231`, `rbi:nt:3619` and `rbi:nt:5084`). Those four cannot be quoted until it can.
+
+| Measure | 56 Directions (browser spike) | This corpus |
+|---|---|---|
+| Documents | 56 | 256 |
+| Words | not measured | 1,091,457 |
+| Chunks (at most 350 tokens) | 1,717, mean 315 tokens | 4,811, mean 305.6 tokens |
+| Chunk text | 2.58 MB, 0.68 MB gzip | 6.84 MB, 1.77 MB gzip |
+| `chunks.json` | 2.73 MB, 0.71 MB gzip | 7.26 MB, 1.83 MB gzip |
+| Dense index, int8 | 0.67 MB | 1.87 MB (estimate) |
+| 1-bit late-interaction index | 3.01 MB | 8.82 MB (estimate) |
+
+- MB is 1,000,000 bytes. The corpus is about 2.7 times the 56 Directions, because it also holds amendments and repealed Directions.
+- 23 paragraphs are over 350 tokens and are split. One chunk ends in a heading: it is the last chunk of the one document that ends that way.
+- Late interaction stays offline (`config/browser.json`), so the size of its index changes no decision.
+
+## Circulars withdrawn by notice 13170
+
+The notice of November 28, 2025 says it withdraws 9,445 circulars. RBI's Department of Regulation list, as fetched, has **9,449** rows dated on or before that day, 4 more than stated. They name 8,435 distinct circulars, because some have a row for each version. The reason for the 4 is not known. All 9,449 rows are treated as withdrawn by the notice.
+
 ## Known limit: a resumed run starts over
 
 A run that is interrupted and started again requests every page, including pages already saved by the interrupted run. The lock records a fetch date but not which run fetched a page, so skipping them safely needs a record of the run that does not exist yet. A skip based on the date alone would also skip the same-day second run that checks for changes.

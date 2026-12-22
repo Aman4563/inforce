@@ -1,0 +1,10 @@
+{
+  "claude": {
+    "model": "sonnet",
+    "cli_version": "2.1.354 (Claude Code)"
+  },
+  "ollama": {
+    "model": null,
+    "digest": null
+  }
+}

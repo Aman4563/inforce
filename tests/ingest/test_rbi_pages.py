@@ -9,10 +9,13 @@ from pathlib import Path
 import pytest
 from selectolax.lexbor import LexborHTMLParser
 
+from inforce.ingest import rbi_pages
 from inforce.ingest.rbi_pages import (
+    UnreadPage,
     effective_date,
     has_contact,
     paragraph_number,
+    parse_date,
     parse_page,
     parse_page_full,
 )
@@ -288,6 +291,13 @@ def test_effective_is_the_first_commencement_clause():
     assert effective_date(md13751) is None
     assert effective_date(n13755) == date(2027, 4, 1)
     assert effective_date(["no commencement clause"]) is None
+    # nt:12300, md:12616; and a scope sentence that is no commencement
+    assert effective_date(["(b) These Directions shall be effective from July 01, 2022."]
+                          ) == date(2022, 7, 1)
+    assert effective_date(["These Directions shall be applicable from April 01, 2024."]
+                          ) == date(2024, 4, 1)
+    assert effective_date(["These Directions shall be applicable to every NBFC.",
+                           "They shall come into force from July 1, 2026."]) == date(2026, 7, 1)
 
 
 def test_table_caption_is_kept():
@@ -663,8 +673,10 @@ def take(src: Source, i: int, piece: str, what: str) -> int:
 def assert_in_source(result, html: str) -> None:
     src = read_source(html)
     doc = result.doc
-    assert src.head and src.head[-1] == doc.title, src.head
-    assert all(HEAD.match(c) for c in src.head[:-1]), src.head
+    # page chrome, then the title, which may run across a <br> ("Residuary Non-Banking
+    # Companies (RNBCs)-<br>Minimum rate ...") and so be several segments
+    n = next((k for k, c in enumerate(src.head) if not HEAD.match(c)), len(src.head))
+    assert " ".join(src.head[n:]) == doc.title, src.head
     assert all(TAIL.match(c) for c in src.tail), src.tail[:5]
     rules = [r for r in result.dropped if r != "image"]
     counted = {r: 0 for r in rules}
@@ -690,6 +702,96 @@ def assert_in_source(result, html: str) -> None:
     assert marked + sum(d.images for d in result.drops) == src.images
 
 
+# header layouts: a date in bold with a contents table whose first row is a link target; bold
+# refs over a plain date; "May 11 , 2012"; a date on a line of its own; a "Notification No.
+# ... dated ..." line
+HEADER_TARGETS = {
+    "md10567": PageTarget("rbi:md:10567", MD_URL.format(id=10567), "md_current", ["nbfc"]),
+    **{f"n{i}": PageTarget(f"rbi:nt:{i}", NT_URL.format(id=i), "repealed_direction", [])
+       for i in (7203, 7205, 480, 882, 7392)},
+}
+UNREAD_TARGETS = {
+    f"n{i}": PageTarget(f"rbi:nt:{i}", NT_URL.format(id=i), "repealed_direction", [])
+    for i in (2671, 5084, 7)
+}
+
+
+def _header_of(name: str) -> tuple:
+    doc = parse_page(read(name), HEADER_TARGETS[name])
+    return doc.issued.isoformat(), doc.version_date.isoformat(), doc.refs
+
+
+def test_a_bold_right_aligned_date_is_the_issue_date():
+    # the title's "(Updated as on May 05, 2025)" is the version, not the issue date
+    refs = ["RBI/DNBR/2016-17/42", "Master Direction DNBR.PD.004/03.10.119/2016-17"]
+    assert _header_of("md10567") == ("2016-08-23", "2025-05-05", refs)
+
+
+def test_bold_ref_lines_are_refs_and_not_a_section():
+    refs = ["RBI/2011-12/555", "DNBS.PD. CC No. 272/03.10.01/2011-12"]
+    assert _header_of("n7203") == ("2012-05-11", "2012-05-11", refs)
+    doc = parse_page(read("n7203"), HEADER_TARGETS["n7203"])
+    assert not any("RBI/2011-12/555" in (p.section or "") for p in doc.paragraphs)
+
+
+def test_a_date_with_a_space_before_the_comma():
+    assert _header_of("n7205")[0] == "2012-05-11"
+    assert _header_of("n7205")[2][0] == "RBI/2011-12/556"
+
+
+def test_a_date_that_is_not_right_aligned():
+    assert _header_of("n480") == (
+        "2001-10-31", "2001-10-31", ["DNBS (PD) CC.No.17/02.01/2001-02"]
+    )
+    # the letterhead above the notification line is no ref
+    assert _header_of("n882") == (
+        "2002-10-01", "2002-10-01", ["Notification No.DNBS.159/CGM(CSM)-2002"]
+    )
+
+
+def test_a_date_in_the_body_never_dates_the_page():
+    # n480 without its date line: "on and from November 1, 2001" is not an issue date, and a
+    # date line far below the header (an enclosure's) is not either
+    html = read("n480")
+    bare = html.replace("<P>October 31, 2001</P>", "")
+    assert bare != html
+    with pytest.raises(UnreadPage) as exc:
+        parse_page(bare, HEADER_TARGETS["n480"])
+    assert exc.value.state == "unparsed"
+    far = bare.replace("nidhi companies.</P>", "nidhi companies.</P>" + "<P>x</P>" * 6
+                       + "<P>October 31, 2001</P>")
+    with pytest.raises(UnreadPage):
+        parse_page(far, HEADER_TARGETS["n480"])
+
+
+@pytest.mark.parametrize(("name", "state", "title", "reason"), [
+    ("n2671", "empty", "Submission of returns by MNBCs", "no text"),
+    ("n5084", "unparsed", "Master Circular", "one table"),
+    # its date stands in its title alone, and its body cites another notification's date
+    ("n7", "unparsed", "Notification No. DNBS. 130/CGM(VSNM)-98", "no issue date"),
+])
+def test_unread_pages_say_why(name, state, title, reason):
+    with pytest.raises(UnreadPage) as exc:
+        parse_page_full(read(name), UNREAD_TARGETS[name])
+    assert exc.value.state == state
+    assert exc.value.title.startswith(title)
+    assert reason in exc.value.reason
+
+
+def test_a_commencement_before_the_issue_date_is_the_reproduced_text_s():
+    # the Master Circular of July 2, 2012 reproduces the 2011 Directions, "with effect from
+    # December 2, 2011"
+    doc = parse_page(read("n7392"), HEADER_TARGETS["n7392"])
+    assert any("with effect from December 2, 2011" in p.text for p in doc.paragraphs)
+    assert (doc.issued.isoformat(), doc.effective) == ("2012-07-02", None)
+
+
+def test_a_contents_table_headed_by_a_link_target_is_dropped():
+    result = parse_page_full(read("md10567"), HEADER_TARGETS["md10567"])
+    assert result.dropped["contents"] == 32
+    assert any(p.text.startswith("(2) These directions") for p in result.doc.paragraphs)
+
+
 # md12958 (not a golden) holds the long paragraph the chunker tests split
 MD12958 = PageTarget("rbi:md:12958", MD_URL.format(id=12958), "md_current", ["nbfc"])
 # the graph fixtures: the mass-withdrawal notice, the SBR repeal clause, and md12616's
@@ -697,9 +799,13 @@ MD12958 = PageTarget("rbi:md:12958", MD_URL.format(id=12958), "md_current", ["nb
 N13170 = PageTarget("rbi:nt:13170", NT_URL.format(id=13170), "pinned", [])
 MD12965 = PageTarget("rbi:md:12965", MD_URL.format(id=12965), "md_current", ["nbfc"])
 MD12616 = PageTarget("rbi:md:12616", MD_URL.format(id=12616), "md_current", [])
+MD12156 = PageTarget("rbi:md:12156", MD_URL.format(id=12156), "md_current", ["payments"])
+MD13752 = PageTarget("rbi:md:13752", MD_URL.format(id=13752), "md_current", ["payments"])
+N12300 = PageTarget("rbi:nt:12300", NT_URL.format(id=12300), "repealed_direction", ["nbfc"])
 SOURCE_TARGETS = {
     **TARGETS, "md13590": MD13590, "md12958": MD12958, "n13170": N13170, "md12965": MD12965,
-    "md12616": MD12616,
+    "md12616": MD12616, "md12156": MD12156, "md13752": MD13752, "n12300": N12300,
+    **HEADER_TARGETS,
 }
 
 
@@ -833,9 +939,43 @@ def test_paragraphs_in_source_raw():
     pages = raw_pages()
     if not pages:
         pytest.skip("data/raw holds no document pages yet (the full fetch has not run)")
+    unread = {}
     for path in pages:
         kind, ident = path.stem.split("_")[1:3]
         url = (MD_URL if kind == "md" else NT_URL).format(id=ident)
         html = path.read_bytes().decode("utf-8")  # strict, as parse_and_write decodes
         target = PageTarget(f"rbi:{kind}:{ident}", url, "md_current", [])
-        assert_in_source(parse_page_full(html, target), html)
+        try:
+            result = parse_page_full(html, target)
+        except UnreadPage as exc:
+            unread[target.doc_id] = exc.state
+            continue
+        assert_in_source(result, html)
+    assert len(unread) < 0.05 * len(pages), unread
+
+
+@pytest.mark.raw
+def test_a_plain_right_aligned_date_still_dates_the_page_raw():
+    """Reading bold dates too must not move a date the page states in plain type."""
+    pages = raw_pages()
+    if not pages:
+        pytest.skip("data/raw holds no document pages yet (the full fetch has not run)")
+    checked = 0
+    for path in pages:
+        kind, ident = path.stem.split("_")[1:3]
+        target = PageTarget(f"rbi:{kind}:{ident}", "", "md_current", [])
+        html = path.read_bytes().decode("utf-8")
+        try:
+            doc = parse_page(html, target)
+        except UnreadPage:
+            continue
+        root = LexborHTMLParser(html).css_first("tr.tablecontent2 > td")
+        walker = rbi_pages._Walker()
+        walker.walk(root)
+        kept, _, _ = rbi_pages._drop(walker.blocks)
+        plain = next((b for b in kept if b.kind == "para" and not b.heading
+                      and b.align == "right" and rbi_pages._DATE_RE.match(b.text)), None)
+        if plain is not None:
+            checked += 1
+            assert parse_date(plain.text) == doc.issued, (target.doc_id, plain.text)
+    assert checked > 100

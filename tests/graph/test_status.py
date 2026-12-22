@@ -225,14 +225,18 @@ def test_same_day_repeal_outranks_withdrawal():
 # ------------------------------------------------------------------ explicit supersession (PSL)
 
 
+CITED_NOTE = "known only from a citation; RBI's page or list entry for it is not held"
+
+
 def test_psl():
     g = graph()
     sup = eid("SUPERSEDES", "rbi:md:12799", PSL_REF)
     assert edge("SUPERSEDES", "rbi:md:12799", PSL_REF).review == "none"
     for node in (PSL_REF, "rbi:md:11959"):  # the ref stub and the listing's page: one node
         assert g.resolve(node) == PSL_REF
+        # nothing held says it was still in force until then
         assert g.status_on(node, date(2025, 3, 31)) == result(
-            "in_force", date(2020, 9, 4), pending=[sup])
+            "unknown", pending=[sup], notes=[CITED_NOTE])
         assert g.status_on(node, date(2025, 4, 1)) == result(
             "superseded", date(2025, 4, 1), by=[sup])
         assert g.successors(node, date(2025, 3, 31)) == []
@@ -260,7 +264,7 @@ def test_rule_removed():
     g = graph()
     rep = eid("REPEALS", "rbi:nt:13778", "rbi:md:12765")
     assert g.status_on("rbi:md:12765", date(2026, 12, 3)) == result(
-        "in_force", date(2025, 1, 7), pending=[rep])
+        "unknown", pending=[rep], notes=[CITED_NOTE])
     assert g.status_on("rbi:md:12765", date(2026, 12, 4)) == result(
         "repealed", date(2026, 12, 4), by=[rep])
     assert g.successors("rbi:md:12765", date(2026, 12, 4)) == ["rbi:nt:13778"]
@@ -457,7 +461,7 @@ def test_shared_cases_cover_every_case_above():
         ("rbi:nt:12407", "2025-12-31", "in_force"),
         ("rbi:nt:12407", "2026-01-01", "withdrawn"),
         (DL, "2026-12-21", "withdrawn"),
-        (PSL_REF, "2025-03-31", "in_force"),
+        (PSL_REF, "2025-03-31", "unknown"),
         (PSL_REF, "2025-04-01", "superseded"),
         ("rbi:md:12951", "2026-01-15", "in_force"),
         (_rra_stub(), "2026-12-21", "unknown"),

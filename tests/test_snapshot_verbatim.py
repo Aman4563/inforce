@@ -74,8 +74,8 @@ def test_snapshot_verbatim_goldens(tmp_path, tok):
 def test_snapshot_verbatim(tok):
     if not (COMMITTED / "docs.jsonl").exists():
         pytest.skip(
-            "no committed corpus snapshot yet: data/snapshot/rbi is written by `inforce parse` "
-            "after the full corpus fetch, which waits for the owner's decision"
+            "no corpus snapshot is committed: `inforce parse` writes data/snapshot/rbi from the "
+            "held pages"
         )
     assert check_snapshot(COMMITTED, tok) > 0
 

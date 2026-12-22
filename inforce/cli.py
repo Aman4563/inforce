@@ -156,7 +156,9 @@ def parse(
 ) -> None:
     """Parse the held lens pages into the verbatim snapshot (no network).
 
-    Writes only sources with redistribute: true. Exit 1 if a listing is not held, a page
+    Writes only sources with redistribute: true. A page with a title and no text ("empty")
+    or with no issue date to read ("unparsed") is listed with the reason and kept as a graph
+    node, not a document. Exit 1 if a listing is not held, a page
     fails to parse or no lens page is held; exit 2 if the source is not redistributable.
     Nothing is written then.
     """
@@ -233,8 +235,9 @@ def graph_build(
     dst is a ref or link stub, and the DoR rows assigned to notice 13170 against its count.
 
     Edges that are inferred or reviewed are kept as they are. Exit 1, writing nothing, if
-    any explicit or withdrawn edge fails verification, or if the snapshot or a listing page
-    is missing.
+    any explicit or withdrawn edge fails verification, if the two ids of one RBI page
+    (rbi:md:N and rbi:nt:N) have unlike statuses on some date, or if the snapshot or a
+    listing page is missing.
     """
     import json
     from pathlib import Path
@@ -254,7 +257,8 @@ def graph_build(
         raise typer.Exit(1) from None
     snap.lists = lists
     result = build_graph(snap, rows, previous=snap.edges)
-    if not result.failed:
+    unlike = [x for x in result.report["page_pairs"] if x["disagree_on"]]
+    if not result.failed and not unlike:
         snap.edges = result.edges
         write_graph(snap, snapshot)
         result.report["written"] = True
@@ -264,4 +268,288 @@ def graph_build(
             f"stopped: {len(result.failed)} edges failed verification; nothing written",
             err=True,
         )
+    for x in unlike:
+        typer.echo(f"stopped: {x['md']} and {x['nt']} have one page number and their statuses "
+                   f"differ on {x['disagree_on']}; nothing written", err=True)
+    if result.failed or unlike:
         raise typer.Exit(1)
+    for e in result.report["inferred_unverified"]:
+        if e["review"] == "confirmed":
+            typer.echo(f"confirmed edge {e['edge_id']} no longer verifies and does not count: "
+                       f"{e['reasons'][0]}", err=True)
+
+
+edges_app = typer.Typer(
+    help="Owner work on the graph: inferred proposals, review, precision, hand edits.",
+    no_args_is_help=True,
+)
+app.add_typer(edges_app, name="edges")
+
+SNAPSHOT_OPT = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder.")
+DATE_OPT = typer.Option(
+    None, "--date", help="The day of the edit (YYYY-MM-DD); default today in Asia/Kolkata."
+)
+
+
+def _snapshot_or_exit(snapshot: str):
+    from pathlib import Path
+
+    from inforce.store import read_snapshot
+
+    if not (Path(snapshot) / "docs.jsonl").exists():
+        typer.echo(f"no snapshot at {snapshot}: run `inforce parse` first", err=True)
+        raise typer.Exit(1)
+    if not (Path(snapshot) / "edges.jsonl").exists():
+        typer.echo(f"no edges at {snapshot}: run `inforce graph build` first", err=True)
+        raise typer.Exit(1)
+    return read_snapshot(snapshot)
+
+
+def _day(value: str | None):
+    from datetime import date
+
+    from inforce.ingest.fetch import today_ist
+
+    if value is None:
+        return date.fromisoformat(today_ist())
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        typer.echo(f"--date {value!r} is not YYYY-MM-DD", err=True)
+        raise typer.Exit(1) from None
+
+
+def _refused(exc) -> None:
+    typer.echo("refused, nothing written:", err=True)
+    for reason in exc.reasons:
+        typer.echo(f"  - {reason}", err=True)
+    raise typer.Exit(1)
+
+
+def _write_edit(snapshot: str, edges, record) -> None:
+    import json
+
+    from inforce.graph.owner import append_log
+    from inforce.store import write_edges
+
+    write_edges(edges, snapshot)
+    append_log(snapshot, record)
+    typer.echo(json.dumps(record, sort_keys=True, ensure_ascii=False))
+
+
+@edges_app.command("add")
+def edges_add(
+    type: str = typer.Option(..., "--type", help="Edge type, such as SUPERSEDES."),
+    src: str = typer.Option(..., "--src", help="The acting node: a paragraph id for a clause."),
+    dst: str = typer.Option(..., "--dst", help="The affected node."),
+    quote: str = typer.Option(..., "--quote", help="Verbatim text from src's document."),
+    anchor: str = typer.Option(
+        None, "--anchor", help="A paragraph of src's document to point at, such as a chapter "
+        "heading. Not part of the quote."
+    ),
+    provenance: str = typer.Option(
+        "inferred", "--provenance", help="inferred (a link you draw) or explicit (the text "
+        "states it)."
+    ),
+    effective: str = typer.Option(
+        None, "--effective", help="YYYY-MM-DD; default src's document's effective date, else "
+        "its issue date."
+    ),
+    snapshot: str = SNAPSHOT_OPT,
+    on: str = DATE_OPT,
+) -> None:
+    """Write a hand-made edge, confirmed. It is verified first: exit 1, writing nothing, if
+    it does not verify or names a ref stub."""
+    from datetime import date
+
+    from inforce.graph.owner import EdgeRefused, add, owner_edge
+
+    if provenance not in ("inferred", "explicit"):
+        typer.echo("--provenance must be inferred or explicit", err=True)
+        raise typer.Exit(1)
+    snap = _snapshot_or_exit(snapshot)
+    day = _day(on)
+    try:
+        eff = date.fromisoformat(effective) if effective else None
+    except ValueError:
+        typer.echo(f"--effective {effective!r} is not YYYY-MM-DD", err=True)
+        raise typer.Exit(1) from None
+    try:
+        edge = owner_edge(snap, type=type, src=src, dst=dst, quote=quote, on=day,
+                          provenance=provenance, effective=eff, anchor=anchor)
+        edges, record = add(snap, edge, day)
+    except EdgeRefused as exc:
+        _refused(exc)
+    except ValueError as exc:  # an unknown edge type
+        typer.echo(f"refused, nothing written: {exc}", err=True)
+        raise typer.Exit(1) from None
+    _write_edit(snapshot, edges, record)
+
+
+@edges_app.command("drop")
+def edges_drop(
+    edge_id: str = typer.Argument(..., help="The edge to reject."),
+    snapshot: str = SNAPSHOT_OPT,
+    on: str = DATE_OPT,
+) -> None:
+    """Reject an edge: it stays in edges.jsonl as rejected, so no rebuild or proposal brings
+    it back, and it never changes a status. Exit 1 if there is no such edge."""
+    from inforce.graph.owner import EdgeRefused, drop
+
+    snap = _snapshot_or_exit(snapshot)
+    try:
+        edges, record = drop(snap, edge_id, _day(on))
+    except EdgeRefused as exc:
+        _refused(exc)
+    _write_edit(snapshot, edges, record)
+
+
+@edges_app.command("repoint")
+def edges_repoint(
+    edge_id: str = typer.Argument(..., help="The edge to move."),
+    dst: str = typer.Option(..., "--dst", help="The node it should point at."),
+    snapshot: str = SNAPSHOT_OPT,
+    on: str = DATE_OPT,
+) -> None:
+    """Point an edge at another dst: the old edge is rejected and a confirmed copy to the
+    new dst is written. The copy is verified first: exit 1, writing nothing, if it fails."""
+    from inforce.graph.owner import EdgeRefused, repoint
+
+    snap = _snapshot_or_exit(snapshot)
+    try:
+        edges, record = repoint(snap, edge_id, dst, _day(on))
+    except EdgeRefused as exc:
+        _refused(exc)
+    _write_edit(snapshot, edges, record)
+
+
+@edges_app.command("restore")
+def edges_restore(
+    edge_id: str = typer.Argument(..., help="The rejected edge to take back."),
+    snapshot: str = SNAPSHOT_OPT,
+    on: str = DATE_OPT,
+) -> None:
+    """Take back a rejection: the edge is confirmed and counts again. It is verified first:
+    exit 1, writing nothing, if it does not verify or was not rejected."""
+    from inforce.graph.owner import EdgeRefused, restore
+
+    snap = _snapshot_or_exit(snapshot)
+    try:
+        edges, record = restore(snap, edge_id, _day(on))
+    except EdgeRefused as exc:
+        _refused(exc)
+    _write_edit(snapshot, edges, record)
+
+
+@edges_app.command("propose")
+def edges_propose(
+    backend: str = typer.Option(..., "--backend", help="claude or ollama."),
+    snapshot: str = SNAPSHOT_OPT,
+    cache_dir: str = typer.Option("data/cache/llm", "--cache-dir", help="LLM answer cache."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Count the candidates and stop: no model call, no write."
+    ),
+    on: str = DATE_OPT,
+) -> None:
+    """Ask the model which withdrawn instruction each unnamed repeal clause carried
+    forward. Verified answers are written as proposed inferred SUPERSEDES edges, which show
+    as "possible" until reviewed; every answer goes to proposals.jsonl, and the pairs the
+    rule leaves out go to not_asked.jsonl with the reason."""
+    import json
+    from pathlib import Path
+
+    from inforce.graph.infer import (
+        merge_edges,
+        not_asked_counts,
+        pairings,
+        propose,
+        write_not_asked,
+        write_proposals,
+    )
+    from inforce.graph.status import Graph
+    from inforce.llm import LLMConfigError
+    from inforce.store import write_edges
+
+    if backend not in ("claude", "ollama"):
+        typer.echo("--backend must be claude or ollama", err=True)
+        raise typer.Exit(1)
+    snap = _snapshot_or_exit(snapshot)
+    day = _day(on)
+    cands, skipped = pairings(snap, Graph(snap))
+    if dry_run:
+        from inforce.llm import BATCH_SIZE
+
+        typer.echo(json.dumps({
+            "candidates": len(cands),
+            "clauses": len({c.clause_para for c in cands}),
+            "old_nodes": len({c.old for c in cands}),
+            "batches": -(-len(cands) // BATCH_SIZE),
+            "not_asked": not_asked_counts(skipped),
+        }, sort_keys=True))
+        return
+    try:
+        res = propose(cands, backend, snap=snap, cache_dir=Path(cache_dir),  # type: ignore[arg-type]
+                      run_date=day.isoformat())
+    except LLMConfigError as exc:
+        typer.echo(f"{exc}; nothing written", err=True)
+        raise typer.Exit(1) from None
+    for rec in res.records:
+        if rec["status"] == "refused":
+            typer.echo(f"refused {rec['new']} -> {rec['old']}: {rec['reasons'][0]}", err=True)
+    edges, merged = merge_edges(snap.edges, res.edges)
+    write_edges(edges, snapshot)
+    write_proposals(snapshot, res.records)
+    write_not_asked(snapshot, skipped)
+    typer.echo(json.dumps({**res.counts, **merged}, sort_keys=True))
+
+
+@edges_app.command("not-asked")
+def edges_not_asked(snapshot: str = SNAPSHOT_OPT) -> None:
+    """List what `propose` does not ask about, one JSON line per old document: the clauses it
+    was not paired with, by reason. No model call, no write. A document listed here is
+    withdrawn; whether a Direction carried it forward is simply not known."""
+    import json
+
+    from inforce.graph.infer import not_asked_counts, pairings
+    from inforce.graph.status import Graph
+
+    snap = _snapshot_or_exit(snapshot)
+    _, skipped = pairings(snap, Graph(snap))
+    for n in skipped:
+        typer.echo(json.dumps(n.to_dict(), sort_keys=True, ensure_ascii=False))
+    typer.echo(json.dumps(not_asked_counts(skipped), sort_keys=True), err=True)
+
+
+@edges_app.command("review")
+def edges_review(
+    sample_explicit: int = typer.Option(
+        0, "--sample-explicit", help="Then check this many asserted edges, drawn at random."
+    ),
+    seed: int = typer.Option(4563, "--seed", help="Seed for the sample."),
+    snapshot: str = SNAPSHOT_OPT,
+    on: str = DATE_OPT,
+) -> None:
+    """Confirm (y), reject (n) or skip (s) each proposed edge, and each rejected one whose
+    evidence has changed since; q quits. Every edge is verified before it is shown and again
+    before a y is written, and every decision is saved at once."""
+    import json
+    from dataclasses import asdict
+
+    from inforce.graph.review import review_session
+
+    _snapshot_or_exit(snapshot)
+    stats = review_session(snapshot, on=_day(on), sample_explicit=sample_explicit, seed=seed)
+    typer.echo(json.dumps(asdict(stats), sort_keys=True))
+
+
+@edges_app.command("report")
+def edges_report(snapshot: str = SNAPSHOT_OPT) -> None:
+    """Precision of the model's proposals as reviewed, and of the asserted-edge sample."""
+    import json
+
+    from inforce.graph.infer import read_proposals
+    from inforce.graph.review import precision_report, read_sample
+
+    snap = _snapshot_or_exit(snapshot)
+    report = precision_report(snap.edges, read_proposals(snapshot), read_sample(snapshot))
+    typer.echo(json.dumps(report, indent=2, sort_keys=True))

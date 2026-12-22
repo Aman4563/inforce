@@ -4,8 +4,8 @@ Measured: documents, paragraphs, words (whitespace-separated, over each Doc.text
 their tokens (the active embedder's tokenizer, no special tokens; ``tokens`` is the sum over
 chunks), and the chunk text in bytes, raw and gzip -9. Two text measures are given:
 
-- ``chunk_text_mb``: the UTF-8 bytes of the chunk texts (2,572,667 bytes for the spike's 1,717
-  research chunks); its gzip is over the texts joined by newlines;
+- ``chunk_text_mb``: the UTF-8 bytes of the chunk texts joined by blank lines, raw and gzipped
+  (2,576,099 bytes raw for the spike's 1,717 research chunks);
 - ``chunks_json_mb``: the spike's ``chunks.json`` layout (``id``, ``doc_id``, ``text``,
   ``tokens``): 2,734,799 bytes for the spike, and 706,208 gzip, the figure the browser spike's
   download cap counted.
@@ -13,7 +13,9 @@ chunks), and the chunk text in bytes, raw and gzip -9. Two text measures are giv
 The chunker's rules are re-checked on whatever is measured: ``split_paragraphs`` counts the
 paragraphs that span more than one chunk (only those over the limit, with their headings, should),
 and ``chunks_ending_in_heading`` the chunks whose last paragraph is a heading (only a document's
-last chunk, when the document ends with headings, may).
+last chunk, when the document ends with headings, may). ``blocks_over_limit`` (a paragraph with the
+headings that lead into it, over the limit on its own) and ``docs_ending_in_heading`` are what those
+two counts are compared with.
 
 Estimates, computed rather than measured, carry ``_estimate`` in their names:
 
@@ -35,7 +37,13 @@ from pathlib import Path
 from typing import Any
 
 from inforce import browser_config, models_lock
-from inforce.index.chunker import MAX_TOKENS, chunk_doc, embedder_role, load_tokenizer
+from inforce.index.chunker import (
+    MAX_TOKENS,
+    blocks_over_limit,
+    chunk_doc,
+    embedder_role,
+    load_tokenizer,
+)
 from inforce.store import SNAPSHOT_DIR, read_snapshot
 
 MB = 1_000_000
@@ -72,7 +80,7 @@ def corpus_stats(
 
     snap = read_snapshot(snapshot_dir)
     chunks = []
-    split = ending_in_heading = 0
+    split = ending_in_heading = over = docs_heading = 0
     for d in snap.docs:
         doc_chunks = chunk_doc(d, tok, max_tokens)
         kind = {p.para_id: p.kind for p in d.paragraphs}
@@ -82,8 +90,11 @@ def corpus_stats(
                 spans[pid] = spans.get(pid, 0) + 1
             ending_in_heading += kind[c.para_ids[-1]] == "heading"
         split += sum(1 for n in spans.values() if n > 1)
+        over += blocks_over_limit(d, tok, max_tokens)
+        docs_heading += bool(d.paragraphs) and d.paragraphs[-1].kind == "heading"
         chunks.extend(doc_chunks)
     texts = [c.text for c in chunks]
+    joined = "\n\n".join(texts).encode("utf-8")
     tokens = sum(c.tokens for c in chunks)
     chunks_json = json.dumps(
         [{"id": c.chunk_id, "doc_id": c.doc_id, "text": c.text, "tokens": c.tokens} for c in chunks],
@@ -107,8 +118,10 @@ def corpus_stats(
         "max_chunk_tokens": max((c.tokens for c in chunks), default=None),
         "split_paragraphs": split,
         "chunks_ending_in_heading": ending_in_heading,
-        "chunk_text_mb": _mb(sum(len(t.encode("utf-8")) for t in texts)),
-        "chunk_text_mb_gzip": _mb(_gzip("\n".join(texts).encode("utf-8"))),
+        "blocks_over_limit": over,
+        "docs_ending_in_heading": docs_heading,
+        "chunk_text_mb": _mb(len(joined)),
+        "chunk_text_mb_gzip": _mb(_gzip(joined)),
         "chunks_json_mb": _mb(len(chunks_json)),
         "chunks_json_mb_gzip": _mb(_gzip(chunks_json)),
         "dense_dim": dim,

@@ -4,6 +4,7 @@ import dataclasses
 import hashlib
 from datetime import date
 
+import pytest
 from graph_fixtures import (
     ALL,
     DEFERRAL_NOTE,
@@ -19,13 +20,15 @@ from graph_fixtures import (
     stub,
 )
 
+from inforce.graph.clauses import repeal_clauses, sentences
 from inforce.graph.edges import edge_id
-from inforce.graph.extract import extract, extract_explicit, repeal_clauses, sentences
-from inforce.graph.stubs import wd_stub_id
+from inforce.graph.extract import extract, extract_explicit
+from inforce.graph.repeal_lists import repeal_lists
+from inforce.graph.stubs import Nodes, wd_stub_id
 from inforce.graph.verify import verify
 from inforce.graph.withdrawal import DEFERRAL_DATE, WITHDRAWAL_DATE, WITHDRAWAL_NOTICE
 from inforce.ingest.rbi_listings import ListingRow
-from inforce.models import ListSnapshot, Paragraph
+from inforce.models import ListSnapshot, Paragraph, Stub
 from inforce.refs import canonical_ref
 from inforce.store import Snapshot
 
@@ -534,7 +537,7 @@ def test_supersede_naming_nothing_is_reported():
     # document, so there is no edge to make; the sentence is reported for review.
     md = parse("md12616")
     result = extract(Snapshot(docs=[md]), [])
-    assert by(result.edges, type="SUPERSEDES") == []
+    assert "para 1" not in " ".join(e.evidence.quote for e in by(result.edges, type="SUPERSEDES"))
     para4 = numbered(md, "4")
     assert {
         "kind": "supersedes", "doc_id": "rbi:md:12616", "para_id": para4.para_id,
@@ -632,9 +635,10 @@ def test_annex_label_ends_the_sentence():
 
 def test_passive_supersede_by_this_document_is_reported():
     # md12616 para 9: "Following guidelines and circulars issued in connection with BBPS have
-    # been superseded by these Directions:" and a table. This document is the superseder, but
-    # the sentence names nothing; it is reported, not turned into an edge.
+    # been superseded by these Directions:". This document is the superseder, but with no
+    # table after it the sentence names nothing; it is reported, not turned into an edge.
     md = parse("md12616")
+    md = dataclasses.replace(md, paragraphs=[p for p in md.paragraphs if p.kind != "table_row"])
     result = extract(Snapshot(docs=[md]), [])
     assert by(result.edges, type="SUPERSEDES") == []
     texts = [u["text"] for u in result.unresolved if u["kind"] == "supersedes"]
@@ -666,3 +670,119 @@ def test_footnote_date_reads_with_effect_from():
     assert footnote_date(two) == date(2026, 1, 1)  # not the first date
     assert footnote_date(DEFERRAL_NOTE) == DEFERRAL_DATE
     assert footnote_date("@-circulars issued up to March 31, 2025") is None
+
+
+# ------------------------------------------------------------------ REPEALS from a list of circulars
+
+
+def test_repeal_list_rows_become_repeals():
+    doc = parse("md13374")
+    snap = Snapshot(docs=[doc])
+    x = extract(snap, [])
+    intro = next(p for p in doc.paragraphs if "following circulars" in p.text)
+    rows = [p for p in doc.paragraphs if p.kind == "table_row"][1:]  # after the header
+    reps = by(x.edges, type="REPEALS")
+    assert len(reps) == 7  # rows 1-4 and 6-8; row 5 names no circular
+    assert {e.evidence.quote for e in reps} == {r.text for r in rows if r.number != "5."} - {
+        rows[4].text}
+    for e in reps:
+        assert e.src == "rbi:md:13374" and e.extractor == "repeals_list" and e.verified
+        assert e.evidence.anchor == intro.para_id
+        assert e.effective == date(2026, 4, 21) and e.observed == doc.version_date
+    # row 1 is named by its ref, inside a link to the notification page
+    first = next(e for e in reps if e.evidence.quote == rows[0].text)
+    assert first.dst == "rbi:ref:DPSS.CO.PD.NO.447/02.14.003/2019-20"
+    assert stub(snap, first.dst).aliases == ["rbi:nt:11668"]
+    assert stub(snap, first.dst).date == date(2019, 8, 21)
+    # row 4's ref has no year, so its link names it
+    assert any(e.dst == "rbi:nt:12051" for e in reps)
+    # row 5 is reported, the sentence that opens the list is not, and no row refers twice
+    assert [(u["kind"], u["para_id"]) for u in x.unresolved] == [("repeals_list", rows[4].para_id)]
+    assert not by(x.edges, type="REFERS_TO")
+
+
+def test_repeal_list_with_dotted_dates_and_links_in_another_column():
+    snap = Snapshot(docs=[parse("md13502")])
+    x = extract(snap, [])
+    reps = by(x.edges, type="REPEALS")
+    assert len(reps) == 5 and all(e.verified for e in reps)
+    # the press release in row 1 names no circular page or ref
+    assert [u["kind"] for u in x.unresolved] == ["repeals_list"]
+    assert "Press Release" in x.unresolved[0]["text"]
+    surrender = stub(snap, "rbi:ref:DPSS.CO.AD.NO.2627/02.27.005/2015-16")
+    assert surrender.date == date(2016, 5, 12)  # "12.05.2016", day first
+    assert surrender.aliases == ["rbi:nt:10396"]  # the row's one notification link
+
+
+def test_repeal_list_with_an_exception_is_reported_not_asserted():
+    doc = parse("md12896")
+    x = extract(Snapshot(docs=[doc]), [])
+    assert not by(x.edges, type="REPEALS")
+    (u,) = [u for u in x.unresolved if u["kind"] == "repeals_list_conditional"]
+    assert u["text"].startswith("The following circulars are hereby repealed except for")
+    (rl,) = repeal_lists(doc)
+    assert rl.kind == "lettered" and rl.conditional
+    assert [p.number for p in rl.items] == ["a", "b", "c"]  # para 20 ends the list
+
+
+def test_lettered_repeal_list_without_an_exception():
+    # Test double: md12896's sentence with its exception cut off, so the lettered items are
+    # a plain repeal list. The items are the page's own paragraphs.
+    doc = parse("md12896")
+    paras = [dataclasses.replace(p, text="19. The following circulars are hereby repealed:")
+             if p.number == "19" else p for p in doc.paragraphs]
+    snap = Snapshot(docs=[dataclasses.replace(doc, paragraphs=paras)])
+    reps = by(extract(snap, []).edges, type="REPEALS")
+    # A.P. (DIR Series) refs carry no year, so each item is named by its link
+    assert sorted(e.dst for e in reps) == ["rbi:nt:10037", "rbi:nt:6107", "rbi:nt:8030"]
+    assert all(e.verified and e.evidence.anchor == f"{doc.doc_id}/0008" for e in reps)
+
+
+def test_repeals_quote_must_be_a_row_of_a_repeal_list():
+    snap = Snapshot(docs=[parse("md13374"), parse("md12799")])
+    edges = extract_explicit(snap, [])
+    rep = next(e for e in by(edges, type="REPEALS") if e.dst.endswith("447/02.14.003/2019-20"))
+    assert verify(rep, snap).ok
+    other = next(e for e in by(edges, type="REPEALS") if e.dst != rep.dst)
+    moved = dataclasses.replace(rep, dst=other.dst)  # the row names another circular
+    assert verify(moved, snap).reasons == [f"the quote does not name dst {other.dst}"]
+    # a row of a consolidated-circulars table names its circular, but repeals nothing
+    con = by(edges, type="CONSOLIDATES")[0]
+    as_repeal = dataclasses.replace(con, type="REPEALS")
+    expected = ("the quote neither states a repeal nor is a row of a list of circulars "
+                "introduced as repealed")
+    assert verify(as_repeal, snap).reasons == [expected]
+
+
+@pytest.mark.parametrize(("listed", "cited"), [
+    # RBI's own spellings: the withdrawn list's, then a page's
+    ("DNBS.PD/CC.No.130/03.05.002/2008-09", "CC.No.130 /03.05.002 /2008-09"),
+    ("DNBS.(PD).CC.No.159/03.03.01/2009-10", "DNBS (PD) CC.No. 159/03.03.01/2009-10"),
+    ("DNBS.(RID).C.C.No.57/02.05.15/2005-06", "DNBS (RID) C.C. No. 57/02.05.15/2005-06"),
+    ("DOR (NBFC).CC.PD.No.109/22.10.106/2019-20", "DOR (NBFC).CC.PDNo.109/22.10.106/2019-20"),
+    ("DOR.STR.REC.51/21.04.048/2021-22", "Ref:DOR.STR.REC.51/21.04.048/2021-22"),
+])
+def test_another_spelling_of_a_ref_reaches_the_same_node(listed, cited):
+    stub = Stub("rbi:nt:1", "wd_dor", listed, "t", None, None, 1)
+    nodes = Nodes([], [stub])
+    assert nodes.ref([cited], None, None, None) == "rbi:nt:1"
+    assert list(nodes.stubs) == ["rbi:nt:1"]
+
+
+@pytest.mark.parametrize("cited", [
+    "DBOD.CC.No.130/03.05.002/2008-09",  # another department
+    "DNBS.PD.CC.No.131/03.05.002/2008-09",  # another serial
+    "DNBS.PD.CC.No.130/03.05.003/2008-09",  # another file
+    "DNBS.PD.CC.No.130/03.05.002/2009-10",  # another year
+])
+def test_a_different_ref_is_a_different_node(cited):
+    nodes = Nodes([], [Stub("rbi:nt:1", "wd_dor", "DNBS.PD/CC.No.130/03.05.002/2008-09", "t",
+                            None, None, 1)])
+    assert nodes.ref([cited], None, None, None).startswith("rbi:ref:")
+
+
+def test_a_spelling_that_fits_two_documents_picks_neither():
+    nodes = Nodes([], [
+        Stub("rbi:nt:1", "wd_dor", "DNBS.PD.CC.No.130/03.05.002/2008-09", "t", None, None, 1),
+        Stub("rbi:nt:2", "wd_dor", "DNBS.RID.CC.No.130/03.05.002/2008-09", "t", None, None, 2)])
+    assert nodes.ref(["CC.No.130/03.05.002/2008-09"], None, None, None).startswith("rbi:ref:")

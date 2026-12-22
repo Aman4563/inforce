@@ -112,6 +112,14 @@ def _blocks(paras: Sequence[Paragraph]) -> list[_Block]:
     return out
 
 
+def blocks_over_limit(doc: Doc, tok: Tokenizer, max_tokens: int = MAX_TOKENS) -> int:
+    """How many blocks of ``doc`` are over the limit on their own, and so have to be split."""
+    text = doc.text
+    return sum(
+        count_tokens(tok, text[b.start : b.end]) > max_tokens for b in _blocks(doc.paragraphs)
+    )
+
+
 def _number_end(text: str, block: _Block) -> int:
     """Offset the first piece of a split block must reach past: the end of its paragraph's
     number ("26" in "26. The ..."), or the paragraph's start. A block with no body: its start."""

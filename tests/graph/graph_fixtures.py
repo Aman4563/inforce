@@ -7,8 +7,9 @@ from datetime import date
 from functools import cache
 from pathlib import Path
 
+from inforce.graph.clauses import repeal_clauses
 from inforce.graph.edges import make_edge
-from inforce.graph.extract import extract_explicit, repeal_clauses
+from inforce.graph.extract import extract_explicit
 from inforce.graph.stubs import wd_stub_id
 from inforce.graph.verify import Verifier
 from inforce.ingest.rbi_listings import ListingRow, md_list_snapshot, withdrawn_snapshots
@@ -35,9 +36,36 @@ TARGETS = {
 }
 # Pages for single tests, not part of ALL: md12616's para 4 supersedes "the regulations cited
 # in para 1" without naming them, and its section 9 says circulars "have been superseded by
-# these Directions" without naming them in the sentence.
+# these Directions" over a table that names them.
 EXTRA = {
     "md12616": PageTarget("rbi:md:12616", MD_URL.format(id=12616), "md_current", []),
+    # "the following circulars ... stand repealed" and the list after it: a table naming
+    # each circular by ref inside a link, one row naming none (md13374); dd.mm.yyyy dates,
+    # links in the subject column and a press release (md13502); lettered paragraphs under
+    # a sentence that makes an exception (md12896)
+    "md13374": PageTarget("rbi:md:13374", MD_URL.format(id=13374), "md_current", ["payments"]),
+    "md13502": PageTarget("rbi:md:13502", MD_URL.format(id=13502), "md_current", ["payments"]),
+    "md12896": PageTarget("rbi:md:12896", MD_URL.format(id=12896), "md_current", ["payments"]),
+    # lists whose rows are scoped: "Paragraph 60 and Annex XVII of the Master Direction ..."
+    # under "The following circular/paragraph stands repealed" (n12620), and a subject
+    # "Para 5 and 6 of Prepaid Payment Instruments ..." between two whole circulars (md13761)
+    "n12620": PageTarget("rbi:nt:12620", NT_URL.format(id=12620), "amendment", ["nbfc"]),
+    "md13761": PageTarget("rbi:md:13761", MD_URL.format(id=13761), "md_current", ["payments"]),
+    # a list that names one notification of a page holding several
+    "md10563": PageTarget("rbi:md:10563", MD_URL.format(id=10563), "md_current", ["nbfc"]),
+    "n224": PageTarget("rbi:nt:224", NT_URL.format(id=224), "repealed_direction", ["nbfc"]),
+    # repeal lists in an annex, or under "the list of circulars ... that are repealed"
+    "md12898": PageTarget("rbi:md:12898", MD_URL.format(id=12898), "md_current", ["payments"]),
+    "md13751": PageTarget("rbi:md:13751", MD_URL.format(id=13751), "md_current", ["payments"]),
+    "n12848": PageTarget("rbi:nt:12848", NT_URL.format(id=12848), "repealed_direction", ["nbfc"]),
+    "md12896_annex": PageTarget("rbi:md:12896", MD_URL.format(id=12896), "md_current",
+                                ["payments"]),
+    # Annex-1's Table 1, consolidated, and Table 2, "partially consolidated (to the extent ...)"
+    "md12156": PageTarget("rbi:md:12156", MD_URL.format(id=12156), "md_current", ["payments"]),
+    # "stand subsumed in these Directions and repealed"
+    "md13752": PageTarget("rbi:md:13752", MD_URL.format(id=13752), "md_current", ["payments"]),
+    # an updated page whose repeal section is marked as amended; n12620 is the amendment
+    "n12300": PageTarget("rbi:nt:12300", NT_URL.format(id=12300), "repealed_direction", ["nbfc"]),
 }
 ALL = tuple(TARGETS)
 
@@ -118,24 +146,27 @@ DL, SBR = "rbi:nt:12848", "rbi:nt:12550"  # Digital Lending (row 44), Scale Base
 def carried_forward(snap: Snapshot, review: str, which: str = "dl") -> Edge:
     """The inferred SUPERSEDES edge an owner proposes, and may confirm, for a withdrawn
     Direction whose content now lives in a consolidated one. ``snap`` must hold md12957 and
-    md12965. The src is a paragraph of the successor, ``effective`` the successor's effective
-    or issue date, ``observed`` the review date, and ``verified`` is the verifier's.
+    md12965. The src is the successor's repeal clause paragraph and the quote the clause
+    sentence, as ``repeal_clauses`` finds it; ``effective`` is the successor's effective or
+    issue date, ``observed`` the review date, and ``verified`` is the verifier's.
 
-    - ``"dl"``: Digital Lending, now "Chapter III - Digital Lending" of md12957;
+    - ``"dl"``: Digital Lending, repealed "relating to credit facilities" by md12957
+      para 112; its content is now "Chapter III - Digital Lending" of md12957, the
+      edge's ``anchor``;
     - ``"sbr"``: Scale Based Regulation, repealed "relating to" its subject by md12965
-      para 69, the clause quoted as ``repeal_clauses`` finds it.
+      para 69.
     """
+    doc_id, dst = ("rbi:md:12957", DL) if which == "dl" else ("rbi:md:12965", SBR)
+    doc = snap.doc(doc_id)
+    clause = next(c for c in repeal_clauses(snap) if c.doc_id == doc_id)
+    anchor = None
     if which == "dl":
-        doc = snap.doc("rbi:md:12957")
-        src = next(p for p in doc.paragraphs if p.text == "Chapter III - Digital Lending")
-        dst, quote = DL, src.text
-    else:
-        doc = snap.doc("rbi:md:12965")
-        clause = next(c for c in repeal_clauses(snap) if c.doc_id == doc.doc_id)
-        src, dst, quote = snap.para(clause.para_id), SBR, clause.quote
+        anchor = next(p.para_id for p in doc.paragraphs
+                      if p.text == "Chapter III - Digital Lending")
     e = make_edge(
-        "SUPERSEDES", src.para_id, dst, effective=doc.effective or doc.issued,
-        observed=REVIEWED_ON, provenance="inferred", evidence=Evidence(doc.doc_id, quote),
+        "SUPERSEDES", clause.para_id, dst, effective=doc.effective or doc.issued,
+        observed=REVIEWED_ON, provenance="inferred",
+        evidence=Evidence(doc_id, clause.quote, anchor=anchor),
         extractor="owner_review", review=review,  # type: ignore[arg-type]
     )
     return dataclasses.replace(e, verified=Verifier(snap).verify(e).ok)

@@ -30,6 +30,7 @@ def make_edge(
     audience: str | None = None,
     verified: bool = False,
     review: Review = "none",
+    deemed_until: date | None = None,
 ) -> Edge:
     if type not in EDGE_TYPES:
         raise ValueError(f"unknown edge type {type!r}")
@@ -46,4 +47,5 @@ def make_edge(
         extractor=extractor,
         verified=verified,
         review=review,
+        deemed_until=deemed_until,
     )

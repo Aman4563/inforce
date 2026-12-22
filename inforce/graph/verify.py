@@ -31,17 +31,81 @@
        date), or None if the page is not held;
      - otherwise the list itself, which gives no date: ``effective`` is None;
 3. ``effective``, if set, is not before ``dst``'s issue date (a paragraph's is its
-   document's; a stub's is its date, when known).
+   document's; a stub's is its date, when known; an updated version's date is not one). A
+   repeal or supersession also cannot take effect before the Directions that state it, nor
+   before the amendment that added it;
+4. the quote supports the claim, not merely exists:
+   - a document quote starts and ends on word boundaries ("igital lending" is refused);
+   - an AMENDS edge into a paragraph quotes a sentence that names that paragraph's number;
+   - a list backs only what it states: a withdrawn list WITHDRAWN_BY, the Master
+     Directions listing SUPERSEDES;
+   - a WITHDRAWN_BY or REPEALS edge from notice 13170 quotes its withdrawal sentence
+     (``NOTICE_SENTENCE``), not another of its paragraphs, and a REPEALS edge from it names
+     a circular the notice lists: a Department of Regulation row dated on or before it;
+   - every other quote, except a REFERS_TO edge's, names ``dst`` and says how the two are
+     related:
+     - REPEALS, RESCINDS_FOR: ``dst`` is named (by a ref or a link inside the quote) as what
+       is repealed, so not after "stand repealed", and the quote states a repeal or is a row
+       of a list of circulars introduced as repealed (inforce.graph.repeal_lists);
+     - MAY_REPEAL: as REPEALS, but the repeal makes an exception, or its Directions bind some
+       only from a later date, which a REPEALS edge may not precede;
+     - WITHDRAWN_BY: it names ``dst`` and says something is withdrawn;
+     - SUPERSEDES: it names ``dst`` after "supersede" or "in supersession of", or before "is
+       superseded by these ...", or is a row of the table under "the following ... have been
+       superseded by these Directions";
+     - CONSOLIDATES: it is a row naming ``dst`` in a "List of Circulars Consolidated", or
+       names it and says it is consolidated, and not only "partially" or "to the extent";
+     - AMENDS into a document: it says something is amended, substituted, inserted or
+       deleted, and names ``dst`` unless that is the document ``src`` amends (a document
+       titled an amendment may just name it: "Please refer to ...");
+   - a repeal, withdrawal or supersession must be of the whole document, for everyone: a row
+     or sentence scoped to a paragraph, annex, chapter or the like, or one that makes an
+     exception, backs none of them, even if the quote leaves the scope out;
+   - an inferred edge carries content forward from a repeal clause: it is SUPERSEDES, its
+     ``src`` is the paragraph of one of ``clauses.repeal_clauses``, its quote lies in that
+     clause and includes the clause's subject and its verb, and its ``effective`` is that
+     document's effective date, else its issue date.
+
+   ``Evidence.matched_by`` must be set exactly when a document's edge ends at a list row that
+   shows no number.
+
+   ``Evidence.anchor`` is a pointer for the UI and is never read here.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from inforce.graph.clauses import (
+    PARTLY,
+    SUPERSEDE,
+    SUPERSEDED_BY_THIS,
+    RepealClause,
+    amendments_of,
+    consolidated_lists,
+    deemed_in_force,
+    doc_clauses,
+    full_effect,
+    in_effect,
+    repeal_object,
+    row_refs,
+    sentences,
+)
+from inforce.graph.repeal_lists import (
+    RepealList,
+    bundle_scope,
+    partial_scope,
+    repeal_exception,
+    repeal_lists,
+    superseded_lists,
+)
+from inforce.graph.stubs import MATCHED_BY, doc_ref_keys, ref_keys
 from inforce.graph.withdrawal import (
     DEFERRED_MARK,
     DOR_LIST,
+    NOTICE_SENTENCE,
     WITHDRAWAL_DATE,
     WITHDRAWAL_NOTICE,
     footnote_date,
@@ -49,9 +113,14 @@ from inforce.graph.withdrawal import (
 )
 from inforce.ingest.rbi_listings import normalize_ws
 from inforce.models import Doc, Edge, ListSnapshot, Paragraph, Stub
+from inforce.refs import canonical_ref
 from inforce.textnorm import find_normalized, normalize
 
 SEP = " | "
+MD_LISTING = "rbi:list:md"
+_REF = "rbi:ref:"
+
+Span = tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -90,8 +159,13 @@ class Verifier:
         self._rows: dict[str, dict[str, list[int]]] = {}
         self._titles: dict[str, set[str]] | None = None
         self._notice_nodes_cache: tuple[set[str], set[str]] | None = None
-        # (paragraph, quote) -> found; the notice's sentence backs thousands of edges
-        self._found: dict[tuple[str, str], bool] = {}
+        # (paragraph, quote) -> spans; the notice's sentence backs thousands of edges
+        self._spans: dict[tuple[str, str], list[Span]] = {}
+        self._refs: dict[str, set[str]] | None = None
+        self._repeal_items: dict[str, dict[str, RepealList]] = {}
+        self._superseded_items: dict[str, dict[str, RepealList]] = {}
+        self._consolidated: dict[tuple[str, bool], set[str]] = {}
+        self._clauses: dict[str, list[RepealClause]] = {}
 
     # ---- nodes
 
@@ -113,7 +187,8 @@ class Verifier:
         if node_id in self.docs:
             return self.docs[node_id].issued
         if node_id in self.stubs:
-            return self.stubs[node_id].date
+            stub = self.stubs[node_id]
+            return None if stub.updated else stub.date  # an updated version's date is later
         return None
 
     # ---- the checks
@@ -128,16 +203,23 @@ class Verifier:
         ev = edge.evidence
         if ev.doc_id in self.lists:
             reasons.extend(self._list_quote(edge, self.lists[ev.doc_id], src, dst))
+            reasons.extend(_list_backs(edge.type, ev.doc_id))
         elif ev.doc_id in self.docs:
             if src is not None and self.doc_of(src) != ev.doc_id:
                 reasons.append(f"evidence {ev.doc_id} is not the text of src {edge.src}")
             para = self.paras.get(src) if src is not None else None
-            reasons.extend(self._doc_quote(ev.quote, self.docs[ev.doc_id], para))
+            found, why = self._doc_quote(ev.quote, self.docs[ev.doc_id], para)
+            reasons.extend(why)
             if (edge.type == "WITHDRAWN_BY" and src is not None and dst is not None
                     and src == self.node(WITHDRAWAL_NOTICE)):
                 reasons.extend(self._withdrawn_by_notice(edge, dst))
+            if found and src is not None and dst is not None:
+                reasons.extend(self._doc_support(edge, src, dst, found))
         else:
             reasons.append(f"evidence {ev.doc_id} is not a held document or list")
+        if edge.provenance == "inferred":
+            reasons.extend(self._inferred(edge, src))
+        reasons.extend(self._match(edge))
         if edge.effective is not None and dst is not None:
             issued = self.issued(dst)
             if issued is not None and edge.effective < issued:
@@ -146,35 +228,364 @@ class Verifier:
                 )
         return VerifyResult(not reasons, reasons)
 
+    def match_method(self, edge: Edge) -> str | None:
+        """What the ``matched_by`` of ``edge``'s evidence must be. A document names circulars
+        by number, so if ``dst`` is a list row with none that has a number for an alias, the
+        match was made by date and subject; any other edge needs None."""
+        stub = self.stubs.get(self.node(edge.dst) or "")
+        if (edge.provenance == "explicit" and edge.evidence.doc_id in self.docs
+                and stub is not None and stub.source.startswith("wd_") and stub.ref is None
+                and stub.page_id is None and stub.aliases):
+            return MATCHED_BY
+        return None
+
+    def _match(self, edge: Edge) -> list[str]:
+        needed = self.match_method(edge)
+        if edge.evidence.matched_by == needed:
+            return []
+        if needed is None:
+            return [(f"evidence says matched_by {edge.evidence.matched_by!r}, but dst "
+                     f"{edge.dst} is not a list row matched to a number")]
+        return [(f"dst {edge.dst} is a list row with no number: evidence must say matched_by "
+                 f"{needed!r}")]
+
     def _normalised(self, doc: Doc) -> list[str]:
         out = self._norm.get(doc.doc_id)
         if out is None:
             out = self._norm[doc.doc_id] = [normalize(p.text) for p in doc.paragraphs]
         return out
 
-    def _doc_quote(self, quote: str, doc: Doc, only: Paragraph | None = None) -> list[str]:
-        """The quote must be inside one paragraph of ``doc``; inside ``only``, if given."""
+    def _doc_quote(self, quote: str, doc: Doc, only: Paragraph | None = None
+                   ) -> tuple[list[tuple[Paragraph, Span]], list[str]]:
+        """Where the quote is, inside one paragraph of ``doc`` (inside ``only``, if given) and
+        starting and ending on word boundaries, as ``(paragraph, span)`` pairs; and the
+        reasons it fails, if it is nowhere."""
         needle = normalize(quote)
         if not needle:
-            return ["quote is empty"]
+            return [], ["quote is empty"]
+        found: list[tuple[Paragraph, Span]] = []
+        inside_word = False
         for p, hay in zip(doc.paragraphs, self._normalised(doc), strict=True):
             if only is not None and p.para_id != only.para_id:
                 continue
-            if needle not in hay or not self._find(quote, p):
+            if needle not in hay:
+                continue
+            spans = self._spans_in(quote, p)
+            if not spans:
                 continue
             if p.kind == "table_row" and "|" in needle and not _whole_cells(needle, p.cells):
                 continue
-            return []
+            bounded = [sp for sp in spans if _on_word_bounds(p.text, *sp)]
+            inside_word = inside_word or not bounded
+            found.extend((p, sp) for sp in bounded)
+        if found:
+            return found, []
+        if inside_word:
+            return [], ["quote starts or ends inside a word"]
         if only is not None:
-            return [f"quote is not in src paragraph {only.para_id}"]
-        return [f"quote is not in any one paragraph of {doc.doc_id}"]
+            return [], [f"quote is not in src paragraph {only.para_id}"]
+        return [], [f"quote is not in any one paragraph of {doc.doc_id}"]
 
-    def _find(self, quote: str, p: Paragraph) -> bool:
+    def _spans_in(self, quote: str, p: Paragraph) -> list[Span]:
         key = (p.para_id, quote)
-        found = self._found.get(key)
-        if found is None:
-            found = self._found[key] = bool(find_normalized(quote, p.text))
-        return found
+        spans = self._spans.get(key)
+        if spans is None:
+            spans = self._spans[key] = find_normalized(quote, p.text)
+        return spans
+
+    # ---- support: the quote must back the claim
+
+    def _doc_support(self, edge: Edge, src: str, dst: str,
+                     found: list[tuple[Paragraph, Span]]) -> list[str]:
+        notice = self.node(WITHDRAWAL_NOTICE)
+        from_notice = notice is not None and self.doc_of(src) == notice
+        if edge.provenance == "inferred":
+            return []  # it names a subject, not dst; see _inferred
+        if edge.type in ("WITHDRAWN_BY", "REPEALS") and from_notice:
+            return self._notice_support(edge, dst)
+        if edge.type == "AMENDS" and dst in self.paras:
+            return _names_paragraph(edge.evidence.quote, self.paras[dst])
+        if edge.type == "AMENDS":
+            return self._amend_support(edge, src, dst, found)
+        if edge.type == "REFERS_TO":
+            return []  # changes no status; the quote's place is all that is checked
+
+        source = self.docs[edge.evidence.doc_id]
+        reasons = self._deemed(edge, source)
+        if edge.effective is not None and edge.effective < in_effect(source):
+            reasons.append(f"effective {edge.effective} is before {source.doc_id} is in effect "
+                           f"({in_effect(source)})")
+        related = [self._relation(edge.type, p, sp) for p, sp in found]
+        if not any(related):
+            reasons.append(_UNRELATED.get(edge.type, "the quote does not say how src and dst "
+                                          "are related"))
+        named = [self._related(edge.type, p, sp) for p, sp in found]
+        if not any(dst in self._named(p, part) for (p, _), parts in zip(found, named, strict=True)
+                   for part in parts):
+            reasons.append(f"the quote does not name dst {edge.dst}")
+        if edge.type == "CONSOLIDATES":
+            if all(self._partly_consolidated(p, sp) for p, sp in found):
+                reasons.append(f"dst {edge.dst} is consolidated only in part, so it stays in "
+                               "force for the rest")
+            return reasons
+        limits = [self._repeal_limit(edge.type, p, sp, dst) for p, sp in found]
+        later = self._binds_later(src)
+        added = [self._added(p, dst) for p, _ in found]
+        stated_by = None if None in added else min(added, default=None)
+        if edge.type == "MAY_REPEAL":
+            if any(part for part, _ in limits):
+                reasons.append(next(why for part, why in limits if part))
+            elif (later is None and not any(why for _, why in limits)
+                    and not (stated_by is not None and edge.effective is not None
+                             and edge.effective < stated_by)):
+                reasons.append("the repeal is stated without an exception or a later date, so "
+                               "it is REPEALS, not MAY_REPEAL")
+        elif edge.type in ("REPEALS", "RESCINDS_FOR", "WITHDRAWN_BY", "SUPERSEDES"):
+            if all(why for _, why in limits):
+                reasons.append(limits[0][1])
+            if (edge.type == "REPEALS" and later is not None and edge.effective is not None
+                    and edge.effective < later):
+                reasons.append(f"{self.doc_of(src)} is not in effect for everyone before {later}")
+            if (edge.type == "REPEALS" and stated_by is not None and edge.effective is not None
+                    and edge.effective < stated_by):
+                reasons.append(f"the repeal was added on {stated_by} or cannot be shown to be "
+                               "older")
+        return reasons
+
+    def _deemed(self, edge: Edge, source: Doc) -> list[str]:
+        """``deemed_until`` is the day ``source`` took effect, and needs its sentence."""
+        if edge.deemed_until is None:
+            return []
+        if (edge.type in ("REPEALS", "MAY_REPEAL") and deemed_in_force(source) is not None
+                and edge.deemed_until == in_effect(source)):
+            return []
+        return [(f"{source.doc_id} does not say that dst is deemed to have been in force until "
+                f"{edge.deemed_until}")]
+
+    def _added(self, p: Paragraph, dst: str) -> date | None:
+        """When the list row ``p`` was added to its page, if after the page took effect: the
+        date of the held amendment that repeals ``dst`` too, or, if the list's section is
+        marked as amended and no amendment is held, the page's version date."""
+        rl = self._listed_items(p.doc_id).get(p.para_id)
+        if rl is None:
+            return None
+        doc = self.docs[p.doc_id]
+        amendments = amendments_of(doc, self.docs.values())
+        for a in amendments:
+            if any(dst in self._named(q, (0, len(q.text)))
+                   for q in a.paragraphs if q.para_id in self._listed_items(a.doc_id)):
+                return in_effect(a)
+        return doc.version_date if rl.amended and not amendments else None
+
+    def _binds_later(self, src: str) -> date | None:
+        """The later date from which ``src``'s document binds everyone, if it gives one."""
+        doc = self.docs.get(self.doc_of(src))
+        full = full_effect(doc) if doc is not None else None
+        return full if full is not None and full > in_effect(doc) else None
+
+    def _notice_support(self, edge: Edge, dst: str) -> list[str]:
+        reasons = []
+        if NOTICE_SENTENCE.search(normalize(edge.evidence.quote)) is None:
+            reasons.append(f"a {edge.type} edge from the notice must quote its withdrawal "
+                           "sentence (\"... circulars listed in the Annex ... hereby "
+                           "repealed.\"), not another of its paragraphs")
+        plain, marked = self._notice_nodes()
+        if edge.type == "REPEALS" and dst not in plain and dst not in marked:
+            reasons.append(f"notice 13170 repeals only the circulars in its Annex, the rows of "
+                           f"{DOR_LIST} dated on or before {WITHDRAWAL_DATE.isoformat()}; dst "
+                           f"{edge.dst} is not one")
+        return reasons
+
+    def _amend_support(self, edge: Edge, src: str, dst: str,
+                       found: list[tuple[Paragraph, Span]]) -> list[str]:
+        """An amendment's clause ("Paragraph 27A shall be inserted as below") rarely names
+        the document it amends, which its opening does (``Doc.parent_ids``)."""
+        reasons = []
+        doc = self.docs.get(self.doc_of(src))
+        named = any(dst in self._named(p, sp) for p, sp in found)
+        # an amendment by its title may just name its parent: "Please refer to <parent>"
+        titled = doc is not None and _AMEND.search(doc.title) is not None
+        if not _AMEND.search(edge.evidence.quote) and not (named and titled):
+            reasons.append("the quote does not say anything is amended")
+        parents = {self.node(x) for x in doc.parent_ids} if doc is not None else set()
+        if dst not in parents and not named:
+            reasons.append(f"dst {edge.dst} is neither named by the quote nor the document src "
+                           "amends")
+        return reasons
+
+    def _relation(self, type: str, p: Paragraph, span: Span) -> bool:
+        """True if ``p.text[span]`` says ``src`` has a ``type`` relation to something."""
+        text = p.text[span[0] : span[1]]
+        if type == "WITHDRAWN_BY":
+            return _WITHDRAW.search(text) is not None
+        if type in ("REPEALS", "RESCINDS_FOR", "MAY_REPEAL"):
+            return (_REPEAL.search(text) is not None
+                    or p.para_id in self._listed_items(p.doc_id))
+        if type == "CONSOLIDATES":
+            return (_CONSOLIDATE.search(text) is not None
+                    or p.para_id in self._consolidated_rows(p.doc_id))
+        if type == "SUPERSEDES":
+            return bool(_supersession(text)) or p.para_id in self._superseded_rows(p.doc_id)
+        return False
+
+    def _related(self, type: str, p: Paragraph, span: Span) -> list[Span]:
+        """The parts of ``p.text[span]`` that can name the ``dst`` of a ``type`` edge: what
+        is repealed stands before "stand repealed", what is superseded after "supersede"."""
+        start, end = span
+        if type == "SUPERSEDES":
+            parts = _supersession(p.text[start:end])
+            return [(start + a, start + b) for a, b in parts] or [span]
+        if type not in ("REPEALS", "MAY_REPEAL") or p.kind == "table_row":
+            return [span]
+        out = []
+        for a, b in sentences(p.text):
+            if a < end and start < b:
+                lo, hi = repeal_object(p.text, a, b) or (a, b)
+                if max(lo, start) < min(hi, end):
+                    out.append((max(lo, start), min(hi, end)))
+        return out
+
+    def _consolidated_rows(self, doc_id: str, partly: bool = False) -> set[str]:
+        rows = self._consolidated.get((doc_id, partly))
+        if rows is None:
+            rows = self._consolidated[doc_id, partly] = {
+                p.para_id for _, table in consolidated_lists(self.docs[doc_id], partly)
+                for p in table
+            }
+        return rows
+
+    def _partly_consolidated(self, p: Paragraph, span: Span) -> bool:
+        """True if ``p`` is a row of a list consolidated in part, or if a sentence the quote
+        touches says that what it names is."""
+        if p.kind == "table_row":
+            return p.para_id in self._consolidated_rows(p.doc_id, partly=True)
+        return any(PARTLY.search(p.text, a, b) for a, b in sentences(p.text)
+                   if a < span[1] and span[0] < b)
+
+    def _repeal_limit(self, type: str, p: Paragraph, span: Span, dst: str
+                      ) -> tuple[bool, str | None]:
+        """Whether the passage around a repeal's quote repeals only part of a document, and
+        why it does not repeal a whole one for everyone, or None. It reads the whole row (with
+        its list's sentence) or the whole sentences the quote touches, so a quote cannot leave
+        the limit out."""
+        items = self._superseded_rows if type == "SUPERSEDES" else self._listed_items
+        rl = items(p.doc_id).get(p.para_id)
+        if rl is not None:
+            sentence = rl.sentence
+            scope = rl.scope(p) or bundle_scope(p.text, self.docs.get(dst))
+        else:
+            sentence = " ".join(p.text[a:b] for a, b in sentences(p.text)
+                                if a < span[1] and span[0] < b)
+            scope = partial_scope(_VERB_ENDS.split(sentence)[0])
+        if scope is not None:
+            return True, f"the passage repeals only part of a document ({scope}), not all of it"
+        word = repeal_exception(sentence, in_effect(self.docs[p.doc_id]))
+        if word is not None:
+            return False, (f"the repeal makes an exception ({word!r}), so it does not hold for "
+                           "everyone")
+        if rl is not None and rl.conditional:
+            return False, "no sentence of the document repeals the circulars this list names"
+        return False, None
+
+    def _named(self, p: Paragraph, span: Span) -> set[str]:
+        """The nodes a ref or a link inside ``p.text[span]`` names."""
+        start, end = span
+        out: set[str] = set()
+        refs = self._ref_index()
+        for a, b, ref in row_refs(p):
+            if a < start or b > end:
+                continue
+            key = canonical_ref(ref)
+            out |= refs.get(key, set())
+            hit = self.node(_REF + key)
+            if hit is not None:
+                out.add(hit)
+        for ln in p.links:
+            if ln.start < end and start < ln.end:
+                hit = self.node(ln.target)
+                if hit is not None:
+                    out.add(hit)
+        return out
+
+    def _ref_index(self) -> dict[str, set[str]]:
+        """Each canonical ref, with every node that carries it. Built once."""
+        if self._refs is None:
+            refs: dict[str, set[str]] = {}
+            for d in self.docs.values():
+                for key in doc_ref_keys(d):
+                    refs.setdefault(key, set()).add(d.doc_id)
+            for st in self.stubs.values():
+                keys = ref_keys(st.ref) if st.ref else []
+                keys += [x.removeprefix(_REF) for x in (st.doc_id, *st.aliases)
+                         if x.startswith(_REF)]
+                for key in keys:
+                    refs.setdefault(key, set()).add(self.node(st.doc_id) or st.doc_id)
+            self._refs = refs
+        return self._refs
+
+    def _listed_items(self, doc_id: str) -> dict[str, RepealList]:
+        """The rows of ``doc_id``'s lists of repealed circulars, by paragraph id."""
+        items = self._repeal_items.get(doc_id)
+        if items is None:
+            items = self._repeal_items[doc_id] = {
+                p.para_id: rl for rl in repeal_lists(self.docs[doc_id]) for p in rl.items
+            }
+        return items
+
+    def _superseded_rows(self, doc_id: str) -> dict[str, RepealList]:
+        """The rows of ``doc_id``'s tables of superseded circulars, by paragraph id."""
+        items = self._superseded_items.get(doc_id)
+        if items is None:
+            items = self._superseded_items[doc_id] = {
+                p.para_id: rl for rl in superseded_lists(self.docs[doc_id]) for p in rl.items
+            }
+        return items
+
+    def _inferred(self, edge: Edge, src: str | None) -> list[str]:
+        """An inferred edge carries content forward from a repeal clause."""
+        reasons = []
+        if edge.type != "SUPERSEDES":
+            reasons.append(f"an inferred edge carries content forward, so it is SUPERSEDES, "
+                           f"not {edge.type}")
+        if edge.evidence.doc_id in self.lists:
+            reasons.append("an inferred edge quotes the document that carries the content "
+                           "forward, not a list")
+        elif not _CLAUSE_VERB.search(normalize(edge.evidence.quote)):
+            reasons.append("an inferred edge quotes the clause that repeals or supersedes; "
+                           "the quote does neither")
+        if src is None:
+            return reasons
+        if src not in self.paras:
+            reasons.append(f"an inferred edge's src must be the paragraph of its clause, not "
+                           f"{edge.src}")
+        else:
+            reasons.extend(self._clause_quote(edge, src))
+        doc = self.docs.get(self.doc_of(src))
+        if doc is not None and edge.effective != (doc.effective or doc.issued):
+            reasons.append(f"effective {edge.effective} is not "
+                           f"{(doc.effective or doc.issued).isoformat()}, the effective or "
+                           f"issue date of {doc.doc_id}")
+        return reasons
+
+    def _clause_quote(self, edge: Edge, src: str) -> list[str]:
+        """The quote must lie in one of ``src``'s repeal clauses and include its subject,
+        the only thing in the clause that says what it repeals."""
+        doc_id = self.paras[src].doc_id
+        clauses = self._clauses.get(doc_id)
+        if clauses is None:
+            clauses = self._clauses[doc_id] = doc_clauses(self.docs[doc_id])
+        clauses = [c for c in clauses if c.para_id == src]
+        if not clauses:
+            return [("an inferred edge's src must be a repeal clause (\"the existing Directions "
+                    f"... relating to <subject> ... stand repealed\"); {src} is not one")]
+        quote = normalize(edge.evidence.quote)
+        inside = [c for c in clauses if quote in normalize(c.quote)]
+        if not inside:
+            return ["an inferred edge's quote must lie inside the repeal clause of its src"]
+        if any(normalize(c.subject) in quote for c in inside):
+            return []
+        return [(f"an inferred edge's quote must include the clause's subject "
+                f"(\"{inside[0].subject}\")")]
 
     def _notice_nodes(self) -> tuple[set[str], set[str]]:
         """The nodes named by Department of Regulation rows dated on or before the notice:
@@ -288,7 +699,7 @@ class Verifier:
         if foot is not None:
             reasons.append(f"the footnote dates only the notice's rows; src {edge.src} is "
                            "not the notice")
-        if lst.list_id == "rbi:list:md":
+        if lst.list_id == MD_LISTING:
             newer = {self.node(lst.superseded_by[i]) for i in hits
                      if i < len(lst.superseded_by) and lst.superseded_by[i]}
             if src not in newer:
@@ -304,6 +715,80 @@ class Verifier:
             reasons.append(f"effective {edge.effective}: {lst.list_id} gives no date for its "
                            "rows")
         return reasons
+
+
+_WITHDRAW = re.compile(r"\bwithdraw", re.IGNORECASE)
+_REPEAL = re.compile(r"\brepeal", re.IGNORECASE)
+_CONSOLIDATE = re.compile(r"\bconsolidat", re.IGNORECASE)
+_AMEND = re.compile(r"\b(?:amend|substitut|insert|delet|omit|modif|replac)", re.IGNORECASE)
+_SUPERSESSION = re.compile(r"\bin\s+supersession\s+of\b", re.IGNORECASE)
+# where a repeal or withdrawal sentence stops naming what it acts on
+_VERB_ENDS = re.compile(
+    r"\bstands?\s+(?:hereby\s+)?(?:repealed|withdrawn)\b", re.IGNORECASE
+)
+_UNRELATED = {
+    "WITHDRAWN_BY": "the quote does not say anything is withdrawn",
+    "REPEALS": "the quote neither states a repeal nor is a row of a list of circulars "
+               "introduced as repealed",
+    "MAY_REPEAL": "the quote neither states a repeal nor is a row of a list of circulars "
+                  "introduced as repealed",
+    "SUPERSEDES": "the quote does not say src supersedes anything",
+    "CONSOLIDATES": "the quote does not say dst is consolidated",
+}
+_CLAUSE_VERB = re.compile(r"\brepeal|\bsupersed", re.IGNORECASE)
+_NUM = r"\d{1,3}[A-Z]?(?:\.\d{1,3}[A-Z]?)*"
+# "para 26", "Paragraph 27A", "paras 5, 6 and 7", "Paragraph 26 & 27"
+_PARA_NAMES = re.compile(
+    rf"\bpara(?:graph)?s?\s+({_NUM}(?:\s*(?:,|and|&)\s*{_NUM})*)", re.IGNORECASE
+)
+
+
+def _supersession(text: str) -> list[Span]:
+    """The parts of ``text`` that say what is superseded: after "supersede(s)" or "in
+    supersession of", or before "is superseded by these ..."."""
+    out: list[Span] = []
+    for a, b in sentences(text) or [(0, len(text))]:
+        m = SUPERSEDE.search(text, a, b) or _SUPERSESSION.search(text, a, b)
+        if m is not None:
+            out.append((m.end(), b))
+            continue
+        m = SUPERSEDED_BY_THIS.search(text, a, b)
+        if m is not None:
+            out.append((a, m.start()))
+    return out
+
+
+def _on_word_bounds(text: str, start: int, end: int) -> bool:
+    """False if ``text[start:end]`` starts or ends inside a word."""
+    if 0 < start < len(text) and text[start - 1].isalnum() and text[start].isalnum():
+        return False
+    return not (0 < end < len(text) and text[end - 1].isalnum() and text[end].isalnum())
+
+
+def paragraph_numbers(text: str) -> set[str]:
+    """The paragraph numbers ``text`` names ("para 26", "paras 5 and 6"), lower-cased."""
+    out: set[str] = set()
+    for m in _PARA_NAMES.finditer(normalize(text)):
+        out.update(n.lower() for n in re.findall(_NUM, m.group(1), re.IGNORECASE))
+    return out
+
+
+def _names_paragraph(quote: str, para: Paragraph) -> list[str]:
+    named = paragraph_numbers(quote)
+    if para.number is not None and para.number.lower() in named:
+        return []
+    if not named:
+        return [f"the quote names no paragraph, but dst is para {para.number} ({para.para_id})"]
+    return [f"the quote names para {', '.join(sorted(named))}, not dst's para {para.number}"]
+
+
+def _list_backs(type: str, list_id: str) -> list[str]:
+    """A list states one relation: a withdrawn list withdrawals, the Master Directions
+    listing supersessions ("[superseded by ...]")."""
+    states = "SUPERSEDES" if list_id == MD_LISTING else "WITHDRAWN_BY"
+    if type == states:
+        return []
+    return [f"{list_id} states {states} only; it cannot back a {type} edge"]
 
 
 def _whole_cells(needle: str, cells: list[str]) -> bool:

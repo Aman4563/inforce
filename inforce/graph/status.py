@@ -18,11 +18,16 @@ Refs join nodes only when ``find_refs`` recognises them, which needs a year. A r
 none, such as "A.P. (DIR Series) Circular No. 31", joins nothing: that number comes back
 every year, and the withdrawn lists hold thousands of such lines.
 
+**One page, two ids.** RBI numbers notifications and Master Directions in one series, so
+``rbi:md:N`` and ``rbi:nt:N`` are one page. If both are nodes and their titles agree, both
+ids stay but they share one start and every edge into either, so their statuses are equal on
+every date. ``page_pairs`` lists such pairs, and any with unlike titles, which are not joined.
+
 **Which edges count.** An edge into the node *qualifies* if it is verified, its review is not
 "rejected", and, if it is inferred, its review is "confirmed". A verified inferred edge that
 is neither confirmed nor rejected is only listed in ``possible``: it never changes a status.
 REPEALS sets "repealed", WITHDRAWN_BY "withdrawn", SUPERSEDES and CONSOLIDATES "superseded",
-and RESCINDS_FOR "repealed" for its audience only. An edge with an audience counts only when
+MAY_REPEAL "unknown", and RESCINDS_FOR "repealed" for its audience only. An edge with an audience counts only when
 the query names that audience; with no audience asked, an audience edge in force by then
 adds a note ("rescinded for nbfc") instead. AMENDS never changes a document's status.
 
@@ -35,13 +40,24 @@ consolidated circular's own date when that is later than the consolidating Direc
 **status_on(node, on, audience)**, in order:
 
 1. ``on`` before the node's start (a document's effective date, else its issue date; a
-   stub's date, if it has one): ``not_yet_effective``;
+   stub's date, unless that is an updated version's): ``not_yet_effective``; else, if RBI's
+   documents give the node's number two dates, it may be two circulars: ``unknown``;
 2. else the earliest qualifying edge dated on or before ``on`` decides; on the same date
    REPEALS (and RESCINDS_FOR) outranks WITHDRAWN_BY, which outranks SUPERSEDES,
    CONSOLIDATES and AMENDS; then the lower edge id;
 3. else, if a qualifying edge with no date was first seen after ``on``, the node may already
-   have gone: ``unknown``;
-4. else ``in_force``.
+   have gone, and if a MAY_REPEAL edge is dated on or before ``on``, it is repealed for some
+   only or not yet for all: ``unknown``;
+4. else ``unknown`` if nothing shows that the node was in force on ``on``:
+   - it is known only from a citation (a link, ref or unread page stub that RBI's listing of
+     current Directions does not show), and no edge has a ``deemed_until`` after ``on``. A
+     later repeal alone does not show it: something else may have ended the circular first.
+     ``deemed_until`` is the date until which the repealing document itself says that what it
+     repeals was in force;
+   - or its start is not known, and ``on`` is before the first day RBI is known to have shown
+     it (the date of an updated version on a withdrawn list, or the day the listing of
+     current Directions was first seen);
+5. else ``in_force``.
 
 A paragraph has its document's start and edges, plus the AMENDS edges that target it. An
 AMENDS edge dated on or before the held version's date is already in the held wording, so it
@@ -52,23 +68,25 @@ not held" says that the text shown is not the text of that day.
 
 **StatusResult.** ``since`` is the date the status holds from: the deciding edge's date, the
 start for ``in_force`` (None for a stub with no date), and None for ``not_yet_effective`` and
-``unknown``. ``by`` is the deciding edge, or for ``unknown`` the undated edges that make it
-unknown. ``pending`` lists the qualifying edges dated after ``on``, earliest first.
+``unknown``. ``by`` is the deciding edge, or for ``unknown`` the undated and MAY_REPEAL edges
+that make it unknown (none in steps 1 and 4). ``pending`` lists the qualifying edges dated after ``on``, earliest first.
 ``possible`` lists the unconfirmed inferred edges. All three hold edge ids.
 
 **successors(node, on)** are the documents that replaced the node: the sources of its
 qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges (for a paragraph, also of the AMENDS
 edges that superseded it) that are dated on or before ``on`` and whose source document is in
 force on ``on``. A paragraph source stands for its document. An audience edge replaces
-nothing for everyone, so it is left out.
+nothing for everyone, so it is left out. A number with two dates has no successors.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Literal
 
+from inforce.graph.clauses import same_title
+from inforce.graph.stubs import CITED
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
 from inforce.store import Snapshot
@@ -81,6 +99,7 @@ _STATUS_OF: dict[str, Status] = {
     "WITHDRAWN_BY": "withdrawn",
     "SUPERSEDES": "superseded",
     "CONSOLIDATES": "superseded",
+    "MAY_REPEAL": "unknown",
 }
 # Same-day order: the strongest change decides.
 _RANK: dict[str, int] = {"repealed": 0, "withdrawn": 1, "superseded": 2}
@@ -88,13 +107,19 @@ _RANK: dict[str, int] = {"repealed": 0, "withdrawn": 1, "superseded": 2}
 _NOUN = {
     "REPEALS": "repeal", "RESCINDS_FOR": "rescission", "WITHDRAWN_BY": "withdrawal",
     "SUPERSEDES": "supersession", "CONSOLIDATES": "consolidation", "AMENDS": "amendment",
+    "MAY_REPEAL": "repeal",
 }
 _VERB = {
     "REPEALS": "repealed", "RESCINDS_FOR": "rescinded", "WITHDRAWN_BY": "withdrawn",
     "SUPERSEDES": "superseded", "CONSOLIDATES": "superseded", "AMENDS": "amended",
+    "MAY_REPEAL": "repealed with an exception",
 }
 _REPLACING = ("SUPERSEDES", "CONSOLIDATES", "REPEALS")
 _REF = "rbi:ref:"
+_DOUBT_NOTE = "a repeal is stated with an exception or a later date; read the passage"
+_CITED_NOTE = "known only from a citation; RBI's page or list entry for it is not held"
+_START_NOTE = "its start is not known"
+_TWO_DATES_NOTE = "RBI's documents give this number two dates; it may be two circulars"
 
 
 @dataclass(frozen=True)
@@ -145,6 +170,23 @@ def _undated_note(e: Edge) -> str:
     return f"{_NOUN[e.type]} date not stated; on RBI's list by {e.observed.isoformat()}"
 
 
+def page_pairs(graph: Graph) -> list[dict[str, Any]]:
+    """Each RBI page that is two nodes, ``rbi:md:N`` and ``rbi:nt:N``: whether they are joined,
+    and the first date their statuses differ (None for a joined pair, by construction; the
+    check is made all the same)."""
+    out = []
+    for md, nt in graph.numbered_twice():
+        days = {d for n in (md, nt) for d in
+                (*graph._start(n), *(x for e, _ in graph._edges(n)
+                                     for x in (edge_date(e), e.deemed_until))) if d is not None}
+        points = sorted({p for d in days for p in (d - timedelta(1), d)} | {date.max})
+        bad = next((p for p in points
+                    if graph.status_on(md, p).status != graph.status_on(nt, p).status), None)
+        out.append({"md": md, "nt": nt, "joined": graph._twin.get(md) == nt,
+                    "disagree_on": bad.isoformat() if bad else None})
+    return out
+
+
 class Graph:
     """Statuses and successors over one snapshot's documents, stubs and edges."""
 
@@ -168,13 +210,36 @@ class Graph:
         ids = [e.edge_id for e in snap.edges]
         if len(ids) != len(set(ids)):
             raise ValueError("duplicate edge ids")
+        self._twin: dict[str, str] = {}
+        for md, nt in self.numbered_twice():
+            if same_title(self._title(md), self._title(nt)):
+                self._twin[md], self._twin[nt] = nt, md
         self._into: dict[str, list[Edge]] = {}
         for e in sorted(snap.edges, key=lambda e: e.edge_id):
             dst = self.resolve(e.dst)
-            if dst is not None:
-                self._into.setdefault(dst, []).append(e)
+            if dst is None:
+                continue
+            twin = self._twin.get(dst)
+            if twin is not None and self.resolve(e.src) == twin:
+                continue  # a page does not replace itself
+            self._into.setdefault(dst, []).append(e)
+            if twin is not None:
+                self._into.setdefault(twin, []).append(e)
 
     # ---- nodes
+
+    def _title(self, nid: str) -> str:
+        return (self.docs.get(nid) or self.stubs[nid]).title
+
+    def numbered_twice(self) -> list[tuple[str, str]]:
+        """The distinct nodes that ``rbi:md:N`` and ``rbi:nt:N`` name, for each such N."""
+        out = []
+        for i in sorted({*self.docs, *self._stub_to, *self._alias}):
+            if i.startswith("rbi:md:"):
+                md, nt = self.resolve(i), self.resolve("rbi:nt:" + i.removeprefix("rbi:md:"))
+                if nt is not None and md != nt:
+                    out.append((md, nt))
+        return out
 
     def _stub_target(self, s: Stub) -> str:
         if s.doc_id in self.docs:
@@ -213,11 +278,30 @@ class Graph:
             raise KeyError(f"{node_id} names no held document, paragraph or stub")
         return nid
 
-    def _start(self, doc_id: str) -> date | None:
-        doc = self.docs.get(doc_id)
-        if doc is not None:
-            return doc.effective or doc.issued
-        return self.stubs[doc_id].date
+    def _ids(self, doc_id: str) -> list[str]:
+        return [i for i in (doc_id, self._twin.get(doc_id)) if i is not None]
+
+    def _start(self, doc_id: str) -> tuple[date | None, date | None]:
+        """When ``doc_id`` starts, and, if that is not known, the first day RBI is known to
+        have shown it: the date of an updated version, or the listing of current Directions."""
+        ids = self._ids(doc_id)
+        held = [self.docs[i] for i in ids if i in self.docs]
+        if held:
+            return min(d.effective or d.issued for d in held), None
+        stubs = [self.stubs[i] for i in ids]
+        start = min((s.date for s in stubs if s.date and not s.updated), default=None)
+        updated = [s.date for s in stubs if s.date and s.updated]
+        if start is not None and all(start <= d for d in updated):
+            return start, None
+        return None, min((*updated, *(s.listed_on for s in stubs if s.listed_on)), default=None)
+
+    def _two_dates(self, doc_id: str) -> bool:
+        return any(i in self.stubs and self.stubs[i].dates_differ for i in self._ids(doc_id))
+
+    def _cited_only(self, doc_id: str) -> bool:
+        """True if neither a held page nor a list of RBI's names ``doc_id``."""
+        return all(i in self.stubs and self.stubs[i].source in CITED
+                   and self.stubs[i].listed_on is None for i in self._ids(doc_id))
 
     def _edges(self, nid: str) -> list[tuple[Edge, Status]]:
         """The edges that can set the status of node ``nid``, each with the status it sets:
@@ -243,7 +327,7 @@ class Graph:
         if the id names no held document, paragraph or stub."""
         nid = self._node(node_id)
         doc_id = self._para_doc.get(nid, nid)
-        start = self._start(doc_id)
+        start, shown = self._start(doc_id)
         notes: list[str] = []
         applied: list[tuple[Edge, Status]] = []
         possible: list[str] = []
@@ -268,9 +352,14 @@ class Graph:
         since: date | None = None
         if start is not None and on < start:
             status: Status = "not_yet_effective"
+        elif self._two_dates(doc_id):
+            status = "unknown"
+            notes.append(_TWO_DATES_NOTE)
         else:
             dated = [(edge_date(e), _RANK[st], e.edge_id, e, st) for e, st in applied
-                     if edge_date(e) <= on]
+                     if edge_date(e) <= on and st != "unknown"]
+            doubts = sorted((e for e, st in applied if st == "unknown" and edge_date(e) <= on),
+                            key=lambda e: e.edge_id)
             undated = sorted((e for e, _ in applied if e.effective is None and e.observed > on),
                              key=lambda e: e.edge_id)
             if dated:
@@ -278,12 +367,29 @@ class Graph:
                 by = [first.edge_id]
                 if first.effective is None:
                     notes.append(_undated_note(first))
-            elif undated:
+            elif undated or doubts:
                 status = "unknown"
-                by = [e.edge_id for e in undated]
+                by = sorted({e.edge_id for e in (*undated, *doubts)})
                 notes.extend(_undated_note(e) for e in undated)
+                if doubts:
+                    notes.append(_DOUBT_NOTE)
             else:
-                status, since = "in_force", start
+                cited = self._cited_only(doc_id)
+                deemed = max((e.deemed_until for e, _ in applied
+                              if e.deemed_until is not None and on < e.deemed_until),
+                             default=None)
+                if cited and deemed is None:
+                    status = "unknown"
+                    notes.append(_CITED_NOTE)
+                elif start is None and (shown is None or on < shown):
+                    status = "unknown"
+                    notes.append(_START_NOTE + (f"; first shown on {shown.isoformat()}"
+                                                if shown is not None else ""))
+                else:
+                    status, since = "in_force", start
+                    if cited:
+                        notes.append("the document that ends it says it was in force until "
+                                     f"{deemed.isoformat()}")
 
         doc = self.docs.get(doc_id)
         if doc is not None and on < doc.version_date and status != "not_yet_effective":
@@ -301,6 +407,8 @@ class Graph:
         force on ``on``, ordered by source document, then edge id. Each keeps its own src
         (a paragraph, if the evidence is one), for callers that point at the passage."""
         nid = self._node(node_id)
+        if self._two_dates(self._para_doc.get(nid, nid)):
+            return []  # which of the two circulars an edge replaced is not known
         out: list[tuple[str, str, Edge]] = []
         for e, _ in self._edges(nid):
             if e.type not in _REPLACING and e.type != "AMENDS":

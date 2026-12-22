@@ -112,6 +112,8 @@ class ListSnapshot:
 
 
 DocKind = Literal["md", "nt"]
+# Why a page we fetched is not a Doc: it has no text, or no issue date could be read.
+PageState = Literal["empty", "unparsed"]
 ParaKind = Literal["heading", "text", "table_row"]
 ListedStatus = Literal["current", "superseded", "withdrawn"]
 
@@ -271,9 +273,27 @@ class Doc:
         )
 
 
+@dataclass(frozen=True)
+class UnreadDoc:
+    """A page we hold that is not a Doc: ``state`` "empty" (a title and no text) or
+    "unparsed" (text, but no issue date could be read), with the page's title and why."""
+
+    doc_id: str
+    state: PageState
+    title: str
+    reason: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> UnreadDoc:
+        return cls(**data)
+
+
 # ------------------------------------------------------------------ graph
 
-StubSource = Literal["wd_dor", "wd_rra", "wd_dos", "link", "ref"]
+StubSource = Literal["wd_dor", "wd_rra", "wd_dos", "link", "ref", "page"]
 
 
 @dataclass(frozen=True)
@@ -285,7 +305,10 @@ class Stub:
     ``rbi:ref:<canonical_ref>`` for an explicit ref that resolves to nothing held.
 
     - ``source``: the withdrawn list it came from, ``link`` (a page linked from a held
-      document's evidence, or from a listing row, and not held itself) or ``ref``.
+      document's evidence, or from a listing row, and not held itself), ``ref``, or ``page``
+      (a page we fetched and could not read, named by nothing else).
+    - ``page_state``: why a page we fetched is a stub: "empty" or "unparsed" (UnreadDoc).
+      None when we did not fetch it.
     - ``aliases``: other ids that name the same document, such as the page a ref sits in a
       link to: ``rbi:md:11959`` is an alias of the PSL 2020 ref stub, so the 2020
       Directions are one node whether named by ref or by page. Readers of the graph resolve
@@ -293,8 +316,15 @@ class Stub:
     - ``first_seen``: when the stub was first observed, for a list stub the listing page's
       ``first_seen``; edges from the list take it as ``observed``. None for link and ref
       stubs, which are known only through the document that names them.
+    - ``listed_on``: for a cited page that RBI's Master Directions listing shows as current,
+      the day we first saw it there. Without it, a link, ref or page stub is known only from
+      a citation, and its status is "unknown" (inforce.graph.status).
     - When several list rows name one page (the DoR list has a row per version of a
       Direction), the stub keeps the first row's title and the earliest row's date.
+    - ``updated``: that earliest row is an updated version ("... (Updated as on 10-10-2024)"),
+      so ``date`` is not when the document started, only a day by which it existed.
+    - ``dates_differ``: RBI's documents give this cited number two dates, so it may be two
+      circulars. ``date`` is then the earlier one, and the status is "unknown" from it on.
     """
 
     doc_id: str
@@ -307,20 +337,28 @@ class Stub:
     deferred: bool = False
     aliases: list[str] = field(default_factory=list)
     first_seen: date | None = None
+    page_state: PageState | None = None
+    listed_on: date | None = None
+    updated: bool = False
+    dates_differ: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
         out["date"] = _iso(self.date)
         out["first_seen"] = _iso(self.first_seen)
+        out["listed_on"] = _iso(self.listed_on)
         return out
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Stub:
+        # "listed", an undated flag, is dropped: a rebuild sets "listed_on"
+        data = {k: v for k, v in data.items() if k != "listed"}
         return cls(
             **{
                 **data,
                 "date": _date(data["date"]),
                 "first_seen": _date(data["first_seen"]),
+                "listed_on": _date(data.get("listed_on")),
                 "aliases": list(data["aliases"]),
             }
         )
@@ -328,7 +366,7 @@ class Stub:
 
 EdgeType = Literal[
     "SUPERSEDES", "REPEALS", "AMENDS", "CONSOLIDATES", "RESCINDS_FOR", "WITHDRAWN_BY",
-    "REFERS_TO", "NEW_EDITION_OF",
+    "REFERS_TO", "NEW_EDITION_OF", "MAY_REPEAL",
 ]
 Provenance = Literal["explicit", "withdrawn_no_successor", "inferred"]
 Review = Literal["none", "proposed", "confirmed", "rejected"]
@@ -344,21 +382,39 @@ class Evidence:
     its quote is the row title alone. Such a
     quote joins separate pieces of the list page and is never shown as one RBI quote: the
     UI shows the heading and the row apart.
+
+    ``anchor`` is optional: a paragraph id of ``doc_id`` the UI may point to besides the
+    quote, such as the chapter heading under which a repealed document's content now sits,
+    or the sentence that introduces a list whose row is quoted. It is a pointer, never part
+    of the quote, and the verifier does not read it. An edge without one omits it when
+    written.
+
+    ``matched_by`` says how ``dst`` was found when the quote names it by a number ``dst``
+    itself does not show: "date and subject" for a row of a withdrawn list that gives only
+    those. The match is ours, not RBI's, so it is shown with the evidence. Omitted when unset.
     """
 
     doc_id: str
     quote: str
+    anchor: str | None = None
+    matched_by: str | None = None
 
 
 @dataclass(frozen=True)
 class Edge:
     """A typed relation between two nodes (documents, paragraphs, stubs or lists).
 
+    MAY_REPEAL is a repeal that does not settle the matter for everyone: it makes an
+    exception, or its Directions bind some only from a later date. ``dst`` is then "unknown".
+
     ``src`` is always the acting or newer node and ``dst`` the affected or older one:
     WITHDRAWN_BY reads "dst was withdrawn by src". ``edge_id`` is
     ``sha1(type|src|dst|audience)[:16]`` (an absent audience is the empty string).
     ``effective`` is when the relation takes effect, if stated; ``observed`` is when it
     could first be seen (the evidence text's version date, or the list's first_seen).
+    ``deemed_until``, on a repeal, is the date until which ``src`` itself says the circulars
+    it repeals were in force ("deemed to have been in force prior to the coming into effect of
+    these directions"). It is left out of the file when unset.
     """
 
     edge_id: str
@@ -373,11 +429,20 @@ class Edge:
     extractor: str
     verified: bool
     review: Review
+    deemed_until: date | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
         out["effective"] = _iso(self.effective)
+        if self.deemed_until is None:
+            del out["deemed_until"]
+        else:
+            out["deemed_until"] = self.deemed_until.isoformat()
         out["observed"] = self.observed.isoformat()
+        if self.evidence.anchor is None:
+            del out["evidence"]["anchor"]  # optional; absent rather than null
+        if self.evidence.matched_by is None:
+            del out["evidence"]["matched_by"]
         return out
 
     @classmethod
@@ -387,6 +452,7 @@ class Edge:
                 **data,
                 "effective": _date(data["effective"]),
                 "observed": date.fromisoformat(data["observed"]),
+                "deemed_until": _date(data.get("deemed_until")),
                 "evidence": Evidence(**data["evidence"]),
             }
         )

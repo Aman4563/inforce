@@ -28,6 +28,7 @@ GOLDEN = ROOT / "tests" / "golden"
 KEYS = {
     "snapshot", "tokenizer", "max_tokens", "docs", "paragraphs", "words", "tokens", "chunks",
     "mean_chunk_tokens", "max_chunk_tokens", "split_paragraphs", "chunks_ending_in_heading",
+    "blocks_over_limit", "docs_ending_in_heading",
     "chunk_text_mb", "chunk_text_mb_gzip",
     "chunks_json_mb", "chunks_json_mb_gzip", "dense_dim", "dense_int8_mb_estimate",
     "colbert_1bit_mb_estimate",
@@ -63,8 +64,9 @@ def test_stats_on_golden_snapshot(snap_dir):
     # no golden paragraph is over 350 tokens, and none of the six ends with a heading
     assert out["split_paragraphs"] == 0
     assert out["chunks_ending_in_heading"] == 0
-    raw = "\n".join(texts).encode("utf-8")
-    assert out["chunk_text_mb"] == round(sum(len(t.encode("utf-8")) for t in texts) / 1e6, 6)
+    assert out["blocks_over_limit"] == out["docs_ending_in_heading"] == 0
+    raw = "\n\n".join(texts).encode("utf-8")  # one text, measured raw and gzipped
+    assert out["chunk_text_mb"] == round(len(raw) / 1e6, 6)
     assert out["chunk_text_mb_gzip"] == round(len(gzip.compress(raw, 9, mtime=0)) / 1e6, 6)
     assert out["chunks_json_mb_gzip"] < out["chunks_json_mb"]
     assert out["dense_dim"] == 384
@@ -92,7 +94,8 @@ def test_stats_counts_splits_and_heading_ends(tmp_path):
     write_snapshot(Snapshot(docs=[parse_page(html, target), cut]), tmp_path / "snap")
     out = corpus_stats(tmp_path / "snap")
     assert out["split_paragraphs"] == 1
-    assert out["chunks_ending_in_heading"] == 1
+    assert out["chunks_ending_in_heading"] == out["docs_ending_in_heading"] == 1
+    assert out["blocks_over_limit"] == 1  # clause (ii)
 
 
 def test_dense_int8_bytes_matches_the_spike_layout():
