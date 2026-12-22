@@ -254,6 +254,16 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
                                 observed=date(2026, 12, 4))
     psl_gone = constructed_edge("WITHDRAWN_BY", notice, "rbi:md:12799", date(2026, 1, 1))
     may = constructed_edge("MAY_REPEAL", "rbi:nt:13778", "rbi:md:12938", date(2026, 12, 4))
+    number = Stub(
+        doc_id="rbi:ref:DPSS.CO.OSD.NO.1381/06.08.001/2010-11", source="ref",
+        ref="DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
+        title="DPSS.CO.OSD.NO.1381/06.08.001/2010-11", date=date(2010, 12, 20), department=None,
+        page_id=None, dates_differ=True)
+    unnumbered = Stub(
+        doc_id="rbi:wd:7ee21e24606b", source="wd_rra", ref=None,
+        title="Collection of Statistics on pre-paid instruments", date=date(2010, 12, 27),
+        department="Department of Payment and Settlement Systems", page_id=None,
+        aliases=[number.doc_id])
     cited = Stub(doc_id="rbi:md:1", source="link", ref=None, title="Frauds in NBFCs, 2016",
                  date=date(2016, 9, 29), department=None, page_id=1)
     twin = dataclasses.replace(cited, doc_id="rbi:nt:1", source="wd_dor")
@@ -447,6 +457,14 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
                   "RBI's documents give this number two dates; it may be two circulars"]),
               extra_stubs=[dataclasses.replace(cited, dates_differ=True)],
               extra_edges=[one_id_cited], constructed=True),
+        # 1381 of 2010-11, as built: its number has a stub of its own, and the list row with one
+        # of its two dates keeps the number as an alias
+        *(_case(f"an id wins over another stub's alias: {node.source}", node.doc_id,
+                d(2015, 1, 1), expected, extra_stubs=[number, unnumbered], constructed=True)
+          for node, expected in (
+              (number, _expected("unknown", notes=[
+                  "RBI's documents give this number two dates; it may be two circulars"])),
+              (unnumbered, _expected("in_force", d(2010, 12, 27))))),
         _case("two ids of one page: both use the earliest start", cited.doc_id, d(2016, 9, 1),
               _expected("in_force", d(2016, 9, 1)),
               extra_stubs=[cited, earlier], constructed=True),

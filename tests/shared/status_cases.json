@@ -154,6 +154,114 @@
     },
     {
       "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [
+          "RBI's documents give this number two dates; it may be two circulars"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2010-12-20",
+          "dates_differ": true,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:ref:DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": null,
+          "page_state": null,
+          "ref": "DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
+          "source": "ref",
+          "title": "DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
+          "updated": false
+        },
+        {
+          "aliases": [
+            "rbi:ref:DPSS.CO.OSD.NO.1381/06.08.001/2010-11"
+          ],
+          "date": "2010-12-27",
+          "dates_differ": false,
+          "deferred": false,
+          "department": "Department of Payment and Settlement Systems",
+          "doc_id": "rbi:wd:7ee21e24606b",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": null,
+          "page_state": null,
+          "ref": null,
+          "source": "wd_rra",
+          "title": "Collection of Statistics on pre-paid instruments",
+          "updated": false
+        }
+      ],
+      "name": "an id wins over another stub's alias: ref",
+      "node": "rbi:ref:DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
+      "on": "2015-01-01"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": "2010-12-27",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2010-12-20",
+          "dates_differ": true,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:ref:DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": null,
+          "page_state": null,
+          "ref": "DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
+          "source": "ref",
+          "title": "DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
+          "updated": false
+        },
+        {
+          "aliases": [
+            "rbi:ref:DPSS.CO.OSD.NO.1381/06.08.001/2010-11"
+          ],
+          "date": "2010-12-27",
+          "dates_differ": false,
+          "deferred": false,
+          "department": "Department of Payment and Settlement Systems",
+          "doc_id": "rbi:wd:7ee21e24606b",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": null,
+          "page_state": null,
+          "ref": null,
+          "source": "wd_rra",
+          "title": "Collection of Statistics on pre-paid instruments",
+          "updated": false
+        }
+      ],
+      "name": "an id wins over another stub's alias: wd_rra",
+      "node": "rbi:wd:7ee21e24606b",
+      "on": "2015-01-01"
+    },
+    {
+      "audience": null,
       "constructed": false,
       "expected": {
         "by": [
