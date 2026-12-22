@@ -1,0 +1,30 @@
+{
+  "embedder": {
+    "role": "embedder_alt"
+  },
+  "reranker": {
+    "depth": 30,
+    "progressive": false
+  },
+  "late_interaction": "offline",
+  "llm": {
+    "offer": [],
+    "default": null
+  },
+  "isolation": true,
+  "allowed_hosts": {
+    "evidence": [
+      "https://huggingface.co",
+      "https://*.huggingface.co",
+      "https://*.hf.co"
+    ],
+    "llm": [
+      "https://huggingface.co",
+      "https://*.huggingface.co",
+      "https://*.hf.co",
+      "https://raw.githubusercontent.com"
+    ]
+  },
+  "provisional": false,
+  "provisional_reason": null
+}

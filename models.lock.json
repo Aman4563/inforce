@@ -1,0 +1,221 @@
+{
+  "embedder": {
+    "repo": "Xenova/bge-small-en-v1.5",
+    "revision": "ea104dacec62c0de699686887e3f920caeb4f3e3",
+    "files": {
+      "config.json": "fa73f90bf92c8cace1fbcb709626306f2bdbc9ea3e5b5f94b440df9b6aa56350",
+      "onnx/model_quantized.onnx": "6c9c6101a956d62dfb5e7190c538226c0c5bb9cb27b651234b6df063ee7dbfe4",
+      "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+      "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+      "tokenizer_config.json": "9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3"
+    },
+    "dtype": "q8",
+    "license": "mit",
+    "license_source": "base_model BAAI/bge-small-en-v1.5@5c38ec7c405ec4b44b94cc5a9bb96e735b38267a card metadata",
+    "onnx": "onnx/model_quantized.onnx",
+    "variants": {
+      "fp16": {
+        "onnx": "onnx/model_fp16.onnx",
+        "sha256": "4d76223b73a3fd708f009a93a830a6ed5e536b07c77d3c812ba7b35a4988d767"
+      }
+    },
+    "base_model": "BAAI/bge-small-en-v1.5",
+    "pooling": "cls",
+    "query_prefix": "Represent this sentence for searching relevant passages: "
+  },
+  "embedder_alt": {
+    "repo": "Snowflake/snowflake-arctic-embed-xs",
+    "revision": "d8c86521100d3556476a063fc2342036d45c106f",
+    "files": {
+      "1_Pooling/config.json": "83eeb6d0c128b377a452f121f8c5a19bbbf9322092a87b856ef782f4ad2326b9",
+      "config.json": "d7d071046ab952af96b7abad788db7ab3fc997b465e1b9914ff39707092254ec",
+      "onnx/model_quantized.onnx": "e6aa5e656466a73d7c3111e9a3378bd13e5b93af30eaac2b3f13fd56692589a1",
+      "special_tokens_map.json": "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a",
+      "tokenizer.json": "91f1def9b9391fdabe028cd3f3fcc4efd34e5d1f08c3bf2de513ebb5911a1854",
+      "tokenizer_config.json": "9ca59277519f6e3692c8685e26b94d4afca2d5438deff66483db495e48735810"
+    },
+    "dtype": "q8",
+    "license": "apache-2.0",
+    "license_source": "Snowflake/snowflake-arctic-embed-xs@d8c86521100d3556476a063fc2342036d45c106f model card License section",
+    "onnx": "onnx/model_quantized.onnx",
+    "variants": {
+      "fp16": {
+        "onnx": "onnx/model_fp16.onnx",
+        "sha256": "7ada3139e0a5af010c5e810cbb1dcda277d30fe969fe98231943b84fb0704172"
+      }
+    },
+    "pooling": "cls",
+    "query_prefix": "Represent this sentence for searching relevant passages: "
+  },
+  "reranker": {
+    "repo": "Xenova/ms-marco-MiniLM-L-6-v2",
+    "revision": "a09144355adeed5f58c8ed011d209bf8ee5a1fec",
+    "files": {
+      "config.json": "d827779a72d27ae68cf878a6fc2e954542663fe21ca515d9f4783fc96be2d37e",
+      "onnx/model_quantized.onnx": "e9d8ebf845c413e981c175bfe49a3bfa9b3dcce2a3ba54875ee5df5a58639fbe",
+      "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+      "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+      "tokenizer_config.json": "0b29c7bfc889e53b36d9dd3e686dd4300f6525110eaa98c76a5dafceb2029f53"
+    },
+    "dtype": "q8",
+    "license": "apache-2.0",
+    "license_source": "base_model cross-encoder/ms-marco-MiniLM-L6-v2@233902d25c440f23af6f7d6e94d2946bac0bee0a card metadata",
+    "onnx": "onnx/model_quantized.onnx",
+    "webgpu": {
+      "dtype": "fp16",
+      "onnx": "onnx/model_fp16.onnx",
+      "sha256": "a8b79f5c22bc717c0082cb30424365f59d6689b86cfa0c4b293832acf158c66f",
+      "requires": [
+        "shader-f16"
+      ]
+    },
+    "base_model": "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  },
+  "colbert": {
+    "repo": "mixedbread-ai/mxbai-edge-colbert-v0-17m",
+    "revision": "592c6417c1c6687572043408ed1ae5196bce16b1",
+    "files": {
+      "1_Dense/config.json": "fdedbe7da07dafae623a002bcde227e767b8129da964fd90a3da301e3c7f929f",
+      "1_Dense/model.safetensors": "cbd910c4bc2a0338f58f08b4a840770b38bceda90eb1c433233cbf227121bee1",
+      "2_Dense/config.json": "d0e3d51270eb8bef21c3f321b2848ebfc2894d5e93fde02f7f09a8c7308748f0",
+      "2_Dense/model.safetensors": "8e724279af3acf91c20d4a4dd33c6bd272f80b02095ff969e8a3f3de6432175c",
+      "config.json": "8dfe2360cfa456796f9f2f27d87dbbda083d0329320542b871cea6d34d2c5e8c",
+      "config_sentence_transformers.json": "629c4f00d1ac23abe86fec195dc90a7799ee33ceae236df6a3c026d8db018816",
+      "model.safetensors": "63e9d246f0166ceafa8bd63ee52cb929335ca30110efdb28e7f877c7aa641ca1",
+      "model_int8.onnx": "1d4a2876f8c325f43b97d186e22f6b63ebe9820827d73b81fcea180c20e5518b",
+      "modules.json": "930b80c6d74f342665da7c56d01a9d906176ba3c74dd9f332cea8922121c4bbf",
+      "onnx_config.json": "e12026a07eb05b45dbe2a5677390c6b968c511cdfb2281a2156589bf48e27750",
+      "sentence_bert_config.json": "418d0ad8b3489d2505453940b1d635e2ec7099fad599ea97d64cd116eb468e76",
+      "special_tokens_map.json": "6edfb9d64c0d7e5cbaa53516e90280fe1f42ba5ea7923d005a5f9b6e082142cf",
+      "tokenizer.json": "594291000b476c98ed600cbb1914ff128c79642a9433aac86213c7a5562d7c1a",
+      "tokenizer_config.json": "cf6fbfaeb7553a572debf790d8b8bac09686648b83827e01b3efed0470e9f338"
+    },
+    "dtype": "int8",
+    "license": "apache-2.0",
+    "license_source": "mixedbread-ai/mxbai-edge-colbert-v0-17m@592c6417c1c6687572043408ed1ae5196bce16b1 card metadata",
+    "onnx": "model_int8.onnx",
+    "variants": {
+      "fp32": {
+        "onnx": "model.onnx",
+        "sha256": "a2fb3ad410f1b68479caa31e9d6821213050ef25804cb9a3c9ba963e72503f46"
+      }
+    },
+    "query_prefix": "[Q] ",
+    "document_prefix": "[D] ",
+    "query_length": 48,
+    "document_length": 512,
+    "source": "hf"
+  },
+  "llm_main": {
+    "source": "webllm",
+    "webllm": "0.2.89",
+    "model_id": "Qwen3-1.7B-q4f16_1-MLC",
+    "repo": "mlc-ai/Qwen3-1.7B-q4f16_1-MLC",
+    "revision": "80b3abcec6c3b3f5355dc0cc99cc4fb578f192bc",
+    "model_url": "https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/80b3abcec6c3b3f5355dc0cc99cc4fb578f192bc/",
+    "model_lib": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/b8abdcc3cf23f1ad9ad72c865377d246961ffdc4/web-llm-models/v0_2_87/base/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm",
+    "webllm_files": [
+      "mlc-chat-config.json",
+      "tensor-cache.json",
+      "params_shard_0.bin",
+      "params_shard_1.bin",
+      "params_shard_10.bin",
+      "params_shard_11.bin",
+      "params_shard_12.bin",
+      "params_shard_13.bin",
+      "params_shard_14.bin",
+      "params_shard_15.bin",
+      "params_shard_16.bin",
+      "params_shard_17.bin",
+      "params_shard_18.bin",
+      "params_shard_19.bin",
+      "params_shard_2.bin",
+      "params_shard_20.bin",
+      "params_shard_21.bin",
+      "params_shard_22.bin",
+      "params_shard_23.bin",
+      "params_shard_24.bin",
+      "params_shard_25.bin",
+      "params_shard_26.bin",
+      "params_shard_27.bin",
+      "params_shard_28.bin",
+      "params_shard_29.bin",
+      "params_shard_3.bin",
+      "params_shard_4.bin",
+      "params_shard_5.bin",
+      "params_shard_6.bin",
+      "params_shard_7.bin",
+      "params_shard_8.bin",
+      "params_shard_9.bin",
+      "tokenizer.json"
+    ],
+    "model_bytes": 979560600,
+    "model_lib_bytes": 6589747,
+    "size_bytes": 986150347,
+    "size_mb": 986.2,
+    "license": "apache-2.0",
+    "license_source": "base_model Qwen/Qwen3-1.7B@70d244cc86ccca08cf5af4e1e306ecf908b1ad5e card metadata",
+    "overrides": {
+      "context_window_size": 4096
+    },
+    "vram_required_MB": 2036.66,
+    "low_resource_required": true,
+    "chat": {
+      "enable_thinking": false
+    },
+    "base_model": "Qwen/Qwen3-1.7B"
+  },
+  "llm_small": {
+    "source": "webllm",
+    "webllm": "0.2.89",
+    "model_id": "Llama-3.2-1B-Instruct-q4f16_1-MLC",
+    "repo": "mlc-ai/Llama-3.2-1B-Instruct-q4f16_1-MLC",
+    "revision": "2a37b0a5ecb622d51ddc2fac74de0b95872affd7",
+    "model_url": "https://huggingface.co/mlc-ai/Llama-3.2-1B-Instruct-q4f16_1-MLC/resolve/2a37b0a5ecb622d51ddc2fac74de0b95872affd7/",
+    "model_lib": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/b8abdcc3cf23f1ad9ad72c865377d246961ffdc4/web-llm-models/v0_2_87/base/Llama-3.2-1B-Instruct-q4f16_1_cs1k-webgpu.wasm",
+    "webllm_files": [
+      "mlc-chat-config.json",
+      "tensor-cache.json",
+      "params_shard_0.bin",
+      "params_shard_1.bin",
+      "params_shard_10.bin",
+      "params_shard_11.bin",
+      "params_shard_12.bin",
+      "params_shard_13.bin",
+      "params_shard_14.bin",
+      "params_shard_15.bin",
+      "params_shard_16.bin",
+      "params_shard_17.bin",
+      "params_shard_18.bin",
+      "params_shard_19.bin",
+      "params_shard_2.bin",
+      "params_shard_20.bin",
+      "params_shard_21.bin",
+      "params_shard_3.bin",
+      "params_shard_4.bin",
+      "params_shard_5.bin",
+      "params_shard_6.bin",
+      "params_shard_7.bin",
+      "params_shard_8.bin",
+      "params_shard_9.bin",
+      "tokenizer.json"
+    ],
+    "model_bytes": 704397819,
+    "model_lib_bytes": 6295402,
+    "size_bytes": 710693221,
+    "size_mb": 710.7,
+    "license": "llama3.2",
+    "license_source": "base_model meta-llama/Llama-3.2-1B-Instruct@9213176726f574b556790deb65791e0c5aa438b6 card metadata",
+    "overrides": {
+      "context_window_size": 4096
+    },
+    "vram_required_MB": 879.04,
+    "low_resource_required": true,
+    "chat": {},
+    "base_model": "meta-llama/Llama-3.2-1B-Instruct",
+    "license_text": "https://raw.githubusercontent.com/meta-llama/llama-models/0e0b8c519242d5833d8c11bffc1232b77ad7f301/models/llama3_2/LICENSE",
+    "license_text_sha256": "8cc15535a8a34b41888f644b339a1a9eb428af793a4f5e24df58a3e5b1487d74",
+    "attribution": "Llama 3.2 is licensed under the Llama 3.2 Community License, Copyright © Meta Platforms, Inc. All Rights Reserved.",
+    "attribution_display": "Built with Llama"
+  }
+}
