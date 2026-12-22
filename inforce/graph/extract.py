@@ -3,7 +3,9 @@
 ``extract(snap, rows)`` runs, in this order (the first edge with an id wins):
 
 1. the withdrawn-list rows become list stubs, and each list records the node of each row;
-2. per held document (sorted by id): AMENDS, SUPERSEDES, REPEALS, CONSOLIDATES, REFERS_TO;
+2. per held document (sorted by id): AMENDS, SUPERSEDES, REPEALS (named in a repeal
+   sentence, then each row of a "the following circulars ... stand repealed" list, see
+   inforce.graph.repeal_lists), CONSOLIDATES, REFERS_TO;
 3. per list row: WITHDRAWN_BY (by notice 13170 or by the list; see inforce.graph.withdrawal),
    and SUPERSEDES from the Master Directions listing's "[superseded by ...]" rows.
 
@@ -14,8 +16,13 @@ text's version date for a document, and the listing page's ``first_seen`` for a 
 What cannot be resolved is reported in ``Extraction.unresolved``, never guessed: a clause
 whose target paragraph or row is not found, a supersede or repeal sentence that names no
 document (and a passive "have been superseded by these Directions", whose documents follow
-in a table), and a deferred row the notice withdrew whose footnote has no date (that row
-falls back to the list's own edge, date unknown).
+in a table), a row of a repeal list that names no document by ref or link, a repeal list
+whose sentence makes an exception ("are hereby repealed except for ..."), and a deferred row
+the notice withdrew whose footnote has no date (that row falls back to the list's own edge,
+date unknown).
+
+A REPEALS edge from a repeal list quotes the row, and its ``Evidence.anchor`` is the
+paragraph of the "following ... repealed" sentence, so the row can be shown under it.
 
 ``repeal_clauses(snap)`` finds the "existing Directions ... relating to <subject> ... stand
 repealed" clauses that name no document. They are kept for owner review and never become
@@ -31,6 +38,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from inforce.graph.edges import make_edge
+from inforce.graph.repeal_lists import FOLLOWING_REPEALED, RepealList, repeal_lists
 from inforce.graph.stubs import Nodes, doc_ref_keys, row_node_id
 from inforce.graph.verify import SEP, Verifier
 from inforce.graph.withdrawal import (
@@ -253,15 +261,16 @@ class _DocPass:
         self.out = out
         self.own = set(doc_ref_keys(doc))
         self.named: set[tuple[str, int]] = set()  # ref spans already used as an edge's name
+        self.lists: list[RepealList] = repeal_lists(doc)
 
     def edge(self, type: EdgeType, src: str, dst: str, quote: str, extractor: str,
-             effective: date | None) -> None:
+             effective: date | None, anchor: str | None = None) -> None:
         if dst == self.doc.doc_id or dst == src:
             return
         self.out.add(
             make_edge(
                 type, src, dst, effective=effective, observed=self.doc.version_date,
-                provenance="explicit", evidence=Evidence(self.doc.doc_id, quote),
+                provenance="explicit", evidence=Evidence(self.doc.doc_id, quote, anchor),
                 extractor=extractor,
             )
         )
@@ -275,8 +284,9 @@ class _DocPass:
         self.amends()
         self.supersedes()
         self.repeals()
+        listed = self.repeal_list_rows()
         rows = self.consolidates()
-        self.refers_to(rows)
+        self.refers_to(rows | listed)
 
     # ---- names in a span: refs (with the link they sit in) and links without a ref
 
@@ -406,12 +416,73 @@ class _DocPass:
                 if span is None:
                     continue
                 named = list(self.names(p, *span))
-                if not named and _RELATING.search(p.text, a, b) is None:
-                    # names nothing, and is not a "relating to <subject>" repeal clause
+                if (not named and _RELATING.search(p.text, a, b) is None
+                        and not self._opens_list(p, a, b)):
+                    # names nothing, and is not a "relating to <subject>" repeal clause or
+                    # the sentence that opens a list of repealed circulars
                     self.unresolved("repeals", p, p.text[a:b])
                 for node in named:
                     self.edge("REPEALS", self.doc.doc_id, node, p.text[a:b], "repeals_named",
                               _effective(self.doc))
+
+    def _opens_list(self, p: Paragraph, a: int, b: int) -> bool:
+        return (any(rl.intro.para_id == p.para_id for rl in self.lists)
+                and FOLLOWING_REPEALED.search(p.text, a, b) is not None)
+
+    # ---- REPEALS (each row of a "the following circulars ... stand repealed" list)
+
+    def repeal_list_rows(self) -> set[str]:
+        """REPEALS edges for the rows of this document's repeal lists; returns the rows used.
+        A list whose sentence makes an exception is reported once, and its rows are left to
+        the other extractors."""
+        used: set[str] = set()
+        for rl in self.lists:
+            if rl.conditional:
+                self.unresolved("repeals_list_conditional", rl.intro, rl.sentence)
+                continue
+            cols = _columns(rl.header.cells) if rl.header is not None else {}
+            for item in rl.items:
+                used.add(item.para_id)
+                node = self._listed(item, rl.header, cols)
+                if node is None:
+                    self.unresolved("repeals_list", item, item.text)
+                    continue
+                self.edge("REPEALS", self.doc.doc_id, node, item.text, "repeals_list",
+                          _effective(self.doc), anchor=rl.intro.para_id)
+        return used
+
+    def _listed(self, r: Paragraph, header: Paragraph | None, cols: dict[str, int]) -> str | None:
+        """The document a repeal-list row names: by its ref (in the ref column, when the row
+        lines up with the header), with the row's one page link as the ref's page; else by
+        its page link alone; None if it names neither."""
+        aligned = header is not None and len(r.cells) == len(header.cells)
+        spans = find_ref_spans(r.text)
+        spans = [s for s in spans if canonical_ref(s[2]) not in self.own]
+        if aligned and "ref" in cols:
+            lo, hi = _cell_bounds(r.cells)[cols["ref"]]
+            spans = [s for s in spans if lo <= s[0] and s[1] <= hi] or spans
+        pages = [ln for ln in r.links
+                 if _page_parts(ln.target) is not None and ln.target != self.doc.doc_id]
+        over = [ln for ln in pages if any(ln.start < b and a < ln.end for a, b, _ in spans)]
+        link = over[0] if over else (pages[0] if len(pages) == 1 else None)
+        if aligned and "title" in cols:
+            title = r.cells[cols["title"]]
+        elif link is not None:
+            title = link.text
+        else:
+            title = r.text
+        cells = [r.cells[cols["date"]]] if aligned and "date" in cols else r.cells
+        day = next((d for d in map(_row_date, cells) if d is not None), None)
+        day = day or _dated(link.text if link is not None else r.text)
+        for a, _, _ in spans:
+            self.named.add((r.para_id, a))
+        if spans:
+            return self.nodes.ref([x[2] for x in spans], link.target if link else None,
+                                  title, day)
+        if link is not None:
+            kind, page_id = _page_parts(link.target)  # type: ignore[misc]
+            return self.nodes.page(kind, page_id, link.text, day)
+        return None
 
     # ---- CONSOLIDATES ("List of Circulars Consolidated" appendix rows)
 
@@ -534,6 +605,20 @@ def _cell_bounds(cells: list[str]) -> list[tuple[int, int]]:
 def _as_date(text: str) -> date | None:
     try:
         return parse_date(text) if _is_date(text) else None
+    except ValueError:
+        return None
+
+
+_DOTTED = re.compile(r"\s*(\d{2})\.(\d{2})\.(\d{4})\s*")
+
+
+def _row_date(text: str) -> date | None:
+    """A date cell of a repeal list: "August 21, 2019", or day first as "14.06.2021"."""
+    m = _DOTTED.fullmatch(text)
+    if m is None:
+        return _as_date(text)
+    try:
+        return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
     except ValueError:
         return None
 

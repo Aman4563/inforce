@@ -38,6 +38,13 @@ TARGETS = {
 # these Directions" without naming them in the sentence.
 EXTRA = {
     "md12616": PageTarget("rbi:md:12616", MD_URL.format(id=12616), "md_current", []),
+    # "the following circulars ... stand repealed" and the list after it: a table naming
+    # each circular by ref inside a link, one row naming none (md13374); dd.mm.yyyy dates,
+    # links in the subject column and a press release (md13502); lettered paragraphs under
+    # a sentence that makes an exception (md12896)
+    "md13374": PageTarget("rbi:md:13374", MD_URL.format(id=13374), "md_current", ["payments"]),
+    "md13502": PageTarget("rbi:md:13502", MD_URL.format(id=13502), "md_current", ["payments"]),
+    "md12896": PageTarget("rbi:md:12896", MD_URL.format(id=12896), "md_current", ["payments"]),
 }
 ALL = tuple(TARGETS)
 
