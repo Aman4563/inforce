@@ -114,12 +114,16 @@ _WITHIN = re.compile(r"\b(?:in|to|of|under|at)\s+(?:the\s+)?(?:existing\s+|said\
                      re.IGNORECASE)
 _MARKER = re.compile(r"\s*(?:\(\w{1,5}\)|\d{1,2}\(\d{1,2}\)\.?|\w{1,5}[.)])\s*")
 _QUOTED = re.compile(r"(?<!\w)(['\"])(?:(?!\1).)*\1(?!\w)")
+# In the patterns below, no repeated group may match one text in two ways: after a mismatch each
+# way is tried, and their number doubles with each repeat.
+
 # "the heading of sub-section A.8.1 of Chapter II", and no other thing
-_HEADED = (r"(?:sub-?\s?)?(?:section|chapter|part|annex(?:ure)?)\s*-?\s*[A-Z]{0,4}(?:\.?\d+)*[A-Z]?"
+_HEADED = (r"(?:sub-?\s?)?(?:section|chapter|part|annex(?:ure)?)\s*-?\s*[A-Z]{0,4}(?:\.?\d+(?:\.\d+)*)?[A-Z]?"
            r"(?:\s*\([a-z0-9]{1,4}\))?")
 _HEADING = re.compile(
     rf"(?:in\s+chapter[^,]*,\s*)?(?:the\s+)?heading\s+of\s+(?:the\s+)?{_HEADED}"
     rf"(?:\s+of\s+(?:the\s+)?{_HEADED})?\s*(?:on\s*)?,?", re.IGNORECASE)
+_LONGEST_HEADING = 200  # characters; a real one with its number is far shorter. A longer one is not read, and warns
 _AFTER_HEADING = re.compile(  # its new wording, quoted (and so blank here) or to follow
     r"(?:\s|[,;:.\-]|\b(?:as|by|with|to|read|the|following|under|below|follows|namely|and)\b)*",
     re.IGNORECASE)
@@ -142,17 +146,19 @@ _LIMIT = re.compile(
 # letter ("B", "A.10 Advertising, Marketing and Sales"), joined to the paragraphs by "and",
 # "including" or brackets. "Sub-section (3) of paragraph 156" is a part of the paragraph.
 _CHAPTER = r"chapter\s*-?\s*(?:[IVXLC]+|\d+)[A-Z]?"
-_SECTIONS = (r"(?:(?:the\s+)?(?:existing\s+)?(?:sub-?\s?)?sections?\s+"
-             r"(?-i:[A-Z]{1,2}(?:\.?\d+(?:\.\d+)*[A-Z]?)?)|(?-i:[A-Z]\.\d+(?:\.\d+)*[A-Z]?))"
-             r"(?![\w.])[^#]*?"
-             r"(?:\(|,|\band\b|\bincluding\b)\s*(?:the\s+)?")
-_PIECES = rf"(?:{_SECTIONS})?\(?#\)?"
+_SUB = r"(?:sub-?\s?)?sections?\s+(?-i:[A-Z]{1,2}(?:\.?\d+(?:\.\d+)*[A-Z]?)?)"
+_DOTTED = r"(?-i:[A-Z]\.\d+(?:\.\d+)*[A-Z]?)"
+# from a section to the list: "(" next to the list, or else a word that joins them
+_TO_LIST = (r"(?![\w.])[^#]*?(?:\(\s*(?:the\s+)?|(?:,|\band\b|\bincluding\b)\s*(?:the\s+)?)#\)?")
+_PIECES = (rf"(?:(?:(?:the\s+)?(?:existing\s+)?{_SUB}|{_DOTTED}){_TO_LIST}|\(?#\)?)")
+_MORE_PIECES = (rf"(?:(?:the\s+){{0,2}}(?:existing\s+)?{_SUB}{_TO_LIST}"
+                rf"|(?:the\s+)?(?:{_DOTTED}{_TO_LIST}|\(?#\)?))")
 _ELSEWHERE = re.compile(r"\b(?:annex\w*|append\w+|schedules?|under|parts?\s+[A-Z\d])\b",
                         re.IGNORECASE)
 _WHOLE = re.compile(
     rf"(?:further,?\s+)?(?:in\s+(?:the\s+)?{_CHAPTER}\s*(?:on)?\s*,?\s*)?(?:for\s+)?(?:the\s+)?"
     rf"(?:existing\s+)?"
-    rf"{_PIECES}(?:\s*,?\s*(?:and|including|,)\s*(?:the\s+)?{_PIECES})*"
+    rf"{_PIECES}(?:\s*(?:,\s*)?(?:and|including|,)\s*{_MORE_PIECES})*"
     r"\s*(?:thereunder)?\s*(?:of\s+(?:the|these)\s+(?:said\s+)?(?:master\s+)?directions?)?"
     r"\s*(?:\bin\b(?:\s+(?:the\s+)?chapter\s*-?\s*[IVX\d]*[A-Z]?)?)?\s*,?\s*"
     r"(?:the\s+following(?:\s+para(?:graph)?s?)?\s*)?", re.IGNORECASE)
@@ -193,13 +199,13 @@ def context_of(text: str) -> str | None:
 # "deleted for NBFC-UL", "deleted other than its proviso", "deleted from April 1, 2028". A last
 # "and" is where ``clauses_of`` cut the sentence.
 _WHOLE_AFTER = re.compile(
-    r"(?:\s*,?\s*(?:and\s+)?(?:(?:shall\s+)?(?:be\s+)?(?:deleted|omitted|substituted|replaced)"
-    r"|(?:by|with)?\s*the\s+following(?:\s+(?:new\s+)?paragraphs?)?"
+    r"(?:\s*(?:,\s*)?(?:and\s+)?(?:(?:shall\s+)?(?:be\s+)?(?:deleted|omitted|substituted|replaced)"
+    r"|(?:(?:by|with)\s*)?the\s+following(?:\s+(?:new\s+)?paragraphs?)?"
     r"|(?:by|with)\s+(?:a\s+)?new\s+(?:sub-?\s?)?sections?(?:\s+and\s+paragraphs?"
     r"(?:\s+\d+\s*(?:to|-)\s*\d+)?)?"
     r"|as\s+(?:under|below|follows)|namely|given\s+below))*[\s:;,.\-]*(?:\band\s*)?", re.IGNORECASE)
 _READ_ANEW = re.compile(r"\brevised$", re.IGNORECASE)  # new text only if "as under" follows
-_NEXT = re.compile(r"\s*[,;]?\s*\b(?:and|while|whereas)\b|\s*;")
+_NEXT = re.compile(r"(?:[,;]\s*)?\b(?:and|while|whereas)\b|;")
 
 
 def _hidden(text: str) -> str:
@@ -239,7 +245,7 @@ def read_clause(sentence: str, context: str | None = None) -> Reading | None:
     removes = re.search(r"delet|omit|withdraw", what) is not None
     renews = re.search(r"substit|replac|\bread\b", what) is not None or (
         _READ_ANEW.search(what) is not None
-        and re.match(r"\s*,?\s*(?:as\s+(?:under|below|follows)|to\s+read)", text[verb.end():])
+        and re.match(r"\s*(?:,\s*)?(?:as\s+(?:under|below|follows)|to\s+read)", text[verb.end():])
         is not None)
     placed: list[Part] = []
     within: list[Part] = []
@@ -269,7 +275,7 @@ def read_clause(sentence: str, context: str | None = None) -> Reading | None:
         return Reading(new)
 
     if not removes and (_RETITLED.match(sentence) or (
-            _HEADING.fullmatch(subject.strip()) and _AFTER_HEADING.fullmatch(text[verb.end():]))):
+            len(subject) <= _LONGEST_HEADING and _HEADING.fullmatch(subject.strip()) and _AFTER_HEADING.fullmatch(text[verb.end():]))):
         return Reading("heading")
     touched = tuple(within + named)
     if not touched:

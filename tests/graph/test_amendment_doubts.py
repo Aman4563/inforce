@@ -5,12 +5,13 @@ The clauses in ``clauses(...)`` are constructed. They stand under the real openi
 amendment (tests/fixtures/rbi/amendments.json) and are not RBI text."""
 
 import dataclasses
+import time
 from datetime import date
 
 import pytest
 
 from inforce.graph import amendment_report
-from inforce.graph.amend_clauses import read_clause
+from inforce.graph.amend_clauses import clauses_of, read_clause
 from inforce.graph.amend_lines import at_once, plain
 from inforce.graph.clauses import wording_date
 from inforce.graph.status import Graph
@@ -917,3 +918,49 @@ def test_another_amendment_is_harmless_only_as_13493_names_it():
     line = "5. Consequent to amendments in terms of paragraph 4 above, another {} is being issued."
     assert plain(line.format("Amendment Direction, viz.,"))
     assert not plain(line.format("modification"))
+
+
+# ------------------------------------------------------------------ long lines
+
+
+@pytest.mark.parametrize("subject", [
+    "Section " + "1" * 5000 + "!",
+    "Heading of Section " + "1" * 5000 + "!",
+    "Heading of Section A" + ".1" * 2500 + "!",
+    "Heading of Section " + "A" * 5000,
+    "paragraph 3 " + "and paragraph 3 " * 300 + "!",
+    "paragraph 3 " + ", and the section B and (paragraph 3) " * 200 + "!",
+    "the section B and the section C, " * 200 + "paragraph 3!",
+])
+def test_a_long_subject_is_read_at_once_and_never_as_a_heading(subject):
+    begun = time.perf_counter()
+    for verb in ("shall be deleted.", "shall be replaced by the following:"):
+        reading = read_clause(f"{subject} {verb}")
+        assert reading is not None and reading.kind in ("unclear", "paragraphs")
+        assert reading.effect == "amended"
+    assert time.perf_counter() - begun < 0.5
+
+
+@pytest.mark.parametrize("after", [
+    " deleted" * 300, " the following" * 300, " by the following" * 300, ", and deleted" * 300,
+    " as under" * 300, " " * 300,
+])
+def test_a_long_end_of_a_clause_is_read_at_once(after):
+    begun = time.perf_counter()
+    assert read_clause(f"Paragraph 3 shall be deleted{after} !").effect_on("3") == "amended"
+    assert time.perf_counter() - begun < 0.5
+
+
+def test_a_long_quotation_between_two_verbs_is_passed_at_once():
+    begun = time.perf_counter()
+    said = f"Paragraph 3 shall be replaced by '{'word ' * 1000}' {{}} paragraph 4 shall be deleted."
+    assert len(clauses_of(said.format("and"))) == 2
+    assert len(clauses_of(said.format("then"))) == 1
+    assert time.perf_counter() - begun < 0.5
+
+
+def test_a_heading_longer_than_any_of_rbis_is_not_taken_for_one():
+    name = "(1) Heading of Section A of Chapter II{} shall be renamed as 'Agents'."
+    assert read_clause(name.format("")).kind == "heading"
+    snap, _ = built(12939, docs=[clauses(name.format(" " * 300))])
+    assert warned(snap, HFC)
