@@ -331,6 +331,33 @@ def test_a_number_of_another_department_does_not_take_the_row(order):
     assert nodes.ref([ubd], None, SUBJECT, DAY) != row
 
 
+@pytest.mark.parametrize(("department", "ref", "ok"), [
+    # as the numbered rows of RBI's lists have them
+    ("Department of Regulation", "RPCD.CO.RRB.BC.No.57/07.02.03/2010-11", True),
+    ("Department of Regulation", "UBD.BPD.(PCB).Cir.No.41/12.05.001/2010-11", True),
+    ("Department of Supervision", "DBOD.CO.BP.BC.No.55/21.04.178/2012-13", True),
+    ("Department of Supervision", "FED.CO.No.5/12.05.001/2010-11", False),
+    ("Department of Payment and Settlement Systems", "DBOD.No.5/12.05.001/2010-11", False),
+    ("Department of Payment and Settlement Systems", "XYZ.No.5/12.05.001/2010-11", True),
+    ("A new department", "DBOD.No.5/12.05.001/2010-11", True)])
+def test_a_department_code_refuses_only_when_both_are_known(department, ref, ok):
+    nodes = Nodes([])
+    row = nodes.list_row(dataclasses.replace(bare_row(DAY, SUBJECT), department=department), SEEN)
+    nodes.settle([Mention((ref,), None, SUBJECT, DAY)])
+    assert (nodes.ref([ref], None, SUBJECT, DAY) == row) is ok
+
+
+def test_a_subject_is_kept_over_a_title_that_only_repeats_the_number():
+    ref = "CO.DPSS.POLC.No.S33/02-14-008/2020-2021"
+    subject = "Guidelines on Regulation of Payment Aggregators and Payment Gateways"
+    nodes, _ = settled(
+        [], Mention((ref,), "rbi:nt:12050", f"RBI Circular {ref} dated March 31, 2021", DAY),
+        Mention((ref,), "rbi:nt:12050", f"{subject}, {ref}", DAY),
+        Mention((ref,), None, subject, None))
+    (stub_,) = nodes.stub_list()
+    assert stub_.title == subject
+
+
 def test_two_spellings_of_one_number_are_one_claim():
     nodes, (row,) = settled(
         [(DAY, SUBJECT)], Mention((REF2074,), None, SUBJECT, DAY),
@@ -354,6 +381,9 @@ def test_the_match_is_recorded_in_the_evidence_and_required_there():
     wrong = dataclasses.replace(others[0], evidence=dataclasses.replace(
         others[0].evidence, matched_by="date and subject"))
     assert any("matched_by" in r for r in v.verify(wrong).reasons)
+    # a row no number was matched to has no method to name
+    lone = dataclasses.replace(next(t for t in snap.stubs if t.doc_id == row), aliases=[])
+    assert Verifier(Snapshot(docs=snap.docs, stubs=[lone])).match_method(e) is None
     # an edge the owner writes gets it, and the review screen shows it
     assert check(snap, bare).evidence.matched_by == "date and subject"
     out = io.StringIO()
@@ -403,6 +433,20 @@ def test_nothing_depends_on_the_order_the_pages_are_read_in():
     row = next(s.doc_id for s in snap.stubs if s.title == STATISTICS)
     assert g.status_on(row, date(2026, 12, 22)).status == "superseded"
     assert g.status_on(R1381, date(2026, 12, 22)).status == "unknown"
+
+
+def test_making_edges_settles_nothing_further(monkeypatch):
+    after = []
+    settle = Nodes.settle
+
+    def spy(self, mentions):
+        settle(self, mentions)
+        after.append(self.stub_list())
+
+    monkeypatch.setattr(Nodes, "settle", spy)
+    docs = [parse(n) for n in ("md12156", "md12896", "md13751", "n12300", "n12620", "md10563")]
+    snap, _ = with_rows(docs, [bare_row(date(2010, 12, 27), STATISTICS)])
+    assert after == [snap.stubs]
 
 
 # ---- a page linked under a number that is already known

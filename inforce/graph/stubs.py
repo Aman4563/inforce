@@ -39,8 +39,9 @@ from dataclasses import dataclass
 from datetime import date
 
 from inforce.ingest.rbi_listings import ListingRow
+from inforce.ingest.rbi_pages import DATE
 from inforce.models import Doc, Stub, UnreadDoc
-from inforce.refs import canonical_ref, find_refs
+from inforce.refs import canonical_ref, find_ref_spans, find_refs
 
 
 def wd_stub_id(source: str, day: date, title: str) -> str:
@@ -92,11 +93,15 @@ def _like(a: str, b: str) -> bool:
 
 
 MATCHED_BY = "date and subject"  # Evidence.matched_by, for a ref matched to such a list row
-# The codes in the refs of each department RBI's lists name, today's and those it took over.
+# The codes in the refs of each department RBI's lists name: those its numbered rows carry (a
+# handful of strays apart), or, for a department whose rows have no numbers, its own code and
+# those of the departments it replaced.
 _DEPARTMENT_CODES = {
     "Department of Payment and Settlement Systems": {"DPSS"},
-    "Department of Regulation": {"DOR", "DBR", "DBOD", "DNBR", "DNBS", "DCBR", "UBD"},
-    "Department of Supervision": {"DOS", "DBS", "DNBS", "DCBS"},
+    "Department of Regulation": {
+        "DOR", "DBR", "DBOD", "DNBR", "DNBS", "DCBR", "UBD", "RPCD", "DBS"},
+    "Department of Supervision": {
+        "DOS", "DBS", "DNBS", "DCBS", "DCBR", "UBD", "DBOD", "RPCD"},
     "Financial Inclusion and Development Department": {"FIDD", "RPCD"},
     "Department of Currency Management": {"DCM"},
     "Financial Markets Regulation Department": {"FMRD", "IDMD", "FMD"},
@@ -129,13 +134,29 @@ class Mention:
         return list(dict.fromkeys(canonical_ref(r) for r in self.refs))
 
 
+# What a title says besides a subject: "RBI circular ... dated March 31, 2021"
+_NOT_SUBJECT = re.compile(
+    rf"{DATE}|\b(?:rbi|master|circulars?|directions?|notifications?|dated|vide|no)\b",
+    re.IGNORECASE)
+
+
+def _titled(title: str | None) -> int:
+    """How good a title is for a node: 2 a subject, 1 a subject with the number in it, 0
+    nothing but the number and its date."""
+    spans = find_ref_spans(title or "")
+    rest = title or ""
+    for a, b, _ in reversed(spans):
+        rest = f"{rest[:a]} {rest[b:]}"
+    words = re.findall(r"[^\W\d_]{3,}", _NOT_SUBJECT.sub(" ", rest))
+    return 0 if len(words) < 2 else 1 if spans else 2
+
+
 def _by_content(m: Mention) -> tuple:
     """An order of citations that is theirs alone: refs before bare links, a real subject
     before a repeated ref, a dated one before an undated one, the fuller ref before the
     shorter, a department's before the "RBI/" one."""
-    named = m.title is not None and m.title not in m.refs
     fuller = [(k.startswith("RBI/"), -len(k), k) for k in m.keys]
-    return (not m.refs, not named, m.day is None, m.link is None, fuller, m.refs,
+    return (not m.refs, -_titled(m.title), m.day is None, m.link is None, fuller, m.refs,
             m.title or "", m.day or date.min, m.link or "")
 
 

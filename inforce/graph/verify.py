@@ -230,12 +230,12 @@ class Verifier:
 
     def match_method(self, edge: Edge) -> str | None:
         """What the ``matched_by`` of ``edge``'s evidence must be. A document names circulars
-        by number, so if ``dst`` is a list row with none, the match was made by date and
-        subject; any other edge needs None."""
+        by number, so if ``dst`` is a list row with none that has a number for an alias, the
+        match was made by date and subject; any other edge needs None."""
         stub = self.stubs.get(self.node(edge.dst) or "")
         if (edge.provenance == "explicit" and edge.evidence.doc_id in self.docs
                 and stub is not None and stub.source.startswith("wd_") and stub.ref is None
-                and stub.page_id is None):
+                and stub.page_id is None and stub.aliases):
             return MATCHED_BY
         return None
 
