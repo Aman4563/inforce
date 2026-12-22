@@ -1,0 +1,164 @@
+"""The owner's own edits to the graph: hand-written edges, drops and re-points.
+
+Every edit is verified before anything is written, and every edit is recorded: the edge
+file says what holds now, and ``review_log.jsonl`` in the snapshot folder says who changed
+what on which date (one JSON line per action, appended, never rewritten).
+
+- ``owner_edge`` makes a hand-written edge: ``review="confirmed"``, ``observed`` the day it
+  is written, evidence from ``src``'s own document, and by default ``provenance="inferred"``
+  (a link the owner draws, such as content carried into a consolidated Direction) with
+  ``effective`` the source document's effective date, else its issue date.
+- ``refusals`` lists what stops an edge from being written even before verification. An
+  end named ``rbi:ref:<key>`` must be a held document: a ref stub exists only while an
+  extracted edge names it, so an edge to one would drop out of the graph on a later
+  rebuild with nothing said. An anchor must be a paragraph of the evidence document.
+- A drop records the owner's rejection (``review="rejected"``) rather than deleting the
+  edge, so a rebuild or a new proposal does not bring it back. A re-point rejects the old
+  edge and writes a new one to the new ``dst``, verified like any other.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from inforce.graph.edges import EDGE_TYPES, make_edge
+from inforce.graph.status import Graph
+from inforce.graph.verify import Verifier
+from inforce.models import Edge, Evidence
+
+LOG = "review_log.jsonl"
+OWNER_EXTRACTOR = "owner_added"
+REPOINT_EXTRACTOR = "owner_repointed"
+# NEW_EDITION_OF is never written: a new edition is a SUPERSEDES or an AMENDS.
+WRITABLE_TYPES = tuple(t for t in EDGE_TYPES if t != "NEW_EDITION_OF")
+_REF = "rbi:ref:"
+
+
+class EdgeRefused(ValueError):
+    """An edit that may not be written; ``reasons`` says why."""
+
+    def __init__(self, reasons: list[str]) -> None:
+        super().__init__("; ".join(reasons))
+        self.reasons = reasons
+
+
+def append_log(snapshot_dir: str | Path, record: dict[str, Any]) -> None:
+    path = Path(snapshot_dir) / LOG
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n")
+
+
+def read_log(snapshot_dir: str | Path) -> list[dict[str, Any]]:
+    path = Path(snapshot_dir) / LOG
+    if not path.exists():
+        return []
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def refusals(snap, edge: Edge, graph: Graph | None = None) -> list[str]:
+    """Why ``edge`` may not be written, before verification (see the module docstring)."""
+    graph = graph or Graph(snap)
+    out = []
+    if edge.type not in WRITABLE_TYPES:
+        out.append(f"{edge.type} edges are not written; use SUPERSEDES or AMENDS")
+    for name, end in (("src", edge.src), ("dst", edge.dst)):
+        if not end.startswith(_REF):
+            continue
+        target = graph.resolve(end)
+        if target in graph.docs:
+            out.append(f"{name} {end} names the held document {target}: use that id, so the "
+                       "edge does not hang on a ref stub")
+        else:
+            out.append(f"{name} {end} names no held document: a ref stub exists only while an "
+                       "extracted edge names it, so the edge would drop out of the graph on a "
+                       "rebuild; name a held document or a page id (rbi:md:<id>, "
+                       "rbi:nt:<id>)")
+    anchor = edge.evidence.anchor
+    if anchor is not None:
+        doc = next((d for d in snap.docs if d.doc_id == edge.evidence.doc_id), None)
+        if doc is None or anchor not in {p.para_id for p in doc.paragraphs}:
+            out.append(f"anchor {anchor} is not a paragraph of {edge.evidence.doc_id}")
+    return out
+
+
+def check(snap, edge: Edge, graph: Graph | None = None) -> Edge:
+    """``edge`` with ``verified`` set, or EdgeRefused with every reason it may not be
+    written: a refusal, or a failed verification."""
+    reasons = refusals(snap, edge, graph)
+    result = Verifier(snap).verify(edge)
+    reasons += result.reasons
+    if reasons:
+        raise EdgeRefused(reasons)
+    return dataclasses.replace(edge, verified=True)
+
+
+def owner_edge(snap, *, type: str, src: str, dst: str, quote: str, on: date,
+               provenance: str = "inferred", effective: date | None = None,
+               anchor: str | None = None) -> Edge:
+    """A hand-written edge (not yet checked; see ``check``). ``on`` is the day it is
+    written, its ``observed``. ``effective`` defaults to the source document's effective
+    date, else its issue date."""
+    v = Verifier(snap)
+    node = v.node(src)
+    doc = v.docs.get(v.doc_of(node)) if node is not None else None
+    if doc is None:
+        raise EdgeRefused([f"src {src} is not a held document or one of its paragraphs"])
+    if effective is None:
+        effective = doc.effective or doc.issued
+    return make_edge(
+        type, src, dst, effective=effective, observed=on,  # type: ignore[arg-type]
+        provenance=provenance, evidence=Evidence(doc.doc_id, quote, anchor),  # type: ignore[arg-type]
+        extractor=OWNER_EXTRACTOR, review="confirmed",
+    )
+
+
+def add(snap, edge: Edge, on: date) -> tuple[list[Edge], dict[str, Any]]:
+    """The edges with ``edge`` checked and written in (replacing an edge with its id), and
+    the log record."""
+    edge = check(snap, edge)
+    before = next((e for e in snap.edges if e.edge_id == edge.edge_id), None)
+    edges = [e for e in snap.edges if e.edge_id != edge.edge_id] + [edge]
+    record = {"action": "add", "date": on.isoformat(), "edge_id": edge.edge_id,
+              "type": edge.type, "src": edge.src, "dst": edge.dst,
+              "replaced_review": before.review if before is not None else None}
+    return edges, record
+
+
+def _find(snap, edge_id: str) -> Edge:
+    hit = next((e for e in snap.edges if e.edge_id == edge_id), None)
+    if hit is None:
+        raise EdgeRefused([f"no edge {edge_id} in edges.jsonl"])
+    return hit
+
+
+def drop(snap, edge_id: str, on: date) -> tuple[list[Edge], dict[str, Any]]:
+    """The edges with ``edge_id`` rejected, and the log record."""
+    old = _find(snap, edge_id)
+    edges = [dataclasses.replace(e, review="rejected") if e.edge_id == edge_id else e
+             for e in snap.edges]
+    record = {"action": "drop", "date": on.isoformat(), "edge_id": edge_id,
+              "review_before": old.review, "verified": old.verified}
+    return edges, record
+
+
+def repoint(snap, edge_id: str, dst: str, on: date) -> tuple[list[Edge], dict[str, Any]]:
+    """The edges with ``edge_id`` rejected and a checked copy pointing at ``dst`` written in
+    its place, and the log record."""
+    old = _find(snap, edge_id)
+    new = make_edge(
+        old.type, old.src, dst, effective=old.effective, observed=on, audience=old.audience,
+        provenance=old.provenance, evidence=old.evidence, extractor=REPOINT_EXTRACTOR,
+        review="confirmed",
+    )
+    if new.edge_id == old.edge_id:
+        raise EdgeRefused([f"edge {edge_id} already points at {dst}"])
+    new = check(snap, new)
+    edges = [dataclasses.replace(e, review="rejected") if e.edge_id == edge_id else e
+             for e in snap.edges if e.edge_id != new.edge_id] + [new]
+    record = {"action": "repoint", "date": on.isoformat(), "edge_id": edge_id,
+              "replaced_by": new.edge_id, "dst_before": old.dst, "dst_after": dst}
+    return edges, record

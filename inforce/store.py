@@ -2,8 +2,9 @@
 
 ``data/snapshot/rbi/`` holds ``docs.jsonl`` (documents without their paragraphs) and
 ``paragraphs.jsonl``, written by ``inforce parse``, and the graph: ``stubs.jsonl``,
-``lists.jsonl`` and ``edges.jsonl``, written only by ``inforce graph build``. Every file has
-sorted keys, rows sorted by id, LF line ends and UTF-8. ``write_snapshot`` never touches the
+``lists.jsonl`` and ``edges.jsonl``, written by ``inforce graph build`` (``edges.jsonl`` also
+by the owner's ``inforce edges`` commands). Every file has sorted keys, rows sorted by id, LF
+line ends and UTF-8. ``write_snapshot`` never touches the
 graph files, so a re-parse keeps the edges the owner has reviewed.
 ``to_sqlite`` builds a rebuildable query copy (gitignored).
 """
@@ -114,6 +115,15 @@ def write_graph(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
             "edges.jsonl": _jsonl(e.to_dict() for e in edges),
         },
     )
+
+
+def write_edges(edges: Iterable[Edge], dir: str | Path = SNAPSHOT_DIR) -> None:
+    """Write edges.jsonl alone, atomically: an owner's edit changes no stub or list."""
+    edges = sorted(edges, key=lambda e: e.edge_id)
+    ids = [e.edge_id for e in edges]
+    if len(ids) != len(set(ids)):
+        raise ValueError("edges: duplicate edge_id")
+    _write_files(Path(dir), {"edges.jsonl": _jsonl(e.to_dict() for e in edges)})
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:

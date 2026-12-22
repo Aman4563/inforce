@@ -265,3 +265,147 @@ def graph_build(
             err=True,
         )
         raise typer.Exit(1)
+
+
+edges_app = typer.Typer(
+    help="Owner work on the graph: inferred proposals, review, precision, hand edits.",
+    no_args_is_help=True,
+)
+app.add_typer(edges_app, name="edges")
+
+SNAPSHOT_OPT = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder.")
+DATE_OPT = typer.Option(
+    None, "--date", help="The day of the edit (YYYY-MM-DD); default today in Asia/Kolkata."
+)
+
+
+def _snapshot_or_exit(snapshot: str):
+    from pathlib import Path
+
+    from inforce.store import read_snapshot
+
+    if not (Path(snapshot) / "docs.jsonl").exists():
+        typer.echo(f"no snapshot at {snapshot}: run `inforce parse` first", err=True)
+        raise typer.Exit(1)
+    if not (Path(snapshot) / "edges.jsonl").exists():
+        typer.echo(f"no edges at {snapshot}: run `inforce graph build` first", err=True)
+        raise typer.Exit(1)
+    return read_snapshot(snapshot)
+
+
+def _day(value: str | None):
+    from datetime import date
+
+    from inforce.ingest.fetch import today_ist
+
+    if value is None:
+        return date.fromisoformat(today_ist())
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        typer.echo(f"--date {value!r} is not YYYY-MM-DD", err=True)
+        raise typer.Exit(1) from None
+
+
+def _refused(exc) -> None:
+    typer.echo("refused, nothing written:", err=True)
+    for reason in exc.reasons:
+        typer.echo(f"  - {reason}", err=True)
+    raise typer.Exit(1)
+
+
+def _write_edit(snapshot: str, edges, record) -> None:
+    import json
+
+    from inforce.graph.owner import append_log
+    from inforce.store import write_edges
+
+    write_edges(edges, snapshot)
+    append_log(snapshot, record)
+    typer.echo(json.dumps(record, sort_keys=True, ensure_ascii=False))
+
+
+@edges_app.command("add")
+def edges_add(
+    type: str = typer.Option(..., "--type", help="Edge type, such as SUPERSEDES."),
+    src: str = typer.Option(..., "--src", help="The acting node: a paragraph id for a clause."),
+    dst: str = typer.Option(..., "--dst", help="The affected node."),
+    quote: str = typer.Option(..., "--quote", help="Verbatim text from src's document."),
+    anchor: str = typer.Option(
+        None, "--anchor", help="A paragraph of src's document to point at, such as a chapter "
+        "heading. Not part of the quote."
+    ),
+    provenance: str = typer.Option(
+        "inferred", "--provenance", help="inferred (a link you draw) or explicit (the text "
+        "states it)."
+    ),
+    effective: str = typer.Option(
+        None, "--effective", help="YYYY-MM-DD; default src's document's effective date, else "
+        "its issue date."
+    ),
+    snapshot: str = SNAPSHOT_OPT,
+    on: str = DATE_OPT,
+) -> None:
+    """Write a hand-made edge, confirmed. It is verified first: exit 1, writing nothing, if
+    it does not verify or names a ref stub."""
+    from datetime import date
+
+    from inforce.graph.owner import EdgeRefused, add, owner_edge
+
+    if provenance not in ("inferred", "explicit"):
+        typer.echo("--provenance must be inferred or explicit", err=True)
+        raise typer.Exit(1)
+    snap = _snapshot_or_exit(snapshot)
+    day = _day(on)
+    try:
+        eff = date.fromisoformat(effective) if effective else None
+    except ValueError:
+        typer.echo(f"--effective {effective!r} is not YYYY-MM-DD", err=True)
+        raise typer.Exit(1) from None
+    try:
+        edge = owner_edge(snap, type=type, src=src, dst=dst, quote=quote, on=day,
+                          provenance=provenance, effective=eff, anchor=anchor)
+        edges, record = add(snap, edge, day)
+    except EdgeRefused as exc:
+        _refused(exc)
+    except ValueError as exc:  # an unknown edge type
+        typer.echo(f"refused, nothing written: {exc}", err=True)
+        raise typer.Exit(1) from None
+    _write_edit(snapshot, edges, record)
+
+
+@edges_app.command("drop")
+def edges_drop(
+    edge_id: str = typer.Argument(..., help="The edge to reject."),
+    snapshot: str = SNAPSHOT_OPT,
+    on: str = DATE_OPT,
+) -> None:
+    """Reject an edge: it stays in edges.jsonl as rejected, so no rebuild or proposal brings
+    it back, and it never changes a status. Exit 1 if there is no such edge."""
+    from inforce.graph.owner import EdgeRefused, drop
+
+    snap = _snapshot_or_exit(snapshot)
+    try:
+        edges, record = drop(snap, edge_id, _day(on))
+    except EdgeRefused as exc:
+        _refused(exc)
+    _write_edit(snapshot, edges, record)
+
+
+@edges_app.command("repoint")
+def edges_repoint(
+    edge_id: str = typer.Argument(..., help="The edge to move."),
+    dst: str = typer.Option(..., "--dst", help="The node it should point at."),
+    snapshot: str = SNAPSHOT_OPT,
+    on: str = DATE_OPT,
+) -> None:
+    """Point an edge at another dst: the old edge is rejected and a confirmed copy to the
+    new dst is written. The copy is verified first: exit 1, writing nothing, if it fails."""
+    from inforce.graph.owner import EdgeRefused, repoint
+
+    snap = _snapshot_or_exit(snapshot)
+    try:
+        edges, record = repoint(snap, edge_id, dst, _day(on))
+    except EdgeRefused as exc:
+        _refused(exc)
+    _write_edit(snapshot, edges, record)
