@@ -5,11 +5,17 @@
 1. **References.** Each document or stub whose reference the question names is *pinned*: it comes
    first in its list, in the order named, whatever its scores, and whatever ``q.entity`` is,
    since it was asked for by number. A pinned document shows its best passage by keyword for the
-   rest of the question, else its first. A stub has no text, so its hit has no passage.
+   rest of the question, else its first; one no longer in force only if it has no other. A stub has no text, so its hit has no passage.
 2. **Status**, if ``graph`` is on. Each document's status on ``q.as_of``, for ``q.entity`` as the
    audience, puts its passages in one of three lists: ``in_force``, ``upcoming``
    (``not_yet_effective``), or ``superseded`` for anything else. With ``graph`` off, everything
    is in the in-force list, whatever its status.
+
+   A paragraph can go before its document does (inforce.graph.changes). A passage of a document
+   in force whose rule paragraphs have **all** been replaced or deleted by ``q.as_of`` is in
+   ``superseded``, with the status of the first of them. If one still holds, the passage stays,
+   and ``Hit.paragraphs`` names those that do not. It also names a paragraph changed in part,
+   which stays in force, and one whose change is still to come.
 
    ``superseded`` is the name of a list, not a status. It also holds withdrawn and repealed
    documents, and those of **unknown** status, which may be live. ``Hit.status`` is always the
@@ -37,8 +43,12 @@
    - ``replaced_by``: for a hit in ``superseded``, each document that replaced it and is in force
      on ``q.as_of``, with its best passage by keyword for the question;
    - ``refers_to``: the first reference made in the top hit of the in-force list, and in that of
-     the upcoming one, to one document.
-7. **Highlight** (inforce.pipeline.highlight).
+     the upcoming one, to one document. That document may be one no longer in force.
+
+   Each link has the status on ``q.as_of`` of what it names: the document, or the paragraph if
+   ``refers_to`` names one that has been replaced or deleted.
+7. **Highlight** (inforce.pipeline.highlight). It is never in a paragraph that has been replaced
+   or deleted, nor in a heading over such paragraphs only, unless the whole passage has gone.
 8. ``out_of_scope``: the best cross-encoder score of both lists is below ``thresholds["oos"]``.
    Never set without that threshold, or if nothing was scored.
 
@@ -50,16 +60,19 @@ late-interaction or fused score. So scores compare only within one of these grou
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal
 
 from inforce import models_lock
-from inforce.graph.status import Graph, StatusResult
+from inforce.graph.changes import Effect, ParagraphChange, is_rule
+from inforce.graph.status import Graph, Status, StatusResult
 from inforce.index.bm25 import bm25_search
 from inforce.index.dense import dense_search
 from inforce.index.passages import Variant
 from inforce.index.tokenize import query_terms
+from inforce.models import Paragraph
 from inforce.pipeline.highlight import highlight
 from inforce.pipeline.router import Route, query_refs, route
 from inforce.pipeline.trace import Trace
@@ -116,18 +129,47 @@ class Query:
 
 @dataclass(frozen=True)
 class Attachment:
-    """``chunk_id`` is None if we hold no fitting passage of ``doc_id``."""
+    """``chunk_id`` is None if we hold no fitting passage of ``doc_id``. ``status`` is that of
+    the document or paragraph named, which may no longer be in force."""
 
     kind: Literal["amended_by", "replaced_by", "refers_to"]
     doc_id: str
     chunk_id: str | None
     edge_id: str
+    status: StatusResult
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"kind": self.kind, "doc_id": self.doc_id, "chunk_id": self.chunk_id,
+                "edge_id": self.edge_id, "status": self.status.to_dict()}
+
+
+@dataclass(frozen=True)
+class ParagraphStatus:
+    """A paragraph of a passage that ``by``, an amending document, changes from ``effective``.
+
+    Until that date the change is only to come, and ``status`` is the document's. From then on
+    a paragraph ``replaced`` or ``deleted`` has a status of its own and no longer holds. One
+    ``amended`` keeps the document's: a part of it has changed, or the amendment does not say
+    clearly that all of it has. ``para_id`` is then the numbered paragraph, which may begin in
+    the passage before."""
+
+    para_id: str
+    status: Status
+    change: Effect
+    by: str
+    effective: date
+    edge_id: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "effective": self.effective.isoformat()}
 
 
 @dataclass(frozen=True)
 class Hit:
-    """``chunk_id`` is None for a pinned document we hold no text of. ``highlight`` is a slice of
-    the chunk's own text."""
+    """``chunk_id`` is None for a pinned document we hold no text of. ``status`` is the
+    document's, or the passage's own if no rule in it holds any more. ``highlight`` is a slice
+    of the chunk's own text. ``paragraphs`` names each paragraph with a change of its own, in
+    the order of the text; it is empty for most hits."""
 
     doc_id: str
     chunk_id: str | None
@@ -135,13 +177,15 @@ class Hit:
     status: StatusResult
     highlight: tuple[int, int] | None
     attached: list[Attachment] = field(default_factory=list)
+    paragraphs: list[ParagraphStatus] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "doc_id": self.doc_id, "chunk_id": self.chunk_id, "score": self.score,
             "status": self.status.to_dict(),
             "highlight": list(self.highlight) if self.highlight is not None else None,
-            "attached": [asdict(a) for a in self.attached],
+            "attached": [a.to_dict() for a in self.attached],
+            "paragraphs": [p.to_dict() for p in self.paragraphs],
         }
 
 
@@ -221,24 +265,59 @@ class _Search:
         self.refs = query_refs(self.text)
         self._status: dict[str, StatusResult] = {}
         self._keyword: dict[int, float] | None = None
+        # the few passages with a paragraph that changes, and of them those that no longer hold
+        self.changes: dict[int, list[ParagraphChange]] = {}
+        for doc_id in dict.fromkeys(graph.doc_of(p) for p in graph.paragraph_changes):
+            for at in idx.doc_chunks.get(doc_id, ()):
+                found = [c for p in idx.chunks[at].para_ids
+                         for c in graph.paragraph_changes.get(p, ())]
+                if found:
+                    self.changes[at] = found
+        self.gone = {at for at in self.changes if self._all_gone(at)}
+
+    def ends(self, c: ParagraphChange) -> bool:
+        """True if the paragraph no longer holds on the date asked about."""
+        return c.effect != "amended" and c.effective <= self.q.as_of
+
+    def _all_gone(self, at: int) -> bool:
+        ended = {c.para_id for c in self.changes[at] if self.ends(c)}
+        held = set(self.idx.chunks[at].para_ids)
+        return bool(ended) and all(
+            p.para_id in ended for p in self.graph.docs[self.idx.chunks[at].doc_id].paragraphs
+            if p.para_id in held and is_rule(p))
 
     def status(self, doc_id: str) -> StatusResult:
         if doc_id not in self._status:
             self._status[doc_id] = self.graph.status_on(doc_id, self.q.as_of, self.q.entity)
         return self._status[doc_id]
 
+    def paragraph_status(self, para_id: str) -> StatusResult:
+        """The paragraph's own status if it no longer holds, else its document's."""
+        for c in self.graph.paragraph_changes.get(para_id, ()):
+            if self.ends(c):
+                return self.status(c.named)
+        return self.status(self.graph.doc_of(para_id))
+
+    def passage_status(self, doc_id: str, at: int | None) -> StatusResult:
+        if at in self.gone:
+            return self.paragraph_status(next(c for c in self.changes[at] if self.ends(c)).para_id)
+        return self.status(doc_id)
+
+    def first_choice(self, scored: Iterable[tuple[int, float]]) -> int | None:
+        """The best of a document's passages: one that holds, if there is one."""
+        return min(scored, key=lambda x: (x[0] in self.gone, -x[1], x[0]), default=(None, 0.0))[0]
+
     def best_chunk(self, doc_id: str) -> int | None:
-        """The document's best passage by keyword for the question without its references, or
-        None if none holds a word of it."""
+        """The document's best passage by keyword for the question without its references (one no
+        longer in force only if there is no other), or None if none holds a word of it."""
         if self._keyword is None:
             rest, end = "", 0
             for a, b, _ in self.refs:
                 rest, end = f"{rest}{self.text[end:a]} ", b
             terms = query_terms(rest + self.text[end:])
             self._keyword = dict(bm25_search(self.idx.bm25, terms, k=len(self.idx.chunks)))
-        held = [(i, self._keyword[i]) for i in self.idx.doc_chunks.get(doc_id, ())
-                if i in self._keyword]
-        return _best_first(held)[0][0] if held else None
+        return self.first_choice((i, self._keyword[i]) for i in self.idx.doc_chunks.get(doc_id, ())
+                                 if i in self._keyword)
 
     def chunk_at(self, doc_id: str, offset: int) -> int | None:
         """The chunk of ``doc_id`` that holds the character at ``offset`` of its text."""
@@ -253,14 +332,15 @@ class _Search:
         out = []
         for doc_id in dict.fromkeys(nodes):
             at = self.best_chunk(doc_id)
-            if at is None:
-                at = next(iter(self.idx.doc_chunks.get(doc_id, ())), None)
+            if at is None or at in self.gone:
+                first = self.first_choice((i, 0.0) for i in self.idx.doc_chunks.get(doc_id, ()))
+                at = first if at is None or first not in self.gone else at
             out.append(_Item(doc_id, at, 0.0, pinned=True))
         return out
 
-    def list_of(self, doc_id: str) -> str:
-        """The name of the list a document's passages belong to."""
-        return _LIST.get(self.status(doc_id).status, "superseded")
+    def list_of(self, doc_id: str, at: int | None = None) -> str:
+        """The name of the list a document's passages belong to, or its passage ``at``."""
+        return _LIST.get(self.passage_status(doc_id, at).status, "superseded")
 
     def for_entity(self, doc_id: str) -> bool:
         kinds = self.graph.docs[doc_id].entity_types
@@ -292,15 +372,16 @@ class _Search:
 
     def amended_by(self, at: int) -> list[Attachment]:
         out: dict[str, Attachment] = {}
-        for para_id in self.idx.chunks[at].para_ids:
-            for e in self.graph.successor_edges(para_id, self.q.as_of):
+        for named in dict.fromkeys(c.named for c in self.changes.get(at, ())):
+            for e in self.graph.successor_edges(named, self.q.as_of):
                 if e.type != "AMENDS":
                     continue
                 doc = self.graph.docs.get(e.evidence.doc_id)
                 start = doc.text.find(e.evidence.quote) if doc is not None else -1
                 where = self.chunk_at(doc.doc_id, start) if start >= 0 else None
+                new = self.graph.doc_of(e.src)
                 out.setdefault(e.edge_id, Attachment(
-                    "amended_by", self.graph.doc_of(e.src), self.chunk_id(where), e.edge_id))
+                    "amended_by", new, self.chunk_id(where), e.edge_id, self.status(new)))
         return list(out.values())
 
     def replaced_by(self, doc_id: str) -> list[Attachment]:
@@ -308,7 +389,8 @@ class _Search:
         for e in self.graph.successor_edges(doc_id, self.q.as_of):
             new = self.graph.doc_of(e.src)
             out.setdefault(new, Attachment(
-                "replaced_by", new, self.chunk_id(self.best_chunk(new)), e.edge_id))
+                "replaced_by", new, self.chunk_id(self.best_chunk(new)), e.edge_id,
+                self.status(new)))
         return list(out.values())
 
     def refers_to(self, at: int) -> list[Attachment]:
@@ -317,20 +399,56 @@ class _Search:
                 node = self.graph.resolve(e.dst)
                 doc_id = self.graph.doc_of(e.dst)
                 if node == doc_id:
-                    where = self.best_chunk(doc_id)
+                    where, status = self.best_chunk(doc_id), self.status(doc_id)
                 else:
+                    status = self.paragraph_status(node)
                     para = next(p for p in self.graph.docs[doc_id].paragraphs if p.para_id == node)
                     where = self.chunk_at(doc_id, para.start)
                 if where != at:  # not a reference to the passage itself
-                    return [Attachment("refers_to", doc_id, self.chunk_id(where), e.edge_id)]
+                    return [Attachment(
+                        "refers_to", doc_id, self.chunk_id(where), e.edge_id, status)]
         return []
 
     def hit(self, item: _Item, attached: list[Attachment]) -> Hit:
         span = None
         if item.at is not None:
-            span = highlight(self.idx.chunks[item.at].text, self.terms, self.idx.idf)
-        return Hit(item.doc_id, self.chunk_id(item.at), item.score, self.status(item.doc_id),
-                   span, attached)
+            span = highlight(self.idx.chunks[item.at].text, self.terms, self.idx.idf,
+                             self.dead_text(item.at))
+        return Hit(item.doc_id, self.chunk_id(item.at), item.score,
+                   self.passage_status(item.doc_id, item.at), span, attached,
+                   self.paragraphs(item.at))
+
+    def dead_text(self, at: int) -> list[tuple[int, int]]:
+        """Where a passage that still holds has paragraphs that do not, and headings with no
+        other rule under them, as offsets in it."""
+        if at in self.gone or not any(self.ends(c) for c in self.changes.get(at, ())):
+            return []
+        c = self.idx.chunks[at]
+        out: list[Paragraph] = []
+        heading: Paragraph | None = None
+        under: list[bool] = []  # whether each rule under that heading has ended
+        for p in self.graph.docs[c.doc_id].paragraphs:
+            if p.kind == "heading":
+                if under and all(under):
+                    out.append(heading)
+                heading, under = p, []
+            elif is_rule(p):
+                ended = any(self.ends(x) for x in self.graph.paragraph_changes.get(p.para_id, ()))
+                under.append(ended and heading is not None)
+                if ended:
+                    out.append(p)
+        if under and all(under):
+            out.append(heading)
+        return [(p.start - c.start, p.end - c.start) for p in out]
+
+    def paragraphs(self, at: int | None) -> list[ParagraphStatus]:
+        out: dict[tuple[str, str], ParagraphStatus] = {}
+        for c in self.changes.get(at, ()):
+            para_id = c.named if c.effect == "amended" else c.para_id
+            out.setdefault((para_id, c.edge_id), ParagraphStatus(
+                para_id, self.paragraph_status(para_id).status, c.effect, c.by, c.effective,
+                c.edge_id))
+        return list(out.values())
 
 
 def retrieve(
@@ -360,19 +478,23 @@ def retrieve(
         span.cache_hit = idx.cache_hit
 
     with trace.span("fuse") as span:
-        name_of = {d: s.list_of(d) if cfg.graph else "in_force"
-                   for d in (*idx.doc_chunks, *(p.doc_id for p in pins))}
+        def name_of(doc_id: str, at: int | None) -> str:
+            return s.list_of(doc_id, at) if cfg.graph else "in_force"
+
+        of_doc = {d: name_of(d, None) for d in idx.doc_chunks}
+        list_at = [name_of(c.doc_id, i) if i in s.gone else of_doc[c.doc_id]
+                   for i, c in enumerate(idx.chunks)]
         taken = {p.at for p in pins}
         found: dict[str, list[_Item]] = {}
         for name in ("in_force", "upcoming", "superseded"):
             rankings = [
                 [(i, x) for i, x in (ranking if name == "in_force" else ranking[:k])
-                 if name_of[idx.chunks[i].doc_id] == name][:k]
+                 if list_at[i] == name][:k]
                 for ranking, k in whole]
             fused = (rrf([[i for i, _ in r] for r in rankings], cfg.rrf_k) if cfg.fusion
                      else rankings[0])
             scores = dict(fused)
-            first = [p for p in pins if name_of[p.doc_id] == name]
+            first = [p for p in pins if name_of(p.doc_id, p.at) == name]
             for p in first:
                 p.score = scores.get(p.at, 0.0)
             rest = [_Item(idx.chunks[i].doc_id, i, x) for i, x in fused if i not in taken]

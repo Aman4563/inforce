@@ -15,7 +15,7 @@ CASES = json.loads((SHARED / "highlight_cases.json").read_text(encoding="utf-8")
 
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
 def test_highlight_cases(case):
-    span = highlight(case["text"], case["terms"], case["idf"])
+    span = highlight(case["text"], case["terms"], case["idf"], case.get("skip", ()))
     assert span == (tuple(case["span"]) if case["span"] else None)
     if span is not None:
         quote = case["text"][span[0]:span[1]]

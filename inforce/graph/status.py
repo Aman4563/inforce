@@ -83,8 +83,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from functools import cached_property
 from typing import Any, Literal
 
+from inforce.graph.changes import ParagraphChange, paragraph_changes
 from inforce.graph.clauses import same_title
 from inforce.graph.stubs import CITED
 from inforce.models import Doc, Edge, Stub
@@ -429,6 +431,20 @@ class Graph:
     def successors(self, node_id: str, on: date) -> list[str]:
         """The documents that replaced ``node_id`` by ``on`` and are in force on ``on``."""
         return sorted({self.doc_of(e.src) for e in self.successor_edges(node_id, on)})
+
+    # ---- changes of one paragraph
+
+    def amendments(self) -> list[tuple[str, Edge, date]]:
+        """Every AMENDS edge that counts and names a held paragraph whose wording does not have
+        the change yet: the paragraph's id, the edge, and its date."""
+        return [(nid, e, edge_date(e)) for nid in sorted(self._into) if nid in self._para_doc
+                for e, _ in self._edges(nid)
+                if e.type == "AMENDS" and qualifies(e) and e.audience is None]
+
+    @cached_property
+    def paragraph_changes(self) -> dict[str, list[ParagraphChange]]:
+        """See inforce.graph.changes."""
+        return paragraph_changes(self)
 
     # ---- references
 

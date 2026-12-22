@@ -211,6 +211,151 @@ def test_an_unknown_rule_keeps_its_real_status():
     assert row["status"]["status"] == "unknown" and row["status"]["notes"]
 
 
+# ------------------------------------------------------------------ paragraphs that changed
+
+
+DAY_BEFORE = date(2027, 3, 31)
+HAIRCUT = "formula for adjustment of the haircut for different holding periods"
+WHOLE = "rbi:md:12938#0002"  # the end of para 19's table, and para 48
+
+
+def clause(quote: str, dst: str, on: date = LATER):
+    """An amendment of one paragraph, as if 13755 held this clause."""
+    e = constructed_edge("AMENDS", "rbi:nt:13755", dst, on)
+    return dataclasses.replace(e, evidence=dataclasses.replace(e.evidence, quote=quote))
+
+
+DELETED = clause("(4) Paragraph 48 shall be deleted.", "rbi:md:12938/0019")
+REPLACED = clause("(5) Paragraph 19 shall be substituted by the following:", "rbi:md:12938/0004")
+
+
+def shown(res) -> dict[str, list[str]]:
+    return {n: [h.chunk_id for h in getattr(res, n)] for n in ("in_force", "upcoming", "superseded")}
+
+
+@pytest.mark.parametrize("edges", [(DELETED, REPLACED), (REPLACED, DELETED)])
+def test_a_passage_of_dead_paragraphs_only_is_not_in_force(edges):
+    g = with_edges(*edges)
+    res = ask(HAIRCUT, LATER, g=g)
+    assert WHOLE not in res.ranked and WHOLE not in shown(res)["in_force"]
+    (hit,) = [h for h in res.superseded if h.chunk_id == WHOLE]
+    assert hit.status.status == "superseded" and hit.status.since == LATER
+    assert hit.status.by in ([DELETED.edge_id], [REPLACED.edge_id])
+    links = [(a.kind, a.doc_id, a.edge_id) for a in hit.attached]
+    assert set(links) == {("amended_by", "rbi:nt:13755", e.edge_id) for e in (DELETED, REPLACED)}
+    told = {p.para_id: (p.status, p.change, p.by, p.effective) for p in hit.paragraphs}
+    assert told["rbi:md:12938/0019"] == ("superseded", "deleted", "rbi:nt:13755", LATER)
+    assert told["rbi:md:12938/0016"] == ("superseded", "replaced", "rbi:nt:13755", LATER)
+    assert "rbi:md:12938/0023" not in told  # a note on a past change
+    # the rest of the document stays
+    assert "rbi:md:12938#0001" in res.ranked
+
+
+def test_the_day_before_only_a_note_is_added():
+    g = with_edges(DELETED, REPLACED)
+    res, plain = ask(HAIRCUT, DAY_BEFORE, g=g), ask(HAIRCUT, DAY_BEFORE)
+    assert res.ranked == plain.ranked and shown(res) == shown(plain)
+    assert res.ranked[0] == WHOLE
+    top, same = res.in_force[0], plain.in_force[0]
+    assert dataclasses.replace(top, paragraphs=[]) == same and same.paragraphs == []
+    told = {p.para_id: (p.status, p.change, p.by, p.effective) for p in top.paragraphs}
+    assert told["rbi:md:12938/0019"] == ("in_force", "deleted", "rbi:nt:13755", LATER)
+
+
+def test_with_one_live_paragraph_the_passage_stays():
+    res = ask(HAIRCUT, LATER, g=with_edges(DELETED))
+    hit = next(h for h in res.in_force if h.chunk_id == WHOLE)
+    assert hit.status.status == "in_force"
+    dead = {p.para_id for p in hit.paragraphs}
+    assert dead == {f"rbi:md:12938/00{n}" for n in (19, 20, 21, 22)}  # 48 and its formula
+    if hit.highlight is not None:
+        text = chunk(WHOLE).text
+        assert hit.highlight[0] >= text.index("1 Inserted") or (
+            hit.highlight[1] <= text.index("48. Formula"))
+
+
+def test_a_mixed_passage_names_the_replaced_paragraphs_and_points_at_none_of_them():
+    before = one(ask(TICKET, DAY_BEFORE).in_force, "rbi:md:12951")
+    hit = one(ask(TICKET, LATER).in_force, "rbi:md:12951")
+    assert hit.status.status == "in_force"
+    assert [(p.para_id, p.status, p.change, p.by, p.effective) for p in hit.paragraphs] == [
+        (f"rbi:md:12951/00{n}", "superseded", "replaced", "rbi:nt:13755", LATER)
+        for n in (10, 11, 12)]  # para 26, its Explanation, para 27
+    text = chunk(hit.chunk_id).text
+    a, b = before.highlight
+    assert text[a:b].startswith("The minimum ticket size")
+    if hit.highlight is not None:
+        a, b = hit.highlight
+        dead = (text.index("26. The minimum"), text.index("1 Substituted with effect"))
+        assert b <= dead[0] or a >= dead[1]
+
+
+def test_a_heading_with_no_rule_left_under_it_is_not_pointed_at():
+    question = "issuance and listing"
+    text = chunk("rbi:md:12951#0001").text
+
+    def marked(on: date) -> str:
+        a, b = one(ask(question, on).in_force, "rbi:md:12951").highlight or (0, 0)
+        return text[a:b]
+
+    assert marked(DAY_BEFORE) == "Issuance and Listing"
+    assert "Issuance and Listing" not in marked(LATER)  # over paras 26 and 27 only
+
+
+def test_a_paragraph_amended_in_part_stays_and_says_so():
+    part = clause("(4) Paragraph 48(2) shall be inserted as below:", "rbi:md:12938/0019")
+    g = with_edges(part, REPLACED)
+    res, plain = ask(HAIRCUT, LATER, g=g), ask(HAIRCUT, LATER)
+    hit = next(h for h in res.in_force if h.chunk_id == WHOLE)
+    same = next(h for h in plain.in_force if h.chunk_id == WHOLE)
+    assert res.ranked == plain.ranked and hit.highlight == same.highlight
+    (mark,) = [p for p in hit.paragraphs if p.edge_id == part.edge_id]
+    assert (mark.para_id, mark.status, mark.change, mark.by, mark.effective) == (
+        "rbi:md:12938/0019", "in_force", "amended", "rbi:nt:13755", LATER)
+    assert part.edge_id in [a.edge_id for a in hit.attached if a.kind == "amended_by"]
+
+
+def test_a_pinned_document_shows_a_passage_that_is_in_force():
+    text = f"RBI/DOR/2025-26/366 {HAIRCUT}"
+    assert ask(text, DAY_BEFORE, g=with_edges(DELETED, REPLACED)).ranked[0] == WHOLE
+    res = ask(text, LATER, g=with_edges(DELETED, REPLACED))
+    assert res.ranked[0] == "rbi:md:12938#0001"
+    assert WHOLE not in res.ranked
+
+
+def test_with_the_graph_off_a_dead_passage_is_listed_and_says_what_it_is():
+    res = ask(HAIRCUT, LATER, g=with_edges(DELETED, REPLACED),
+              cfg=dataclasses.replace(CFG, graph=False))
+    assert res.ranked[0] == WHOLE
+    assert res.in_force[0].status.status == "superseded" and res.in_force[0].paragraphs
+
+
+def test_the_paragraphs_are_plain_json():
+    row = next(h for h in ask(TICKET, LATER).to_dict()["in_force"]
+               if h["doc_id"] == "rbi:md:12951")
+    assert row["paragraphs"][0] == {
+        "para_id": "rbi:md:12951/0010", "status": "superseded", "change": "replaced",
+        "by": "rbi:nt:13755", "effective": "2027-04-01", "edge_id": "50117bdba575fcdc"}
+    assert row["attached"][0]["status"]["status"] == "in_force"
+
+
+def test_a_link_says_the_status_of_what_it_points_at():
+    to_doc = constructed_edge("REFERS_TO", "rbi:md:12951/0006", "rbi:nt:12848", None)
+    top = ask(TICKET, g=with_edges(to_doc)).in_force[0]
+    (link,) = [a for a in top.attached if a.kind == "refers_to"]
+    assert (link.doc_id, link.status.status) == ("rbi:nt:12848", "withdrawn")
+    # a paragraph's own status, where that is what is named
+    to_para = constructed_edge("REFERS_TO", "rbi:nt:13755/0009", "rbi:md:12951/0011", None)
+    g = with_edges(to_para)
+    for on, status in ((DAY_BEFORE, "in_force"), (LATER, "superseded")):
+        res = ask("RBI/2026-27/306 dematerialised form", on, g=g)
+        top = next(h for h in (*res.upcoming, *res.in_force) if h.doc_id == "rbi:nt:13755")
+        (link,) = [a for a in top.attached if a.kind == "refers_to"]
+        assert (link.doc_id, link.status.status) == ("rbi:md:12951", status)
+    for a in ask(APPS).superseded[0].attached:
+        assert (a.kind, a.status.status) == ("replaced_by", "in_force")
+
+
 # ------------------------------------------------------------------ references
 
 

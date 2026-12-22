@@ -22,7 +22,7 @@ def cosine(a, b) -> float:
 
 
 def test_the_questions_run_over_the_whole_snapshot():
-    assert len(QUERIES) == 11
+    assert len(QUERIES) == 14
     assert DATA["chunks"] == [c.chunk_id for c in index().chunks]
     assert DATA["snapshot"] == "tests/fixtures/snapshot"
     assert SNAPSHOT.as_posix().endswith(DATA["snapshot"])
@@ -44,6 +44,21 @@ def test_the_cases_show_what_their_names_say():
     # of the best two of all rules, one is upcoming; those in force fill their own two places
     amended = QUERIES["the amendment in force, and the rule it amends"]["expected"]["in_force"]
     assert [a["doc_id"] for h in amended for a in h["attached"]] == ["rbi:nt:13755"] * 2
+    def row(name, group, chunk_id):
+        (h,) = [h for h in QUERIES[name]["expected"][group] if h["chunk_id"] == chunk_id]
+        return h
+
+    ended = {p["status"] for p in row("the amendment in force, and the rule it amends",
+                                      "in_force", "rbi:md:12951#0001")["paragraphs"]}
+    coming = {p["status"] for p in row("the day before that amendment", "in_force",
+                                       "rbi:md:12951#0001")["paragraphs"]}
+    assert (ended, coming) == ({"superseded"}, {"in_force"})
+    whole = "rbi:md:12938#0002"
+    gone = QUERIES["a passage with no rule left in force"]
+    assert len(gone["edges"]) == 2
+    assert row(gone["name"], "superseded", whole)["status"]["status"] == "superseded"
+    assert whole not in gone["expected"]["ranked"]
+    assert QUERIES["the same passage the day before"]["expected"]["ranked"][0] == whole
     assert hits("a withdrawn document and what replaced it", "superseded")[0] == (
         "rbi:nt:12848", "withdrawn")
     assert ("rbi:nt:12848", "in_force") in hits(

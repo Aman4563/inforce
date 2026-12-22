@@ -33,7 +33,7 @@
   "variant": "breadcrumb"
  },
  "dense_bin": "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",
- "description": "Search cases over the small snapshot in 'snapshot' (format: data/snapshot/rbi). 'rrf' has rank lists and their fusion: ranks count from 1, a score is the float64 sum of 1 / (k + rank) in the order of the lists, best first, ties to the lower item. 'chunks' names the indexed chunks in order. 'dense_bin' is dense.bin for their breadcrumb text, in base64. Each of 'queries' has the question, the configuration changes to 'config', the thresholds, and what the models gave in Python: 'query_vector' and, for each passage scored, 'rerank'. 'bm25' and 'dense' are the two rankings, whole: the in-force list takes its own best 'bm25_k' and 'dense_k' of them, the other two lists only what is in the first 'bm25_k' and 'dense_k' of all, and ranks count from 1 within a list. 'expected' is the Result without its timings. Given the models' outputs, a port must give every list, status, link and highlight exactly, and scores as float32. The models themselves are compared by cosine and within a tolerance, since processors differ in how they run the quantised files. The snapshot's edge from 12957 to 12848 is test data: no person has confirmed it. RBI text: Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI.",
+ "description": "Search cases over the small snapshot in 'snapshot' (format: data/snapshot/rbi). 'rrf' has rank lists and their fusion: ranks count from 1, a score is the float64 sum of 1 / (k + rank) in the order of the lists, best first, ties to the lower item. 'chunks' names the indexed chunks in order. 'dense_bin' is dense.bin for their breadcrumb text, in base64. Each of 'queries' has the question, the configuration changes to 'config', the thresholds, and what the models gave in Python: 'query_vector' and, for each passage scored, 'rerank'. 'bm25' and 'dense' are the two rankings, whole: the in-force list takes its own best 'bm25_k' and 'dense_k' of them, the other two lists only what is in the first 'bm25_k' and 'dense_k' of all, and ranks count from 1 within a list. 'expected' is the Result without its timings. Given the models' outputs, a port must give every list, status, link and highlight exactly, and scores as float32. The models themselves are compared by cosine and within a tolerance, since processors differ in how they run the quantised files. A question's 'edges' are added to the snapshot's; they are made up, not RBI's. The snapshot's edge from 12957 to 12848 is test data: no person has confirmed it. RBI text: Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI.",
  "models": {
   "embedder_alt": {
    "onnx": "onnx/model_quantized.onnx",
@@ -129,6 +129,7 @@
      0.41823551058769226
     ]
    ],
+   "edges": [],
    "expected": {
     "in_force": [
      {
@@ -138,6 +139,32 @@
       "highlight": [
        610,
        689
+      ],
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0010",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0011",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "8ca2203338f9e84a",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0012",
+        "status": "in_force"
+       }
       ],
       "score": -0.2812524735927582,
       "status": {
@@ -154,6 +181,7 @@
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.303618431091309,
       "status": {
        "by": [],
@@ -172,6 +200,7 @@
        416,
        525
       ],
+      "paragraphs": [],
       "score": -11.341368675231934,
       "status": {
        "by": [],
@@ -187,6 +216,7 @@
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.353010177612305,
       "status": {
        "by": [],
@@ -202,6 +232,7 @@
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.36325454711914,
       "status": {
        "by": [],
@@ -217,6 +248,7 @@
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.376238822937012,
       "status": {
        "by": [],
@@ -232,6 +264,7 @@
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.388328552246094,
       "status": {
        "by": [],
@@ -247,6 +280,7 @@
       "chunk_id": "rbi:md:12957#0002",
       "doc_id": "rbi:md:12957",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.390350341796875,
       "status": {
        "by": [],
@@ -284,12 +318,21 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0002",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
+      "paragraphs": [],
       "score": 0.01639344262295082,
       "status": {
        "by": [
@@ -308,12 +351,21 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0001",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
+      "paragraphs": [],
       "score": 0.016129032258064516,
       "status": {
        "by": [
@@ -386,6 +438,7 @@
        518,
        674
       ],
+      "paragraphs": [],
       "score": 8.032198905944824,
       "status": {
        "by": [],
@@ -404,6 +457,7 @@
        68,
        180
       ],
+      "paragraphs": [],
       "score": -9.039420127868652,
       "status": {
        "by": [],
@@ -528,6 +582,7 @@
      0.41823551058769226
     ]
    ],
+   "edges": [],
    "expected": {
     "in_force": [
      {
@@ -537,6 +592,32 @@
       "highlight": [
        610,
        689
+      ],
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0010",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0011",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "8ca2203338f9e84a",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0012",
+        "status": "in_force"
+       }
       ],
       "score": -0.2812524735927582,
       "status": {
@@ -619,6 +700,7 @@
        518,
        674
       ],
+      "paragraphs": [],
       "score": 8.032198905944824,
       "status": {
        "by": [],
@@ -726,6 +808,7 @@
      0.41823551058769226
     ]
    ],
+   "edges": [],
    "expected": {
     "in_force": [
      {
@@ -736,6 +819,7 @@
        518,
        674
       ],
+      "paragraphs": [],
       "score": 8.032198905944824,
       "status": {
        "by": [],
@@ -752,20 +836,62 @@
         "chunk_id": "rbi:nt:13755#0001",
         "doc_id": "rbi:nt:13755",
         "edge_id": "50117bdba575fcdc",
-        "kind": "amended_by"
+        "kind": "amended_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2027-04-01",
+         "status": "in_force"
+        }
        },
        {
         "chunk_id": "rbi:nt:13755#0002",
         "doc_id": "rbi:nt:13755",
         "edge_id": "8ca2203338f9e84a",
-        "kind": "amended_by"
+        "kind": "amended_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2027-04-01",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
       "highlight": [
-       610,
-       689
+       72,
+       204
+      ],
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0010",
+        "status": "superseded"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0011",
+        "status": "superseded"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "8ca2203338f9e84a",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0012",
+        "status": "superseded"
+       }
       ],
       "score": -0.2812524735927582,
       "status": {
@@ -785,6 +911,7 @@
        68,
        180
       ],
+      "paragraphs": [],
       "score": -9.039420127868652,
       "status": {
        "by": [],
@@ -800,6 +927,7 @@
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.303618431091309,
       "status": {
        "by": [],
@@ -818,6 +946,7 @@
        416,
        525
       ],
+      "paragraphs": [],
       "score": -11.341368675231934,
       "status": {
        "by": [],
@@ -833,6 +962,7 @@
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.353010177612305,
       "status": {
        "by": [],
@@ -848,6 +978,7 @@
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.36325454711914,
       "status": {
        "by": [],
@@ -863,6 +994,7 @@
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.376238822937012,
       "status": {
        "by": [],
@@ -897,12 +1029,21 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0002",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
+      "paragraphs": [],
       "score": 0.01639344262295082,
       "status": {
        "by": [
@@ -921,12 +1062,21 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0001",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
+      "paragraphs": [],
       "score": 0.016129032258064516,
       "status": {
        "by": [
@@ -1098,13 +1248,59 @@
      0.41823551058769226
     ]
    ],
+   "edges": [],
    "expected": {
     "in_force": [
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12951#0001",
+      "doc_id": "rbi:md:12951",
+      "highlight": [
+       610,
+       689
+      ],
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0010",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0011",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "8ca2203338f9e84a",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0012",
+        "status": "in_force"
+       }
+      ],
+      "score": -0.2812524735927582,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     },
      {
       "attached": [],
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.303618431091309,
       "status": {
        "by": [],
@@ -1123,7 +1319,24 @@
        416,
        525
       ],
+      "paragraphs": [],
       "score": -11.341368675231934,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12957#0001",
+      "doc_id": "rbi:md:12957",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.353010177612305,
       "status": {
        "by": [],
        "notes": [],
@@ -1138,6 +1351,7 @@
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.36325454711914,
       "status": {
        "by": [],
@@ -1153,6 +1367,7 @@
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.376238822937012,
       "status": {
        "by": [],
@@ -1168,6 +1383,1429 @@
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
       "highlight": null,
+      "paragraphs": [],
+      "score": -11.388328552246094,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-04-01",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12957#0002",
+      "doc_id": "rbi:md:12957",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.390350341796875,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     }
+    ],
+    "out_of_scope": false,
+    "ranked": [
+     "rbi:md:12951#0001",
+     "rbi:nt:13778#0001",
+     "rbi:md:12938#0001",
+     "rbi:md:12957#0001",
+     "rbi:md:12799#0001",
+     "rbi:nt:13170#0001",
+     "rbi:md:12799#0002",
+     "rbi:md:12957#0002",
+     "rbi:md:12938#0002",
+     "rbi:md:12799#0003"
+    ],
+    "ranked_upcoming": [
+     "rbi:nt:13755#0002",
+     "rbi:nt:13755#0001"
+    ],
+    "ref_matches": [],
+    "route": "general",
+    "superseded": [
+     {
+      "attached": [
+       {
+        "chunk_id": null,
+        "doc_id": "rbi:md:12957",
+        "edge_id": "31f9e3f94a642154",
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
+       }
+      ],
+      "chunk_id": "rbi:nt:12848#0002",
+      "doc_id": "rbi:nt:12848",
+      "highlight": null,
+      "paragraphs": [],
+      "score": 0.01639344262295082,
+      "status": {
+       "by": [
+        "1f9acd74bbc5fa54"
+       ],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "withdrawn"
+      }
+     },
+     {
+      "attached": [
+       {
+        "chunk_id": null,
+        "doc_id": "rbi:md:12957",
+        "edge_id": "31f9e3f94a642154",
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
+       }
+      ],
+      "chunk_id": "rbi:nt:12848#0001",
+      "doc_id": "rbi:nt:12848",
+      "highlight": null,
+      "paragraphs": [],
+      "score": 0.016129032258064516,
+      "status": {
+       "by": [
+        "1f9acd74bbc5fa54"
+       ],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "withdrawn"
+      }
+     }
+    ],
+    "trace": {
+     "spans": [
+      {
+       "cache_hit": false,
+       "counts": {
+        "matched": 0,
+        "refs": 0
+       },
+       "model": null,
+       "name": "route"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "bm25": 4,
+        "dense": 15
+       },
+       "model": "Snowflake/snowflake-arctic-embed-xs",
+       "name": "retrieve"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "in_force": 11,
+        "superseded": 2,
+        "upcoming": 2
+       },
+       "model": null,
+       "name": "fuse"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "scored": 11,
+        "scored_upcoming": 2
+       },
+       "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+       "name": "rerank"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "hits": 12,
+        "links": 2
+       },
+       "model": null,
+       "name": "graph"
+      }
+     ]
+    },
+    "upcoming": [
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0002",
+      "doc_id": "rbi:nt:13755",
+      "highlight": [
+       518,
+       674
+      ],
+      "paragraphs": [],
+      "score": 8.032198905944824,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0001",
+      "doc_id": "rbi:nt:13755",
+      "highlight": [
+       68,
+       180
+      ],
+      "paragraphs": [],
+      "score": -9.039420127868652,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     }
+    ]
+   },
+   "name": "the day before that amendment",
+   "query": {
+    "as_of": "2027-03-31",
+    "entity": "nbfc",
+    "text": "minimum ticket size for securitisation notes"
+   },
+   "query_vector": [ -0.023884801, 0.04207495, -0.026130546, -0.07853451, -0.028696893, 0.021309497, 0.05506446, 0.030708896, -0.03380425, -0.04283994, -0.008301513, 0.094005145, 0.034569655, 0.040120494, 0.03928393, 0.03407877, 0.047616083, -0.11442042, -0.040784236, -0.041505083, 0.04638613, 0.059680074, 0.017944563, -0.04235083, 0.007777777, 0.018258387, -0.050055534, -0.044021253, -0.033867437, -0.112759076, 0.027879039, -0.022724729, -0.084920056, 0.03975004, -0.003482681, -0.068534635, 0.03915579, 0.035253678, 0.0008714349, 0.079352595, 0.040477768, -0.084463365, -0.011908921, -0.010627796, 0.007931959, 0.0431099, 0.012392324, 0.013706118, 0.042527847, 0.01783396, -0.084093675, 0.048284255, 0.017511597, 0.05607533, -0.06299459, 0.013177215, 0.0457688, 0.027411139, -0.020078681, 0.023846759, 0.043744758, 0.03246436, -0.17104791, 0.03637475, 0.04333092, -0.029965153, 0.05567869, 0.025501568, 0.0693732, 0.06781969, 0.073119484, -0.025676947, 0.025714785, 0.037583742, 0.007150889, 0.019415524, -0.07575319, -0.023919664, -0.02327164, 0.0036497787, 0.019431446, 0.050702874, -0.010764569, -0.020862408, -0.016872015, -0.0360677, -0.021916667, -0.015952187, 0.0794321, 0.04103484, -0.009447438, -0.09652863, 0.028079562, -0.043359976, -0.03619452, -0.025558855, -0.09449721, 0.016508237, 0.122947775, 0.31262824, 0.03594001, 0.035117246, -0.042074215, 0.015999258, 0.0718008, -0.046786785, -0.01665319, 0.004985189, -0.0137739, -0.010082347, 0.031521775, -0.0020573377, -0.007987861, -0.014234932, 0.0002008871, -0.0044985353, -0.05859997, -0.0016426203, -0.0844463, 0.0060597374, -0.018805206, -0.0038846394, 0.017334402, 0.02113393, -0.00045230688, -0.05370661, -0.055016786, 0.0856649, -0.016864829, -0.037047558, -0.020176718, -0.046699945, -0.04908484, 0.03839703, -0.056302324, -0.0016556033, 0.038367026, -0.117785834, -0.026268011, 0.00032995833, 0.025358347, -0.025360709, 0.010998664, 0.036267556, 0.0015379754, -0.0010112787, 0.06725372, -0.0061811074, 0.011251585, 0.0037185412, 0.02719392, 0.018058786, -0.02592458, 0.039478675, 0.070802554, -0.043796346, -0.040705465, -0.008449388, -0.087678224, 0.009950156, -0.015488716, -0.021817364, 0.0059088105, 0.09452715, -0.027164863, -0.05086297, -0.025129093, 0.028621988, -0.040144093, 0.05872845, -0.0867508, 0.005497768, -0.027137397, 0.0072879037, 0.0013373487, 0.041888606, 0.069662504, -0.054086655, 0.033028785, -0.011854953, -0.04533632, -0.012428335, 0.032350603, -0.041639037, -0.019447649, -0.006299943, -0.045541026, -0.013951294, 0.029643832, 0.016417842, -0.05391457, -0.047625586, -0.069857724, -0.02841671, 0.055054758, 0.026571982, -0.018217998, -0.06559182, -0.021316014, 0.07229717, 0.026587896, -0.087806575, -0.06272792, -0.014349336, -0.025546996, -0.011992944, 0.030177759, 0.026016379, -0.028296988, -0.070364326, 0.026805649, -0.008405009, -0.052164488, -0.02599634, 0.067217335, -0.030721221, 0.10602279, -0.0375145, 0.04089872, 0.0148300165, 0.018200854, -0.0044848486, -0.01401837, -0.108812064, -0.120964035, -0.016681401, -0.030278698, 0.061870985, -0.015323494, 0.019014169, 0.0675315, 0.035040885, -0.00451279, 0.06587174, 0.011866216, -0.009606425, 0.07542693, 0.005637134, 0.05182067, -0.12480658, -0.006975811, 0.093092084, 0.05015586, 0.017515354, 0.053221088, 0.0036007774, 0.08667534, 0.09327855, -0.05553371, 0.13003987, -0.049405307, 0.04968878, -0.072336875, -0.0032682605, 0.0007622816, -0.03623001, -0.087464064, -0.005652748, -0.031484567, 0.041552678, 0.020849453, -0.06497364, 0.029534338, 0.01510557, 0.13066486, 0.0093806805, 0.04948299, -0.0030131438, 0.00756505, 0.05016113, -0.16691412, 0.013111147, 0.013198665, -0.018438056, -0.10644362, -0.048471287, -0.017614067, -0.04515522, 0.025806729, -0.027124854, -0.08998223, -0.037705354, 0.0353805, -0.02072125, -0.041528326, -0.0139264045, -0.0025258956, -0.077907555, -0.024380703, -0.0016331875, 0.020274939, 0.074549414, -0.023102952, 0.015990928, 0.065457754, -0.039321944, -0.0008578972, 0.061838776, 0.11190091, 0.04061338, -0.04198821, -0.004658589, -0.008227509, -0.019874288, -0.011167241, -0.025327627, 0.0024127797, 0.01867234, -0.024439506, 0.06064183, 0.007085421, 0.035561, -0.04276398, 0.0016726434, 0.059546564, -0.038894765, 0.0572947, 0.058524847, -0.018667046, -0.09914965, -0.00028252907, -0.07061931, -0.064322844, -0.020593662, 0.0067395577, 0.051731113, 0.04482139, -0.05563801, 0.040396214, 0.012233705, 0.060501378, 0.022972172, -0.056616347, -0.014221468, -0.016392933, -0.06400061, -0.003601929, -0.02830198, -0.05601268, -0.058584917, 0.02051557, 0.063281894, 0.055824373, 0.018178007, 0.016565034, -0.0011744096, 0.05156088, -0.0171318, 0.041252933, -0.041108165, -0.051279042, 0.08139174, 0.069312334, 0.056954186, 0.053291187, 0.08403939, 0.055622034, 0.07046095, 0.009672732, 0.073757336, -0.04057936, 0.040370833, -0.005718087, 0.12824433, 0.0705777, -0.028950443, 0.053948626, 0.02912565, -0.017543508, 0.030790053, 0.04395594, -0.026206141, 0.031076498, -0.00886834, -0.01821069, 0.011246472, -0.027973656, -0.003599881, 0.036732815, -0.0732783, -0.018723127, -0.056967292, -0.039622292, -0.042888127],
+   "rerank": {
+    "rbi:md:12799#0001": -11.36325454711914,
+    "rbi:md:12799#0002": -11.388328552246094,
+    "rbi:md:12799#0003": -11.424922943115234,
+    "rbi:md:12799#0004": -11.450963973999023,
+    "rbi:md:12938#0001": -11.341368675231934,
+    "rbi:md:12938#0002": -11.404168128967285,
+    "rbi:md:12951#0001": -0.2812524735927582,
+    "rbi:md:12957#0001": -11.353010177612305,
+    "rbi:md:12957#0002": -11.390350341796875,
+    "rbi:nt:13170#0001": -11.376238822937012,
+    "rbi:nt:13755#0001": -9.039420127868652,
+    "rbi:nt:13755#0002": 8.032198905944824,
+    "rbi:nt:13778#0001": -11.303618431091309
+   },
+   "thresholds": {}
+  },
+  {
+   "bm25": [
+    [
+     "rbi:md:12938#0002",
+     7.161533832550049
+    ],
+    [
+     "rbi:nt:13755#0002",
+     0.7587438225746155
+    ]
+   ],
+   "config": {},
+   "dense": [
+    [
+     "rbi:md:12938#0002",
+     0.6665335893630981
+    ],
+    [
+     "rbi:md:12799#0003",
+     0.5134509205818176
+    ],
+    [
+     "rbi:md:12938#0001",
+     0.5031761527061462
+    ],
+    [
+     "rbi:nt:13755#0001",
+     0.4835577607154846
+    ],
+    [
+     "rbi:md:12799#0002",
+     0.48189589381217957
+    ],
+    [
+     "rbi:md:12799#0004",
+     0.478105753660202
+    ],
+    [
+     "rbi:md:12957#0002",
+     0.4739913046360016
+    ],
+    [
+     "rbi:nt:13755#0002",
+     0.4731634855270386
+    ],
+    [
+     "rbi:md:12799#0001",
+     0.4694257080554962
+    ],
+    [
+     "rbi:md:12951#0001",
+     0.45757317543029785
+    ],
+    [
+     "rbi:nt:13778#0001",
+     0.4532243013381958
+    ],
+    [
+     "rbi:md:12957#0001",
+     0.45215728878974915
+    ],
+    [
+     "rbi:nt:12848#0002",
+     0.4446278214454651
+    ],
+    [
+     "rbi:nt:13170#0001",
+     0.4355310797691345
+    ],
+    [
+     "rbi:nt:12848#0001",
+     0.4273894131183624
+    ]
+   ],
+   "edges": [
+    {
+     "audience": null,
+     "dst": "rbi:md:12938/0019",
+     "edge_id": "11a0b4410b482222",
+     "effective": "2027-04-01",
+     "evidence": {
+      "doc_id": "rbi:nt:13755",
+      "quote": "(4) Paragraph 48 shall be deleted."
+     },
+     "extractor": "constructed",
+     "observed": "2027-04-01",
+     "provenance": "explicit",
+     "review": "none",
+     "src": "rbi:nt:13755",
+     "type": "AMENDS",
+     "verified": true
+    },
+    {
+     "audience": null,
+     "dst": "rbi:md:12938/0004",
+     "edge_id": "78b09821b10393d0",
+     "effective": "2027-04-01",
+     "evidence": {
+      "doc_id": "rbi:nt:13755",
+      "quote": "(5) Paragraph 19 shall be substituted by the following:"
+     },
+     "extractor": "constructed",
+     "observed": "2027-04-01",
+     "provenance": "explicit",
+     "review": "none",
+     "src": "rbi:nt:13755",
+     "type": "AMENDS",
+     "verified": true
+    }
+   ],
+   "expected": {
+    "in_force": [
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0002",
+      "doc_id": "rbi:nt:13755",
+      "highlight": [
+       5,
+       137
+      ],
+      "paragraphs": [],
+      "score": -11.309008598327637,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2027-04-01",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12799#0002",
+      "doc_id": "rbi:md:12799",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.373188018798828,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-04-01",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13170#0001",
+      "doc_id": "rbi:nt:13170",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.379514694213867,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0001",
+      "doc_id": "rbi:nt:13755",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.386312484741211,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2027-04-01",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12957#0002",
+      "doc_id": "rbi:md:12957",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.387435913085938,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13778#0001",
+      "doc_id": "rbi:nt:13778",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.387850761413574,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2026-12-04",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12957#0001",
+      "doc_id": "rbi:md:12957",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.388162612915039,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12799#0001",
+      "doc_id": "rbi:md:12799",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.393295288085938,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-04-01",
+       "status": "in_force"
+      }
+     }
+    ],
+    "out_of_scope": false,
+    "ranked": [
+     "rbi:nt:13755#0002",
+     "rbi:md:12799#0002",
+     "rbi:nt:13170#0001",
+     "rbi:nt:13755#0001",
+     "rbi:md:12957#0002",
+     "rbi:nt:13778#0001",
+     "rbi:md:12957#0001",
+     "rbi:md:12799#0001",
+     "rbi:md:12951#0001",
+     "rbi:md:12938#0001"
+    ],
+    "ranked_upcoming": [],
+    "ref_matches": [],
+    "route": "general",
+    "superseded": [
+     {
+      "attached": [
+       {
+        "chunk_id": null,
+        "doc_id": "rbi:nt:13755",
+        "edge_id": "78b09821b10393d0",
+        "kind": "amended_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2027-04-01",
+         "status": "in_force"
+        }
+       },
+       {
+        "chunk_id": null,
+        "doc_id": "rbi:nt:13755",
+        "edge_id": "11a0b4410b482222",
+        "kind": "amended_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2027-04-01",
+         "status": "in_force"
+        }
+       }
+      ],
+      "chunk_id": "rbi:md:12938#0002",
+      "doc_id": "rbi:md:12938",
+      "highlight": [
+       123,
+       225
+      ],
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "78b09821b10393d0",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0016",
+        "status": "superseded"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "78b09821b10393d0",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0017",
+        "status": "superseded"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "78b09821b10393d0",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0018",
+        "status": "superseded"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "deleted",
+        "edge_id": "11a0b4410b482222",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0019",
+        "status": "superseded"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "deleted",
+        "edge_id": "11a0b4410b482222",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0020",
+        "status": "superseded"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "deleted",
+        "edge_id": "11a0b4410b482222",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0021",
+        "status": "superseded"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "deleted",
+        "edge_id": "11a0b4410b482222",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0022",
+        "status": "superseded"
+       }
+      ],
+      "score": 0.03278688524590164,
+      "status": {
+       "by": [
+        "78b09821b10393d0"
+       ],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2027-04-01",
+       "status": "superseded"
+      }
+     },
+     {
+      "attached": [
+       {
+        "chunk_id": null,
+        "doc_id": "rbi:md:12957",
+        "edge_id": "31f9e3f94a642154",
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
+       }
+      ],
+      "chunk_id": "rbi:nt:12848#0002",
+      "doc_id": "rbi:nt:12848",
+      "highlight": null,
+      "paragraphs": [],
+      "score": 0.016129032258064516,
+      "status": {
+       "by": [
+        "1f9acd74bbc5fa54"
+       ],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "withdrawn"
+      }
+     },
+     {
+      "attached": [
+       {
+        "chunk_id": null,
+        "doc_id": "rbi:md:12957",
+        "edge_id": "31f9e3f94a642154",
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
+       }
+      ],
+      "chunk_id": "rbi:nt:12848#0001",
+      "doc_id": "rbi:nt:12848",
+      "highlight": null,
+      "paragraphs": [],
+      "score": 0.015873015873015872,
+      "status": {
+       "by": [
+        "1f9acd74bbc5fa54"
+       ],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "withdrawn"
+      }
+     }
+    ],
+    "trace": {
+     "spans": [
+      {
+       "cache_hit": false,
+       "counts": {
+        "matched": 0,
+        "refs": 0
+       },
+       "model": null,
+       "name": "route"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "bm25": 2,
+        "dense": 15
+       },
+       "model": "Snowflake/snowflake-arctic-embed-xs",
+       "name": "retrieve"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "in_force": 12,
+        "superseded": 3,
+        "upcoming": 0
+       },
+       "model": null,
+       "name": "fuse"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "scored": 12,
+        "scored_upcoming": 0
+       },
+       "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+       "name": "rerank"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "hits": 11,
+        "links": 4
+       },
+       "model": null,
+       "name": "graph"
+      }
+     ]
+    },
+    "upcoming": []
+   },
+   "name": "a passage with no rule left in force",
+   "query": {
+    "as_of": "2027-04-01",
+    "entity": null,
+    "text": "formula for adjustment of the haircut for different holding periods"
+   },
+   "query_vector": [ -0.0023707934, -0.04475134, -0.006998295, 0.0682244, -0.008015062, 0.06722505, 0.0029030803, 0.038546156, 0.051732387, -0.021608401, 0.070203945, 0.015283116, -0.018575715, 0.015974395, -0.035156827, 0.010212905, 0.07119338, -0.03592048, -0.12479164, 0.004004387, 0.07603738, -0.011939972, -0.03636817, 0.028290134, -0.04142677, 0.02852093, -0.05893324, 0.027559577, -0.13725199, -0.07585828, 0.025349464, 0.047777876, 0.039333735, -0.0106169, -0.019364053, -0.049482696, -0.050385162, -0.014839098, 0.051606428, 0.0028390104, 0.0058674845, 0.024629952, -0.054030098, 0.003188361, -0.002526824, 0.03085435, 0.03674837, 0.0792853, 0.022472993, -0.02120694, -0.049736988, -0.04602156, 0.015837636, 0.010704237, 0.03547536, 0.0135277435, 0.033323064, -0.0121001145, 0.04524431, -0.018327462, -0.04264972, 0.018276518, -0.15123758, 0.052566633, 0.06807761, -0.057010625, -0.03394403, -0.018553859, 2.2617589e-05, -0.028198726, -0.096398, -0.01344522, -0.014197703, 0.07799942, -0.010396164, 0.05674597, -0.06337856, 0.030026797, 0.020710373, -0.06217026, -0.01635387, 0.0048729386, 0.05135266, -0.024587926, -0.0361825, -0.03451319, -0.032580774, -0.03139423, 0.04610477, 0.052620463, -0.03363093, 0.03391751, 0.07795069, 0.028753014, -0.064497404, 0.040579002, -0.011401192, 0.008168195, 0.00011642992, 0.30981556, -0.009611752, -0.012490334, 0.036726512, -0.00889276, -0.002200666, -0.0062964386, -0.021342047, -0.02173088, -0.06363463, -0.044559486, 0.043712433, -0.08795823, -0.112015545, -0.04509804, 0.04481888, 0.05221066, 0.049423207, -0.025592, -0.07173825, 0.002914317, -0.045237284, 0.049829777, 0.07058563, -0.008467907, 0.020132283, -0.008454989, -0.020235645, 0.119540766, -0.014622482, 0.041766744, 0.06936171, 0.03550177, -0.10057186, -0.058818497, -0.03720608, -0.093302704, -0.034950737, -0.05749839, 0.010683857, -0.06528957, -0.014945378, -0.11529702, 0.042893413, -0.08712738, 0.056330238, 0.07178797, 0.037412725, -0.024850683, -0.021925332, 0.091198795, -0.049760435, 0.033765458, 0.001111451, 0.056200907, 0.073230505, -0.045750134, -0.05950808, -0.006681918, -0.043057375, 0.096503675, 0.028334009, -0.04939728, 0.00798168, 0.13101257, 0.032998644, -0.055584583, 0.001570778, -0.039156925, -0.0029348903, -0.025079403, -0.055620316, 0.041281704, 0.046176642, 0.05415839, -0.086466186, 0.04865374, 0.03482294, 0.08985068, 0.054244377, -0.03109956, 0.0031938744, 0.018148864, -0.035507478, -0.0060324054, -0.021144906, -0.021341927, -0.011834654, -0.0401167, 0.04897825, 0.074975856, -0.100985475, 0.056572706, -0.12672925, 0.03941225, -0.0367065, 0.082436934, -0.014797057, 0.105693385, 0.02763718, -0.00019205958, 0.020805353, -0.008430256, 0.042117663, -0.060096722, -0.008875514, 0.0016992817, -0.032287594, 0.04430035, 0.0413778, -0.033683848, -0.0070696915, -0.008856895, -0.00176942, -0.060708623, 0.020112744, -0.004628689, 0.013561505, 0.07706905, 0.054107312, 0.009393605, -0.092096336, 0.07010953, -0.018533329, -0.10979064, 0.04163958, 0.007937465, -0.007546292, 0.012298253, -0.010383601, 0.042538837, 0.06671944, 0.027530754, 0.0359209, 0.036947396, 0.02036847, -0.040588643, 0.011971553, 0.021429984, -0.038530782, -0.007027314, 0.00018248346, 0.0003273247, 0.030756166, 0.011441287, 0.027039958, -0.018416174, 0.08556183, 0.08783138, -0.038336504, 0.15388797, -0.06997243, -0.012565122, -0.027558321, 0.039365858, -0.07795215, 0.02075657, -0.12756851, 0.023008635, -0.03802945, 0.010722675, -0.0684444, -0.07399532, 0.027194874, 0.03242605, 0.007043366, 0.029088993, 0.017662443, -0.012755371, 0.024123898, -0.009799562, -0.008278726, 0.04165961, -0.030298993, -0.021323232, 0.05886312, 0.007002253, 0.000528452, 0.009948187, -0.014689964, -0.061064214, 0.024069184, -0.036253113, -0.14992924, 0.039817847, -0.043221004, 0.051365934, -0.031019913, -0.01612304, -0.07580454, 0.014025547, -0.05818456, -0.0234436, 0.038787417, -0.017094104, 0.014399857, -0.031952158, -0.014706209, 0.049644317, -0.004455904, 0.047118377, 0.017227335, 0.010332925, 0.00017392413, -0.031130739, -0.029352622, 0.033276908, 0.018384395, 0.06927845, -0.0041911947, 0.0353939, -0.066290766, -0.012261307, 0.037327297, 0.027847119, -0.046178415, -0.01818514, 0.009243164, 0.00794317, -0.01826807, -0.12136394, 0.012034789, 0.06094982, 0.025502764, 0.026992006, 0.041235846, -0.040188037, -0.03839237, 0.03221069, -0.010790897, 0.06002999, 0.0075504216, 0.065769814, -0.042753067, -0.036243655, 0.023408715, 0.028776588, 0.036007117, 0.034429543, -0.041658178, -0.04646329, 0.035452154, -0.014819552, -0.0442525, -0.010779443, -0.0058344663, -0.02503054, -0.016742267, 0.046275157, 0.04491559, 0.035504226, 0.01659628, 0.112274654, 0.08468394, -0.0068507567, 0.014444364, 0.014398458, -0.019760149, -0.028484989, -0.014177697, 0.07255143, -0.06940822, -0.049972113, 0.045598697, 0.04400243, -0.051973686, 0.017275799, 0.041874405, -0.044574864, 0.020562014, 0.06671844, 0.061184462, -0.025805037, 0.04788604, 0.026212217, 0.027885912, -0.008418361, -0.003344735, 0.0010235298, 0.018936045, -0.10315484, 0.008469726, -0.1392487, -0.038974892, -0.057117805],
+   "rerank": {
+    "rbi:md:12799#0001": -11.393295288085938,
+    "rbi:md:12799#0002": -11.373188018798828,
+    "rbi:md:12799#0003": -11.441207885742188,
+    "rbi:md:12799#0004": -11.45722484588623,
+    "rbi:md:12938#0001": -11.440895080566406,
+    "rbi:md:12951#0001": -11.428808212280273,
+    "rbi:md:12957#0001": -11.388162612915039,
+    "rbi:md:12957#0002": -11.387435913085938,
+    "rbi:nt:13170#0001": -11.379514694213867,
+    "rbi:nt:13755#0001": -11.386312484741211,
+    "rbi:nt:13755#0002": -11.309008598327637,
+    "rbi:nt:13778#0001": -11.387850761413574
+   },
+   "thresholds": {}
+  },
+  {
+   "bm25": [
+    [
+     "rbi:md:12938#0002",
+     7.161533832550049
+    ],
+    [
+     "rbi:nt:13755#0002",
+     0.7587438225746155
+    ]
+   ],
+   "config": {},
+   "dense": [
+    [
+     "rbi:md:12938#0002",
+     0.6665335893630981
+    ],
+    [
+     "rbi:md:12799#0003",
+     0.5134509205818176
+    ],
+    [
+     "rbi:md:12938#0001",
+     0.5031761527061462
+    ],
+    [
+     "rbi:nt:13755#0001",
+     0.4835577607154846
+    ],
+    [
+     "rbi:md:12799#0002",
+     0.48189589381217957
+    ],
+    [
+     "rbi:md:12799#0004",
+     0.478105753660202
+    ],
+    [
+     "rbi:md:12957#0002",
+     0.4739913046360016
+    ],
+    [
+     "rbi:nt:13755#0002",
+     0.4731634855270386
+    ],
+    [
+     "rbi:md:12799#0001",
+     0.4694257080554962
+    ],
+    [
+     "rbi:md:12951#0001",
+     0.45757317543029785
+    ],
+    [
+     "rbi:nt:13778#0001",
+     0.4532243013381958
+    ],
+    [
+     "rbi:md:12957#0001",
+     0.45215728878974915
+    ],
+    [
+     "rbi:nt:12848#0002",
+     0.4446278214454651
+    ],
+    [
+     "rbi:nt:13170#0001",
+     0.4355310797691345
+    ],
+    [
+     "rbi:nt:12848#0001",
+     0.4273894131183624
+    ]
+   ],
+   "edges": [
+    {
+     "audience": null,
+     "dst": "rbi:md:12938/0019",
+     "edge_id": "11a0b4410b482222",
+     "effective": "2027-04-01",
+     "evidence": {
+      "doc_id": "rbi:nt:13755",
+      "quote": "(4) Paragraph 48 shall be deleted."
+     },
+     "extractor": "constructed",
+     "observed": "2027-04-01",
+     "provenance": "explicit",
+     "review": "none",
+     "src": "rbi:nt:13755",
+     "type": "AMENDS",
+     "verified": true
+    },
+    {
+     "audience": null,
+     "dst": "rbi:md:12938/0004",
+     "edge_id": "78b09821b10393d0",
+     "effective": "2027-04-01",
+     "evidence": {
+      "doc_id": "rbi:nt:13755",
+      "quote": "(5) Paragraph 19 shall be substituted by the following:"
+     },
+     "extractor": "constructed",
+     "observed": "2027-04-01",
+     "provenance": "explicit",
+     "review": "none",
+     "src": "rbi:nt:13755",
+     "type": "AMENDS",
+     "verified": true
+    }
+   ],
+   "expected": {
+    "in_force": [
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12938#0002",
+      "doc_id": "rbi:md:12938",
+      "highlight": [
+       123,
+       225
+      ],
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "78b09821b10393d0",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0016",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "78b09821b10393d0",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0017",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "78b09821b10393d0",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0018",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "deleted",
+        "edge_id": "11a0b4410b482222",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0019",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "deleted",
+        "edge_id": "11a0b4410b482222",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0020",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "deleted",
+        "edge_id": "11a0b4410b482222",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0021",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "deleted",
+        "edge_id": "11a0b4410b482222",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12938/0022",
+        "status": "in_force"
+       }
+      ],
+      "score": 6.840922832489014,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12799#0002",
+      "doc_id": "rbi:md:12799",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.373188018798828,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-04-01",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13170#0001",
+      "doc_id": "rbi:nt:13170",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.379514694213867,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12957#0002",
+      "doc_id": "rbi:md:12957",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.387435913085938,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13778#0001",
+      "doc_id": "rbi:nt:13778",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.387850761413574,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2026-12-04",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12957#0001",
+      "doc_id": "rbi:md:12957",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.388162612915039,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12799#0001",
+      "doc_id": "rbi:md:12799",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.393295288085938,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-04-01",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12951#0001",
+      "doc_id": "rbi:md:12951",
+      "highlight": null,
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0010",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0011",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "8ca2203338f9e84a",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0012",
+        "status": "in_force"
+       }
+      ],
+      "score": -11.428808212280273,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     }
+    ],
+    "out_of_scope": false,
+    "ranked": [
+     "rbi:md:12938#0002",
+     "rbi:md:12799#0002",
+     "rbi:nt:13170#0001",
+     "rbi:md:12957#0002",
+     "rbi:nt:13778#0001",
+     "rbi:md:12957#0001",
+     "rbi:md:12799#0001",
+     "rbi:md:12951#0001",
+     "rbi:md:12938#0001",
+     "rbi:md:12799#0003"
+    ],
+    "ranked_upcoming": [
+     "rbi:nt:13755#0002",
+     "rbi:nt:13755#0001"
+    ],
+    "ref_matches": [],
+    "route": "general",
+    "superseded": [
+     {
+      "attached": [
+       {
+        "chunk_id": null,
+        "doc_id": "rbi:md:12957",
+        "edge_id": "31f9e3f94a642154",
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
+       }
+      ],
+      "chunk_id": "rbi:nt:12848#0002",
+      "doc_id": "rbi:nt:12848",
+      "highlight": null,
+      "paragraphs": [],
+      "score": 0.01639344262295082,
+      "status": {
+       "by": [
+        "1f9acd74bbc5fa54"
+       ],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "withdrawn"
+      }
+     },
+     {
+      "attached": [
+       {
+        "chunk_id": null,
+        "doc_id": "rbi:md:12957",
+        "edge_id": "31f9e3f94a642154",
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
+       }
+      ],
+      "chunk_id": "rbi:nt:12848#0001",
+      "doc_id": "rbi:nt:12848",
+      "highlight": null,
+      "paragraphs": [],
+      "score": 0.016129032258064516,
+      "status": {
+       "by": [
+        "1f9acd74bbc5fa54"
+       ],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "withdrawn"
+      }
+     }
+    ],
+    "trace": {
+     "spans": [
+      {
+       "cache_hit": false,
+       "counts": {
+        "matched": 0,
+        "refs": 0
+       },
+       "model": null,
+       "name": "route"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "bm25": 2,
+        "dense": 15
+       },
+       "model": "Snowflake/snowflake-arctic-embed-xs",
+       "name": "retrieve"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "in_force": 11,
+        "superseded": 2,
+        "upcoming": 2
+       },
+       "model": null,
+       "name": "fuse"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "scored": 11,
+        "scored_upcoming": 2
+       },
+       "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+       "name": "rerank"
+      },
+      {
+       "cache_hit": false,
+       "counts": {
+        "hits": 12,
+        "links": 2
+       },
+       "model": null,
+       "name": "graph"
+      }
+     ]
+    },
+    "upcoming": [
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0002",
+      "doc_id": "rbi:nt:13755",
+      "highlight": [
+       5,
+       137
+      ],
+      "paragraphs": [],
+      "score": -11.309008598327637,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13755#0001",
+      "doc_id": "rbi:nt:13755",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.386312484741211,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": null,
+       "status": "not_yet_effective"
+      }
+     }
+    ]
+   },
+   "name": "the same passage the day before",
+   "query": {
+    "as_of": "2027-03-31",
+    "entity": null,
+    "text": "formula for adjustment of the haircut for different holding periods"
+   },
+   "query_vector": [ -0.0023707934, -0.04475134, -0.006998295, 0.0682244, -0.008015062, 0.06722505, 0.0029030803, 0.038546156, 0.051732387, -0.021608401, 0.070203945, 0.015283116, -0.018575715, 0.015974395, -0.035156827, 0.010212905, 0.07119338, -0.03592048, -0.12479164, 0.004004387, 0.07603738, -0.011939972, -0.03636817, 0.028290134, -0.04142677, 0.02852093, -0.05893324, 0.027559577, -0.13725199, -0.07585828, 0.025349464, 0.047777876, 0.039333735, -0.0106169, -0.019364053, -0.049482696, -0.050385162, -0.014839098, 0.051606428, 0.0028390104, 0.0058674845, 0.024629952, -0.054030098, 0.003188361, -0.002526824, 0.03085435, 0.03674837, 0.0792853, 0.022472993, -0.02120694, -0.049736988, -0.04602156, 0.015837636, 0.010704237, 0.03547536, 0.0135277435, 0.033323064, -0.0121001145, 0.04524431, -0.018327462, -0.04264972, 0.018276518, -0.15123758, 0.052566633, 0.06807761, -0.057010625, -0.03394403, -0.018553859, 2.2617589e-05, -0.028198726, -0.096398, -0.01344522, -0.014197703, 0.07799942, -0.010396164, 0.05674597, -0.06337856, 0.030026797, 0.020710373, -0.06217026, -0.01635387, 0.0048729386, 0.05135266, -0.024587926, -0.0361825, -0.03451319, -0.032580774, -0.03139423, 0.04610477, 0.052620463, -0.03363093, 0.03391751, 0.07795069, 0.028753014, -0.064497404, 0.040579002, -0.011401192, 0.008168195, 0.00011642992, 0.30981556, -0.009611752, -0.012490334, 0.036726512, -0.00889276, -0.002200666, -0.0062964386, -0.021342047, -0.02173088, -0.06363463, -0.044559486, 0.043712433, -0.08795823, -0.112015545, -0.04509804, 0.04481888, 0.05221066, 0.049423207, -0.025592, -0.07173825, 0.002914317, -0.045237284, 0.049829777, 0.07058563, -0.008467907, 0.020132283, -0.008454989, -0.020235645, 0.119540766, -0.014622482, 0.041766744, 0.06936171, 0.03550177, -0.10057186, -0.058818497, -0.03720608, -0.093302704, -0.034950737, -0.05749839, 0.010683857, -0.06528957, -0.014945378, -0.11529702, 0.042893413, -0.08712738, 0.056330238, 0.07178797, 0.037412725, -0.024850683, -0.021925332, 0.091198795, -0.049760435, 0.033765458, 0.001111451, 0.056200907, 0.073230505, -0.045750134, -0.05950808, -0.006681918, -0.043057375, 0.096503675, 0.028334009, -0.04939728, 0.00798168, 0.13101257, 0.032998644, -0.055584583, 0.001570778, -0.039156925, -0.0029348903, -0.025079403, -0.055620316, 0.041281704, 0.046176642, 0.05415839, -0.086466186, 0.04865374, 0.03482294, 0.08985068, 0.054244377, -0.03109956, 0.0031938744, 0.018148864, -0.035507478, -0.0060324054, -0.021144906, -0.021341927, -0.011834654, -0.0401167, 0.04897825, 0.074975856, -0.100985475, 0.056572706, -0.12672925, 0.03941225, -0.0367065, 0.082436934, -0.014797057, 0.105693385, 0.02763718, -0.00019205958, 0.020805353, -0.008430256, 0.042117663, -0.060096722, -0.008875514, 0.0016992817, -0.032287594, 0.04430035, 0.0413778, -0.033683848, -0.0070696915, -0.008856895, -0.00176942, -0.060708623, 0.020112744, -0.004628689, 0.013561505, 0.07706905, 0.054107312, 0.009393605, -0.092096336, 0.07010953, -0.018533329, -0.10979064, 0.04163958, 0.007937465, -0.007546292, 0.012298253, -0.010383601, 0.042538837, 0.06671944, 0.027530754, 0.0359209, 0.036947396, 0.02036847, -0.040588643, 0.011971553, 0.021429984, -0.038530782, -0.007027314, 0.00018248346, 0.0003273247, 0.030756166, 0.011441287, 0.027039958, -0.018416174, 0.08556183, 0.08783138, -0.038336504, 0.15388797, -0.06997243, -0.012565122, -0.027558321, 0.039365858, -0.07795215, 0.02075657, -0.12756851, 0.023008635, -0.03802945, 0.010722675, -0.0684444, -0.07399532, 0.027194874, 0.03242605, 0.007043366, 0.029088993, 0.017662443, -0.012755371, 0.024123898, -0.009799562, -0.008278726, 0.04165961, -0.030298993, -0.021323232, 0.05886312, 0.007002253, 0.000528452, 0.009948187, -0.014689964, -0.061064214, 0.024069184, -0.036253113, -0.14992924, 0.039817847, -0.043221004, 0.051365934, -0.031019913, -0.01612304, -0.07580454, 0.014025547, -0.05818456, -0.0234436, 0.038787417, -0.017094104, 0.014399857, -0.031952158, -0.014706209, 0.049644317, -0.004455904, 0.047118377, 0.017227335, 0.010332925, 0.00017392413, -0.031130739, -0.029352622, 0.033276908, 0.018384395, 0.06927845, -0.0041911947, 0.0353939, -0.066290766, -0.012261307, 0.037327297, 0.027847119, -0.046178415, -0.01818514, 0.009243164, 0.00794317, -0.01826807, -0.12136394, 0.012034789, 0.06094982, 0.025502764, 0.026992006, 0.041235846, -0.040188037, -0.03839237, 0.03221069, -0.010790897, 0.06002999, 0.0075504216, 0.065769814, -0.042753067, -0.036243655, 0.023408715, 0.028776588, 0.036007117, 0.034429543, -0.041658178, -0.04646329, 0.035452154, -0.014819552, -0.0442525, -0.010779443, -0.0058344663, -0.02503054, -0.016742267, 0.046275157, 0.04491559, 0.035504226, 0.01659628, 0.112274654, 0.08468394, -0.0068507567, 0.014444364, 0.014398458, -0.019760149, -0.028484989, -0.014177697, 0.07255143, -0.06940822, -0.049972113, 0.045598697, 0.04400243, -0.051973686, 0.017275799, 0.041874405, -0.044574864, 0.020562014, 0.06671844, 0.061184462, -0.025805037, 0.04788604, 0.026212217, 0.027885912, -0.008418361, -0.003344735, 0.0010235298, 0.018936045, -0.10315484, 0.008469726, -0.1392487, -0.038974892, -0.057117805],
+   "rerank": {
+    "rbi:md:12799#0001": -11.393295288085938,
+    "rbi:md:12799#0002": -11.373188018798828,
+    "rbi:md:12799#0003": -11.441207885742188,
+    "rbi:md:12799#0004": -11.45722484588623,
+    "rbi:md:12938#0001": -11.440895080566406,
+    "rbi:md:12938#0002": 6.840922832489014,
+    "rbi:md:12951#0001": -11.428808212280273,
+    "rbi:md:12957#0001": -11.388162612915039,
+    "rbi:md:12957#0002": -11.387435913085938,
+    "rbi:nt:13170#0001": -11.379514694213867,
+    "rbi:nt:13755#0001": -11.386312484741211,
+    "rbi:nt:13755#0002": -11.309008598327637,
+    "rbi:nt:13778#0001": -11.387850761413574
+   },
+   "thresholds": {}
+  },
+  {
+   "bm25": [
+    [
+     "rbi:nt:13755#0002",
+     6.227067947387695
+    ],
+    [
+     "rbi:md:12951#0001",
+     5.117119789123535
+    ],
+    [
+     "rbi:nt:13755#0001",
+     1.1205567121505737
+    ],
+    [
+     "rbi:md:12938#0001",
+     0.5595410466194153
+    ]
+   ],
+   "config": {},
+   "dense": [
+    [
+     "rbi:nt:13755#0002",
+     0.7408857345581055
+    ],
+    [
+     "rbi:md:12951#0001",
+     0.6677805781364441
+    ],
+    [
+     "rbi:nt:13755#0001",
+     0.5233393907546997
+    ],
+    [
+     "rbi:md:12938#0001",
+     0.4857420027256012
+    ],
+    [
+     "rbi:md:12957#0002",
+     0.4786797761917114
+    ],
+    [
+     "rbi:md:12938#0002",
+     0.4754522442817688
+    ],
+    [
+     "rbi:nt:13778#0001",
+     0.46483612060546875
+    ],
+    [
+     "rbi:md:12799#0003",
+     0.46243157982826233
+    ],
+    [
+     "rbi:md:12799#0001",
+     0.4594098925590515
+    ],
+    [
+     "rbi:md:12799#0002",
+     0.4585394561290741
+    ],
+    [
+     "rbi:md:12799#0004",
+     0.4493148922920227
+    ],
+    [
+     "rbi:md:12957#0001",
+     0.4456948935985565
+    ],
+    [
+     "rbi:nt:12848#0002",
+     0.42525896430015564
+    ],
+    [
+     "rbi:nt:13170#0001",
+     0.42496973276138306
+    ],
+    [
+     "rbi:nt:12848#0001",
+     0.41823551058769226
+    ]
+   ],
+   "edges": [],
+   "expected": {
+    "in_force": [
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13778#0001",
+      "doc_id": "rbi:nt:13778",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.303618431091309,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2026-12-04",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12938#0001",
+      "doc_id": "rbi:md:12938",
+      "highlight": [
+       416,
+       525
+      ],
+      "paragraphs": [],
+      "score": -11.341368675231934,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12799#0001",
+      "doc_id": "rbi:md:12799",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.36325454711914,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-04-01",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:nt:13170#0001",
+      "doc_id": "rbi:nt:13170",
+      "highlight": null,
+      "paragraphs": [],
+      "score": -11.376238822937012,
+      "status": {
+       "by": [],
+       "notes": [],
+       "pending": [],
+       "possible": [],
+       "since": "2025-11-28",
+       "status": "in_force"
+      }
+     },
+     {
+      "attached": [],
+      "chunk_id": "rbi:md:12799#0002",
+      "doc_id": "rbi:md:12799",
+      "highlight": null,
+      "paragraphs": [],
       "score": -11.388328552246094,
       "status": {
        "by": [],
@@ -1183,6 +2821,7 @@
       "chunk_id": "rbi:md:12938#0002",
       "doc_id": "rbi:md:12938",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.404168128967285,
       "status": {
        "by": [],
@@ -1198,6 +2837,7 @@
       "chunk_id": "rbi:md:12799#0003",
       "doc_id": "rbi:md:12799",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.424922943115234,
       "status": {
        "by": [],
@@ -1213,6 +2853,7 @@
       "chunk_id": "rbi:md:12799#0004",
       "doc_id": "rbi:md:12799",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.450963973999023,
       "status": {
        "by": [],
@@ -1404,6 +3045,7 @@
      0.4768460690975189
     ]
    ],
+   "edges": [],
    "expected": {
     "in_force": [
      {
@@ -1414,6 +3056,7 @@
        198,
        227
       ],
+      "paragraphs": [],
       "score": -7.949621200561523,
       "status": {
        "by": [],
@@ -1432,6 +3075,7 @@
        427,
        540
       ],
+      "paragraphs": [],
       "score": -10.897449493408203,
       "status": {
        "by": [],
@@ -1450,6 +3094,7 @@
        0,
        191
       ],
+      "paragraphs": [],
       "score": -10.897560119628906,
       "status": {
        "by": [],
@@ -1468,6 +3113,7 @@
        0,
        141
       ],
+      "paragraphs": [],
       "score": -11.040844917297363,
       "status": {
        "by": [],
@@ -1483,6 +3129,7 @@
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.055171966552734,
       "status": {
        "by": [],
@@ -1501,6 +3148,7 @@
        0,
        113
       ],
+      "paragraphs": [],
       "score": -11.103394508361816,
       "status": {
        "by": [],
@@ -1516,6 +3164,32 @@
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
       "highlight": null,
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0010",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0011",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "8ca2203338f9e84a",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0012",
+        "status": "in_force"
+       }
+      ],
       "score": -11.168375968933105,
       "status": {
        "by": [],
@@ -1531,6 +3205,7 @@
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.212905883789062,
       "status": {
        "by": [],
@@ -1568,7 +3243,15 @@
         "chunk_id": "rbi:md:12957#0001",
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0001",
@@ -1577,6 +3260,7 @@
        251,
        473
       ],
+      "paragraphs": [],
       "score": 0.03278688524590164,
       "status": {
        "by": [
@@ -1595,7 +3279,15 @@
         "chunk_id": "rbi:md:12957#0001",
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0002",
@@ -1604,6 +3296,7 @@
        558,
        652
       ],
+      "paragraphs": [],
       "score": 0.03225806451612903,
       "status": {
        "by": [
@@ -1673,6 +3366,7 @@
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.175434112548828,
       "status": {
        "by": [],
@@ -1688,6 +3382,7 @@
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.299418449401855,
       "status": {
        "by": [],
@@ -1818,6 +3513,7 @@
      0.4768460690975189
     ]
    ],
+   "edges": [],
    "expected": {
     "in_force": [
      {
@@ -1828,6 +3524,7 @@
        251,
        473
       ],
+      "paragraphs": [],
       "score": -0.48482421040534973,
       "status": {
        "by": [],
@@ -1849,6 +3546,7 @@
        558,
        652
       ],
+      "paragraphs": [],
       "score": -5.1937432289123535,
       "status": {
        "by": [],
@@ -1870,6 +3568,7 @@
        427,
        540
       ],
+      "paragraphs": [],
       "score": -10.897449493408203,
       "status": {
        "by": [],
@@ -1890,6 +3589,7 @@
        0,
        191
       ],
+      "paragraphs": [],
       "score": -10.897560119628906,
       "status": {
        "by": [],
@@ -1910,6 +3610,7 @@
        0,
        141
       ],
+      "paragraphs": [],
       "score": -11.040844917297363,
       "status": {
        "by": [],
@@ -1930,6 +3631,7 @@
        0,
        113
       ],
+      "paragraphs": [],
       "score": -11.103394508361816,
       "status": {
        "by": [],
@@ -2025,6 +3727,7 @@
        198,
        227
       ],
+      "paragraphs": [],
       "score": -7.949621200561523,
       "status": {
        "by": [],
@@ -2040,6 +3743,7 @@
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.055171966552734,
       "status": {
        "by": [],
@@ -2055,6 +3759,32 @@
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
       "highlight": null,
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0010",
+        "status": "not_yet_effective"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0011",
+        "status": "not_yet_effective"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "8ca2203338f9e84a",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0012",
+        "status": "not_yet_effective"
+       }
+      ],
       "score": -11.168375968933105,
       "status": {
        "by": [],
@@ -2070,6 +3800,7 @@
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.175434112548828,
       "status": {
        "by": [],
@@ -2085,6 +3816,7 @@
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.212905883789062,
       "status": {
        "by": [],
@@ -2100,6 +3832,7 @@
       "chunk_id": "rbi:md:12938#0002",
       "doc_id": "rbi:md:12938",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.266542434692383,
       "status": {
        "by": [],
@@ -2115,6 +3848,7 @@
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.291261672973633,
       "status": {
        "by": [],
@@ -2130,6 +3864,7 @@
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.299418449401855,
       "status": {
        "by": [],
@@ -2264,6 +3999,7 @@
      0.4768460690975189
     ]
    ],
+   "edges": [],
    "expected": {
     "in_force": [
      {
@@ -2274,6 +4010,7 @@
        251,
        473
       ],
+      "paragraphs": [],
       "score": -0.48482421040534973,
       "status": {
        "by": [
@@ -2294,6 +4031,7 @@
        558,
        652
       ],
+      "paragraphs": [],
       "score": -5.1937432289123535,
       "status": {
        "by": [
@@ -2314,6 +4052,7 @@
        198,
        227
       ],
+      "paragraphs": [],
       "score": -7.949621200561523,
       "status": {
        "by": [],
@@ -2332,6 +4071,7 @@
        427,
        540
       ],
+      "paragraphs": [],
       "score": -10.897449493408203,
       "status": {
        "by": [],
@@ -2350,6 +4090,7 @@
        0,
        191
       ],
+      "paragraphs": [],
       "score": -10.897560119628906,
       "status": {
        "by": [],
@@ -2368,6 +4109,7 @@
        0,
        141
       ],
+      "paragraphs": [],
       "score": -11.040844917297363,
       "status": {
        "by": [],
@@ -2383,6 +4125,7 @@
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.055171966552734,
       "status": {
        "by": [],
@@ -2401,6 +4144,7 @@
        0,
        113
       ],
+      "paragraphs": [],
       "score": -11.103394508361816,
       "status": {
        "by": [],
@@ -2633,6 +4377,7 @@
      0.5752912759780884
     ]
    ],
+   "edges": [],
    "expected": {
     "in_force": [
      {
@@ -2642,6 +4387,32 @@
       "highlight": [
        610,
        689
+      ],
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0010",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0011",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "8ca2203338f9e84a",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0012",
+        "status": "in_force"
+       }
       ],
       "score": -0.7744694352149963,
       "status": {
@@ -2661,6 +4432,7 @@
        0,
        56
       ],
+      "paragraphs": [],
       "score": -2.1337203979492188,
       "status": {
        "by": [],
@@ -2679,6 +4451,7 @@
        0,
        20
       ],
+      "paragraphs": [],
       "score": -2.3901448249816895,
       "status": {
        "by": [],
@@ -2697,6 +4470,7 @@
        0,
        56
       ],
+      "paragraphs": [],
       "score": -3.3159830570220947,
       "status": {
        "by": [],
@@ -2715,6 +4489,7 @@
        0,
        49
       ],
+      "paragraphs": [],
       "score": -4.270805835723877,
       "status": {
        "by": [],
@@ -2733,6 +4508,7 @@
        0,
        74
       ],
+      "paragraphs": [],
       "score": -4.949421405792236,
       "status": {
        "by": [],
@@ -2751,6 +4527,7 @@
        990,
        1136
       ],
+      "paragraphs": [],
       "score": -6.75208854675293,
       "status": {
        "by": [],
@@ -2769,6 +4546,7 @@
        0,
        178
       ],
+      "paragraphs": [],
       "score": -6.984679222106934,
       "status": {
        "by": [],
@@ -2808,7 +4586,15 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0002",
@@ -2817,6 +4603,7 @@
        858,
        1080
       ],
+      "paragraphs": [],
       "score": 0.03278688524590164,
       "status": {
        "by": [
@@ -2835,7 +4622,15 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0001",
@@ -2844,6 +4639,7 @@
        0,
        47
       ],
+      "paragraphs": [],
       "score": 0.03225806451612903,
       "status": {
        "by": [
@@ -2916,6 +4712,7 @@
        5,
        137
       ],
+      "paragraphs": [],
       "score": 4.089165687561035,
       "status": {
        "by": [],
@@ -2934,6 +4731,7 @@
        0,
        49
       ],
+      "paragraphs": [],
       "score": -0.834216833114624,
       "status": {
        "by": [],
@@ -3096,6 +4894,7 @@
      0.46242818236351013
     ]
    ],
+   "edges": [],
    "expected": {
     "in_force": [
      {
@@ -3106,6 +4905,7 @@
        0,
        49
       ],
+      "paragraphs": [],
       "score": 4.284795761108398,
       "status": {
        "by": [],
@@ -3123,6 +4923,32 @@
       "highlight": [
        0,
        53
+      ],
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0010",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0011",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "8ca2203338f9e84a",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0012",
+        "status": "in_force"
+       }
       ],
       "score": 2.189086437225342,
       "status": {
@@ -3142,6 +4968,7 @@
        0,
        56
       ],
+      "paragraphs": [],
       "score": 2.124208927154541,
       "status": {
        "by": [],
@@ -3160,6 +4987,7 @@
        0,
        56
       ],
+      "paragraphs": [],
       "score": 1.790576696395874,
       "status": {
        "by": [],
@@ -3178,6 +5006,7 @@
        241,
        257
       ],
+      "paragraphs": [],
       "score": 1.1461248397827148,
       "status": {
        "by": [],
@@ -3196,6 +5025,7 @@
        587,
        820
       ],
+      "paragraphs": [],
       "score": -4.017349720001221,
       "status": {
        "by": [],
@@ -3214,6 +5044,7 @@
        192,
        343
       ],
+      "paragraphs": [],
       "score": -4.471142768859863,
       "status": {
        "by": [],
@@ -3232,6 +5063,7 @@
        1258,
        1515
       ],
+      "paragraphs": [],
       "score": -4.55379581451416,
       "status": {
        "by": [],
@@ -3270,6 +5102,7 @@
       "chunk_id": null,
       "doc_id": "rbi:nt:12835",
       "highlight": null,
+      "paragraphs": [],
       "score": 0.0,
       "status": {
        "by": [
@@ -3288,7 +5121,15 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0001",
@@ -3297,6 +5138,7 @@
        0,
        47
       ],
+      "paragraphs": [],
       "score": 0.03252247488101534,
       "status": {
        "by": [
@@ -3315,7 +5157,15 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0002",
@@ -3324,6 +5174,7 @@
        657,
        840
       ],
+      "paragraphs": [],
       "score": 0.03252247488101534,
       "status": {
        "by": [
@@ -3396,6 +5247,7 @@
        0,
        49
       ],
+      "paragraphs": [],
       "score": -0.1644986867904663,
       "status": {
        "by": [],
@@ -3414,6 +5266,7 @@
        1140,
        1308
       ],
+      "paragraphs": [],
       "score": -4.918281555175781,
       "status": {
        "by": [],
@@ -3560,6 +5413,7 @@
      0.5127472281455994
     ]
    ],
+   "edges": [],
    "expected": {
     "in_force": [
      {
@@ -3570,6 +5424,7 @@
        379,
        500
       ],
+      "paragraphs": [],
       "score": -4.095048904418945,
       "status": {
        "by": [],
@@ -3587,6 +5442,32 @@
       "highlight": [
        72,
        204
+      ],
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0010",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0011",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "8ca2203338f9e84a",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0012",
+        "status": "in_force"
+       }
       ],
       "score": -6.69352912902832,
       "status": {
@@ -3606,6 +5487,7 @@
        0,
        74
       ],
+      "paragraphs": [],
       "score": -6.772049903869629,
       "status": {
        "by": [],
@@ -3624,6 +5506,7 @@
        192,
        343
       ],
+      "paragraphs": [],
       "score": -7.224854946136475,
       "status": {
        "by": [],
@@ -3642,6 +5525,7 @@
        990,
        1136
       ],
+      "paragraphs": [],
       "score": -7.268704891204834,
       "status": {
        "by": [],
@@ -3660,6 +5544,7 @@
        0,
        49
       ],
+      "paragraphs": [],
       "score": -7.509004592895508,
       "status": {
        "by": [],
@@ -3675,6 +5560,7 @@
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
       "highlight": null,
+      "paragraphs": [],
       "score": -7.774358749389648,
       "status": {
        "by": [],
@@ -3690,6 +5576,7 @@
       "chunk_id": "rbi:md:12938#0001",
       "doc_id": "rbi:md:12938",
       "highlight": null,
+      "paragraphs": [],
       "score": -7.848176956176758,
       "status": {
        "by": [],
@@ -3728,6 +5615,7 @@
       "chunk_id": null,
       "doc_id": "rbi:nt:12711",
       "highlight": null,
+      "paragraphs": [],
       "score": 0.0,
       "status": {
        "by": [
@@ -3748,7 +5636,15 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0002",
@@ -3757,6 +5653,7 @@
        657,
        840
       ],
+      "paragraphs": [],
       "score": 0.03278688524590164,
       "status": {
        "by": [
@@ -3775,7 +5672,15 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0001",
@@ -3784,6 +5689,7 @@
        48,
        59
       ],
+      "paragraphs": [],
       "score": 0.03225806451612903,
       "status": {
        "by": [
@@ -3856,6 +5762,7 @@
        1140,
        1308
       ],
+      "paragraphs": [],
       "score": -7.776978969573975,
       "status": {
        "by": [],
@@ -3874,6 +5781,7 @@
        766,
        834
       ],
+      "paragraphs": [],
       "score": -8.120565414428711,
       "status": {
        "by": [],
@@ -3975,6 +5883,7 @@
      0.3003065884113312
     ]
    ],
+   "edges": [],
    "expected": {
     "in_force": [
      {
@@ -3982,6 +5891,7 @@
       "chunk_id": "rbi:nt:13170#0001",
       "doc_id": "rbi:nt:13170",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.033145904541016,
       "status": {
        "by": [],
@@ -3997,6 +5907,7 @@
       "chunk_id": "rbi:md:12799#0002",
       "doc_id": "rbi:md:12799",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.100326538085938,
       "status": {
        "by": [],
@@ -4012,6 +5923,7 @@
       "chunk_id": "rbi:nt:13778#0001",
       "doc_id": "rbi:nt:13778",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.112442016601562,
       "status": {
        "by": [],
@@ -4027,6 +5939,7 @@
       "chunk_id": "rbi:md:12957#0002",
       "doc_id": "rbi:md:12957",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.114182472229004,
       "status": {
        "by": [],
@@ -4042,6 +5955,7 @@
       "chunk_id": "rbi:md:12938#0002",
       "doc_id": "rbi:md:12938",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.1577730178833,
       "status": {
        "by": [],
@@ -4057,6 +5971,7 @@
       "chunk_id": "rbi:md:12957#0001",
       "doc_id": "rbi:md:12957",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.158440589904785,
       "status": {
        "by": [],
@@ -4072,6 +5987,7 @@
       "chunk_id": "rbi:md:12799#0001",
       "doc_id": "rbi:md:12799",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.173172950744629,
       "status": {
        "by": [],
@@ -4087,6 +6003,32 @@
       "chunk_id": "rbi:md:12951#0001",
       "doc_id": "rbi:md:12951",
       "highlight": null,
+      "paragraphs": [
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0010",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "50117bdba575fcdc",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0011",
+        "status": "in_force"
+       },
+       {
+        "by": "rbi:nt:13755",
+        "change": "replaced",
+        "edge_id": "8ca2203338f9e84a",
+        "effective": "2027-04-01",
+        "para_id": "rbi:md:12951/0012",
+        "status": "in_force"
+       }
+      ],
       "score": -11.186108589172363,
       "status": {
        "by": [],
@@ -4124,12 +6066,21 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0001",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
+      "paragraphs": [],
       "score": 0.01639344262295082,
       "status": {
        "by": [
@@ -4148,12 +6099,21 @@
         "chunk_id": null,
         "doc_id": "rbi:md:12957",
         "edge_id": "31f9e3f94a642154",
-        "kind": "replaced_by"
+        "kind": "replaced_by",
+        "status": {
+         "by": [],
+         "notes": [],
+         "pending": [],
+         "possible": [],
+         "since": "2025-11-28",
+         "status": "in_force"
+        }
        }
       ],
       "chunk_id": "rbi:nt:12848#0002",
       "doc_id": "rbi:nt:12848",
       "highlight": null,
+      "paragraphs": [],
       "score": 0.016129032258064516,
       "status": {
        "by": [
@@ -4223,6 +6183,7 @@
       "chunk_id": "rbi:nt:13755#0002",
       "doc_id": "rbi:nt:13755",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.04195499420166,
       "status": {
        "by": [],
@@ -4238,6 +6199,7 @@
       "chunk_id": "rbi:nt:13755#0001",
       "doc_id": "rbi:nt:13755",
       "highlight": null,
+      "paragraphs": [],
       "score": -11.079882621765137,
       "status": {
        "by": [],

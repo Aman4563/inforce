@@ -25,13 +25,15 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests" / "pipeline"))
 
-from pipeline_fixtures import SHARED, SNAPSHOT, graph, index
+from pipeline_fixtures import SHARED, SNAPSHOT, constructed_edge, graph, index, snapshot
 
 from inforce import browser_config, models_lock
+from inforce.graph.status import Graph
 from inforce.index.bm25 import bm25_search
 from inforce.index.build import IndexBundle
 from inforce.index.dense import dense_bytes, dense_search, read_dense
 from inforce.index.tokenize import query_terms
+from inforce.models import Edge
 from inforce.pipeline.retrieve import Query, browser_retrieval_config, retrieve, rrf
 
 CASES_PATH = SHARED / "pipeline_cases.json"
@@ -50,6 +52,7 @@ DESCRIPTION = (
     "'expected' is the Result without its timings. Given the models' outputs, a port must give every list, status, "
     "link and highlight exactly, and scores as float32. The models themselves are compared by "
     "cosine and within a tolerance, since processors differ in how they run the quantised files. "
+    "A question's 'edges' are added to the snapshot's; they are made up, not RBI's. "
     "The snapshot's edge from 12957 to 12848 is test data: no person has confirmed it. RBI text: "
     "Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI."
 )
@@ -57,6 +60,11 @@ TOP10_DESCRIPTION = (
     "The keyword top 10 of each question over the breadcrumb text of the small snapshot's "
     "chunks, with float32 scores. See inforce/index/bm25.py for the formula."
 )
+
+# Made-up amendments of 12938, as if 13755 held these clauses, to end every rule in a passage.
+ENDED = [("(4) Paragraph 48 shall be deleted.", "rbi:md:12938/0019"),
+         ("(5) Paragraph 19 shall be substituted by the following:", "rbi:md:12938/0004")]
+HAIRCUT = "formula for adjustment of the haircut for different holding periods"
 
 NOW, LATER = date(2026, 12, 21), date(2027, 4, 1)
 TICKET = "minimum ticket size for securitisation notes"
@@ -67,6 +75,9 @@ QUERIES: list[tuple[str, str, date, str | None, dict[str, Any], dict[str, float]
     ("each list has its own cuts", TICKET, NOW, "nbfc",
      {"bm25_k": 2, "dense_k": 2, "rerank_depth": 1, "final_k": 1, "eval_k": 2}, {}),
     ("the amendment in force, and the rule it amends", TICKET, LATER, "nbfc", {}, {}),
+    ("the day before that amendment", TICKET, date(2027, 3, 31), "nbfc", {}, {}),
+    ("a passage with no rule left in force", HAIRCUT, LATER, None, {}, {}),
+    ("the same passage the day before", HAIRCUT, date(2027, 3, 31), None, {}, {}),
     ("a document for other firms is left out", TICKET, NOW, "payments", {}, {}),
     ("a withdrawn document and what replaced it", APPS, NOW, "nbfc", {}, {}),
     ("the same document while it was in force", APPS, date(2025, 6, 1), "nbfc", {}, {}),
@@ -79,6 +90,8 @@ QUERIES: list[tuple[str, str, date, str | None, dict[str, Any], dict[str, float]
      "Is DOS.CO.PPG.SEC.No.8/11.01.005/2024-25 still in force?", NOW, None, {}, {}),
     ("out of scope", "best recipe for mango pickle", NOW, None, {}, {"oos": 0.0}),
 ]
+
+EDGES = {"a passage with no rule left in force": ENDED, "the same passage the day before": ENDED}
 
 # name, rank lists, the order expected: written by hand
 RRF: list[tuple[str, list[list[int]], list[int]]] = [
@@ -138,6 +151,11 @@ def _compact(data: bytes) -> bytes:
     return text.encode()
 
 
+def _amendment(quote: str, dst: str) -> Edge:
+    e = constructed_edge("AMENDS", "rbi:nt:13755", dst, LATER)
+    return dataclasses.replace(e, evidence=dataclasses.replace(e.evidence, quote=quote))
+
+
 def _case(row, idx: IndexBundle, held: dict[str, Any] | None) -> dict[str, Any]:
     name, text, as_of, entity, changes, thresholds = row
     cfg = dataclasses.replace(browser_retrieval_config(browser_config.load()), **changes)
@@ -154,7 +172,13 @@ def _case(row, idx: IndexBundle, held: dict[str, Any] | None) -> dict[str, Any]:
         models = [_Recorded(m.role, case, ids) for m in (idx.embedder, idx.reranker)]
     # cache_hit is left at False: whether the index was read from disk is not part of a case
     run = dataclasses.replace(idx, embedder=models[0], reranker=models[1], cache_hit=False)
-    case["expected"] = retrieve(Query(text, as_of, entity), cfg, run, graph(), thresholds
+    case["edges"] = [_amendment(*x).to_dict() for x in EDGES.get(name, ())]
+    g = graph()
+    if case["edges"]:
+        snap = snapshot()
+        g = Graph(dataclasses.replace(
+            snap, edges=[*snap.edges, *(_amendment(*x) for x in EDGES[name])]))
+    case["expected"] = retrieve(Query(text, as_of, entity), cfg, run, g, thresholds
                                 ).to_dict(ms=False)
 
     def named(ranking):
