@@ -309,9 +309,15 @@ def read_proposals(snapshot_dir: str | Path) -> list[dict[str, Any]]:
 
 
 def write_proposals(snapshot_dir: str | Path, records: list[dict[str, Any]]) -> None:
-    """Write ``records`` over the old ones with the same candidate id, keeping the rest."""
+    """Write ``records`` over the old ones with the same candidate id, keeping the rest. A
+    rerun that failed says nothing about the pair, so it does not replace an answer: the old
+    record stays, with the failure noted in ``rerun_error``."""
     merged = {r["cand_id"]: r for r in read_proposals(snapshot_dir)}
-    merged.update({r["cand_id"]: r for r in records})
+    for r in records:
+        old = merged.get(r["cand_id"])
+        if r.get("status") == "error" and old is not None and old.get("status") != "error":
+            r = {**old, "rerun_error": {"date": r.get("date"), "reasons": r["reasons"]}}
+        merged[r["cand_id"]] = r
     text = "".join(json.dumps(merged[k], sort_keys=True, ensure_ascii=False) + "\n"
                    for k in sorted(merged))
     path = Path(snapshot_dir) / PROPOSALS

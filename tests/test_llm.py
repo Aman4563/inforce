@@ -323,3 +323,35 @@ def test_httpx_timeout_is_named_without_a_duration(tmp_path):
                            runner=slow, config=cfg)
     assert res.error == "call timed out (ReadTimeout)"
     assert "600" not in res.error
+
+
+# ------------------------------------------------------------------ the installed CLI's version
+
+
+def _cli(monkeypatch, version: str, calls: list, code: int = 0):
+    def run(args, **kw):
+        calls.append(args)
+        if args[1] == "--version":
+            return subprocess.CompletedProcess(args, code, stdout=version + "\n", stderr="")
+        raise AssertionError("the model was called")
+
+    monkeypatch.setattr(llm.subprocess, "run", run)
+
+
+def test_a_run_on_another_cli_version_is_refused_before_any_call(tmp_path, monkeypatch):
+    calls: list = []
+    _cli(monkeypatch, "0.0.1 (other)", calls)
+    with pytest.raises(llm.LLMConfigError, match="installed claude CLI is '0.0.1 "):
+        llm.run_batch("t", "v1", [{"id": "a"}], str, "claude", cache_dir=tmp_path,
+                  config={"claude": {"model": "m", "cli_version": "9.9.9 (test)"}})
+    assert calls == [["claude", "--version"]]
+    assert not list(tmp_path.iterdir())
+
+
+def test_the_configured_cli_version_is_accepted(monkeypatch):
+    calls: list = []
+    _cli(monkeypatch, "9.9.9 (test)", calls)
+    llm.check_cli_version("9.9.9 (test)")
+    _cli(monkeypatch, "", calls, code=1)
+    with pytest.raises(llm.LLMConfigError, match="exited 1"):
+        llm.check_cli_version("9.9.9 (test)")

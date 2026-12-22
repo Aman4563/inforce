@@ -21,6 +21,9 @@ returns one `LLMResult` per item. Everything is meant to be auditable and repeat
 - The cache key's model slot is `<model>@<cli_version>+<flags digest>` (claude) or
   `<model>@<digest>` (ollama), so a CLI upgrade, changed CLI flags or a re-pulled model
   starts a fresh cache.
+- The CLI version in the key comes from config/llm.json, so before the first call that is not
+  answered from the cache the installed CLI is asked for its version (`claude --version`, no
+  model call), and a run on any other version is refused with LLMConfigError.
 - `tokens_in` is input + cache-creation + cache-read tokens; the run line also carries the two
   cache counts separately as `cache_read_tokens` and `cache_creation_tokens`.
 
@@ -159,6 +162,29 @@ def canonical_json(obj) -> str:
 def cache_key(task: str, prompt_version: str, backend: str, model: str, batch: list[dict]) -> str:
     raw = canonical_json([task, prompt_version, backend, model, canonical_json(batch)])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def installed_cli_version() -> str:
+    """What `claude --version` prints, such as "2.1.354 (Claude Code)"."""
+    try:
+        p = subprocess.run(["claude", "--version"], capture_output=True, text=True, check=False,
+                           timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise LLMConfigError(f"cannot run `claude --version`: {e}") from None
+    if p.returncode != 0:
+        raise LLMConfigError(f"`claude --version` exited {p.returncode}")
+    return p.stdout.strip()
+
+
+def check_cli_version(configured: str) -> None:
+    """Refuse to run a CLI other than the configured one: its version is part of the cache
+    key and of every record, and its flags were checked against that version's help."""
+    installed = installed_cli_version()
+    if installed != configured:
+        raise LLMConfigError(
+            f"the installed claude CLI is {installed!r}, but config/llm.json is set for "
+            f"{configured!r}: check CLAUDE_FLAGS against its `--help` and update cli_version"
+        )
 
 
 def default_runner(backend: str, model: str, prompt: str) -> str:
@@ -347,6 +373,7 @@ def run_batch(
     run_date: str | None = None,
 ) -> list[LLMResult]:
     cache_dir = Path(cache_dir)
+    unchecked = runner is None and backend == "claude"
     runner = runner or default_runner
     _check_ids(items)
     model, cli_version, version_tag = _backend_settings(backend, config or load_config())
@@ -363,6 +390,9 @@ def run_batch(
             results += _results(batch, hit["entries"], hit["meta"], cached=True)
             continue
 
+        if unchecked:
+            check_cli_version(cli_version or "")
+            unchecked = False
         prompt = f"{render(batch)}\n\n{INSTRUCTION}"
         parse = _parse_claude if backend == "claude" else _parse_ollama
         entries, error = None, None

@@ -11,7 +11,15 @@ from pathlib import Path
 
 from graph_fixtures import ALL, DL, SBR, build
 
-from inforce.graph.infer import PROMPT_PATH, PROMPT_VERSION, candidates, propose, render
+from inforce.graph.infer import (
+    PROMPT_PATH,
+    PROMPT_VERSION,
+    candidates,
+    propose,
+    read_proposals,
+    render,
+    write_proposals,
+)
 from inforce.graph.status import Graph
 
 CONFIG = {"claude": {"model": "sonnet", "cli_version": "9.9.9 (test)"},
@@ -321,3 +329,18 @@ def test_propose_dry_run_counts_without_calling(tmp_path, monkeypatch):
                                          "by_title_words": 1, "candidates": 8, "clauses": 2,
                                          "old_nodes": 4}
     assert (ws / "edges.jsonl").read_bytes() == before and not (tmp_path / "cache").exists()
+
+
+def test_a_failed_rerun_keeps_the_last_answer(tmp_path):
+    good = {"cand_id": "a", "status": "proposed", "edge_id": "e1", "reasons": [],
+            "rationale": "same subject", "date": "2026-12-22"}
+    failed = {"cand_id": "a", "status": "error", "edge_id": None,
+              "reasons": ["call timed out after 600 s"], "date": "2026-12-23"}
+    write_proposals(tmp_path, [good, {**failed, "cand_id": "b"}])
+    write_proposals(tmp_path, [failed, {**good, "cand_id": "b"}])
+    a, b = read_proposals(tmp_path)
+    assert a == {**good, "rerun_error": {"date": "2026-12-23",
+                                         "reasons": ["call timed out after 600 s"]}}
+    assert b == {**good, "cand_id": "b"}  # an answer replaces an error
+    write_proposals(tmp_path, [{**good, "status": "unrelated", "edge_id": None}])
+    assert "rerun_error" not in read_proposals(tmp_path)[0]
