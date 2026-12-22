@@ -61,7 +61,9 @@ consolidated circular's own date when that is later than the consolidating Direc
 
 A paragraph has its document's start and edges, plus the AMENDS edges that target it. An
 AMENDS edge dated on or before the held version's date is already in the held wording, so it
-is ignored; any other supersedes the paragraph from its date. When the document went first,
+is ignored; any other supersedes the paragraph from its date, unless the
+amending document was itself withdrawn, repealed or superseded before that date: such an
+amendment never took effect, and is ignored. When the document went first,
 the paragraph goes with it. When the held version is later than ``on`` (and the node was in
 force at some point), the note "wording as updated on <version>; wording in force on <on>
 not held" says that the text shown is not the text of that day.
@@ -83,8 +85,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from functools import cached_property
 from typing import Any, Literal
 
+from inforce.graph.changes import ParagraphChange, paragraph_changes
 from inforce.graph.clauses import same_title
 from inforce.graph.stubs import CITED
 from inforce.models import Doc, Edge, Stub
@@ -215,10 +219,13 @@ class Graph:
             if same_title(self._title(md), self._title(nt)):
                 self._twin[md], self._twin[nt] = nt, md
         self._into: dict[str, list[Edge]] = {}
+        self._refers: dict[str, list[Edge]] = {}
         for e in sorted(snap.edges, key=lambda e: e.edge_id):
             dst = self.resolve(e.dst)
             if dst is None:
                 continue
+            if e.type == "REFERS_TO" and qualifies(e):
+                self._refers.setdefault(self.resolve(e.src) or e.src, []).append(e)
             twin = self._twin.get(dst)
             if twin is not None and self.resolve(e.src) == twin:
                 continue  # a page does not replace itself
@@ -314,11 +321,22 @@ class Graph:
             version = self.docs[doc_id].version_date
             for e in self._into.get(nid, ()):
                 if e.type == "AMENDS":
-                    if edge_date(e) > version:
+                    if edge_date(e) > version and not self._never_applied(e):
                         out.append((e, "superseded"))
                 elif e.type in _STATUS_OF:
                     out.append((e, _STATUS_OF[e.type]))
         return out
+
+    def _ended(self, node_id: str) -> date | None:
+        """When the document of ``node_id`` was withdrawn, repealed or superseded, if ever."""
+        if self.resolve(node_id) is None:
+            return None
+        last = self.status_on(self.doc_of(node_id), date.max)
+        return last.since if last.status in _RANK else None
+
+    def _never_applied(self, amends: Edge) -> bool:
+        ended = self._ended(amends.src)
+        return ended is not None and ended < edge_date(amends)
 
     # ---- status
 
@@ -426,3 +444,25 @@ class Graph:
     def successors(self, node_id: str, on: date) -> list[str]:
         """The documents that replaced ``node_id`` by ``on`` and are in force on ``on``."""
         return sorted({self.doc_of(e.src) for e in self.successor_edges(node_id, on)})
+
+    # ---- changes of one paragraph
+
+    def amendments(self) -> list[tuple[str, Edge, date, date | None]]:
+        """Every AMENDS edge that counts and names a held paragraph whose wording does not have
+        the change yet: the paragraph's id, the edge, its date, and when the amending document
+        itself ended, if it did."""
+        return [(nid, e, edge_date(e), self._ended(e.src)) for nid in sorted(self._into) if nid in self._para_doc
+                for e, _ in self._edges(nid)
+                if e.type == "AMENDS" and qualifies(e) and e.audience is None]
+
+    @cached_property
+    def paragraph_changes(self) -> dict[str, list[ParagraphChange]]:
+        """See inforce.graph.changes."""
+        return paragraph_changes(self)
+
+    # ---- references
+
+    def references(self, node_id: str) -> list[Edge]:
+        """The qualifying REFERS_TO edges from this very node (a document's are not those of its
+        paragraphs) to a node we know, by edge id. A reference changes no status."""
+        return list(self._refers.get(self._node(node_id), ()))

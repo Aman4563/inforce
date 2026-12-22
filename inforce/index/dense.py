@@ -8,8 +8,10 @@ One text goes in at a time, as in the browser. The file is dynamically quantised
 activation scales span the whole batch, and a vector would otherwise depend on what else was
 in the batch.
 
-Passage vectors are cached as ``<cache_dir>/<revision>/<sha256(text)>.npy``. A cache file that
-cannot be read, or has the wrong shape, is made again. Queries are not cached.
+Passage vectors are cached as ``<cache_dir>/<revision>/<made with>/<sha256(text)>.npy``, where
+``made with`` is 16 hex digits of a hash of the ONNX file, the tokenizer file and the onnxruntime
+version: one revision holds several model files. A cache file that cannot be read, or has the
+wrong shape, is made again. Queries are not cached.
 """
 
 from __future__ import annotations
@@ -52,7 +54,10 @@ class Embedder:
         self.role = role
         self.query_prefix: str = entry["query_prefix"]
         self.dim = int(json.loads(pinned("config.json"))["hidden_size"])
-        self._cache = Path(cache_dir) / entry["revision"]
+        files = entry["files"]
+        made_with = json.dumps([files[entry["onnx"]], files["tokenizer.json"], ort.__version__])
+        self._cache = (Path(cache_dir) / entry["revision"]
+                       / hashlib.sha256(made_with.encode("utf-8")).hexdigest()[:16])
         self._tok = Tokenizer.from_str(pinned("tokenizer.json").decode("utf-8"))
         self._tok.enable_truncation(MAX_TOKENS)
         self._tok.no_padding()

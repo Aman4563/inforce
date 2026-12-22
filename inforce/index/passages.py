@@ -2,11 +2,20 @@
 
 ``index_chunks`` is the only way chunks get into an index. It chunks every document of a
 snapshot except the pages with no rule on them (``opening_only``), which are listed with their
-status and never quoted. A page the parser read no text from is not a document at all
+status and never quoted. Someone has to have read each such page (``REVIEWED_OPENING_ONLY``): if
+the rule matches any other, ``index_chunks`` raises, since the page's text would otherwise go
+missing without a word. A page the parser read no text from is not a document at all
 (``Snapshot.unread``), so it gives no chunk either.
 
-``index_text`` is the text a variant indexes for a chunk. The breadcrumb and the model-written
-context help retrieval only: neither is ever shown, or becomes part of ``Chunk.text``.
+``index_text`` is the text a variant indexes for a chunk, and ``rerank_text`` what the
+cross-encoder reads. The breadcrumb and the model-written context help retrieval only: neither is
+ever shown, or becomes part of ``Chunk.text``.
+
+They differ in one thing. RBI's pages set footnote marks against the word, so the text reads
+"Layer2" for "Layer" and mark 2, and a search for "layer" would miss it. ``index_text`` puts a
+space there (inforce.index.chunker.space_marks). ``Chunk.text`` keeps RBI's characters, so what is
+shown, quoted and highlighted, and every offset into it, is unchanged; and ``rerank_text`` uses
+that same text, so the web app can build it from the files it has.
 """
 
 from __future__ import annotations
@@ -15,7 +24,7 @@ import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Literal, get_args
 
-from inforce.index.chunker import chunk_doc
+from inforce.index.chunker import chunk_doc, space_marks
 from inforce.models import Chunk, Doc, Paragraph
 
 if TYPE_CHECKING:
@@ -25,6 +34,9 @@ if TYPE_CHECKING:
 
 Variant = Literal["text", "breadcrumb", "breadcrumb_llm"]
 VARIANTS: tuple[Variant, ...] = get_args(Variant)
+
+# The pages read by a person and found to hold no rule. Read a page before adding it here.
+REVIEWED_OPENING_ONLY = frozenset({"rbi:nt:12030", "rbi:nt:12550"})
 
 # The paragraph that issues a Direction, whose text is to follow: "... hereby issues ... the
 # Directions hereinafter specified."
@@ -90,12 +102,25 @@ def opening_only(doc: Doc) -> bool:
     return m is not None and m.end() == len(body[0])
 
 
+class UnreviewedPage(ValueError):
+    """``opening_only`` matches a page that is not in ``REVIEWED_OPENING_ONLY``."""
+
+
 def index_chunks(snap: Snapshot, tok: Tokenizer) -> list[Chunk]:
-    """The chunks to index, by document id and then position."""
+    """The chunks to index, by document id and then position. Raises UnreviewedPage if a page
+    would be left out that nobody has reviewed."""
+    left_out = {d.doc_id for d in snap.docs if opening_only(d)}
+    unreviewed = sorted(left_out - REVIEWED_OPENING_ONLY)
+    if unreviewed:
+        raise UnreviewedPage(
+            f"these pages look as if they hold no rule, and nobody has checked: "
+            f"{', '.join(unreviewed)}. Read each one. If it holds no rule, add it to "
+            f"REVIEWED_OPENING_ONLY; if it does, correct opening_only (inforce/index/passages.py)"
+        )
     return [
         chunk
         for doc in sorted(snap.docs, key=lambda d: d.doc_id)
-        if not opening_only(doc)
+        if doc.doc_id not in left_out
         for chunk in chunk_doc(doc, tok)
     ]
 
@@ -103,12 +128,23 @@ def index_chunks(snap: Snapshot, tok: Tokenizer) -> list[Chunk]:
 def index_text(chunk: Chunk, variant: Variant, llm_ctx: Mapping[str, str] | None = None) -> str:
     """The text ``variant`` indexes for ``chunk``. ``llm_ctx`` maps chunk ids to contexts;
     ``breadcrumb_llm`` raises KeyError for a chunk that has none."""
+    return _in_context(chunk, space_marks(chunk.text, chunk.marks), variant, llm_ctx)
+
+
+def rerank_text(chunk: Chunk, variant: Variant, llm_ctx: Mapping[str, str] | None = None) -> str:
+    """What the cross-encoder reads for ``chunk``: as ``index_text``, with RBI's own text."""
+    return _in_context(chunk, chunk.text, variant, llm_ctx)
+
+
+def _in_context(
+    chunk: Chunk, body: str, variant: Variant, llm_ctx: Mapping[str, str] | None
+) -> str:
     if variant == "text":
-        return chunk.text
+        return body
     if variant == "breadcrumb":
-        return f"{chunk.breadcrumb}\n{chunk.text}"
+        return f"{chunk.breadcrumb}\n{body}"
     if variant == "breadcrumb_llm":
         if chunk.chunk_id not in (llm_ctx or {}):
             raise KeyError(f"no context for {chunk.chunk_id}: run `inforce index llm-context`")
-        return f"{chunk.breadcrumb}\n{llm_ctx[chunk.chunk_id]}\n{chunk.text}"
+        return f"{chunk.breadcrumb}\n{llm_ctx[chunk.chunk_id]}\n{body}"
     raise ValueError(f"unknown variant {variant!r}")

@@ -1,0 +1,22 @@
+{
+  "description": "Highlight cases for inforce/pipeline/highlight.py and the web app's copy. 'text' is made up, not RBI text. 'terms' are the question's distinct search terms in ascending order; 'idf' is as in bm25-vocab.json, read as float32. The text is split at every match of (?<=[.;:?])\\s+ or a newline. A piece scores the sum, in float64 and in the order of 'terms', of the idf of each term it holds (after the search tokenizer); a term with no idf adds nothing. The best piece wins, the earliest on a tie. 'span' is [start, end) in the text, or null if no piece scores above 0. A piece that overlaps one of the spans in 'skip', if given, is passed over: it lies in a paragraph no longer in force. Offsets count Unicode code points.",
+  "cases": [
+    {"name": "the sentence with the rarer term wins", "text": "Notes are listed. The ticket size is one crore. Notes are sold.", "terms": ["notes", "ticket"], "idf": {"notes": 0.5, "ticket": 2.0}, "span": [18, 47], "quote": "The ticket size is one crore."},
+    {"name": "a tie goes to the earliest", "text": "A loan is made; a loan is repaid.", "terms": ["loan"], "idf": {"loan": 1.0}, "span": [0, 15], "quote": "A loan is made;"},
+    {"name": "a repeated term counts once", "text": "Gold gold gold.\nGold loan.", "terms": ["gold", "loan"], "idf": {"gold": 1.0, "loan": 0.25}, "span": [16, 26], "quote": "Gold loan."},
+    {"name": "no term matches", "text": "Capital is held.", "terms": ["ticket"], "idf": {"ticket": 2.0}, "span": null, "quote": null},
+    {"name": "a term with no idf adds nothing", "text": "Capital is held.", "terms": ["capital"], "idf": {}, "span": null, "quote": null},
+    {"name": "no terms", "text": "Capital is held.", "terms": [], "idf": {"capital": 1.0}, "span": null, "quote": null},
+    {"name": "part of a word is no match", "text": "Recapitalised firms.\nCapital.", "terms": ["capital"], "idf": {"capital": 1.0}, "span": [21, 29], "quote": "Capital."},
+    {"name": "a number's stop cuts the number off", "text": "26. The minimum size is ₹1 crore.", "terms": ["minimum"], "idf": {"minimum": 1.0}, "span": [4, 33], "quote": "The minimum size is ₹1 crore."},
+    {"name": "a stop inside a figure does not split", "text": "The rate is 1.5 per cent of the loan.", "terms": ["loan", "rate"], "idf": {"loan": 1.0, "rate": 1.0}, "span": [0, 37], "quote": "The rate is 1.5 per cent of the loan."},
+    {"name": "a table row is one piece", "text": "Asset | Weight\nStaff loans |  | 100\nCash | 0", "terms": ["loans", "staff"], "idf": {"loans": 1.0, "staff": 1.5}, "span": [15, 35], "quote": "Staff loans |  | 100"},
+    {"name": "several spaces after a stop belong to no piece", "text": "One rule.  Two loans.", "terms": ["loans"], "idf": {"loans": 1.0}, "span": [11, 21], "quote": "Two loans."},
+    {"name": "a character outside the basic plane counts as one", "text": "𝟏 item. A loan.", "terms": ["loan"], "idf": {"loan": 1.0}, "span": [8, 15], "quote": "A loan."},
+    {"name": "empty text", "text": "", "terms": ["loan"], "idf": {"loan": 1.0}, "span": null, "quote": null},
+    {"name": "a sentence to skip is passed over", "text": "Notes are sold.\nThe ticket size is one crore.\nA ticket is kept.", "terms": ["size", "ticket"], "idf": {"size": 1.0, "ticket": 1.5}, "skip": [[16, 45]], "span": [46, 63], "quote": "A ticket is kept."},
+    {"name": "only a sentence to skip has a term", "text": "Notes are sold.\nThe ticket size is one crore.\nA ticket is kept.", "terms": ["size", "ticket"], "idf": {"size": 1.0, "ticket": 1.5}, "skip": [[16, 45], [46, 63]], "span": null, "quote": null},
+    {"name": "touching a skipped span at its edge is no overlap", "text": "Notes are sold.\nThe ticket size is one crore.\nA ticket is kept.", "terms": ["size", "ticket"], "idf": {"size": 1.0, "ticket": 1.5}, "skip": [[16, 46]], "span": [46, 63], "quote": "A ticket is kept."},
+    {"name": "a sentence partly inside a skipped span is passed over", "text": "Notes are sold.\nThe ticket size is one crore.\nA ticket is kept.", "terms": ["size", "ticket"], "idf": {"size": 1.0, "ticket": 1.5}, "skip": [[21, 22]], "span": [46, 63], "quote": "A ticket is kept."}
+  ]
+}

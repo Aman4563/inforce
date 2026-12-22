@@ -32,6 +32,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -241,12 +242,33 @@ def chunk_doc(doc: Doc, tok: Tokenizer, max_tokens: int = MAX_TOKENS) -> list[Ch
             end=end,
             tokens=tokens,
             breadcrumb="",
+            marks=[(p.start + m.start - start, p.start + m.end - start)
+                   for p in doc.paragraphs for m in p.footnotes
+                   if start <= p.start + m.start and p.start + m.end <= end],
         )
         out.append(dataclasses.replace(chunk, breadcrumb=breadcrumb(doc, chunk)))
     return out
 
 
 # ------------------------------------------------------------------ breadcrumb
+
+
+def space_marks(text: str, marks: Sequence[tuple[int, int]]) -> str:
+    """``text`` with a space between each footnote mark and a letter or digit that touches it, so
+    that "Layer2" is searched as "Layer 2". For text that is searched, never shown or quoted."""
+    cuts = {i for mark in marks for i in mark
+            if 0 < i < len(text) and text[i - 1].isalnum() and text[i].isalnum()}
+    ends = [0, *sorted(cuts), len(text)]
+    return " ".join(text[a:b] for a, b in pairwise(ends))
+
+
+def _spaced_headings(doc: Doc) -> dict[str, str]:
+    """The chapter and section names that hold a mark, spaced. A chapter's name is one heading,
+    or two joined by a space ("Annex I" and its title)."""
+    heads = [(p.text, space_marks(p.text, [(m.start, m.end) for m in p.footnotes]))
+             for p in doc.paragraphs if p.kind == "heading"]
+    joined = [(f"{a} {b}", f"{x} {y}") for (a, x), (b, y) in pairwise(heads)]
+    return {name: text for name, text in (*joined, *heads) if name != text}
 
 
 def _day(d: date) -> str:
@@ -262,14 +284,16 @@ def breadcrumb(doc: Doc, chunk: Chunk) -> str:
     ``first`` and ``last`` are the numbers of its first and last numbered paragraphs (numbers
     repeat within a document, so this is a range of positions, not a numeric range); one number
     shows as ``para 26``. ``updated`` is left out when the version date is the issue date, which
-    is what the parser records for a page that states no update.
+    is what the parser records for a page that states no update. Footnote marks in a heading are
+    spaced out (``space_marks``).
     """
     ids = set(chunk.para_ids)
     paras = [p for p in doc.paragraphs if p.para_id in ids]
     path: list[str | None] = [doc.title]
     if paras:
         lead = next((p for p in paras if p.kind != "heading"), paras[0])
-        path += [lead.chapter, lead.section]
+        spaced = _spaced_headings(doc)
+        path += [spaced.get(x, x) for x in (lead.chapter, lead.section) if x]
     numbers = [p.number for p in paras if p.number]
     if numbers:
         first, last = numbers[0], numbers[-1]

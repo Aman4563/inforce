@@ -148,12 +148,12 @@ Measured on 2026-12-22 with `inforce index sizes`, offline, on the same corpus. 
 
 | File | Text only | With breadcrumb (the web app's variant) |
 |---|---|---|
-| `chunks.json` | 2,131,065 | 2,131,065 |
-| `bm25.bin` | 457,724 | 473,400 |
-| `bm25-vocab.json` | 50,348 | 50,655 |
-| `dense.bin` | 1,460,020 | 1,472,648 |
-| **Index, gzip** | **4,099,157** | **4,127,768** |
-| Index, raw | 12,817,370 | 13,046,245 |
+| `chunks.json` | 2,131,170 | 2,131,170 |
+| `bm25.bin` | 456,441 | 472,039 |
+| `bm25-vocab.json` | 48,552 | 48,792 |
+| `dense.bin` | 1,460,096 | 1,472,700 |
+| **Index, gzip** | **4,096,259** | **4,124,701** |
+| Index, raw | 12,807,785 | 13,036,628 |
 
 The third variant adds model-written context. It is not measured, because no model has written any. It is for an offline comparison and is never downloaded.
 
@@ -170,9 +170,9 @@ The web app will also download files that are not built yet. Their size is an **
 
 | Cap | Limit | Index alone | With the other files (**estimate**) | Left (**estimate**) |
 |---|---|---|---|---|
-| Data files the web app downloads, gzip | 6,000,000 | 4,127,768 | 5,191,173 to 5,319,873 | 680,127 to 808,827 |
-| Everything per visit, WebGPU | 100,000,000 | 80,914,949 | about 82.0 to 82.1 MB | about 18 MB |
-| Everything per visit, WASM | 100,000,000 | 58,449,135 | about 59.5 to 59.6 MB | about 40 MB |
+| Data files the web app downloads, gzip | 6,000,000 | 4,124,701 | 5,188,106 to 5,316,806 | 683,194 to 811,894 |
+| Everything per visit, WebGPU | 100,000,000 | 80,911,882 | about 82.0 to 82.1 MB | about 18 MB |
+| Everything per visit, WASM | 100,000,000 | 58,446,068 | about 59.5 to 59.6 MB | about 40 MB |
 
 - The per-visit rows take the models, runtime and page JS from the browser spike (`0001-browser-spike.md`).
 - **Not in the estimate:** the thresholds, the manifest and the evaluation file, which are not built yet either.

@@ -370,6 +370,13 @@ DAMAGE = {
 }
 
 
+@pytest.mark.parametrize("vocab", [b"[]", b"3", b"null", b'{"vocab": 3, "idf": []}',
+                                   b'{"vocab": [], "idf": {}}'])
+def test_a_vocabulary_of_another_shape_is_refused(index, vocab):
+    with pytest.raises(ValueError, match="bm25 files"):
+        read_bm25(postings_bytes(index), vocab)
+
+
 def test_undamaged_files_are_read(tmp_path):
     data, vocab = Files().pair()
     assert read_bm25(data, vocab).vocab == ["deposit", "loan", "rate", "value"]

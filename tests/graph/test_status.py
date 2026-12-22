@@ -423,12 +423,25 @@ def test_successor_must_be_in_force():
     assert g.status_on(PSL_REF, date(2026, 1, 1)).status == "superseded"
 
 
+def test_references_are_the_counting_refers_to_edges_of_a_node():
+    a = constructed_edge("REFERS_TO", "rbi:md:12951/0010", "rbi:md:12957", None)
+    b = constructed_edge("REFERS_TO", "rbi:md:12951/0010", "rbi:md:12799", None)
+    unverified = dataclasses.replace(
+        constructed_edge("REFERS_TO", "rbi:md:12951/0010", "rbi:md:12938", None), verified=False)
+    lost = constructed_edge("REFERS_TO", "rbi:md:12951/0010", "rbi:nt:1", None)
+    g = graph(a, b, unverified, lost)
+    assert g.references("rbi:md:12951/0010") == sorted([a, b], key=lambda e: e.edge_id)
+    assert g.references("rbi:md:12951") == []
+    assert g.references("rbi:md:12951/0001") == []
+
+
 # ------------------------------------------------------------------ the shared fixtures
 
 
 def test_shared_fixtures_current():
     rendered = export.render()
-    assert set(rendered) == {export.GRAPH_PATH, export.CASES_PATH}
+    assert {p.name for p in rendered} == {
+        "graph_fixture.json", "status_cases.json", "pipeline_cases.json", "bm25_top10.json"}
     for path, body in rendered.items():
         assert path.read_bytes() == body, f"{path.name} is stale: run the export script"
 

@@ -570,6 +570,42 @@ def _docs_or_exit(snapshot: str):
     return read_snapshot(snapshot)
 
 
+@index_app.command("build")
+def index_build(
+    variant: str = typer.Option(
+        "breadcrumb", "--variant", help="text, breadcrumb, breadcrumb_llm or all."
+    ),
+    snapshot: str = SNAPSHOT_OPT,
+    cache_dir: str = typer.Option("data/cache/index", "--cache-dir", help="Index folder."),
+) -> None:
+    """Build the search index and print one JSON line per variant. A finished index is kept and
+    read again until the snapshot or the code changes. The first build embeds every chunk
+    (minutes). Exit 1 if a variant cannot be built; with `all`, the others still are."""
+    import json
+
+    from inforce.index.build import MissingContext, build_index
+    from inforce.index.passages import VARIANTS, UnreviewedPage
+
+    if variant not in (*VARIANTS, "all"):
+        typer.echo(f"--variant must be {', '.join(VARIANTS)} or all", err=True)
+        raise typer.Exit(1)
+    snap = _docs_or_exit(snapshot)
+    failed = False
+    for v in VARIANTS if variant == "all" else (variant,):
+        try:
+            idx = build_index(snap, v, snapshot_dir=snapshot, cache_dir=cache_dir)
+        except (MissingContext, UnreviewedPage) as exc:
+            typer.echo(f"{v} not built: {exc}", err=True)
+            failed = True
+            continue
+        typer.echo(json.dumps({
+            "variant": v, "chunks": len(idx.chunks), "documents": len(idx.doc_chunks),
+            "terms": len(idx.bm25.vocab), "references": len(idx.refs), "cached": idx.cache_hit,
+        }))
+    if failed:
+        raise typer.Exit(1)
+
+
 @index_app.command("llm-context")
 def index_llm_context(
     backend: str = typer.Option(..., "--backend", help="claude or ollama."),
