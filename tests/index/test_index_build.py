@@ -14,7 +14,7 @@ from typer.testing import CliRunner
 from inforce.cli import app
 from inforce.index import build as build_module
 from inforce.index.build import MissingContext, build_index, snapshot_hash
-from inforce.index.passages import index_text
+from inforce.index.passages import index_text, rerank_text
 from inforce.store import read_snapshot
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,6 +41,7 @@ def test_every_part_covers_the_same_chunks(built):
     assert n > 10
     assert built.variant == "breadcrumb"
     assert built.texts == [index_text(c, "breadcrumb") for c in built.chunks]
+    assert built.reads == [rerank_text(c, "breadcrumb") for c in built.chunks]
     assert len(built.bm25.lengths) == len(built.codes) == len(built.scales) == n
     assert set(built.idf) == set(built.bm25.vocab)
     assert built.idf["ticket"] == float(built.bm25.idf[built.bm25.vocab.index("ticket")])

@@ -44,7 +44,7 @@ from inforce.index.dense import (
     read_dense,
 )
 from inforce.index.llm_context import CONTEXT_FILE, read_contexts
-from inforce.index.passages import Variant, index_chunks, index_text
+from inforce.index.passages import Variant, index_chunks, index_text, rerank_text
 from inforce.index.rerank import Reranker
 from inforce.models import Chunk
 from inforce.store import SNAPSHOT_DIR, Snapshot
@@ -62,11 +62,13 @@ class MissingContext(ValueError):
 
 @dataclass(frozen=True)
 class IndexBundle:
-    """``texts[i]``, ``codes[i]`` and text ``i`` of ``bm25`` all stand for ``chunks[i]``."""
+    """``texts[i]``, ``reads[i]``, ``codes[i]`` and text ``i`` of ``bm25`` all stand for
+    ``chunks[i]``."""
 
     variant: Variant
     chunks: list[Chunk]
     texts: list[str]  # what was indexed: never shown
+    reads: list[str]  # what the cross-encoder reads: never shown either
     bm25: Bm25Index
     idf: dict[str, float]  # float32 values
     codes: np.ndarray
@@ -211,7 +213,8 @@ def build_index(
     if scorer is not None:
         scorer.build(texts, cache_dir=folder)
     return IndexBundle(
-        variant=variant, chunks=chunks, texts=texts, bm25=bm25,
+        variant=variant, chunks=chunks, texts=texts,
+        reads=[rerank_text(c, variant, contexts) for c in chunks], bm25=bm25,
         idf={w: float(x) for w, x in zip(bm25.vocab, bm25.idf, strict=True)},
         codes=codes, scales=scales, embedder=embedder, reranker=Reranker(), colbert=scorer,
         refs=ref_map(snap), cache_hit=held is not None,

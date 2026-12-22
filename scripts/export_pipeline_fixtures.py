@@ -141,7 +141,7 @@ def _compact(data: bytes) -> bytes:
 def _case(row, idx: IndexBundle, held: dict[str, Any] | None) -> dict[str, Any]:
     name, text, as_of, entity, changes, thresholds = row
     cfg = dataclasses.replace(browser_retrieval_config(browser_config.load()), **changes)
-    ids = {t: c.chunk_id for t, c in zip(idx.texts, idx.chunks, strict=True)}
+    ids = {t: c.chunk_id for t, c in zip(idx.reads, idx.chunks, strict=True)}
     case: dict[str, Any] = {
         "name": name, "config": changes, "thresholds": thresholds,
         "query": {"text": text, "as_of": as_of.isoformat(), "entity": entity},

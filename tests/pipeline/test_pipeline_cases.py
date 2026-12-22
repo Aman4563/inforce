@@ -68,6 +68,6 @@ def test_held_question_outputs_are_the_models(name):
     vector = np.array(case["query_vector"], dtype=np.float32)
     assert cosine(vector, index().embedder.embed_query(text)) >= 0.99
     if case["rerank"]:
-        texts = dict(zip((c.chunk_id for c in index().chunks), index().texts, strict=True))
+        texts = dict(zip((c.chunk_id for c in index().chunks), index().reads, strict=True))
         got = index().reranker.score(text, [texts[i] for i in case["rerank"]])
         assert np.abs(got - np.array(list(case["rerank"].values()))).max() <= 0.5

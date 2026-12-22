@@ -198,6 +198,8 @@ class Chunk:
     ``<doc_id>#<n:04d>``. ``para_ids`` are the paragraphs the slice touches, in order.
     ``tokens`` is the active embedder's token count of ``text`` without special tokens.
     ``breadcrumb`` is retrieval-only context, never rendered and never part of ``text``.
+    ``marks`` are the footnote marks in the slice, as ``(start, end)`` offsets into ``text``; the
+    index puts spaces round them (inforce.index.passages.index_text), and nothing shown does.
     """
 
     chunk_id: str
@@ -209,13 +211,15 @@ class Chunk:
     end: int
     tokens: int
     breadcrumb: str
+    marks: list[tuple[int, int]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Chunk:
-        return cls(**{**data, "para_ids": list(data["para_ids"])})
+        marks = [(a, b) for a, b in data.get("marks", [])]
+        return cls(**{**data, "para_ids": list(data["para_ids"]), "marks": marks})
 
 
 @dataclass(frozen=True)

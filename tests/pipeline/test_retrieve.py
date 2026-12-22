@@ -275,8 +275,8 @@ def test_only_the_top_is_reranked():
     idx = dataclasses.replace(index(), reranker=fake)
     res = ask(TICKET, LATER, cfg=dataclasses.replace(CFG, rerank_depth=3), idx=idx)
     (asked,) = fake.asked  # nothing is upcoming by then
-    text = dict(zip((c.chunk_id for c in index().chunks), index().texts, strict=True))
-    assert asked == [text[c] for c in plain.ranked[:3]]  # the indexed text
+    text = dict(zip((c.chunk_id for c in index().chunks), index().reads, strict=True))
+    assert asked == [text[c] for c in plain.ranked[:3]]  # with the breadcrumb
     a, b, c = plain.ranked[:3]
     place = [x.chunk_id for x in index().chunks].index
     assert res.ranked[:3] == [*sorted((b, c), key=place), a]  # a tie: the lower index
@@ -419,7 +419,7 @@ def test_no_other_rule_uses_up_the_search_places_of_those_in_force():
 
 
 def test_a_question_answered_only_by_an_upcoming_rule_is_in_scope():
-    texts = {i: t for i, t in zip((c.chunk_id for c in index().chunks), index().texts, strict=True)}
+    texts = {i: t for i, t in zip((c.chunk_id for c in index().chunks), index().reads, strict=True)}
     later = {texts[i] for i in UPCOMING}
     idx = dataclasses.replace(index(), reranker=Fake(lambda t: 2.0 if t in later else -2.0))
     assert not ask(TICKET, idx=idx, thresholds={"oos": 0.0}).out_of_scope

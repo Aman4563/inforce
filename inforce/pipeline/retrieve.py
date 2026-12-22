@@ -278,7 +278,7 @@ class _Search:
                 rest.append(by_place[at])
         scored = [c for c in (*first, *rest) if c.at is not None][: cfg.rerank_depth or 0]
         if scored:
-            marks = self.idx.reranker.score(self.text, [self.idx.texts[c.at] for c in scored])
+            marks = self.idx.reranker.score(self.text, [self.idx.reads[c.at] for c in scored])
             for c, x in zip(scored, marks, strict=True):
                 c.score = float(x)
             moved = [c for c in scored if not c.pinned]

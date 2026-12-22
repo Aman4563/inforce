@@ -9,7 +9,7 @@ import pytest
 from index_fixtures import ROOT, golden, golden_chunks, golden_docs
 
 from inforce.graph.status import Graph
-from inforce.index.chunker import chunk_doc, load_tokenizer
+from inforce.index.chunker import breadcrumb, chunk_doc, load_tokenizer
 from inforce.index.passages import (
     REVIEWED_OPENING_ONLY,
     VARIANTS,
@@ -17,8 +17,9 @@ from inforce.index.passages import (
     index_chunks,
     index_text,
     opening_only,
+    rerank_text,
 )
-from inforce.models import UnreadDoc
+from inforce.models import FootnoteMark, UnreadDoc
 from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot
 
 LOCAL = ROOT / SNAPSHOT_DIR
@@ -46,6 +47,71 @@ def test_index_text_without_a_context_is_an_error():
         index_text(c, "breadcrumb_llm", {})
     with pytest.raises(ValueError, match="unknown variant"):
         index_text(c, "llm", {})  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------------ footnote marks
+
+
+def marked(doc, index: int, text: str, *marks: tuple[int, int]):
+    """``doc`` with this text, and footnote marks at these offsets, in one paragraph."""
+    paras = list(doc.paragraphs)
+    paras[index] = dataclasses.replace(
+        paras[index], text=text, links=[], cells=[], number=None,
+        footnotes=[FootnoteMark(text[a:b], a, b) for a, b in marks])
+    at = 0
+    for i, p in enumerate(paras):
+        paras[i] = dataclasses.replace(p, start=at, end=at + len(p.text))
+        at += len(p.text) + 1
+    return dataclasses.replace(doc, paragraphs=paras)
+
+
+@pytest.mark.parametrize(("text", "marks", "indexed"), [
+    ("a deposit up to ₹1,00,0003 only", [(25, 26)], "a deposit up to ₹1,00,000 3 only"),
+    ("3NBFCs shall lend", [(0, 1)], "3 NBFCs shall lend"),
+    ("Middle Layer2and above", [(12, 13)], "Middle Layer 2 and above"),
+    ("the limits1415 apply", [(10, 12), (12, 14)], "the limits 14 15 apply"),
+    ("a limit# applies", [(7, 8)], "a limit# applies"),  # already splits the words
+    ("a limit 3 applies", [(8, 9)], "a limit 3 applies"),
+    ("Layer 2 and para 26", [], "Layer 2 and para 26"),  # digits that are not marks
+])
+def test_marks_are_spaced_out_of_the_indexed_text_only(tok, text, marks, indexed):
+    doc = marked(golden("rbi:md:12957"), 8, text, *marks)
+    (c,) = [c for c in chunk_doc(doc, tok) if text in c.text]
+    assert c.text == doc.text[c.start:c.end]  # what is shown and quoted is RBI's
+    assert index_text(c, "text") == c.text.replace(text, indexed)
+    assert index_text(c, "breadcrumb") == f"{c.breadcrumb}\n{c.text.replace(text, indexed)}"
+    # the cross-encoder reads what is shown, so the web app needs no offsets
+    assert rerank_text(c, "breadcrumb") == f"{c.breadcrumb}\n{c.text}"
+
+
+def test_marks_in_a_heading_are_spaced_out_of_the_breadcrumb():
+    doc = golden("rbi:md:12957")
+    label, name, sub, body = (dataclasses.replace(p, number=None) for p in doc.paragraphs[:4])
+    label = dataclasses.replace(label, kind="heading", text="Annex I")
+    name = dataclasses.replace(name, kind="heading", text="Limits3 for NBFCs",
+                               footnotes=[FootnoteMark("3", 6, 7)])
+    sub = dataclasses.replace(sub, kind="heading", text="2B.2Regulations",
+                              footnotes=[FootnoteMark("2", 3, 4)])
+    # the parser joins a bare label and the heading after it into one chapter name
+    body = dataclasses.replace(body, chapter="Annex I Limits3 for NBFCs", section=sub.text)
+    doc = dataclasses.replace(doc, title="Directions", paragraphs=[label, name, sub, body])
+    chunk = dataclasses.replace(golden_chunks()[0], para_ids=[body.para_id])
+    assert breadcrumb(doc, chunk).startswith(
+        "Directions › Annex I Limits 3 for NBFCs › 2B.2 Regulations | issued")
+
+
+def test_local_corpus_marks_are_spaces_and_nothing_else(tok):
+    if not (LOCAL / "docs.jsonl").exists():
+        pytest.skip("the parsed corpus is not in the repo: `inforce parse` writes it locally")
+    snap = read_snapshot(LOCAL)
+    text = {d.doc_id: d.text for d in snap.docs}
+    changed = 0
+    for c in index_chunks(snap, tok):
+        assert c.text == text[c.doc_id][c.start:c.end]
+        spaced = index_text(c, "text")
+        assert spaced.replace(" ", "") == c.text.replace(" ", "")
+        changed += spaced != c.text
+    assert changed > 300
 
 
 def test_index_chunks_are_every_document_in_id_order(tok):
