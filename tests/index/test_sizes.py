@@ -68,12 +68,12 @@ def test_pages_left_out_are_named(tmp_path):
     doc = golden_docs()[4]
     assert doc.doc_id == "rbi:nt:13755"
     paras = [doc.paragraphs[i] for i in (0, 1, 2, 4)]
-    page = dataclasses.replace(doc, doc_id="rbi:nt:1", paragraphs=[
-        dataclasses.replace(p, doc_id="rbi:nt:1", para_id=f"rbi:nt:1/{n:04d}", ordinal=n)
+    page = dataclasses.replace(doc, doc_id="rbi:nt:12550", paragraphs=[
+        dataclasses.replace(p, doc_id="rbi:nt:12550", para_id=f"rbi:nt:12550/{n:04d}", ordinal=n)
         for n, p in enumerate(paras, 1)])
     write_snapshot(Snapshot(docs=[page, doc]), tmp_path)
     got = index_sizes(tmp_path, tok=load_tokenizer())
-    assert got["left_out"] == ["rbi:nt:1"]
+    assert got["left_out"] == ["rbi:nt:12550"]
     assert (got["documents"], got["chunks"]) == (1, 2)
 
 

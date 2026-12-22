@@ -10,7 +10,14 @@ from index_fixtures import ROOT, golden, golden_chunks, golden_docs
 
 from inforce.graph.status import Graph
 from inforce.index.chunker import chunk_doc, load_tokenizer
-from inforce.index.passages import VARIANTS, index_chunks, index_text, opening_only
+from inforce.index.passages import (
+    REVIEWED_OPENING_ONLY,
+    VARIANTS,
+    UnreviewedPage,
+    index_chunks,
+    index_text,
+    opening_only,
+)
 from inforce.models import UnreadDoc
 from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot
 
@@ -63,8 +70,20 @@ def with_text(doc, index: int, text: str, kind: str = "text"):
     return dataclasses.replace(doc, paragraphs=paras)
 
 
-def test_a_page_that_only_issues_its_directions_is_never_indexed(tok):
-    page = cut(TITLE, ENACTING)
+def as_page(doc, doc_id: str):
+    """``doc`` under another page's id."""
+    paras = [dataclasses.replace(p, doc_id=doc_id, para_id=f"{doc_id}/{p.ordinal:04d}")
+             for p in doc.paragraphs]
+    return dataclasses.replace(doc, doc_id=doc_id, paragraphs=paras)
+
+
+def test_the_reviewed_pages_with_no_rule():
+    assert REVIEWED_OPENING_ONLY == {"rbi:nt:12030", "rbi:nt:12550"}
+
+
+@pytest.mark.parametrize("doc_id", ["rbi:nt:12030", "rbi:nt:12550"])
+def test_a_page_that_only_issues_its_directions_is_never_indexed(tok, doc_id):
+    page = as_page(cut(TITLE, ENACTING), doc_id)
     assert page.paragraphs[3].text.endswith("hereby issues the Amendment Directions hereinafter "
                                             "specified.")
     assert chunk_doc(page, tok)  # it would give a chunk
@@ -72,6 +91,21 @@ def test_a_page_that_only_issues_its_directions_is_never_indexed(tok):
     unread = UnreadDoc("rbi:nt:2671", "empty", "A title", "no text")
     snap = Snapshot(docs=[page, golden("rbi:md:12951")], unread=[unread])
     assert {c.doc_id for c in index_chunks(snap, tok)} == {"rbi:md:12951"}
+
+
+def test_a_page_the_rule_newly_matches_stops_the_build(tok):
+    """Nobody has read it, so its text may be a rule: it is not left out silently."""
+    pages = [as_page(cut(TITLE, ENACTING), i) for i in ("rbi:nt:12550", "rbi:nt:99", "rbi:md:98")]
+    with pytest.raises(UnreviewedPage) as exc:
+        index_chunks(Snapshot(docs=[*pages, golden("rbi:md:12951")]), tok)
+    assert "rbi:md:98, rbi:nt:99" in str(exc.value)
+    assert "12550" not in str(exc.value)
+    assert "REVIEWED_OPENING_ONLY" in str(exc.value)
+
+
+def test_a_reviewed_page_that_now_has_a_rule_is_indexed(tok):
+    page = as_page(cut(TITLE, ENACTING, 5), "rbi:nt:12550")
+    assert {c.doc_id for c in index_chunks(Snapshot(docs=[page]), tok)} == {"rbi:nt:12550"}
 
 
 def test_only_a_starred_heading_is_a_note():
