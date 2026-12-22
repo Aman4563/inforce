@@ -215,10 +215,13 @@ class Graph:
             if same_title(self._title(md), self._title(nt)):
                 self._twin[md], self._twin[nt] = nt, md
         self._into: dict[str, list[Edge]] = {}
+        self._refers: dict[str, list[Edge]] = {}
         for e in sorted(snap.edges, key=lambda e: e.edge_id):
             dst = self.resolve(e.dst)
             if dst is None:
                 continue
+            if e.type == "REFERS_TO" and qualifies(e):
+                self._refers.setdefault(self.resolve(e.src) or e.src, []).append(e)
             twin = self._twin.get(dst)
             if twin is not None and self.resolve(e.src) == twin:
                 continue  # a page does not replace itself
@@ -426,3 +429,10 @@ class Graph:
     def successors(self, node_id: str, on: date) -> list[str]:
         """The documents that replaced ``node_id`` by ``on`` and are in force on ``on``."""
         return sorted({self.doc_of(e.src) for e in self.successor_edges(node_id, on)})
+
+    # ---- references
+
+    def references(self, node_id: str) -> list[Edge]:
+        """The qualifying REFERS_TO edges from this very node (a document's are not those of its
+        paragraphs) to a node we know, by edge id. A reference changes no status."""
+        return list(self._refers.get(self._node(node_id), ()))

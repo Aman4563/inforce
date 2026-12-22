@@ -1,14 +1,19 @@
-"""Write the shared in-force fixtures: tests/shared/graph_fixture.json and status_cases.json.
+"""Write the shared in-force and search fixtures in tests/shared: graph_fixture.json,
+status_cases.json, pipeline_cases.json and bm25_top10.json.
 
-Both are contracts: inforce/graph/status.py and any later port must pass every case. The
+All are contracts: the Python code and any later port must pass every case. The last two are
+made by export_pipeline_fixtures.py from tests/fixtures/snapshot; writing them runs the models,
+and checking them does not (it replays the outputs they hold).
+
+For the first two, the
 graph is the one ``inforce graph build`` makes from the committed fixture pages and
 listings (tests/graph/graph_fixtures.py); nothing is fetched and no date is read from the
 clock. Each case's expected result is written out by hand below. The script computes every
 case from the JSON graph alone, as a port would, and stops without writing if any result
 differs from its expected one.
 
-    uv run python scripts/export_shared_fixtures.py          # write both files
-    uv run python scripts/export_shared_fixtures.py --check  # exit 1 if either is stale
+    uv run python scripts/export_shared_fixtures.py          # write every file
+    uv run python scripts/export_shared_fixtures.py --check  # exit 1 if one is stale
 """
 
 from __future__ import annotations
@@ -21,8 +26,9 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tests" / "graph"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests" / "graph")]
 
+import export_pipeline_fixtures as pipeline
 from graph_fixtures import (
     ALL,
     DL,
@@ -492,8 +498,9 @@ def _dump(obj: Any) -> bytes:
     return (json.dumps(obj, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode()
 
 
-def render() -> dict[Path, bytes]:
-    """Both files' bytes. Raises AssertionError if a case's result is not its expected one."""
+def render(record: bool = False) -> dict[Path, bytes]:
+    """Every file's bytes. Raises AssertionError if a case's result is not its expected one.
+    ``record`` runs the search models again, instead of replaying what they gave."""
     snap = fixture_snapshot()
     graph = graph_json(snap)
     all_cases = sorted(cases(snap), key=lambda c: c["name"])
@@ -510,13 +517,14 @@ def render() -> dict[Path, bytes]:
     return {
         GRAPH_PATH: _dump(graph),
         CASES_PATH: _dump({"description": CASES_DESCRIPTION, "cases": all_cases}),
+        **pipeline.render(record),
     }
 
 
 def main(argv: list[str]) -> int:
     check = "--check" in argv
     stale = []
-    for path, body in render().items():
+    for path, body in render(record=not check).items():
         if path.exists() and path.read_bytes() == body:
             continue
         stale.append(path.name)
