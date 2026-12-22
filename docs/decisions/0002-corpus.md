@@ -110,7 +110,7 @@ The 500-word rule decides G2 only, and G2 looks at two pages. What can be quoted
 | `rbi:nt:12848` (Digital Lending Directions, 2025) | 6,386 | yes |
 | `rbi:nt:12550` (NBFC Scale Based Regulation Directions, 2023) | 280 | no |
 
-The HTML page for `rbi:nt:12550` holds the title, the update dates and the opening paragraph. The HTML has no chapters; the PDF was not fetched. So every page with text is to be indexed, and `rbi:nt:12550` is to be treated as a stub. The indexing step has to apply this: the fetch report still lists the page under `repealed_html`. **For the owner:** answers cannot quote the text of the 2023 Scale Based Regulation Direction from this corpus.
+The HTML page for `rbi:nt:12550` holds the title, the update dates and the opening paragraph. The HTML has no chapters; the PDF was not fetched. So every page with text is to be indexed, and `rbi:nt:12550` is treated as a stub. The index applies this (see "Index size"): the fetch report still lists the page under `repealed_html`. **For the owner:** answers cannot quote the text of the 2023 Scale Based Regulation Direction from this corpus.
 
 **Why the runs reported H1.** A notification page keeps a year-and-month "Archives" menu inside its main region, and the word count included it. That menu alone is over 500 words, so no page could fail the 500-word test (`rbi:nt:12550` counted 821). The count now leaves the menu out (`main_text` in `inforce/ingest/http.py`). The figures above were recomputed offline with the corrected code from the pages the second run held; no further request was made.
 
@@ -137,6 +137,35 @@ Measured on 2026-12-22 with `inforce parse` and `inforce stats` over the held pa
 - MB is 1,000,000 bytes. The corpus is about 2.7 times the 56 Directions, because it also holds amendments and repealed Directions.
 - 23 paragraphs are over 350 tokens and are split. One chunk ends in a heading: it is the last chunk of the one document that ends that way.
 - Late interaction stays offline (`config/browser.json`), so the size of its index changes no decision.
+
+## Index size
+
+Measured on 2026-12-22 with `inforce index sizes`, offline, on the same corpus. Bytes are gzip -9.
+
+**What is indexed: 4,809 chunks from 255 documents.** The stub rule leaves out `rbi:nt:12550` and its 2 chunks (`TITLE_ONLY` in `inforce/index/passages.py`). The pages listed above with a reason are not documents, so they give no chunk.
+
+| File | Text only | With breadcrumb (the web app's variant) |
+|---|---|---|
+| `chunks.json` | 2,131,544 | 2,131,544 |
+| `bm25.bin` | 1,863,426 | 2,138,023 |
+| `bm25-vocab.json` | 50,322 | 50,631 |
+| `dense.bin` | 1,460,567 | 1,473,256 |
+| **Index, gzip** | **5,505,859** | **5,793,454** |
+| Index, raw | 15,150,838 | 15,761,241 |
+
+The third variant adds model-written context. It is not measured, because no model has written any. It is for an offline comparison and is never downloaded.
+
+| Cap | Limit | With breadcrumb | Result |
+|---|---|---|---|
+| Data files the web app downloads, gzip | 6,000,000 | 5,793,454 for the index alone; about 6.9 to 7.0 MB with the other files (**estimate**) | Index alone fits. **The whole is expected to be over by about 0.9 to 1.0 MB** |
+| Everything per visit, WebGPU | 100,000,000 | 82,580,635; about 83.8 MB with the other files (**estimate**) | Fits |
+| Everything per visit, WASM | 100,000,000 | 60,114,821; about 61.3 MB with the other files (**estimate**) | Fits |
+
+- The other files are the documents, stubs, reference map, edges and paragraph numbers. They are not built yet. The estimate, 1.06 to 1.22 MB, gzips the same records from the snapshot.
+- The per-visit rows take the models, runtime and page JS from the browser spike (`0001-browser-spike.md`).
+- No cap was changed.
+
+**Option for the owner, recommended:** store each term's count and each chunk's length in `bm25.bin` instead of finished scores, and work the scores out in the browser. Tried on this corpus, that takes the file from 2,138,023 to 470,716 bytes and gives back every one of the 544,437 scores exactly. The whole would then be about 5.2 to 5.3 MB (**estimate**), under the cap, with no change to results. The alternatives are to raise the cap or to index fewer documents.
 
 ## Circulars withdrawn by notice 13170
 

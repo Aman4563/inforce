@@ -608,3 +608,19 @@ def index_llm_context(
         typer.echo(f"no context for {chunk_id}: {why}", err=True)
     if res.failed:
         raise typer.Exit(1)
+
+
+@index_app.command("sizes")
+def index_sizes_cmd(
+    snapshot: str = SNAPSHOT_OPT,
+    cache_dir: str = typer.Option("data/cache/emb", "--cache-dir", help="Passage vector cache."),
+) -> None:
+    """Build each index variant and print its file sizes, raw and gzip, against the download
+    caps, as JSON. Embeds every chunk the first time (minutes); vectors are cached. Exit 1 if
+    there is no snapshot."""
+    import json
+
+    from inforce.index.sizes import index_sizes
+
+    _docs_or_exit(snapshot)
+    typer.echo(json.dumps(index_sizes(snapshot, cache_dir=cache_dir), indent=2))
