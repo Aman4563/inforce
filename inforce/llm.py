@@ -3,9 +3,10 @@
 `run_batch` sends items to a model in batches of at most BATCH_SIZE, one call per batch, and
 returns one `LLMResult` per item. Everything is meant to be auditable and repeatable:
 
-- The cache key is sha256(task|prompt_version|backend|model|canonical JSON of the batch), so a
-  changed prompt version, model or item set never reuses an old answer. Only parsed, successful
-  batches are cached.
+- The cache key is the sha256 of the JSON-encoded list ``[task, prompt_version, backend,
+  model, canonical JSON of the batch]`` (JSON, so no field can run into the next), and a
+  changed prompt version, model or item set never reuses an old answer. Only parsed,
+  successful batches are cached.
 - Every model call (including a retry) appends a line to `<cache_dir>/runs.jsonl` with the task,
   model, CLI version, date, cost and token counts.
 - Output that is not valid JSON gets one retry; after that every item in the batch carries an error.
@@ -13,6 +14,10 @@ returns one `LLMResult` per item. Everything is meant to be auditable and repeat
   any such item is not cached, so a rerun redoes the whole batch.
 - A call that times out, exits non-zero or reports an error result gives every item in the batch
   an error and writes no cache entry. An error result that carries a cost is still logged.
+- A result's cost and token counts are the totals over every call made for its batch, a
+  retry included, so a retry that fails or times out does not hide the first call's cost.
+- Item ids are strings or integers, unique even once turned into strings (``1`` and ``"1"``
+  collide), since the model sees and returns them as text.
 - The cache key's model slot is `<model>@<cli_version>` (claude) or `<model>@<digest>` (ollama),
   so a CLI upgrade or a re-pulled model starts a fresh cache.
 - `tokens_in` is input + cache-creation + cache-read tokens; the run line also carries the two
@@ -227,13 +232,17 @@ def _read_cache(path: Path) -> dict | None:
 
 
 def _check_ids(items: list[dict]) -> None:
-    seen = set()
+    seen: set[str] = set()
     for it in items:
         if not isinstance(it, dict) or "id" not in it:
             raise ValueError(f"every item needs an 'id': {it!r}"[:200])
-        if it["id"] in seen:
-            raise ValueError(f"duplicate item id {it['id']!r}")
-        seen.add(it["id"])
+        item_id = it["id"]
+        if isinstance(item_id, bool) or not isinstance(item_id, str | int):
+            # one error type for every bad item, so callers catch a single exception
+            raise ValueError(f"item id must be a string or an integer: {item_id!r}"[:200])  # noqa: TRY004
+        if str(item_id) in seen:  # the model answers with text, so 1 and "1" are one id
+            raise ValueError(f"duplicate item id {item_id!r}")
+        seen.add(str(item_id))
 
 
 def _append_run(cache_dir: Path, rec: dict) -> None:
@@ -307,21 +316,29 @@ def run_batch(
 
         prompt = f"{render(batch)}\n\n{INSTRUCTION}"
         parse = _parse_claude if backend == "claude" else _parse_ollama
-        entries, call, error = None, None, None
+        entries, error = None, None
+        calls: list[_Call] = []  # every call that returned, retries included
         for _attempt in range(2):
             try:
                 call = parse(runner(backend, model, prompt))
-            except (subprocess.TimeoutExpired, httpx.TimeoutException):
-                call, error = None, f"call timed out after {TIMEOUT_S} s"
+            except subprocess.TimeoutExpired as e:
+                error = f"call timed out after {e.timeout:g} s"
+                break
+            except httpx.TimeoutException as e:
+                # httpx's timeout bounds each phase (connect, read), not the whole call
+                error = f"call timed out ({type(e).__name__})"
                 break
             except LLMCallError as e:
-                call, error = e.call, f"call failed: {e}"
-                if call is not None and call.cost_usd is not None:
-                    _log(cache_dir, task, call, model, cli_version, date)
+                error = f"call failed: {e}"
+                if e.call is not None:
+                    calls.append(e.call)
+                    if e.call.cost_usd is not None:
+                        _log(cache_dir, task, e.call, model, cli_version, date)
                 break
             except Exception as e:  # noqa: BLE001 - any runner or envelope failure becomes an item error
-                call, error = None, f"call failed: {e!r}"
+                error = f"call failed: {e!r}"
                 break
+            calls.append(call)
             _log(cache_dir, task, call, model, cli_version, date)
             try:
                 entries = _entries(call.text)
@@ -331,12 +348,12 @@ def run_batch(
                 error = f"invalid JSON: {e}"
 
         meta = {
-            "model": (call.model if call else None) or model,
+            "model": next((c.model for c in reversed(calls) if c.model), None) or model,
             "cli_version": cli_version,
             "date": date,
-            "cost_usd": call.cost_usd if call else None,
-            "tokens_in": call.tokens_in if call else None,
-            "tokens_out": call.tokens_out if call else None,
+            "cost_usd": _total(c.cost_usd for c in calls),
+            "tokens_in": _total(c.tokens_in for c in calls),
+            "tokens_out": _total(c.tokens_out for c in calls),
         }
         if entries is None:
             results += [
@@ -349,6 +366,12 @@ def run_batch(
             _write_atomic(path, canonical_json({"entries": entries, "meta": meta}))
         results += _results(batch, entries, meta, cached=False)
     return results
+
+
+def _total(values) -> float | int | None:
+    """The sum of the known values, or None if none is known."""
+    known = [v for v in values if v is not None]
+    return sum(known) if known else None
 
 
 def result_dict(r: LLMResult) -> dict:

@@ -214,3 +214,71 @@ def test_item_ids_validated_before_any_call(tmp_path):
         with pytest.raises(ValueError):
             run(bad, fake, tmp_path)
     assert fake.calls == []
+
+
+def test_default_runner_passes_the_timeout(monkeypatch):
+    seen = {}
+
+    def fake_run(args, **kwargs):
+        seen.update(kwargs, args=args)
+        return subprocess.CompletedProcess(args, 0, stdout="out", stderr="")
+
+    monkeypatch.setattr(llm.subprocess, "run", fake_run)
+    monkeypatch.setenv("CLAUDECODE", "1")
+    assert llm.default_runner("claude", "sonnet", "the prompt") == "out"
+    assert seen["timeout"] == 600 == llm.TIMEOUT_S
+    assert seen["input"] == "the prompt" and seen["args"][-2:] == ["--model", "sonnet"]
+    assert "CLAUDECODE" not in seen["env"]
+
+
+@pytest.mark.parametrize(
+    "bad", [[{"id": ["a"]}], [{"id": {"a": 1}}], [{"id": None}], [{"id": True}], [{"id": 1.5}]]
+)
+def test_item_id_must_be_str_or_int(tmp_path, bad):
+    fake = Fake()
+    with pytest.raises(ValueError, match="string or an integer"):
+        run(bad, fake, tmp_path)
+    assert fake.calls == []
+
+
+def test_ids_that_collide_as_text_are_rejected(tmp_path):
+    fake = Fake()
+    with pytest.raises(ValueError, match="duplicate"):
+        run([{"id": 1}, {"id": "1"}], fake, tmp_path)
+    assert fake.calls == []
+
+
+def test_first_attempt_cost_kept_when_the_retry_times_out(tmp_path):
+    answers = iter([claude_stdout("not json", cost=0.25)])
+
+    def runner(backend, model, prompt):
+        try:
+            return next(answers)
+        except StopIteration:
+            raise subprocess.TimeoutExpired("claude", 600) from None
+
+    (res,) = run(mk(1), runner, tmp_path)
+    assert res.output is None and res.error == "call timed out after 600 s"
+    assert res.cost_usd == pytest.approx(0.25)
+
+
+def test_cost_is_summed_over_a_retry(tmp_path):
+    answers = iter([claude_stdout("not json", cost=0.25), claude_stdout([{"id": "i0"}], cost=0.5)])
+    (res,) = run(mk(1), lambda b, m, p: next(answers), tmp_path)
+    assert res.error is None and res.cost_usd == pytest.approx(0.75)
+    costs = [json.loads(x)["cost_usd"] for x in (tmp_path / "runs.jsonl").read_text().splitlines()]
+    assert costs == [0.25, 0.5]
+
+
+def test_httpx_timeout_is_named_without_a_duration(tmp_path):
+    import httpx
+
+    cfg = {**CONFIG, "ollama": {"model": "m", "digest": "d"}}
+
+    def slow(backend, model, prompt):
+        raise httpx.ReadTimeout("timed out")
+
+    (res,) = llm.run_batch("t", "v1", mk(1), render, "ollama", cache_dir=tmp_path,
+                           runner=slow, config=cfg)
+    assert res.error == "call timed out (ReadTimeout)"
+    assert "600" not in res.error
