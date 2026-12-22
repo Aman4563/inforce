@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from inforce.index.chunker import chunk_doc, load_tokenizer
+from inforce.index.chunker import _spaced_headings, chunk_doc, count_tokens, load_tokenizer
 from inforce.models import Doc
 from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot, write_snapshot
 
@@ -77,6 +77,23 @@ def test_snapshot_verbatim(tok):
             "the parsed corpus is not in the repo: `inforce parse` writes it locally"
         )
     assert check_snapshot(LOCAL, tok) > 0
+
+
+def test_every_breadcrumb_is_whole_and_leaves_room_for_its_passage(tok):
+    """On the parsed corpus: a breadcrumb names each section its passage holds text of, and the
+    two together are under the 512 tokens the models read, with 20 to spare for a question."""
+    if not (LOCAL / "docs.jsonl").exists():
+        pytest.skip("the parsed corpus is not in the repo: `inforce parse` writes it locally")
+    for doc in read_snapshot(LOCAL).docs:
+        spaced = _spaced_headings(doc)
+        by_id = {p.para_id: p for p in doc.paragraphs}
+        for c in chunk_doc(doc, tok):
+            names = {x for p in map(by_id.get, c.para_ids) if p.kind != "heading"
+                     for x in (p.chapter, p.section) if x}
+            for name in names:
+                start = spaced.get(name, name)[:50].rstrip(" :;,-(")
+                assert start in c.breadcrumb, (c.chunk_id, name)
+            assert count_tokens(tok, f"{c.breadcrumb}\n{c.text}") <= 489, c.chunk_id
 
 
 def test_check_snapshot_catches_a_shifted_offset(tmp_path, tok):

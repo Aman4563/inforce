@@ -29,10 +29,10 @@ from __future__ import annotations
 
 import dataclasses
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from itertools import pairwise
+from itertools import groupby, pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -275,12 +275,51 @@ def _day(d: date) -> str:
     return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
 
 
+# A passage may hold up to 8 sections, some with names of 250 characters. The models read 512
+# tokens, breadcrumb and passage (up to 350) together, and drop what is past that: the passage's
+# end. So in a list of names over LONG_LIST characters, each name over LONG_NAME is cut.
+LONG_LIST, LONG_NAME = 300, 80
+
+
+def _cut(name: str) -> str:
+    """``name``, or its first words and "…" if it is over LONG_NAME characters."""
+    if len(name) <= LONG_NAME:
+        return name
+    words = name[: LONG_NAME + 1].rpartition(" ")[0] or name[:LONG_NAME]
+    return words.rstrip(" ,;:(-") + "…"
+
+
+def _joined(names: list[str]) -> str:
+    """``a; b; c``, without the colon that a name before another may end with ("a:; b")."""
+    return "; ".join([x.rstrip(" :;,-") for x in names[:-1]] + names[-1:])
+
+
+def _sections(paras: Sequence[Paragraph], spaced: Mapping[str, str]) -> str | None:
+    """Every chapter and section that ``paras`` stand in, each once, in order: ``{chapter} ›
+    {section}; {section}; {next chapter} › {section}``. None if they stand in none."""
+    held = [p for p in paras if p.kind != "heading"] or list(paras[:1])
+    places = list(dict.fromkeys((p.chapter, p.section) for p in held))
+
+    def text(name: Callable[[str], str]) -> str:
+        parts = []
+        for chapter, group in groupby(places, key=lambda x: x[0]):
+            names = _joined([name(spaced.get(s, s)) for _, s in group if s])
+            parts.append(" › ".join(
+                x for x in (chapter and name(spaced.get(chapter, chapter)), names) if x))
+        return _joined([x for x in parts if x])
+
+    whole = text(str)
+    return (text(_cut) if len(places) > 1 and len(whole) > LONG_LIST else whole) or None
+
+
 def breadcrumb(doc: Doc, chunk: Chunk) -> str:
-    """``{title} › {chapter} › {section} › para {first}–{last} | issued {d MMM yyyy} |
+    """``{title} › {chapter} › {section}; {section} › para {first}–{last} | issued {d MMM yyyy} |
     updated {d MMM yyyy}``, leaving out missing parts. Retrieval context only: never rendered,
     never part of the chunk's text.
 
-    Chapter and section are those of the chunk's first paragraph that is not a heading.
+    It names every chapter and section that the chunk holds text of, in order; none is ever left
+    out (``_sections``). A heading with no text of its own in the chunk ("B. Presentation", right
+    above "B.1 ...") is not named: it stands in the chunk's text.
     ``first`` and ``last`` are the numbers of its first and last numbered paragraphs (numbers
     repeat within a document, so this is a range of positions, not a numeric range); one number
     shows as ``para 26``. ``updated`` is left out when the version date is the issue date, which
@@ -289,11 +328,7 @@ def breadcrumb(doc: Doc, chunk: Chunk) -> str:
     """
     ids = set(chunk.para_ids)
     paras = [p for p in doc.paragraphs if p.para_id in ids]
-    path: list[str | None] = [doc.title]
-    if paras:
-        lead = next((p for p in paras if p.kind != "heading"), paras[0])
-        spaced = _spaced_headings(doc)
-        path += [spaced.get(x, x) for x in (lead.chapter, lead.section) if x]
+    path: list[str | None] = [doc.title, _sections(paras, _spaced_headings(doc))]
     numbers = [p.number for p in paras if p.number]
     if numbers:
         first, last = numbers[0], numbers[-1]
