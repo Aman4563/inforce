@@ -15,6 +15,14 @@ edge (inforce.graph.extract), and the verifier accepts a REPEALS quote that is a
 a list (inforce.graph.verify). A list whose sentence makes an exception ("are hereby
 repealed except for an existing PA - CB which had applied ...", md12896) is ``conditional``:
 the repeal does not hold for everyone, so it is reported for review and never asserted.
+
+A repeal can also cover only part of a document. n12620's "The following circular/paragraph
+stands repealed" lists two circulars and "Paragraph 60 and Annex XVII of the Master
+Direction ... Scale Based Regulation) Directions, 2023": the Direction itself stayed in
+force. ``partial_scope`` finds such a scope in a row, ``intro_scope`` in the sentence that
+opens a list, and ``RepealList.scope`` puts the two together. A scoped row is reported and
+never becomes a repeal of the whole document. The rule prefers a report to a wrong repeal:
+a row that only looks scoped is reported too.
 """
 
 from __future__ import annotations
@@ -29,8 +37,47 @@ from inforce.refs import find_ref_spans
 FOLLOWING_REPEALED = re.compile(
     r"\bfollowing\b[^.:;]*?\b(?:stands?|are|is)\s+(?:hereby\s+)?repealed\b", re.IGNORECASE
 )
-# An exception to the repeal in the same sentence, after the verb.
-_EXCEPT = re.compile(r"\brepealed\b[^.]*?\b(?:except|save)\b", re.IGNORECASE)
+# An exception to the repeal in the same sentence, before or after the verb.
+_EXCEPT = re.compile(
+    r"\b(?:except|save|excluding|other\s+than|to\s+the\s+extent|in\s+so\s+far\s+as|insofar\s+as)\b",
+    re.IGNORECASE,
+)
+
+# A part of a document, and the labels that name one ("60", "2.1", "4(b)", "XVII", "A").
+_UNIT = (
+    r"(?:(?i:sub-?\s?)?(?i:paragraphs?|paras?|annexures?|annex(?:es)?|appendix|appendices|clauses?"
+    r"|chapters?|sections?|schedules?|parts?|items?|points?|footnotes?|provisos?|regulation"
+    r"|articles?|tables?|entry|entries))"
+)
+_LABEL = (
+    r"(?:(?i:nos?\.?)\s*)?"
+    r"(?:\d{1,3}[A-Z]{0,2}(?:\.\d{1,3}[A-Z]?)*(?:\s?\(\w{1,5}\))*|\(\w{1,5}\)|[IVXLC]{1,7}|[A-Z])"
+    r"(?![\w/])"
+)
+_JOIN = r"\s*(?:,|&|/|-|\band\b|\bor\b|\bto\b)\s*(?:and\s+)?"
+_SCOPED = re.compile(rf"\b{_UNIT}\.?\s*-?\s*{_LABEL}(?:{_JOIN}(?:{_UNIT}\s+)?{_LABEL})*")
+_DOC_WORD = r"(?:circulars?|directions?|instructions?|guidelines?|notifications?)"
+# "Annex to the circular", "Chapter on KYC of the Master Direction": a part with no label,
+# opening a cell.
+_UNLABELLED = re.compile(
+    rf"^\W*(?:the\s+)?({_UNIT})\s+(?:of|to|in|on|from|contained)\b(?=.*\b(?i:{_DOC_WORD})\b)"
+)
+# "Section 45QB of RBI Act" is a statute's section, not a part of the listed document, and
+# "paragraph 3 of these Directions" is the repealing document's own.
+_NOT_THE_TARGET = re.compile(
+    r"\s+(?:of|in|to|under)\s+(?:(?:these|this)\b|(?:the\s+)?(?:[\w&(),.'-]+\s+){0,8}?"
+    r"(?:Act|Rules|Code)\b)"
+)
+# "Amendments to paragraph 7.9" is the subject of an amending circular, listed whole.
+_AMENDING = re.compile(r"\bamendments?\s+(?:to|of|in)\s+(?:the\s+)?$", re.IGNORECASE)
+# The parts are what the sentence lists: "Paragraph 5 of the following circulars", "the
+# following paragraphs of the Master Direction". "The following circular/paragraph" lists
+# circulars too, so there each row says which it is.
+_OF_FOLLOWING = re.compile(
+    rf"\b({_UNIT}(?:\s*{_LABEL}(?:{_JOIN}(?:{_UNIT}\s+)?{_LABEL})*)?)\s+"
+    r"(?i:of|in|to|from|under|contained\s+in)\s+(?i:(?:each\s+of\s+)?the\s+)?(?i:following)\b"
+)
+_FOLLOWING_PARTS = re.compile(rf"\b(?i:following)\s+(?:[\w-]+\s+){{0,2}}?({_UNIT})(?![\w])")
 # A lettered item's own label ("a", "(b)", "iv"), as the parser reads a paragraph number.
 _LETTERED = re.compile(r"^\(?(?:[a-z]|[ivx]{1,5})\)?$")
 
@@ -51,6 +98,49 @@ class RepealList:
     conditional: bool = False
     kind: str = "table"  # or "lettered"
     item_ids: frozenset[str] = field(default_factory=frozenset)
+
+    def scope(self, item: Paragraph) -> str | None:
+        """The part of a document that ``item`` repeals, if it is not the whole one."""
+        return intro_scope(self.sentence) or item_scope(item)
+
+
+def partial_scope(text: str) -> str | None:
+    """The part of a document ``text`` names ("Paragraph 60 and Annex XVII"), or None if it
+    names none. A statute's section does not count, nor a part of "these Directions", nor the
+    paragraph an amending circular's title says it amends."""
+    for m in _SCOPED.finditer(text):
+        if not _NOT_THE_TARGET.match(text, m.end()) and not _AMENDING.search(text[:m.start()]):
+            return m.group(0)
+    m = _UNLABELLED.match(text)
+    return m.group(1) if m else None
+
+
+def item_scope(p: Paragraph) -> str | None:
+    """``partial_scope`` of a list item: of any cell of a row, or of a lettered paragraph
+    without its own label."""
+    texts = p.cells or [re.sub(r"^\(?\w{1,5}[.)]\s+", "", p.text)]
+    return next((x for x in map(partial_scope, texts) if x is not None), None)
+
+
+def intro_scope(sentence: str) -> str | None:
+    """The part of a document that every item of a list is, by the sentence opening it."""
+    m = _OF_FOLLOWING.search(sentence)
+    if m is not None:
+        return m.group(1)
+    m = _FOLLOWING_PARTS.search(sentence)
+    if m is not None and not re.search(_DOC_WORD, m.group(0), re.IGNORECASE):
+        return m.group(1)
+    for m in _SCOPED.finditer(sentence):
+        if (re.match(rf"\s+(?:of|to|in)\s.*?{_DOC_WORD}", sentence[m.end():], re.IGNORECASE)
+                and not _NOT_THE_TARGET.match(sentence, m.end())):
+            return m.group(0)
+    return None
+
+
+def repeal_exception(sentence: str) -> str | None:
+    """The word that makes an exception to a repeal sentence, or None."""
+    m = _EXCEPT.search(sentence)
+    return m.group(0) if m else None
 
 
 def _sentence_around(text: str, start: int, end: int) -> str:
@@ -84,7 +174,7 @@ def repeal_lists(doc: Doc) -> list[RepealList]:
         if m is None:
             continue
         sentence = _sentence_around(p.text, m.start(), m.end())
-        conditional = _EXCEPT.search(sentence) is not None
+        conditional = repeal_exception(sentence) is not None
         j = i + 1
         items: list[Paragraph] = []
         header = None

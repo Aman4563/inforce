@@ -7,8 +7,9 @@ from datetime import date
 from functools import cache
 from pathlib import Path
 
+from inforce.graph.clauses import repeal_clauses
 from inforce.graph.edges import make_edge
-from inforce.graph.extract import extract_explicit, repeal_clauses
+from inforce.graph.extract import extract_explicit
 from inforce.graph.stubs import wd_stub_id
 from inforce.graph.verify import Verifier
 from inforce.ingest.rbi_listings import ListingRow, md_list_snapshot, withdrawn_snapshots
@@ -45,6 +46,11 @@ EXTRA = {
     "md13374": PageTarget("rbi:md:13374", MD_URL.format(id=13374), "md_current", ["payments"]),
     "md13502": PageTarget("rbi:md:13502", MD_URL.format(id=13502), "md_current", ["payments"]),
     "md12896": PageTarget("rbi:md:12896", MD_URL.format(id=12896), "md_current", ["payments"]),
+    # lists whose rows are scoped: "Paragraph 60 and Annex XVII of the Master Direction ..."
+    # under "The following circular/paragraph stands repealed" (n12620), and a subject
+    # "Para 5 and 6 of Prepaid Payment Instruments ..." between two whole circulars (md13761)
+    "n12620": PageTarget("rbi:nt:12620", NT_URL.format(id=12620), "amendment", ["nbfc"]),
+    "md13761": PageTarget("rbi:md:13761", MD_URL.format(id=13761), "md_current", ["payments"]),
 }
 ALL = tuple(TARGETS)
 

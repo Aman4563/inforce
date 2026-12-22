@@ -17,14 +17,16 @@ What cannot be resolved is reported in ``Extraction.unresolved``, never guessed:
 whose target paragraph or row is not found, a supersede or repeal sentence that names no
 document (and a passive "have been superseded by these Directions", whose documents follow
 in a table), a row of a repeal list that names no document by ref or link, a repeal list
-whose sentence makes an exception ("are hereby repealed except for ..."), and a deferred row
+whose sentence makes an exception ("are hereby repealed except for ..."), a repeal of only
+part of a document ("Paragraph 60 and Annex XVII of the Master Direction ...", in a list or
+a sentence), and a deferred row
 the notice withdrew whose footnote has no date (that row falls back to the list's own edge,
 date unknown).
 
 A REPEALS edge from a repeal list quotes the row, and its ``Evidence.anchor`` is the
 paragraph of the "following ... repealed" sentence, so the row can be shown under it.
 
-``repeal_clauses(snap)`` finds the "existing Directions ... relating to <subject> ... stand
+``inforce.graph.clauses.repeal_clauses(snap)`` finds the "existing Directions ... relating to <subject> ... stand
 repealed" clauses that name no document. They are kept for owner review and never become
 edges here.
 """
@@ -37,8 +39,22 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date
 
+from inforce.graph.clauses import (
+    RELATING,
+    names_in,
+    page_parts,
+    repeal_span,
+    sentence_at,
+    sentences,
+)
 from inforce.graph.edges import make_edge
-from inforce.graph.repeal_lists import FOLLOWING_REPEALED, RepealList, repeal_lists
+from inforce.graph.repeal_lists import (
+    FOLLOWING_REPEALED,
+    RepealList,
+    partial_scope,
+    repeal_exception,
+    repeal_lists,
+)
 from inforce.graph.stubs import Nodes, doc_ref_keys, row_node_id
 from inforce.graph.verify import SEP, Verifier
 from inforce.graph.withdrawal import (
@@ -54,14 +70,6 @@ from inforce.models import Doc, Edge, EdgeType, Evidence, Link, ListSnapshot, Pa
 from inforce.refs import canonical_ref, find_ref_spans
 
 WITHDRAWN_SOURCES = ("wd_rra", "wd_dor", "wd_dos")
-
-
-@dataclass(frozen=True)
-class RepealClause:
-    doc_id: str
-    para_id: str
-    quote: str
-    subject: str
 
 
 @dataclass
@@ -82,86 +90,11 @@ class Extraction:
     conflicts: dict[str, int] = field(default_factory=dict)
 
 
-# ------------------------------------------------------------------ sentences
-
-# Words whose trailing dot is not a sentence end even before a capital: titles before a name
-# and labels before a number or a ref ("No. DOR...", "Ref. FIDD..."). Words that also end
-# sentences ("Annex.", "Dept.", "Co.", "Ltd.", "Govt.") are not here: a sentence only ends
-# before a capital, so before a number or a lower-case word they never split anyway.
-_ABBREV = frozenset(
-    {
-        "no", "nos", "ref", "sr", "rs", "dr", "mr", "mrs", "ms", "shri", "smt", "viz", "vs",
-        "pvt", "para", "paras", "sec", "cl", "art", "ch", "fig", "vol", "rev", "st",
-    }
-)
-# A document part's label ends a sentence like any word: "listed in Annex I. The ..." (once
-# each in md12937, md12938, md12942, md12951 and md12955), "Schedule B.", "Appendix II.".
-# Read as an initial, "I." joined the next sentence.
-_PART = frozenset({"annex", "annexure", "appendix", "schedule", "part", "chapter"})
-_PART_LABEL = re.compile(r"^(?:[A-Z]|[IVXLC]{1,6})$")
-# A paragraph's own number or label: "112.", "1.2", "27A.", "(a).", "iv.", "A."
-_MARKER = re.compile(
-    r"^\(?(?:\d{1,3}[A-Z]?(?:\.\d{1,3}[A-Z]?)*|[ivxlc]{1,6}|[A-Za-z])\)?\.?$"
-)
-
-
-def sentences(text: str) -> list[tuple[int, int]]:
-    """``[start, end)`` of each sentence. A sentence ends at ``.``, ``?`` or ``!`` before a
-    space and a capital or a quote, outside brackets, unless the dot ends an abbreviation,
-    an initial (one letter, but not a part label as in ``Annex I.``), a ref segment
-    (``FIDD.CO. Plan``) or a leading paragraph number (``112.``)."""
-    out: list[tuple[int, int]] = []
-    start = depth = 0
-    n = len(text)
-    for i, c in enumerate(text):
-        if c in "([":
-            depth += 1
-        elif c in ")]":
-            depth = max(0, depth - 1)
-        elif c in ".?!" and depth == 0 and i + 2 < n and text[i + 1] == " ":
-            nxt = text[i + 2]
-            if not (nxt.isupper() or nxt == '"'):
-                continue
-            if c == ".":
-                j = i
-                while j > 0 and (text[j - 1].isalnum() or text[j - 1] == "."):
-                    j -= 1
-                word = text[j:i]
-                if word.lower() in _ABBREV:
-                    continue
-                if len(word) == 1 and word.isalpha() and not _part_label(text, j, word):
-                    continue  # an initial ("Shri A. Kumar")
-                if "." in word or (j > 0 and text[j - 1] in "./"):
-                    continue  # a ref segment or an initial run ("A.P.")
-                if _MARKER.match(text[start : i + 1].strip()):
-                    continue  # "112." or "(a)." opening the paragraph
-            out.append((start, i + 1))
-            start = i + 2
-    if start < n and text[start:].strip():
-        out.append((start, n))
-    return [(a + (len(text[a:b]) - len(text[a:b].lstrip())), b) for a, b in out]
-
-
-def _part_label(text: str, j: int, word: str) -> bool:
-    """True if ``word``, at ``text[j:]``, labels a document part: "Annex I", "Part-C"."""
-    if not _PART_LABEL.match(word) or j == 0 or text[j - 1] not in " -\u2013":
-        return False
-    before = text[: j - 1].rstrip().rsplit(None, 1)
-    return bool(before) and before[-1].lower() in _PART
-
-
-def _sentence_at(text: str, pos: int) -> tuple[int, int]:
-    for a, b in sentences(text):
-        if a <= pos < b:
-            return a, b
-    return 0, len(text)
-
-
 def _quote(p: Paragraph, pos: int) -> str:
     """The evidence for a name at ``pos``: its sentence, or a table row's whole text."""
     if p.kind == "table_row":
         return p.text
-    a, b = _sentence_at(p.text, pos)
+    a, b = sentence_at(p.text, pos)
     return p.text[a:b]
 
 
@@ -198,13 +131,6 @@ def _numbered(doc: Doc, number: str) -> Paragraph | None:
     return chaptered[0] if len(chaptered) == 1 else None
 
 
-def _page_parts(node_id: str) -> tuple[str, int] | None:
-    parts = node_id.split(":")
-    if len(parts) == 3 and parts[0] == "rbi" and parts[1] in ("md", "nt") and parts[2].isdigit():
-        return parts[1], int(parts[2])
-    return None
-
-
 # ------------------------------------------------------------------ per-document extractors
 
 _AMENDMENT_TITLE = re.compile(r"\bamendment\b", re.IGNORECASE)
@@ -236,12 +162,6 @@ _SUPERSEDED_BY_THIS = re.compile(
 _MAY = re.compile(r"\bmay\s+$", re.IGNORECASE)
 _DOCUMENT_WORD = re.compile(
     r"\b(?:circulars?|directions?|instructions?|guidelines?|notifications?|regulations?)\b",
-    re.IGNORECASE,
-)
-_STAND_REPEALED = re.compile(r"\bstands?\s+repealed\b", re.IGNORECASE)
-_EXISTING = re.compile(r"\bexisting\b", re.IGNORECASE)
-_RELATING = re.compile(
-    r"\bexisting\b.*?\brelating\s+to\s+(?P<subject>.+?),?\s+stands?\s+repealed\b",
     re.IGNORECASE,
 )
 _CONSOLIDATED_HEADING = re.compile(r"\blist\s+of\b.*\bconsolidated\b", re.IGNORECASE)
@@ -309,7 +229,7 @@ class _DocPass:
                 continue
             if any(ln.start <= a and b <= ln.end for a, b, _ in ref_spans):
                 continue  # named by its ref above
-            parts = _page_parts(ln.target)
+            parts = page_parts(ln.target)
             if parts is None or ln.target == self.doc.doc_id:
                 continue
             node = self.nodes.page(parts[0], parts[1], ln.text, _dated(ln.text))
@@ -378,7 +298,7 @@ class _DocPass:
         if hit is not None:
             return hit
         ln = next((x for x in p.links if x.target == parent), None)
-        parts = _page_parts(parent)
+        parts = page_parts(parent)
         if parts is None:
             return parent
         title = ln.text if ln else parent
@@ -412,11 +332,20 @@ class _DocPass:
             if p.kind == "table_row":
                 continue
             for a, b in sentences(p.text):
-                span = _repeal_span(p.text, a, b)
+                span = repeal_span(p.text, a, b)
                 if span is None:
                     continue
+                if names_in(p, self.doc, self.own, *span):
+                    # "Paragraph 4 of circular X stands repealed" leaves X in force, and
+                    # "X stands repealed except ..." repeals it for some only
+                    if partial_scope(p.text[span[0]:span[1]]) is not None:
+                        self.unresolved("repeals_partial", p, p.text[a:b])
+                        continue
+                    if repeal_exception(p.text[a:b]) is not None:
+                        self.unresolved("repeals_conditional", p, p.text[a:b])
+                        continue
                 named = list(self.names(p, *span))
-                if (not named and _RELATING.search(p.text, a, b) is None
+                if (not named and RELATING.search(p.text, a, b) is None
                         and not self._opens_list(p, a, b)):
                     # names nothing, and is not a "relating to <subject>" repeal clause or
                     # the sentence that opens a list of repealed circulars
@@ -434,7 +363,7 @@ class _DocPass:
     def repeal_list_rows(self) -> set[str]:
         """REPEALS edges for the rows of this document's repeal lists; returns the rows used.
         A list whose sentence makes an exception is reported once, and its rows are left to
-        the other extractors."""
+        the other extractors; so is each row that repeals only part of a document."""
         used: set[str] = set()
         for rl in self.lists:
             if rl.conditional:
@@ -442,6 +371,9 @@ class _DocPass:
                 continue
             cols = _columns(rl.header.cells) if rl.header is not None else {}
             for item in rl.items:
+                if rl.scope(item) is not None:
+                    self.unresolved("repeals_list_partial", item, item.text)
+                    continue  # the document stays; its refs are left to refers_to
                 used.add(item.para_id)
                 node = self._listed(item, rl.header, cols)
                 if node is None:
@@ -462,7 +394,7 @@ class _DocPass:
             lo, hi = _cell_bounds(r.cells)[cols["ref"]]
             spans = [s for s in spans if lo <= s[0] and s[1] <= hi] or spans
         pages = [ln for ln in r.links
-                 if _page_parts(ln.target) is not None and ln.target != self.doc.doc_id]
+                 if page_parts(ln.target) is not None and ln.target != self.doc.doc_id]
         over = [ln for ln in pages if any(ln.start < b and a < ln.end for a, b, _ in spans)]
         link = over[0] if over else (pages[0] if len(pages) == 1 else None)
         if aligned and "title" in cols:
@@ -480,7 +412,7 @@ class _DocPass:
             return self.nodes.ref([x[2] for x in spans], link.target if link else None,
                                   title, day)
         if link is not None:
-            kind, page_id = _page_parts(link.target)  # type: ignore[misc]
+            kind, page_id = page_parts(link.target)  # type: ignore[misc]
             return self.nodes.page(kind, page_id, link.text, day)
         return None
 
@@ -565,17 +497,6 @@ class _DocPass:
                 if target.para_id != p.para_id:
                     self.edge("REFERS_TO", p.para_id, target.para_id, _quote(p, m.start()),
                               "refers_to_para", None)
-
-
-def _repeal_span(text: str, a: int, b: int) -> tuple[int, int] | None:
-    """Where the repeal sentence ``text[a:b]`` names what it repeals: after "existing", if it
-    says so, and before "stand(s) repealed". A document named after the verb ("as
-    communicated vide circular ...") is how the repeal was announced, not what it repeals."""
-    m = _STAND_REPEALED.search(text, a, b)
-    if m is None:
-        return None
-    e = _EXISTING.search(text, a, m.start())
-    return (e.end() if e else a), m.start()
 
 
 def _columns(cells: list[str]) -> dict[str, int]:
@@ -827,35 +748,3 @@ def _evidence_form(lst: ListSnapshot, rows: list[ListingRow], ids: list[str]) ->
 def extract_explicit(snap, rows: list[ListingRow]) -> list[Edge]:
     """Only the edges: ``extract(snap, rows).edges``."""
     return extract(snap, rows).edges
-
-
-def repeal_clauses(snap) -> list[RepealClause]:
-    """Repeal clauses that name no document: "the existing Directions, instructions, and
-    guidelines relating to <subject> ... stand repealed". They are kept for owner review,
-    since what they repeal must be read from the subject; they never become edges here. A
-    clause that names what it repeals is a REPEALS edge instead."""
-    out: list[RepealClause] = []
-    for doc in sorted(snap.docs, key=lambda d: d.doc_id):
-        own = set(doc_ref_keys(doc))
-        for p in doc.paragraphs:
-            if p.kind == "table_row":
-                continue
-            for a, b in sentences(p.text):
-                span = _repeal_span(p.text, a, b)
-                if span is None or _names_in(p, doc, own, *span):
-                    continue
-                m = _RELATING.search(p.text, a, b)
-                if m is None:
-                    continue
-                out.append(RepealClause(doc.doc_id, p.para_id, p.text[a:b],
-                                        m.group("subject").strip()))
-    return out
-
-
-def _names_in(p: Paragraph, doc: Doc, own: set[str], lo: int, hi: int) -> bool:
-    """True if ``p.text[lo:hi]`` names another document by ref or by link."""
-    if any(lo <= a and b <= hi and canonical_ref(r) not in own
-           for a, b, r in find_ref_spans(p.text)):
-        return True
-    return any(lo <= ln.start and ln.end <= hi and _page_parts(ln.target)
-               and ln.target != doc.doc_id for ln in p.links)

@@ -14,7 +14,7 @@ from rich.console import Console
 from typer.testing import CliRunner
 
 from inforce.cli import app
-from inforce.graph.extract import repeal_clauses
+from inforce.graph.clauses import repeal_clauses
 from inforce.graph.review import precision_report, review_session
 from inforce.models import Edge
 from inforce.store import Snapshot, write_graph, write_snapshot

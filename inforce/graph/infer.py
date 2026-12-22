@@ -2,7 +2,7 @@
 
 Many Directions of November 28, 2025 end with a clause that repeals "the existing
 Directions, instructions, and guidelines relating to <subject>" without naming them
-(inforce.graph.extract.repeal_clauses), while RBI's lists withdraw the old instructions
+(inforce.graph.clauses.repeal_clauses), while RBI's lists withdraw the old instructions
 without naming what replaced them. Pairing the two is a judgement, so a model proposes the
 links and the owner confirms them (inforce.graph.review). Until confirmed, a proposal shows
 as "possible" and never changes a status.
@@ -49,8 +49,8 @@ from pathlib import Path
 from typing import Any
 
 from inforce import llm
+from inforce.graph.clauses import repeal_clauses
 from inforce.graph.edges import make_edge
-from inforce.graph.extract import repeal_clauses
 from inforce.graph.owner import ref_end_refusal
 from inforce.graph.status import Graph, qualifies
 from inforce.graph.verify import Verifier

@@ -43,7 +43,10 @@
    - a REPEALS edge from notice 13170 names a circular the notice lists: a Department of
      Regulation row dated on or before it. Any other REPEALS quote names ``dst`` (by a ref
      or a link inside the quote) and either states a repeal or is a row of a list of
-     circulars introduced as repealed (inforce.graph.repeal_lists);
+     circulars introduced as repealed (inforce.graph.repeal_lists). The row or sentence
+     must repeal the whole document for everyone: one scoped to a paragraph, annex, chapter
+     or the like, or one that makes an exception, backs no REPEALS, even if the quote leaves
+     the scope out;
    - an inferred edge carries content forward from a repeal clause: it is SUPERSEDES, it
      quotes a sentence that repeals or supersedes, its ``src`` is that sentence's paragraph,
      and its ``effective`` is that document's effective date, else its issue date.
@@ -57,7 +60,13 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
-from inforce.graph.repeal_lists import RepealList, repeal_lists
+from inforce.graph.clauses import sentences
+from inforce.graph.repeal_lists import (
+    RepealList,
+    partial_scope,
+    repeal_exception,
+    repeal_lists,
+)
 from inforce.graph.stubs import doc_ref_keys, ref_keys
 from inforce.graph.withdrawal import (
     DEFERRED_MARK,
@@ -262,7 +271,28 @@ class Verifier:
         if not states and not listed:
             reasons.append("the quote neither states a repeal nor is a row of a list of "
                            "circulars introduced as repealed")
+        limits = [self._repeal_limit(p, sp) for p, sp in found]
+        if all(limits):
+            reasons.append(limits[0])
         return reasons
+
+    def _repeal_limit(self, p: Paragraph, span: Span) -> str | None:
+        """Why the passage around a REPEALS quote does not repeal a whole document for
+        everyone, or None. It reads the whole row (with its list's sentence) or the whole
+        sentences the quote touches, so a quote cannot leave the limit out."""
+        rl = self._listed_items(p.doc_id).get(p.para_id)
+        if rl is not None:
+            scope, sentence = rl.scope(p), rl.sentence
+        else:
+            sentence = " ".join(p.text[a:b] for a, b in sentences(p.text)
+                                if a < span[1] and span[0] < b)
+            scope = partial_scope(re.split(r"\bstands?\s+(?:hereby\s+)?repealed\b", sentence)[0])
+        if scope is not None:
+            return f"the passage repeals only part of a document ({scope}), not all of it"
+        word = repeal_exception(sentence)
+        if word is not None:
+            return f"the repeal makes an exception ({word!r}), so it does not hold for everyone"
+        return None
 
     def _named(self, p: Paragraph, span: Span) -> set[str]:
         """The nodes a ref or a link inside ``p.text[span]`` names."""

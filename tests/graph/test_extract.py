@@ -19,8 +19,9 @@ from graph_fixtures import (
     stub,
 )
 
+from inforce.graph.clauses import repeal_clauses, sentences
 from inforce.graph.edges import edge_id
-from inforce.graph.extract import extract, extract_explicit, repeal_clauses, sentences
+from inforce.graph.extract import extract, extract_explicit
 from inforce.graph.repeal_lists import repeal_lists
 from inforce.graph.stubs import wd_stub_id
 from inforce.graph.verify import verify

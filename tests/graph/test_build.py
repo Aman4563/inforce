@@ -13,8 +13,8 @@ from typer.testing import CliRunner
 
 from inforce.cli import app
 from inforce.graph import build_graph
+from inforce.graph.clauses import repeal_clauses
 from inforce.graph.edges import edge_id, make_edge
-from inforce.graph.extract import repeal_clauses
 from inforce.ingest.lock import Lock
 from inforce.models import Edge, Evidence, LockEntry
 from inforce.store import Snapshot, write_snapshot
