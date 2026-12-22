@@ -65,4 +65,4 @@ Annexed-list fixtures, used by the supersession-graph tests: repeal lists that a
 
 Amendment excerpts, used by the amendment tests.
 
-- `amendments.json`: 16 amending pages and nine of the Directions they amend, as parsed, written by `scripts/export_amendment_fixture.py`. Whole paragraphs are left out; the text of those kept is unchanged. Of an amendment: the paragraphs that say what it amends, from when and how, and those that open or close quoted new text. Of a Direction: the title, the numbered paragraphs in question without what stands under them, and the endnotes that name one of these amendments.
+- `amendments.json`: 19 amending pages and nine of the Directions they amend, as parsed, written by `scripts/export_amendment_fixture.py`. Whole paragraphs are left out, so that each excerpt is under half of its page; the text of those kept is unchanged. Of an amendment: the paragraphs that say what it amends, from when and how, and those that open or close quoted new text. Of a Direction: the title, the numbered paragraphs in question without what stands under them, and the endnotes that name one of these amendments.

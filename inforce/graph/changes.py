@@ -150,14 +150,14 @@ _ELSEWHERE = re.compile(r"\s*(?:Chapter|Annex|Appendix|Schedule)", re.IGNORECASE
 
 def _reach(paragraphs: list[Paragraph], at: int) -> list[Paragraph]:
     """All that may belong to the paragraph at ``at``: what follows it up to the next numbered
-    paragraph, past plain headings."""
+    paragraph, past headings without a number of that kind."""
     first, out = paragraphs[at], [paragraphs[at]]
     for p in paragraphs[at + 1 :]:
         if p.chapter != first.chapter:
             break
         if p.kind == "heading" and not _SUB_PARAGRAPH.match(p.text):
-            if _ELSEWHERE.match(p.text):
-                break
+            if _ELSEWHERE.match(p.text) or (p.number and p.number[0].isdigit()):
+                break  # "41. Setting up insurance Joint Ventures": the next paragraph
             continue
         if _begins_anew(p, first) or not (is_rule(p) or p.kind == "heading"):
             break

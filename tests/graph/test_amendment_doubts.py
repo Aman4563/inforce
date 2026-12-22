@@ -378,13 +378,28 @@ def test_notes_the_clause_keeps_are_not_changed():
     md = excerpts()["rbi:md:12961"]
     at = next(i for i, p in enumerate(md.paragraphs) if p.number == "49")
     kept = dataclasses.replace(md.paragraphs[at], para_id="rbi:md:12961/0900", ordinal=900,
-                               number=None, text="Note: The value is that of the last quarter.")
+                               number=None, kind="text",
+                               text="Note: The value is that of the last quarter.")
     more = dataclasses.replace(md, paragraphs=[*md.paragraphs[: at + 1], kept,
                                                *md.paragraphs[at + 1:]])
     snap, _ = built(13501, docs=[more])
     changes = Graph(snap).paragraph_changes
     assert [c.effect for c in changes[md.paragraphs[at].para_id]] == ["deleted"]
     assert kept.para_id not in changes
+
+
+def test_a_heading_with_a_number_of_its_own_ends_the_mark():
+    """12961 prints some numbers in the heading: "40. Taking up Insurance Agency Business" is
+    replaced, and what stands under "45. Board Approved Policy" is not of paragraph 40."""
+    md = excerpts()["rbi:md:12961"]
+    at = next(i for i, p in enumerate(md.paragraphs) if p.number == "45")
+    under = dataclasses.replace(md.paragraphs[at], para_id="rbi:md:12961/0900", ordinal=900,
+                                number="(1)", kind="text", text="(1) The policy is reviewed.")
+    more = dataclasses.replace(md, paragraphs=[*md.paragraphs[: at + 1], under,
+                                               *md.paragraphs[at + 1:]])
+    snap, _ = built(13501, docs=[more])
+    changes = Graph(snap).paragraph_changes[under.para_id]
+    assert {c.named for c in changes} == {md.paragraphs[at].para_id}
 
 
 def test_a_range_with_an_end_not_held_marks_nothing_and_warns():

@@ -29,8 +29,8 @@ from inforce.models import Doc, Paragraph
 from inforce.store import read_snapshot
 
 OUT = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "rbi" / "amendments.json"
-AMENDMENTS = (421, 709, 1173, 8663, 13294, 13379, 13388, 13407, 13424, 13428, 13431, 13435, 13493, 13494, 13501,
-              13567, 13575, 13672, 13673)
+AMENDMENTS = (421, 709, 1173, 8663, 13294, 13379, 13388, 13407, 13424, 13428, 13431, 13435,
+              13493, 13494, 13501, 13567, 13575, 13672, 13673)
 DIRECTIONS = {
     "rbi:nt:1113": (), "rbi:md:12939": (*map(str, range(150, 158)), "170"),
     "rbi:md:12942": ("5", "6", "7", "26", "27", *map(str, range(89, 102))),
@@ -41,6 +41,16 @@ DIRECTIONS = {
 }
 ITEMS = {"rbi:md:12942": range(46, 59),  # what stands under paragraph 7, with its headings
          "rbi:nt:1113": (6,)}  # the title it gives itself
+
+
+# paragraphs no test reads, left out so that each excerpt is under half of its page: the powers
+# used and the reasons given, and some of the new text (never one of a pair of quotation marks)
+LEFT_OUT = {
+    "rbi:nt:421": (6, 7, 11), "rbi:nt:13294": (10,), "rbi:nt:13388": (5, 7),
+    "rbi:nt:13428": (5, 8, 14), "rbi:nt:13431": (5,), "rbi:nt:13435": (5,),
+    "rbi:nt:13494": (4,), "rbi:nt:13501": (4, 5, 12, 46), "rbi:nt:13575": (5,),
+    "rbi:nt:13673": (4,),
+}
 
 
 def says_something(doc: Doc, p: Paragraph) -> bool:
@@ -55,7 +65,8 @@ def says_something(doc: Doc, p: Paragraph) -> bool:
 
 def excerpt(doc: Doc, numbers: tuple[str, ...] | None) -> Doc:
     if numbers is None:
-        kept = [p for p in doc.paragraphs if says_something(doc, p)]
+        kept = [p for p in doc.paragraphs if says_something(doc, p)
+                and p.ordinal not in LEFT_OUT.get(doc.doc_id, ())]
     else:
         kept = [p for p in doc.paragraphs if p.kind != "table_row" and (
             p.number in numbers or p.ordinal in ITEMS.get(doc.doc_id, ())

@@ -286,8 +286,8 @@ def graph_build(
         typer.echo(f"stopped: {x['md']} and {x['nt']} have one page number and their statuses "
                    f"differ on {x['disagree_on']}; nothing written", err=True)
     for doc_id in unaccounted:
-        typer.echo(f"stopped: {doc_id} is an amendment, or looks like one, and has neither an edge nor an "
-                   "entry in the log; nothing written", err=True)
+        typer.echo(f"stopped: {doc_id} is an amendment, or looks like one, and has neither an "
+                   "edge nor an entry in the log; nothing written", err=True)
     if result.failed or unlike or unaccounted:
         raise typer.Exit(1)
     for e in result.report["inferred_unverified"]:
