@@ -5,12 +5,13 @@
 questions. The files are kept in ``data/cache/index/<variant>-<snapshot hash>/``:
 
 - ``chunks.jsonl``, ``bm25.bin``, ``bm25-vocab.json`` and ``dense.bin``;
+- ``sha256.json``, the sha256 of each of those four;
 - ``colbert.npy`` and ``colbert_offsets.npy``, if late interaction was asked for.
 
 The hash covers all that decides those files: the documents, the contexts for
 ``breadcrumb_llm``, the code of ``inforce/index`` and ``inforce/textnorm.py``, the embedder's
-pinned files and the onnxruntime version. A file that is missing, damaged, or does not cover
-the same chunks as the others is made again. References are read from the snapshot each time.
+pinned files and the onnxruntime version. If a file is missing, or is not byte for byte the one
+that was written, all are made again. References are read from the snapshot each time.
 
 ``breadcrumb_llm`` needs a model-written context for every chunk (``llm_context.jsonl``).
 Without it the build stops with MissingContext: it never falls back to another variant.
@@ -53,6 +54,7 @@ if TYPE_CHECKING:
     from inforce.index.colbert import ColbertScorer
 
 INDEX_CACHE_DIR = Path("data/cache/index")
+HASHES = "sha256.json"
 _REF = "rbi:ref:"
 
 
@@ -141,14 +143,21 @@ def _contexts(variant: Variant, folder: Path) -> dict[str, str]:
     return read_contexts(path)
 
 
+def _hashes(files: Mapping[str, bytes]) -> dict[str, str]:
+    return {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+
+
 def _read(folder: Path) -> tuple[list[Chunk], Bm25Index, np.ndarray, np.ndarray] | None:
-    """The files in ``folder``, or None if they are not all there, whole, and of one length."""
+    """The files in ``folder``, or None if they are not all there and as they were written."""
     try:
-        lines = (folder / "chunks.jsonl").read_text(encoding="utf-8").split("\n")
+        names = ("chunks.jsonl", "bm25.bin", "bm25-vocab.json", "dense.bin")
+        files = {name: (folder / name).read_bytes() for name in names}
+        if json.loads((folder / HASHES).read_bytes()) != _hashes(files):
+            return None
+        lines = files["chunks.jsonl"].decode("utf-8").split("\n")
         chunks = [Chunk.from_dict(json.loads(x)) for x in lines if x]
-        bm25 = read_bm25((folder / "bm25.bin").read_bytes(),
-                         (folder / "bm25-vocab.json").read_bytes())
-        codes, scales = read_dense((folder / "dense.bin").read_bytes())
+        bm25 = read_bm25(files["bm25.bin"], files["bm25-vocab.json"])
+        codes, scales = read_dense(files["dense.bin"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
     if not len(chunks) == len(bm25.lengths) == len(codes):
@@ -157,12 +166,13 @@ def _read(folder: Path) -> tuple[list[Chunk], Bm25Index, np.ndarray, np.ndarray]
 
 
 def _write(folder: Path, files: Mapping[str, bytes]) -> None:
-    """Replace ``folder`` with one that holds ``files``."""
+    """Replace ``folder`` with one that holds ``files`` and their hashes."""
     folder.parent.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(dir=folder.parent, prefix=f".{folder.name}."))
     try:
         for name, data in files.items():
             (tmp / name).write_bytes(data)
+        (tmp / HASHES).write_text(json.dumps(_hashes(files), indent=1) + "\n", encoding="utf-8")
         shutil.rmtree(folder, ignore_errors=True)
         tmp.replace(folder)
     finally:

@@ -87,10 +87,10 @@ def test_the_files_are_named_by_variant_and_snapshot(snap, built, cache):
     (folder,) = cache.iterdir()
     assert folder.name == f"breadcrumb-{snapshot_hash(snap)}"
     assert {p.name for p in folder.iterdir()} == {
-        "chunks.jsonl", "bm25.bin", "bm25-vocab.json", "dense.bin"}
+        "chunks.jsonl", "bm25.bin", "bm25-vocab.json", "dense.bin", "sha256.json"}
 
 
-@pytest.mark.parametrize("damage", ["bm25.bin", "dense.bin", "chunks.jsonl"])
+@pytest.mark.parametrize("damage", ["bm25.bin", "dense.bin", "chunks.jsonl", "sha256.json"])
 def test_a_damaged_file_is_made_again(snap, built, tmp_path, damage):
     build_index(snap, "breadcrumb", cache_dir=tmp_path)
     (folder,) = tmp_path.iterdir()
@@ -108,6 +108,31 @@ def test_a_missing_chunk_row_is_noticed(snap, tmp_path):
     rows = (folder / "chunks.jsonl").read_text(encoding="utf-8").split("\n")
     (folder / "chunks.jsonl").write_text("\n".join(rows[1:]), encoding="utf-8")
     assert not build_index(snap, "breadcrumb", cache_dir=tmp_path).cache_hit
+
+
+def swap_rows(data: bytes) -> bytes:
+    a, b, *rest = data.split(b"\n")
+    return b"\n".join([b, a, *rest])
+
+
+def flip_a_byte(data: bytes) -> bytes:
+    return data[:100] + bytes([data[100] ^ 1]) + data[101:]
+
+
+@pytest.mark.parametrize(("name", "damage"), [
+    ("chunks.jsonl", swap_rows), ("dense.bin", flip_a_byte), ("bm25-vocab.json", lambda _: b"[]"),
+    ("sha256.json", lambda _: b"[]"), ("sha256.json", lambda _: b"{}")])
+def test_a_file_of_the_right_shape_with_other_content_is_made_again(
+        snap, built, tmp_path, name, damage):
+    build_index(snap, "breadcrumb", cache_dir=tmp_path)
+    (folder,) = tmp_path.iterdir()
+    good = (folder / name).read_bytes()
+    (folder / name).write_bytes(damage(good))
+    again = build_index(snap, "breadcrumb", cache_dir=tmp_path)
+    assert not again.cache_hit
+    assert again.chunks == built.chunks and np.array_equal(again.codes, built.codes)
+    assert (folder / name).read_bytes() == good
+    assert build_index(snap, "breadcrumb", cache_dir=tmp_path).cache_hit
 
 
 def test_the_hash_follows_what_is_indexed(snap):

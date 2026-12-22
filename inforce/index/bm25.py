@@ -184,7 +184,10 @@ def read_bm25(postings: bytes, vocab: bytes) -> Bm25Index:
     size = _HEADER.size + 4 * terms + 2 * texts + 3 * n
     need(len(postings) == size, f"bm25.bin has {len(postings)} bytes, not {size}")
     names = json.loads(vocab)
+    need(isinstance(names, dict), "the vocabulary file is not an object")
     words, stored = names.get("vocab") or [], names.get("idf") or []
+    need(isinstance(words, list) and isinstance(stored, list),
+         "the vocabulary or its idf is not a list")
     need(terms == len(words) == len(stored) and terms > 0,
          f"bm25.bin has {terms} terms, the vocabulary {len(words)} and {len(stored)} idf")
     need(all(x < y for x, y in pairwise(words)),
