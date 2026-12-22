@@ -553,3 +553,74 @@ def edges_report(snapshot: str = SNAPSHOT_OPT) -> None:
     snap = _snapshot_or_exit(snapshot)
     report = precision_report(snap.edges, read_proposals(snapshot), read_sample(snapshot))
     typer.echo(json.dumps(report, indent=2, sort_keys=True))
+
+
+index_app = typer.Typer(help="The search index and what goes into it.", no_args_is_help=True)
+app.add_typer(index_app, name="index")
+
+
+def _docs_or_exit(snapshot: str):
+    from pathlib import Path
+
+    from inforce.store import read_snapshot
+
+    if not (Path(snapshot) / "docs.jsonl").exists():
+        typer.echo(f"no snapshot at {snapshot}: run `inforce parse` first", err=True)
+        raise typer.Exit(1)
+    return read_snapshot(snapshot)
+
+
+@index_app.command("llm-context")
+def index_llm_context(
+    backend: str = typer.Option(..., "--backend", help="claude or ollama."),
+    snapshot: str = SNAPSHOT_OPT,
+    cache_dir: str = typer.Option("data/cache/llm", "--cache-dir", help="LLM answer cache."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Count the calls and stop: no model call, no write."
+    ),
+) -> None:
+    """Have a model write one or two sentences of search context per chunk, into
+    llm_context.jsonl in the snapshot folder. For an offline comparison only: never shown and
+    never in the web app's bundle. Exit 1 if any chunk is left without one; a rerun asks only
+    for what the cache does not hold."""
+    import json
+
+    from inforce.index import llm_context
+    from inforce.index.chunker import load_tokenizer
+    from inforce.llm import LLMConfigError
+
+    if backend not in ("claude", "ollama"):
+        typer.echo("--backend must be claude or ollama", err=True)
+        raise typer.Exit(1)
+    snap = _docs_or_exit(snapshot)
+    tok = load_tokenizer()
+    if dry_run:
+        typer.echo(json.dumps(llm_context.plan(snap, tok), sort_keys=True))
+        return
+    try:
+        res = llm_context.generate(snap, backend, tok=tok, out_dir=snapshot,  # type: ignore[arg-type]
+                                   cache_dir=cache_dir)
+    except LLMConfigError as exc:
+        typer.echo(f"{exc}; nothing written", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(json.dumps(res.counts, sort_keys=True))
+    for chunk_id, why in res.failed.items():
+        typer.echo(f"no context for {chunk_id}: {why}", err=True)
+    if res.failed:
+        raise typer.Exit(1)
+
+
+@index_app.command("sizes")
+def index_sizes_cmd(
+    snapshot: str = SNAPSHOT_OPT,
+    cache_dir: str = typer.Option("data/cache/emb", "--cache-dir", help="Passage vector cache."),
+) -> None:
+    """Build each index variant and print its file sizes, raw and gzip, against the download
+    caps, as JSON. Embeds every chunk the first time (minutes); vectors are cached. Exit 1 if
+    there is no snapshot."""
+    import json
+
+    from inforce.index.sizes import index_sizes
+
+    _docs_or_exit(snapshot)
+    typer.echo(json.dumps(index_sizes(snapshot, cache_dir=cache_dir), indent=2))

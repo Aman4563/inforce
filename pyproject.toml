@@ -20,6 +20,7 @@ inforce = "inforce.cli:app"
 
 [dependency-groups]
 dev = [
+    "bm25s>=0.3.17",
     "pytest>=8",
     "ruff>=0.6",
 ]

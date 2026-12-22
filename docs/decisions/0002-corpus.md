@@ -98,8 +98,10 @@ All 169 repealed Directions were served as HTML pages, so the fetch itself made 
 
 The 500-word rule decides G2 only, and G2 looks at two pages. What can be quoted depends on whether a page has text beyond its title:
 
-- **Stubs: seven pages.** `rbi:nt:12550` (see "Gate G2" below) and six pages that hold only a title and a PDF link, 12 to 21 words each: `rbi:nt:2671`, `rbi:nt:2963`, `rbi:nt:2964`, `rbi:nt:2966`, `rbi:nt:2967` and `rbi:nt:3002`. A stub is listed with its status and link, and is never quoted. Until RBI permits links to its pages, the reference stands in for the link (see `docs/DATA_TERMS.md`).
-- **Quoted: the other 20.** They have text of their own, and some are complete short letters. They were not checked one by one.
+- **Stubs: eight pages.** Two stop where the Direction should start: `rbi:nt:12550` (see "Gate G2" below) and `rbi:nt:12030` (the Housing Finance Company Directions, 2021). After the title they have only the paragraph that issues the Directions "hereinafter specified", and `rbi:nt:12030` a note on how it was updated. The other six hold only a title and a PDF link, 12 to 21 words each: `rbi:nt:2671`, `rbi:nt:2963`, `rbi:nt:2964`, `rbi:nt:2966`, `rbi:nt:2967` and `rbi:nt:3002`. A stub is listed with its status and link, and is never quoted. Until RBI permits links to its pages, the reference stands in for the link (see `docs/DATA_TERMS.md`).
+- **Quoted: the other 19.** They have text of their own, and some are complete short letters. They were not read one by one.
+
+The index finds the first two by a rule, not by name (`opening_only` in `inforce/index/passages.py`): one paragraph after the title, which issues the Directions "hereinafter specified", and nothing else but a heading marked "*". Above the title only reference, date, address and salutation lines may stand. When in doubt, the page is kept. Of the 256 documents, 87 have such a paragraph and only these two have nothing after it. `rbi:nt:12030` was first recorded here as a page to quote; that was wrong.
 
 ## Gate G2
 
@@ -110,7 +112,7 @@ The 500-word rule decides G2 only, and G2 looks at two pages. What can be quoted
 | `rbi:nt:12848` (Digital Lending Directions, 2025) | 6,386 | yes |
 | `rbi:nt:12550` (NBFC Scale Based Regulation Directions, 2023) | 280 | no |
 
-The HTML page for `rbi:nt:12550` holds the title, the update dates and the opening paragraph. The HTML has no chapters; the PDF was not fetched. So every page with text is to be indexed, and `rbi:nt:12550` is to be treated as a stub. The indexing step has to apply this: the fetch report still lists the page under `repealed_html`. **For the owner:** answers cannot quote the text of the 2023 Scale Based Regulation Direction from this corpus.
+The HTML page for `rbi:nt:12550` holds the title, the update dates and the opening paragraph. The HTML has no chapters; the PDF was not fetched. So every page with text is to be indexed, and `rbi:nt:12550` is treated as a stub. The index applies this (see "Index size"): the fetch report still lists the page under `repealed_html`. **For the owner:** answers cannot quote the text of the 2023 Scale Based Regulation Direction from this corpus.
 
 **Why the runs reported H1.** A notification page keeps a year-and-month "Archives" menu inside its main region, and the word count included it. That menu alone is over 500 words, so no page could fail the 500-word test (`rbi:nt:12550` counted 821). The count now leaves the menu out (`main_text` in `inforce/ingest/http.py`). The figures above were recomputed offline with the corrected code from the pages the second run held; no further request was made.
 
@@ -137,6 +139,46 @@ Measured on 2026-12-22 with `inforce parse` and `inforce stats` over the held pa
 - MB is 1,000,000 bytes. The corpus is about 2.7 times the 56 Directions, because it also holds amendments and repealed Directions.
 - 23 paragraphs are over 350 tokens and are split. One chunk ends in a heading: it is the last chunk of the one document that ends that way.
 - Late interaction stays offline (`config/browser.json`), so the size of its index changes no decision.
+
+## Index size
+
+Measured on 2026-12-22 with `inforce index sizes`, offline, on the same corpus. Bytes are gzip -9.
+
+**What is indexed: 4,807 chunks from 254 documents.** The rule above leaves out `rbi:nt:12030` and `rbi:nt:12550`, 2 chunks each. The pages listed with a reason under "Corpus size" are not documents, so they give no chunk.
+
+| File | Text only | With breadcrumb (the web app's variant) |
+|---|---|---|
+| `chunks.json` | 2,131,065 | 2,131,065 |
+| `bm25.bin` | 457,724 | 473,400 |
+| `bm25-vocab.json` | 50,348 | 50,655 |
+| `dense.bin` | 1,460,020 | 1,472,648 |
+| **Index, gzip** | **4,099,157** | **4,127,768** |
+| Index, raw | 12,817,370 | 13,046,245 |
+
+The third variant adds model-written context. It is not measured, because no model has written any. It is for an offline comparison and is never downloaded.
+
+The web app will also download files that are not built yet. Their size is an **estimate**, from gzipping the same records of the snapshot; the range is with and without fields that can be left out:
+
+| Part | Bytes, gzip (**estimate**) |
+|---|---|
+| Stubs | 464,344 to 498,233 |
+| Edges | 310,213 to 405,024 |
+| Paragraph numbers | 146,406 |
+| Reference map | 132,466 |
+| Documents | 9,976 |
+| **Together** | **1,063,405 to 1,192,105** |
+
+| Cap | Limit | Index alone | With the other files (**estimate**) | Left (**estimate**) |
+|---|---|---|---|---|
+| Data files the web app downloads, gzip | 6,000,000 | 4,127,768 | 5,191,173 to 5,319,873 | 680,127 to 808,827 |
+| Everything per visit, WebGPU | 100,000,000 | 80,914,949 | about 82.0 to 82.1 MB | about 18 MB |
+| Everything per visit, WASM | 100,000,000 | 58,449,135 | about 59.5 to 59.6 MB | about 40 MB |
+
+- The per-visit rows take the models, runtime and page JS from the browser spike (`0001-browser-spike.md`).
+- **Not in the estimate:** the thresholds, the manifest and the evaluation file, which are not built yet either.
+- **The figures assume every file is compressed in transit, the `.bin` files too.** A host may not compress `.bin` files. Sent as they are, they would bring the whole to about 6.8 to 6.9 MB (**estimate**), over the cap.
+- **`bm25.bin` stores counts, not scores.** It holds how often each term is in each chunk and how long each chunk is, and the scores are worked out when the file is loaded. With finished scores it was 2,138,023 bytes, and the whole was estimated at 6.9 to 7.0 MB, over the cap. The layout and the formula are in `inforce/index/bm25.py`.
+- **The scores are the same.** On this corpus, the top-10 scores of 20 questions equal those of bm25s, with no difference at all (the test allows one part in a million). 17 of the 20 lists have the same chunks in the same order; the other three differ only among chunks with equal scores. Node, reading the same two files, gives exactly the same top 50. A browser has not been tested yet.
 
 ## Circulars withdrawn by notice 13170
 

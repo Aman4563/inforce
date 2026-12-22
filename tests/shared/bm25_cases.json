@@ -1,0 +1,504 @@
+{
+ "description": "Made-up texts, their two index files, and searches. Read bm25_bin_base64 (bm25.bin) and bm25_vocab (the text of bm25-vocab.json) as inforce/index/bm25.py documents, and search for each query's 'terms': the result must equal 'hits', a list of [text index, score], at most k of them. A score is the shortest decimal that reads back as the same number, and must match exactly. 'terms' is query_terms('query').",
+ "indexes": [
+  {
+   "note": "small",
+   "texts": [
+    "loan loan value directions",
+    "deposit rate directions",
+    "loan value directions",
+    "loan value directions",
+    "of the directions",
+    "loan value directions",
+    "RBI/2026-27/306 directions ticket size size size"
+   ],
+   "bm25_bin_base64": "AgAAAAsAAAAHAAAAFwAAAAAAAAAAAPg/AAAAAAAA6D9u27Zt27YNQAEAAAABAAAAAQAAAAEAAAAHAAAABAAAAAEAAAABAAAAAQAAAAEAAAAEAAAABAADAAMAAwABAAMACQAGBgYBAAEBAQEBAQACAQIBBgYGAAIBAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAQEBAQECAQEBAQEDAQEBAQE=",
+   "bm25_vocab": "{\"vocab\":[\"2026\",\"27\",\"306\",\"deposit\",\"directions\",\"loan\",\"rate\",\"rbi\",\"size\",\"ticket\",\"value\"],\"idf\":[1.6739764,1.6739764,1.6739764,1.6739764,0.06453852,0.5753642,1.6739764,1.6739764,1.6739764,1.6739764,0.5753642]}",
+   "queries": [
+    {
+     "note": "the same term once",
+     "query": "loan",
+     "terms": [
+      "loan"
+     ],
+     "k": 10,
+     "hits": [
+      [
+       0,
+       0.3208464980125427
+      ],
+      [
+       2,
+       0.2519489526748657
+      ],
+      [
+       3,
+       0.2519489526748657
+      ],
+      [
+       5,
+       0.2519489526748657
+      ]
+     ]
+    },
+    {
+     "note": "a repeated query term counts once",
+     "query": "loan Loan LOAN",
+     "terms": [
+      "loan"
+     ],
+     "k": 10,
+     "hits": [
+      [
+       0,
+       0.3208464980125427
+      ],
+      [
+       2,
+       0.2519489526748657
+      ],
+      [
+       3,
+       0.2519489526748657
+      ],
+      [
+       5,
+       0.2519489526748657
+      ]
+     ]
+    },
+    {
+     "note": "an unknown term changes nothing",
+     "query": "loan zebra",
+     "terms": [
+      "loan",
+      "zebra"
+     ],
+     "k": 10,
+     "hits": [
+      [
+       0,
+       0.3208464980125427
+      ],
+      [
+       2,
+       0.2519489526748657
+      ],
+      [
+       3,
+       0.2519489526748657
+      ],
+      [
+       5,
+       0.2519489526748657
+      ]
+     ]
+    },
+    {
+     "note": "only unknown terms: nothing is found",
+     "query": "zebra crossing",
+     "terms": [
+      "crossing",
+      "zebra"
+     ],
+     "k": 10,
+     "hits": []
+    },
+    {
+     "note": "only stopwords: nothing is found",
+     "query": "of the",
+     "terms": [],
+     "k": 10,
+     "hits": []
+    },
+    {
+     "note": "equal scores: the lower index first, and the cut falls inside the tie",
+     "query": "value",
+     "terms": [
+      "value"
+     ],
+     "k": 2,
+     "hits": [
+      [
+       2,
+       0.2519489526748657
+      ],
+      [
+       3,
+       0.2519489526748657
+      ]
+     ]
+    },
+    {
+     "note": "a term in every text still scores",
+     "query": "directions",
+     "terms": [
+      "directions"
+     ],
+     "k": 10,
+     "hits": [
+      [
+       4,
+       0.038464222103357315
+      ],
+      [
+       1,
+       0.028261080384254456
+      ],
+      [
+       2,
+       0.028261080384254456
+      ],
+      [
+       3,
+       0.028261080384254456
+      ],
+      [
+       5,
+       0.028261080384254456
+      ],
+      [
+       0,
+       0.024951696395874023
+      ],
+      [
+       6,
+       0.015737412497401237
+      ]
+     ]
+    },
+    {
+     "note": "two terms, k of 3",
+     "query": "loan directions",
+     "terms": [
+      "directions",
+      "loan"
+     ],
+     "k": 3,
+     "hits": [
+      [
+       0,
+       0.34579819440841675
+      ],
+      [
+       2,
+       0.280210018157959
+      ],
+      [
+       3,
+       0.280210018157959
+      ]
+     ]
+    },
+    {
+     "note": "numbers from a reference",
+     "query": "RBI/2026-27/306",
+     "terms": [
+      "2026",
+      "27",
+      "306",
+      "rbi"
+     ],
+     "k": 10,
+     "hits": [
+      [
+       6,
+       1.6327648162841797
+      ]
+     ]
+    },
+    {
+     "note": "a term three times in one text",
+     "query": "size",
+     "terms": [
+      "size"
+     ],
+     "k": 10,
+     "hits": [
+      [
+       6,
+       0.8231373429298401
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "note": "mixed",
+   "texts": [
+    "loan loan loan deposit deposit rate rate rate rate ticket size size size bank bank card card card card limit",
+    "loan value value value value deposit deposit ticket ticket ticket size notes notes notes notes bank bank limit limit limit",
+    "loan loan loan loan value value value deposit deposit rate size size size size notes notes notes bank bank card",
+    "loan loan value value deposit deposit rate rate ticket ticket size size notes notes bank bank card card limit limit",
+    "value deposit deposit rate rate rate ticket ticket ticket ticket notes bank bank card card card limit limit limit limit",
+    "loan loan loan deposit deposit rate rate rate rate ticket size size size bank bank card card card card limit",
+    "loan value value value value deposit deposit ticket ticket ticket size notes notes notes notes bank bank limit limit limit",
+    "loan loan loan loan value value value deposit deposit rate size size size size notes notes notes bank bank card",
+    "loan loan value value deposit deposit rate rate ticket ticket size size notes notes bank bank card card limit limit",
+    "value deposit deposit rate rate rate ticket ticket ticket ticket notes bank bank card card card limit limit limit limit",
+    "loan loan loan deposit deposit rate rate rate rate ticket size size size bank bank card card card card limit",
+    "loan value value value value deposit deposit ticket ticket ticket size notes notes notes notes bank bank limit limit limit",
+    "loan loan loan loan value value value deposit deposit rate size size size size notes notes notes bank bank card",
+    "loan loan value value deposit deposit rate rate ticket ticket size size notes notes bank bank card card limit limit",
+    "value deposit deposit rate rate rate ticket ticket ticket ticket notes bank bank card card card limit limit limit limit",
+    "loan loan loan deposit deposit rate rate rate rate ticket size size size bank bank card card card card limit",
+    "loan value value value value deposit deposit ticket ticket ticket size notes notes notes notes bank bank limit limit limit",
+    "loan loan loan loan value value value deposit deposit rate size size size size notes notes notes bank bank card",
+    "loan loan value value deposit deposit rate rate ticket ticket size size notes notes bank bank card card limit limit",
+    "value deposit deposit rate rate rate ticket ticket ticket ticket notes bank bank card card card limit limit limit limit",
+    "loan loan loan deposit deposit rate rate rate rate ticket size size size bank bank card card card card limit",
+    "loan value value value value deposit deposit ticket ticket ticket size notes notes notes notes bank bank limit limit limit",
+    "loan loan loan loan value value value deposit deposit rate size size size size notes notes notes bank bank card"
+   ],
+   "bm25_bin_base64": "AgAAAAoAAAAXAAAAwAAAAAAAAAAAAPg/AAAAAAAA6D8AAAAAAAA0QBcAAAASAAAAFwAAABIAAAATAAAAEgAAABIAAAATAAAAEgAAABIAAAAUABQAFAAUABQAFAAUABQAFAAUABQAFAAUABQAFAAUABQAFAAUABQAFAAUABQAAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAgEBAQIBAQECAQEBAgEBAQIAAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQABAgEBAQIBAQECAQEBAgEBAQABAQECAQEBAgEBAQIBAQECAQEBAQEBAgEBAQIBAQECAQEBAgEAAgEBAQIBAQECAQEBAgEBAQIAAQEBAgEBAQIBAQECAQEBAgEBAAECAQEBAgEBAQIBAQECAQEBAQEBAQIBAQECAQEBAgEBAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgICAgICAgICAgICAgICAgIEAQIDBAECAwQBAgMEAQIDBAECAgICAgICAgICAgICAgICAgICAgICAgEDAgQBAwIEAQMCBAEDAgQBAwMBBAIDAQQCAwEEAgMBBAIDAQQEAwIBBAMCAQQDAgEEAwIBBAMEAQIDBAECAwQBAgMEAQIDBAEDAQQCAwEEAgMBBAIDAQQCAwEEAQMCBAEDAgQBAwIEAQMCBAEDBAMCAQQDAgEEAwIBBAMCAQQD",
+   "bm25_vocab": "{\"vocab\":[\"bank\",\"card\",\"deposit\",\"limit\",\"loan\",\"notes\",\"rate\",\"size\",\"ticket\",\"value\"],\"idf\":[0.02105341,0.2602831,0.02105341,0.2602831,0.20763937,0.2602831,0.2602831,0.20763937,0.2602831,0.2602831]}",
+   "queries": [
+    {
+     "note": "the order of the sum shows in the last bit",
+     "query": "loan value deposit rate ticket size notes bank card limit",
+     "terms": [
+      "bank",
+      "card",
+      "deposit",
+      "limit",
+      "loan",
+      "notes",
+      "rate",
+      "size",
+      "ticket",
+      "value"
+     ],
+     "k": 50,
+     "hits": [
+      [
+       3,
+       1.1537625789642334
+      ],
+      [
+       8,
+       1.1537625789642334
+      ],
+      [
+       13,
+       1.1537625789642334
+      ],
+      [
+       18,
+       1.1537625789642334
+      ],
+      [
+       4,
+       0.9579253196716309
+      ],
+      [
+       9,
+       0.9579253196716309
+      ],
+      [
+       14,
+       0.9579253196716309
+      ],
+      [
+       19,
+       0.9579253196716309
+      ],
+      [
+       1,
+       0.9158103466033936
+      ],
+      [
+       6,
+       0.9158103466033936
+      ],
+      [
+       11,
+       0.9158103466033936
+      ],
+      [
+       16,
+       0.9158103466033936
+      ],
+      [
+       21,
+       0.9158103466033936
+      ],
+      [
+       0,
+       0.8877336382865906
+      ],
+      [
+       5,
+       0.8877336382865906
+      ],
+      [
+       10,
+       0.8877336382865906
+      ],
+      [
+       15,
+       0.8877336382865906
+      ],
+      [
+       20,
+       0.8877336382865906
+      ],
+      [
+       2,
+       0.8813525438308716
+      ],
+      [
+       7,
+       0.8813525438308716
+      ],
+      [
+       12,
+       0.8813525438308716
+      ],
+      [
+       17,
+       0.8813525438308716
+      ],
+      [
+       22,
+       0.8813525438308716
+      ]
+     ]
+    },
+    {
+     "note": "three terms",
+     "query": "ticket size limit",
+     "terms": [
+      "limit",
+      "size",
+      "ticket"
+     ],
+     "k": 10,
+     "hits": [
+      [
+       1,
+       0.4300999045372009
+      ],
+      [
+       6,
+       0.4300999045372009
+      ],
+      [
+       11,
+       0.4300999045372009
+      ],
+      [
+       16,
+       0.4300999045372009
+      ],
+      [
+       21,
+       0.4300999045372009
+      ],
+      [
+       3,
+       0.41611748933792114
+      ],
+      [
+       8,
+       0.41611748933792114
+      ],
+      [
+       13,
+       0.41611748933792114
+      ],
+      [
+       18,
+       0.41611748933792114
+      ],
+      [
+       4,
+       0.3785936236381531
+      ]
+     ]
+    },
+    {
+     "note": "one term, every match",
+     "query": "card",
+     "terms": [
+      "card"
+     ],
+     "k": 50,
+     "hits": [
+      [
+       0,
+       0.18929681181907654
+      ],
+      [
+       5,
+       0.18929681181907654
+      ],
+      [
+       10,
+       0.18929681181907654
+      ],
+      [
+       15,
+       0.18929681181907654
+      ],
+      [
+       20,
+       0.18929681181907654
+      ],
+      [
+       4,
+       0.17352207005023956
+      ],
+      [
+       9,
+       0.17352207005023956
+      ],
+      [
+       14,
+       0.17352207005023956
+      ],
+      [
+       19,
+       0.17352207005023956
+      ],
+      [
+       3,
+       0.1487332135438919
+      ],
+      [
+       8,
+       0.1487332135438919
+      ],
+      [
+       13,
+       0.1487332135438919
+      ],
+      [
+       18,
+       0.1487332135438919
+      ],
+      [
+       2,
+       0.10411324352025986
+      ],
+      [
+       7,
+       0.10411324352025986
+      ],
+      [
+       12,
+       0.10411324352025986
+      ],
+      [
+       17,
+       0.10411324352025986
+      ],
+      [
+       22,
+       0.10411324352025986
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

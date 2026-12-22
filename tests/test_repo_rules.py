@@ -34,7 +34,8 @@ def test_sources_defaults():
 
 
 def test_gitignore_covers_private_paths():
-    for p in ["data/raw/x.html", "data/cache/x", "web/spike/data/x", ".vercel/project.json"]:
+    for p in ["data/raw/x.html", "data/cache/x", "data/snapshot/rbi/docs.jsonl",
+              "data/snapshot/rbi/llm_context.jsonl", "web/spike/data/x", ".vercel/project.json"]:
         r = git("check-ignore", "-q", p, check=False)
         assert r.returncode == 0, f"{p} is not ignored"
 
@@ -69,7 +70,7 @@ def test_banned_hits_whole_words():
 
 def test_no_forbidden_files_tracked():
     for f in _tracked():
-        assert not f.startswith(("data/raw/", "data/cache/", "docs/plans/")), f
+        assert not f.startswith(("data/raw/", "data/cache/", "data/snapshot/", "docs/plans/")), f
         assert not f.endswith(".pdf"), f
         assert not (f.startswith("data/") and "sebi" in f.lower()), f
         name = f.lower().rsplit("/", 1)[-1]
