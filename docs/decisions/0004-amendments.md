@@ -12,6 +12,11 @@ the Direction that names the amendment. One link is one sign, whatever its text 
 compared with the rows of RBI's lists as well as with the pages we hold. Before this, the check
 read the same first link that had made the edge, so an edge to the wrong page passed it.
 
+RBI's withdrawn lists have many rows with one title, each with a number of its own. If the text gives
+a title and a number, the title is compared with that of the number's document. If they agree, the
+number makes the link and the title confirms it. If they do not, nothing is linked: the second
+notification of 8663 names the Non-Deposit Accepting companies and the number of the others.
+
 **What the mark does not prove.** The check finds the signs with the same code that finds them for
 the link. So "verified" means that the quote is on the page, that two separate facts on RBI's
 pages name this document, and that none names another. It does not mean that a second program, or
@@ -40,7 +45,8 @@ proviso") makes it a change in part, and so does a later line of the page that l
 past plain headings up to the next number. A sentence that names a paragraph and cannot be read
 is logged, and every hit of the document says "amended by ... from ...; paragraphs not
 identified", or names the paragraph if its text is not held, and reads as upcoming until that
-date. If the change is to an annex that is not on RBI's page, the note names the annex.
+date. New text that RBI prints without quotation marks may be taken for such a sentence, so this can
+warn too often. If the change is to an annex that is not on RBI's page, the note names the annex.
 
 **From when.** If the page does not say, its own date is used, and that is logged. If it also gives a
 later date near "applicable", "effect" or "force", or says "whichever is earlier", the change is not
@@ -56,5 +62,6 @@ date, nothing says whether the old paragraph came back, so the paragraph's statu
 amendments are in the held text, and those of the later ones are not. One could not be tried:
 13379 adds to Annex I of 12961, which is not on RBI's page.
 
-What this does not do: an amendment that RBI has published and we do not hold, or whose wording
-is not recognised as an amendment at all, is not found.
+What this does not do: an amendment is not found if we do not hold its page and RBI's list of
+amendments does not have it under the title of a Direction we hold, or if its page is held and its
+wording is not recognised as an amendment at all.

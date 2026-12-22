@@ -30,6 +30,9 @@ reason, when
   Directions, RBI's list of Master Directions and its lists of withdrawn circulars;
 - nothing names a document we hold or have on a list of RBI's. A linked page that is not held
   counts if the link's title is the amendment's own;
+  RBI's withdrawn lists have many rows of one title, each with a number of its own. So a title
+  written next to a number is compared with the document of that number, and if they agree the
+  edge is one of the number, which the title confirms;
 - only one sign names it. Nothing else would confirm the edge, and the rule that made an edge
   may not vouch for it. The verifier (inforce.graph.verify) asks for a second sign of its own.
 """

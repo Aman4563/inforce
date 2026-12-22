@@ -3,8 +3,8 @@ they amend, from a snapshot built by ``inforce parse``.
 
 Paragraphs are kept whole or left out, and their text is unchanged. Of an amendment, those that
 say what it amends, from when and how are kept, and any that opens or closes quoted new text.
-Of a Direction, the title, the numbered paragraphs in question (without what stands under them)
-and the endnotes that name one of the amendments.
+Of a Direction, the title, the numbered paragraphs in question (without what stands under them,
+but for paragraph 7 of 12942) and the endnotes that name one of the amendments.
 
     uv run python scripts/export_amendment_fixture.py
 """
@@ -48,7 +48,7 @@ ITEMS = {"rbi:md:12942": range(46, 59),  # what stands under paragraph 7, with i
 LEFT_OUT = {
     "rbi:nt:421": (6, 7, 11), "rbi:nt:13294": (10,), "rbi:nt:13388": (5, 7),
     "rbi:nt:13428": (5, 8, 14), "rbi:nt:13431": (5,), "rbi:nt:13435": (5,),
-    "rbi:nt:13494": (4,), "rbi:nt:13501": (4, 5, 12, 46), "rbi:nt:13575": (5,),
+    "rbi:nt:13494": (4,), "rbi:nt:13501": (5, 12, 24, 33, 46), "rbi:nt:13575": (5,),
     "rbi:nt:13673": (4,),
 }
 
