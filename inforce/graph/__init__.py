@@ -235,7 +235,9 @@ def amendment_report(amendments: list[dict], docs, edges: list[Edge],
     pairs |= {(u["doc_id"], u["para_id"].rsplit("/", 1)[0]) for u in unresolved
               if u["kind"] == "amends_note"}
     known |= {node for node, _, _, _ in absent or ()}
-    elsewhere, others = _said_elsewhere(docs, listed, known, pairs)
+    held = {d.doc_id for d in docs}
+    noted = {u["doc_id"] for u in unresolved if u["kind"] == "amends_note"} - held
+    elsewhere, others = _said_elsewhere(docs, listed, known | noted, pairs)
     return {
         "found": len(amendments),
         "linked": [a["doc_id"] for a in linked],
