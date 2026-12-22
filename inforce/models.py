@@ -339,8 +339,9 @@ class Evidence:
     """Where an edge is stated: a verbatim quote from a held document, or from a list.
 
     For list evidence ``doc_id`` is the ``rbi:list:*`` id and the quote is
-    ``"<heading> | <row title>"``, with ``" | <footnote>"`` after an "@" row; the
-    Master Directions listing has no heading, so its quote is the row title alone. Such a
+    ``"<heading> | <row title>"``, with ``" | <footnote>"`` after an "@" row the notice
+    withdrew (inforce.graph.withdrawal); the Master Directions listing has no heading, so
+    its quote is the row title alone. Such a
     quote joins separate pieces of the list page and is never shown as one RBI quote: the
     UI shows the heading and the row apart.
     """

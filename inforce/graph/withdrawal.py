@@ -13,12 +13,13 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from inforce.ingest.rbi_pages import parse_date
+from inforce.ingest.rbi_pages import DATE, parse_date
 
 WITHDRAWAL_NOTICE = "rbi:nt:13170"
 WITHDRAWAL_DATE = date(2025, 11, 28)  # the notice's date, and the last row date it covers
 DEFERRAL_DATE = date(2026, 1, 1)  # the "@" footnote's date on the list as fetched
 DOR_LIST = "rbi:list:wd_dor"
+DEFERRED_MARK = "@"  # the mark that ends a deferred row's title (inforce.ingest.rbi_listings)
 
 # Paragraph 3 of the notice: "... 9445 circulars listed in the Annex, which are either ...,
 # are withdrawn by the Reserve Bank with immediate effect and are hereby repealed." The
@@ -29,10 +30,21 @@ NOTICE_SENTENCE = re.compile(
 )
 
 
+# The date a footnote sets, not any date it mentions ("circulars issued up to <date> shall
+# be repealed with effect from <date>" sets the second).
+_WITH_EFFECT_FROM = re.compile(
+    rf"\b(?:with\s+effect\s+from|w\.e\.f\.?)\s+({DATE})", re.IGNORECASE
+)
+
+
 def footnote_date(footnote: str) -> date | None:
-    """The date a footnote gives ("... with effect from January 01, 2026"), or None."""
+    """The date a footnote says its rows go ("... with effect from January 01, 2026"), or
+    None if it gives no "with effect from" date."""
+    m = _WITH_EFFECT_FROM.search(footnote)
+    if m is None:
+        return None
     try:
-        return parse_date(footnote)
+        return parse_date(m.group(1))
     except ValueError:
         return None
 

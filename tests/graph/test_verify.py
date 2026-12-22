@@ -3,12 +3,22 @@ from __future__ import annotations
 import dataclasses
 from datetime import date
 
-from graph_fixtures import ALL, LISTED_ON, build, by, numbered
+from graph_fixtures import (
+    ALL,
+    LISTED_ON,
+    build,
+    by,
+    dor_list,
+    dor_row,
+    numbered,
+    parse,
+)
 
 from inforce.graph.edges import make_edge
+from inforce.graph.extract import extract_explicit
 from inforce.graph.verify import Verifier, split_list_quote, verify
 from inforce.models import Evidence
-from inforce.store import read_snapshot, write_graph, write_snapshot
+from inforce.store import Snapshot, read_snapshot, write_graph, write_snapshot
 
 DOR = "Circulars Withdrawn by the Department of Regulation"
 
@@ -201,10 +211,11 @@ def test_listing_supersedes_src_must_be_the_newer_page():
     snap, _ = build("md12799", "md12951")
     md = next(x for x in snap.lists if x.list_id == "rbi:list:md")
     i = next(i for i, t in enumerate(md.row_titles) if "superseded by" in t)
+    newer = snap.doc("rbi:md:12799")
     base = make_edge(
-        "SUPERSEDES", "rbi:md:12799", md.stub_ids[i], effective=None, observed=LISTED_ON,
-        provenance="explicit", evidence=Evidence("rbi:list:md", md.row_titles[i]),
-        extractor="test",
+        "SUPERSEDES", "rbi:md:12799", md.stub_ids[i], effective=newer.effective or newer.issued,
+        observed=LISTED_ON, provenance="explicit",
+        evidence=Evidence("rbi:list:md", md.row_titles[i]), extractor="test",
     )
     v = Verifier(snap)
     assert v.verify(base).ok, v.verify(base).reasons
@@ -238,3 +249,65 @@ def test_notice_edge_needs_a_dated_dor_row():
     # on the DoR list, but dated after the notice (February 13, 2026)
     later = dataclasses.replace(dl, dst="rbi:nt:13297", effective=None)
     assert any("rbi:list:wd_dor" in r for r in v.verify(later).reasons)
+
+
+# ------------------------------------------------------------------ effective follows the evidence
+
+
+def test_notice_sentence_edge_is_dated_the_notice():
+    snap, edges = build("n13170")
+    (dl,) = by(edges, dst="rbi:nt:12848")
+    v = Verifier(snap)
+    for effective in (date(2030, 1, 1), None):  # another date, or none
+        result = v.verify(dataclasses.replace(dl, effective=effective))
+        assert any("effective" in r for r in result.reasons), effective
+
+
+def test_deferred_row_cannot_cite_the_notice_sentence():
+    # an "@" row backed by the notice's sentence instead of the footnote, dated the notice
+    snap, edges = build("n13170")
+    (dl,) = by(edges, dst="rbi:nt:12848")
+    (at,) = by(edges, dst="rbi:nt:12407")
+    moved = dataclasses.replace(at, evidence=dl.evidence, effective=date(2025, 11, 28))
+    result = Verifier(snap).verify(moved)
+    assert any("footnote" in r for r in result.reasons), result.reasons
+
+
+def test_list_edge_without_a_footnote_is_undated():
+    # the list's own edge, given a date the list does not state
+    snap, edges = build("n13170")
+    (row1,) = by(edges, dst="rbi:nt:13297")
+    result = Verifier(snap).verify(dataclasses.replace(row1, effective=date(2026, 3, 1)))
+    assert any("effective" in r for r in result.reasons), result.reasons
+
+
+def test_footnote_is_evidence_only_for_the_notice():
+    # an "@" row after the notice is the list's own edge; quoting the footnote and
+    # taking its date would date a withdrawal the list does not date
+    note = "@-circulars shall be repealed with effect from March 02, 2026"
+    row = dor_row(999030, date(2026, 2, 1), "A circular", deferred=True)
+    snap = Snapshot(docs=[parse("n13170")], lists=[dor_list([row], [note])])
+    (e,) = extract_explicit(snap, [row])
+    assert e.verified and e.effective is None
+    dated = dataclasses.replace(e, effective=date(2026, 3, 2),
+                                evidence=Evidence(e.evidence.doc_id,
+                                                  f"{e.evidence.quote} | {note}"))
+    result = Verifier(snap).verify(dated)
+    assert any("footnote" in r for r in result.reasons), result.reasons
+
+
+def test_listing_supersedes_takes_the_newer_page_date():
+    snap, _ = build("md12799", "md12951")
+    md = next(x for x in snap.lists if x.list_id == "rbi:list:md")
+    i = next(i for i, t in enumerate(md.row_titles) if "superseded by" in t)
+    newer = snap.doc("rbi:md:12799")
+    base = make_edge(
+        "SUPERSEDES", "rbi:md:12799", md.stub_ids[i], effective=newer.effective or newer.issued,
+        observed=LISTED_ON, provenance="explicit",
+        evidence=Evidence("rbi:list:md", md.row_titles[i]), extractor="test",
+    )
+    v = Verifier(snap)
+    assert v.verify(base).ok, v.verify(base).reasons
+    for effective in (None, date(2026, 3, 1)):
+        result = v.verify(dataclasses.replace(base, effective=effective))
+        assert any("effective" in r for r in result.reasons), effective

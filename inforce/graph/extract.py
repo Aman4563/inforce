@@ -13,7 +13,9 @@ text's version date for a document, and the listing page's ``first_seen`` for a 
 
 What cannot be resolved is reported in ``Extraction.unresolved``, never guessed: a clause
 whose target paragraph or row is not found, a supersede or repeal sentence that names no
-document, and a deferred row whose footnote has no date.
+document (and a passive "have been superseded by these Directions", whose documents follow
+in a table), and a deferred row the notice withdrew whose footnote has no date (that row
+falls back to the list's own edge, date unknown).
 
 ``repeal_clauses(snap)`` finds the "existing Directions ... relating to <subject> ... stand
 repealed" clauses that name no document. They are kept for owner review and never become
@@ -84,6 +86,11 @@ _ABBREV = frozenset(
         "pvt", "para", "paras", "sec", "cl", "art", "ch", "fig", "vol", "rev", "st",
     }
 )
+# A document part's label ends a sentence like any word: "listed in Annex I. The ..." (once
+# each in md12937, md12938, md12942, md12951 and md12955), "Schedule B.", "Appendix II.".
+# Read as an initial, "I." joined the next sentence.
+_PART = frozenset({"annex", "annexure", "appendix", "schedule", "part", "chapter"})
+_PART_LABEL = re.compile(r"^(?:[A-Z]|[IVXLC]{1,6})$")
 # A paragraph's own number or label: "112.", "1.2", "27A.", "(a).", "iv.", "A."
 _MARKER = re.compile(
     r"^\(?(?:\d{1,3}[A-Z]?(?:\.\d{1,3}[A-Z]?)*|[ivxlc]{1,6}|[A-Za-z])\)?\.?$"
@@ -93,7 +100,8 @@ _MARKER = re.compile(
 def sentences(text: str) -> list[tuple[int, int]]:
     """``[start, end)`` of each sentence. A sentence ends at ``.``, ``?`` or ``!`` before a
     space and a capital or a quote, outside brackets, unless the dot ends an abbreviation,
-    one letter, a ref segment (``FIDD.CO. Plan``) or a leading paragraph number (``112.``)."""
+    an initial (one letter, but not a part label as in ``Annex I.``), a ref segment
+    (``FIDD.CO. Plan``) or a leading paragraph number (``112.``)."""
     out: list[tuple[int, int]] = []
     start = depth = 0
     n = len(text)
@@ -111,8 +119,10 @@ def sentences(text: str) -> list[tuple[int, int]]:
                 while j > 0 and (text[j - 1].isalnum() or text[j - 1] == "."):
                     j -= 1
                 word = text[j:i]
-                if word.lower() in _ABBREV or (len(word) == 1 and word.isalpha()):
+                if word.lower() in _ABBREV:
                     continue
+                if len(word) == 1 and word.isalpha() and not _part_label(text, j, word):
+                    continue  # an initial ("Shri A. Kumar")
                 if "." in word or (j > 0 and text[j - 1] in "./"):
                     continue  # a ref segment or an initial run ("A.P.")
                 if _MARKER.match(text[start : i + 1].strip()):
@@ -122,6 +132,14 @@ def sentences(text: str) -> list[tuple[int, int]]:
     if start < n and text[start:].strip():
         out.append((start, n))
     return [(a + (len(text[a:b]) - len(text[a:b].lstrip())), b) for a, b in out]
+
+
+def _part_label(text: str, j: int, word: str) -> bool:
+    """True if ``word``, at ``text[j:]``, labels a document part: "Annex I", "Part-C"."""
+    if not _PART_LABEL.match(word) or j == 0 or text[j - 1] not in " -\u2013":
+        return False
+    before = text[: j - 1].rstrip().rsplit(None, 1)
+    return bool(before) and before[-1].lower() in _PART
 
 
 def _sentence_at(text: str, pos: int) -> tuple[int, int]:
@@ -196,6 +214,21 @@ _CLAUSE_START = re.compile(
 )
 _SUPERSEDE = re.compile(
     r"\b(?:(?:shall|hereby|will|do|does)\s+)?supersedes?\b(?!\s+by\b)", re.IGNORECASE
+)
+# The passive form with this document as the superseder: "Following guidelines and circulars
+# ... have been superseded by these Directions:" (md12616 section 9). The documents are in
+# the table that follows, so the sentence is reported, never made an edge.
+_SUPERSEDED_BY_THIS = re.compile(
+    r"\b(?:is|are|was|were|has|have|had|stands?)\s+(?:been\s+)?(?:hereby\s+)?superseded\s+by"
+    r"\s+(?:these|this|the\s+present)\b",
+    re.IGNORECASE,
+)
+# "RBI may supersede the Board" (md13586) is a power over a body, not a document: a modal
+# supersede whose object names no document is not reported.
+_MAY = re.compile(r"\bmay\s+$", re.IGNORECASE)
+_DOCUMENT_WORD = re.compile(
+    r"\b(?:circulars?|directions?|instructions?|guidelines?|notifications?|regulations?)\b",
+    re.IGNORECASE,
 )
 _STAND_REPEALED = re.compile(r"\bstands?\s+repealed\b", re.IGNORECASE)
 _EXISTING = re.compile(r"\bexisting\b", re.IGNORECASE)
@@ -350,10 +383,13 @@ class _DocPass:
             for a, b in sentences(p.text):
                 m = _SUPERSEDE.search(p.text, a, b)
                 if m is None:
+                    if _SUPERSEDED_BY_THIS.search(p.text, a, b):
+                        self.unresolved("supersedes", p, p.text[a:b])
                     continue
                 quote = p.text[a:b]
                 named = list(self.names(p, m.end(), b))
-                if not named:
+                modal = _MAY.search(p.text, a, m.start()) is not None
+                if not named and not (modal and not _DOCUMENT_WORD.search(p.text, m.end(), b)):
                     self.unresolved("supersedes", p, quote)  # "the regulations cited in para 1"
                 for node in named:
                     self.edge("SUPERSEDES", self.doc.doc_id, node, quote, "supersedes_clause",
@@ -547,31 +583,33 @@ def _withdrawn(lst: ListSnapshot, rows: list[ListingRow], ids: list[str], nodes:
     A row the notice withdrew is the notice's edge: dated the notice's date, quoting the
     notice; an "@" row instead takes the date of the list's "@" footnote and quotes the row
     with the footnote. If that footnote is missing or has no date, the row is reported and
-    gets no edge. Any other row, "@" or not, is the list's own edge, date unknown, quoting
-    the heading and the row.
+    falls back to the list's own edge: still withdrawn, on a date unknown. Any other row, "@"
+    or not, is the list's own edge, date unknown, quoting the heading and the row. Only rows
+    that get the notice's edge count in ``notice``.
     """
     if lst.first_seen is None:
         raise ValueError(f"{lst.list_id}: first_seen is unknown, so edges have no observed")
     notice_quote = str(notice["quote"])
     for row, title, nid in zip(rows, lst.row_titles, ids, strict=True):
         row_quote = f"{lst.heading}{SEP}{title}"
+        src, extractor = lst.list_id, "withdrawn_list"
+        effective, ev = None, Evidence(lst.list_id, row_quote)
         if under_notice(lst.list_id, row.date):
-            notice["rows"] += 1  # type: ignore[operator]
-            notice["nodes"].add(nid)  # type: ignore[union-attr]
-            src, extractor = WITHDRAWAL_NOTICE, "withdrawn_notice"
             if row.deferred:
                 foot = _footnote_for(title, lst.footnotes)
                 day = footnote_date(foot) if foot else None
                 if foot is None or day is None:
                     out.unresolved.append({"kind": "withdrawn_footnote", "doc_id": lst.list_id,
                                            "para_id": nid, "text": title})
-                    continue
-                effective, ev = day, Evidence(lst.list_id, f"{row_quote}{SEP}{foot}")
+                else:
+                    src, extractor = WITHDRAWAL_NOTICE, "withdrawn_notice"
+                    effective, ev = day, Evidence(lst.list_id, f"{row_quote}{SEP}{foot}")
             else:
+                src, extractor = WITHDRAWAL_NOTICE, "withdrawn_notice"
                 effective, ev = WITHDRAWAL_DATE, Evidence(WITHDRAWAL_NOTICE, notice_quote)
-        else:
-            src, extractor = lst.list_id, "withdrawn_list"
-            effective, ev = None, Evidence(lst.list_id, row_quote)
+            if src == WITHDRAWAL_NOTICE:
+                notice["rows"] += 1  # type: ignore[operator]
+                notice["nodes"].add(nid)  # type: ignore[union-attr]
         out.add(
             make_edge(
                 "WITHDRAWN_BY", src, nid, effective=effective, observed=lst.first_seen,

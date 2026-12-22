@@ -577,16 +577,24 @@ def test_deferred_row_takes_the_footnote_date():
     assert e.src == WITHDRAWAL_NOTICE and e.effective == date(2026, 2, 2) and e.verified
 
 
-def test_deferred_row_without_a_dated_footnote_is_reported():
+def test_deferred_row_without_a_dated_footnote_falls_back_to_the_list():
+    # The row is still withdrawn: dropping its edge would leave the circular reading as in
+    # force. Without a dated footnote the notice's date for it is unknown, so it becomes the
+    # list's own edge, date unknown, and is reported.
     for notes in ([], ["@-circulars shall be repealed later"]):
         row = dor_row(999012, date(2025, 3, 1), "A circular", deferred=True)
         snap = Snapshot(docs=[parse("n13170")], lists=[dor_list([row], notes)])
         result = extract(snap, [row])
-        assert result.edges == [], notes  # never quoted without its footnote
+        (e,) = result.edges
+        assert e.src == "rbi:list:wd_dor" and e.effective is None and e.verified, notes
+        assert e.evidence.quote == (
+            "Circulars Withdrawn by the Department of Regulation | A circular@"
+        )
         assert result.unresolved == [{
             "kind": "withdrawn_footnote", "doc_id": "rbi:list:wd_dor",
             "para_id": "rbi:nt:999012", "text": "A circular@",
         }], notes
+        assert result.notice["rows"] == 0 and result.notice["nodes"] == 0  # not the notice's
 
 
 def test_dedup_conflicts_are_counted():
@@ -604,3 +612,57 @@ def test_dedup_conflicts_are_counted():
     # the "@" row made the stub: the plain DoR row and the RRA row differ in "@" (2), the RRA
     # row in its list (1); the two DoR rows give one notice edge with two dates (1)
     assert result.conflicts == {"effective": 1, "deferred": 2, "source": 1}
+
+
+def test_annex_label_ends_the_sentence():
+    # "Annex I." before a capital ends a sentence (md12937, md12938, md12942, md12951 and
+    # md12955 each have one); read as an initial, it joined the next sentence, whose ref
+    # became a false SUPERSEDES dst.
+    then = " The circular DOR.ABC.REC.7/01.01.001/2021-22 shall continue to apply."
+    for label in ("Annex I", "Annex A", "Schedule B", "Appendix II", "Annexure IV", "Part C",
+                  "Chapter X"):
+        text = f"These Directions shall supersede the instructions listed in {label}." + then
+        assert len(sentences(text)) == 2, label
+        doc, _ = _with_paragraph(parse("md12951"), text)
+        _, edges = build(lists=False, docs=[doc])
+        assert by(edges, type="SUPERSEDES") == [], label
+    # an initial elsewhere still does not end a sentence
+    assert len(sentences("Issued by Shri A. Kumar, General Manager.")) == 1
+
+
+def test_passive_supersede_by_this_document_is_reported():
+    # md12616 para 9: "Following guidelines and circulars issued in connection with BBPS have
+    # been superseded by these Directions:" and a table. This document is the superseder, but
+    # the sentence names nothing; it is reported, not turned into an edge.
+    md = parse("md12616")
+    result = extract(Snapshot(docs=[md]), [])
+    assert by(result.edges, type="SUPERSEDES") == []
+    texts = [u["text"] for u in result.unresolved if u["kind"] == "supersedes"]
+    assert ("Following guidelines and circulars issued in connection with BBPS have been "
+            "superseded by these Directions:") in texts
+
+
+def test_modal_supersede_of_no_document_is_not_reported():
+    # md13586: "(v) RBI may supersede the Board under the RBI Act and appoint an
+    # Administrator." A board is not a document: nothing to report.
+    doc, _ = _with_paragraph(
+        parse("md12951"),
+        "(v) RBI may supersede the Board under the RBI Act and appoint an Administrator.",
+    )
+    result = extract(Snapshot(docs=[doc]), [])
+    assert [u for u in result.unresolved if u["kind"] == "supersedes"] == []
+    # a modal supersede of instructions is still reported
+    doc2, _ = _with_paragraph(parse("md12951"), "RBI may supersede these instructions later.")
+    result2 = extract(Snapshot(docs=[doc2]), [])
+    assert [u["text"] for u in result2.unresolved if u["kind"] == "supersedes"] == [
+        "RBI may supersede these instructions later."
+    ]
+
+
+def test_footnote_date_reads_with_effect_from():
+    from inforce.graph.withdrawal import footnote_date
+
+    two = "@-circulars issued up to March 31, 2025 shall be repealed with effect from January 01, 2026"
+    assert footnote_date(two) == date(2026, 1, 1)  # not the first date
+    assert footnote_date(DEFERRAL_NOTE) == DEFERRAL_DATE
+    assert footnote_date("@-circulars issued up to March 31, 2025") is None

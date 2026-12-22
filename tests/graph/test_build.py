@@ -168,6 +168,27 @@ def test_carried_edge_with_a_lost_end_is_reported():
     assert f["carried"] is True
 
 
+def test_reviewed_edge_whose_date_the_evidence_changed_fails():
+    # A reviewed listing SUPERSEDES edge made while the newer page was not held is undated;
+    # once the page is held its date is known. The review is kept, never rewritten, so the
+    # edge fails, marked carried, until it is reviewed again.
+    parsed = fixture_lists()
+    first = build_graph(Snapshot(docs=[], lists=parsed), rows_of(parsed), previous=[])
+    (sup,) = [e for e in first.edges if e.type == "SUPERSEDES" and e.src == "rbi:md:12799"]
+    assert sup.effective is None and sup.verified
+    confirmed = dataclasses.replace(sup, review="confirmed")
+    parsed2 = fixture_lists()
+    again = build_graph(Snapshot(docs=[parse("md12799")], lists=parsed2), rows_of(parsed2),
+                        previous=[confirmed])
+    (kept,) = [e for e in again.edges if e.edge_id == sup.edge_id]
+    assert (kept.review, kept.effective, kept.verified) == ("confirmed", None, False)
+    (f,) = [f for f in again.failed if f["edge_id"] == sup.edge_id]
+    assert f["carried"] is True
+    assert f["reasons"] == [
+        "effective None is not 2025-04-01, the date of the page the row is superseded by"
+    ]
+
+
 def test_build_is_deterministic(tmp_path):
     a = workspace(tmp_path / "a")
     b = workspace(tmp_path / "b")

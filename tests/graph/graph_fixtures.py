@@ -31,7 +31,8 @@ TARGETS = {
     "n13170": PageTarget("rbi:nt:13170", NT_URL.format(id=13170), "pinned", []),
 }
 # Pages for single tests, not part of ALL: md12616's para 4 supersedes "the regulations cited
-# in para 1" without naming them.
+# in para 1" without naming them, and its section 9 says circulars "have been superseded by
+# these Directions" without naming them in the sentence.
 EXTRA = {
     "md12616": PageTarget("rbi:md:12616", MD_URL.format(id=12616), "md_current", []),
 }

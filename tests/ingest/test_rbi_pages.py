@@ -693,7 +693,7 @@ def assert_in_source(result, html: str) -> None:
 # md12958 (not a golden) holds the long paragraph the chunker tests split
 MD12958 = PageTarget("rbi:md:12958", MD_URL.format(id=12958), "md_current", ["nbfc"])
 # the graph fixtures: the mass-withdrawal notice, the SBR repeal clause, and md12616's
-# supersede sentence that names no document
+# supersede sentences that name no document
 N13170 = PageTarget("rbi:nt:13170", NT_URL.format(id=13170), "pinned", [])
 MD12965 = PageTarget("rbi:md:12965", MD_URL.format(id=12965), "md_current", ["nbfc"])
 MD12616 = PageTarget("rbi:md:12616", MD_URL.format(id=12616), "md_current", [])
