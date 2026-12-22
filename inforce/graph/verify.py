@@ -363,8 +363,7 @@ class Verifier:
         rl = self._listed_items(p.doc_id).get(p.para_id)
         if rl is not None:
             sentence = rl.sentence
-            scope = rl.scope(p) or bundle_scope(p.text, self.docs.get(dst),
-                                                self.stubs.get(dst))
+            scope = rl.scope(p) or bundle_scope(p.text, self.docs.get(dst))
         else:
             sentence = " ".join(p.text[a:b] for a, b in sentences(p.text)
                                 if a < span[1] and span[0] < b)

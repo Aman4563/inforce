@@ -9,6 +9,10 @@ document, an existing stub or one of its aliases, or a new stub:
 - a ref that resolves to nothing becomes a ``ref`` stub ``rbi:ref:<canonical_ref>``. If the
   ref sits inside a link to a page we do not hold, that page is an alias of the ref stub,
   not a second node (PSL 2020 is one node, ``rbi:md:11959`` its alias);
+- RBI spells one ref several ways ("DNBS.PD/CC.No.130/..." on its list, "DNBS (PD) CC No 130"
+  or a bare "CC.No.130" in a page). A ref no node has exactly goes to the one node with the
+  same serial, file code and year whose department code is the same letters, or ends with
+  them (or the other way round). If two nodes fit, it goes to neither;
 - a linked page with no ref becomes a ``link`` stub, titled from the link text.
 
 The first stub made for an id wins; a later list row with the same id is merged into it
@@ -20,6 +24,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import re
 from collections.abc import Iterable
 from datetime import date
 
@@ -53,6 +58,19 @@ def doc_ref_keys(doc: Doc) -> list[str]:
     return [key for line in doc.refs for key in ref_keys(line)]
 
 
+_SPELLING = re.compile(r"(.*?)([A-Z]?\d+)\.?/([\d.]+(?:\([A-Z]\)|\.[A-Z])?)/(\d{4}-\d{2})")
+
+
+def spelling(key: str) -> tuple[tuple[str, str, str], str] | None:
+    """A canonical department ref as ``((serial, file code, year), code letters)``, so that
+    spellings that differ in punctuation, or in "No.", compare equal; None for other refs."""
+    m = _SPELLING.fullmatch(key)
+    if m is None:
+        return None
+    code = re.sub(r"[^A-Z0-9]", "", re.sub(r"NO[.:]?$", "", m.group(1)))
+    return ((m.group(2), m.group(3), m.group(4)), code) if code else None
+
+
 class Nodes:
     """Held documents and stubs, with the alias and ref indexes used to resolve names."""
 
@@ -61,16 +79,32 @@ class Nodes:
         self.stubs: dict[str, Stub] = {}
         self.alias: dict[str, str] = {}
         self.by_ref: dict[str, str] = {}
+        self._spelled: dict[tuple[str, str, str], set[tuple[str, str]]] = {}
         self.merged_rows = 0
         # merged rows that disagree with the stub's first row (which wins)
         self.conflicts = {"deferred": 0, "source": 0}
         for d in sorted(self.docs.values(), key=lambda d: d.doc_id):
             for key in doc_ref_keys(d):
-                self.by_ref.setdefault(key, d.doc_id)
+                self._index(key, d.doc_id)
         for s in stubs:
             self._add(s)
 
+    def _index(self, key: str, node: str) -> None:
+        self.by_ref.setdefault(key, node)
+        sp = spelling(key)
+        if sp is not None:
+            self._spelled.setdefault(sp[0], set()).add((sp[1], node))
+
     # ---- lookups
+
+    def _other_spelling(self, key: str) -> str | None:
+        """The one node that has ``key`` in another spelling (see the module docstring)."""
+        sp = spelling(key)
+        if sp is None:
+            return None
+        found = {node for code, node in self._spelled.get(sp[0], ())
+                 if code.endswith(sp[1]) or sp[1].endswith(code)}
+        return found.pop() if len(found) == 1 else None
 
     def resolve(self, node_id: str) -> str | None:
         """The node an id names: a held document, a stub, or the stub it is an alias of."""
@@ -105,7 +139,7 @@ class Nodes:
         self.stubs[stub.doc_id] = stub
         if stub.ref:
             for key in ref_keys(stub.ref):
-                self.by_ref.setdefault(key, stub.doc_id)
+                self._index(key, stub.doc_id)
         for a in stub.aliases:
             self.alias.setdefault(a, stub.doc_id)
 
@@ -177,6 +211,15 @@ class Nodes:
             if hit is not None:
                 for key in keys:
                     self.by_ref.setdefault(key, hit)
+                return hit
+        for key in keys:
+            hit = self._other_spelling(key)
+            if hit is not None:
+                self.by_ref[key] = hit
+                alias, stub = f"rbi:ref:{key}", self.stubs.get(hit)
+                if stub is not None:
+                    self.alias.setdefault(alias, hit)
+                    self.stubs[hit] = dataclasses.replace(stub, aliases=[*stub.aliases, alias])
                 return hit
         sid = f"rbi:ref:{keys[0]}"
         aliases = ([link] if link else []) + [f"rbi:ref:{k}" for k in keys[1:]]

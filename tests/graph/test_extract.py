@@ -4,6 +4,7 @@ import dataclasses
 import hashlib
 from datetime import date
 
+import pytest
 from graph_fixtures import (
     ALL,
     DEFERRAL_NOTE,
@@ -23,11 +24,11 @@ from inforce.graph.clauses import repeal_clauses, sentences
 from inforce.graph.edges import edge_id
 from inforce.graph.extract import extract, extract_explicit
 from inforce.graph.repeal_lists import repeal_lists
-from inforce.graph.stubs import wd_stub_id
+from inforce.graph.stubs import Nodes, wd_stub_id
 from inforce.graph.verify import verify
 from inforce.graph.withdrawal import DEFERRAL_DATE, WITHDRAWAL_DATE, WITHDRAWAL_NOTICE
 from inforce.ingest.rbi_listings import ListingRow
-from inforce.models import ListSnapshot, Paragraph
+from inforce.models import ListSnapshot, Paragraph, Stub
 from inforce.refs import canonical_ref
 from inforce.store import Snapshot
 
@@ -750,3 +751,37 @@ def test_repeals_quote_must_be_a_row_of_a_repeal_list():
     expected = ("the quote neither states a repeal nor is a row of a list of circulars "
                 "introduced as repealed")
     assert verify(as_repeal, snap).reasons == [expected]
+
+
+@pytest.mark.parametrize(("listed", "cited"), [
+    # RBI's own spellings: the withdrawn list's, then a page's
+    ("DNBS.PD/CC.No.130/03.05.002/2008-09", "CC.No.130 /03.05.002 /2008-09"),
+    ("DNBS.(PD).CC.No.159/03.03.01/2009-10", "DNBS (PD) CC.No. 159/03.03.01/2009-10"),
+    ("DNBS.(RID).C.C.No.57/02.05.15/2005-06", "DNBS (RID) C.C. No. 57/02.05.15/2005-06"),
+    ("DOR (NBFC).CC.PD.No.109/22.10.106/2019-20", "DOR (NBFC).CC.PDNo.109/22.10.106/2019-20"),
+    ("DOR.STR.REC.51/21.04.048/2021-22", "Ref:DOR.STR.REC.51/21.04.048/2021-22"),
+])
+def test_another_spelling_of_a_ref_reaches_the_same_node(listed, cited):
+    stub = Stub("rbi:nt:1", "wd_dor", listed, "t", None, None, 1)
+    nodes = Nodes([], [stub])
+    assert nodes.ref([cited], None, None, None) == "rbi:nt:1"
+    assert list(nodes.stubs) == ["rbi:nt:1"]
+
+
+@pytest.mark.parametrize("cited", [
+    "DBOD.CC.No.130/03.05.002/2008-09",  # another department
+    "DNBS.PD.CC.No.131/03.05.002/2008-09",  # another serial
+    "DNBS.PD.CC.No.130/03.05.003/2008-09",  # another file
+    "DNBS.PD.CC.No.130/03.05.002/2009-10",  # another year
+])
+def test_a_different_ref_is_a_different_node(cited):
+    nodes = Nodes([], [Stub("rbi:nt:1", "wd_dor", "DNBS.PD/CC.No.130/03.05.002/2008-09", "t",
+                            None, None, 1)])
+    assert nodes.ref([cited], None, None, None).startswith("rbi:ref:")
+
+
+def test_a_spelling_that_fits_two_documents_picks_neither():
+    nodes = Nodes([], [
+        Stub("rbi:nt:1", "wd_dor", "DNBS.PD.CC.No.130/03.05.002/2008-09", "t", None, None, 1),
+        Stub("rbi:nt:2", "wd_dor", "DNBS.RID.CC.No.130/03.05.002/2008-09", "t", None, None, 2)])
+    assert nodes.ref(["CC.No.130/03.05.002/2008-09"], None, None, None).startswith("rbi:ref:")

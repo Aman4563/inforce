@@ -34,7 +34,7 @@ The first version of the rule compared the old title with the clause's subject, 
 
 **What is not asked is listed, not dropped in silence.** Each old document with a clause it was not paired with gets a line in `not_asked.jsonl`, with the clauses and the reason: withdrawn on another day, no withdrawal date on RBI's list, or too few title words in the headings. `inforce edges not-asked` prints the same list without a model call. Such a document is withdrawn all the same. The list says only that nobody has looked for what carried it forward.
 
-A known gap: the Directions of July 31, 2026 (Department of Supervision) get no pair at all, because the withdrawn list gives no date for the circulars they replaced. The owner can link those by hand with `inforce edges add`.
+A known gap: the Directions of July 31, 2026 (Department of Supervision) get no pair at all, because no old document on record stopped counting on that day: 495 stopped on another day, and RBI's list gives no withdrawal date for 120. The owner can link those by hand with `inforce edges add`.
 
 ### What the model is asked, and what is kept
 
@@ -108,7 +108,7 @@ Finding a quote in the right paragraph is not enough: the quote must say what th
 - **A repeal, withdrawal or supersession of part of a document**, or one with an exception. The whole row or sentence is read, so a quote cannot leave the scope out.
 - **An inferred edge that is not shaped as above:** not SUPERSEDES, list evidence, a src that is not one of the repeal clauses, a quote outside that clause or without its subject, or a date other than the Direction's. The word "repealed" on its own backs nothing.
 
-Over the 256 parsed pages and the frozen listings the extractors build 10,633 edges, and all of them verify.
+Over the 256 parsed pages and the frozen listings the extractors build 10,631 edges, and all of them verify.
 
 ## Lists of repealed circulars
 
@@ -124,7 +124,7 @@ Four cases are reported for review rather than turned into edges:
 
 - a row that names no circular, such as a press release or a clarification sent to IBA;
 - a row that repeals only part of a document: "Paragraph 60 and Annex XVII of the Master Direction ... Scale Based Regulation) Directions, 2023" (12620) and "Para 5 and 6 of Prepaid Payment Instruments ..." (13761, row 15). The document itself stays in force. These are the only two such rows among 270 in the corpus;
-- a row that repeals one notification of a page holding several. Page 224 is "Notification Nos. 134-140", and 10563 repeals No. 134. The graph has one node per page, so an edge would repeal all seven. There are three such rows (10563 rows 7 and 14, 10564 row 2);
+- a row that repeals one notification of a page holding several. Page 224 is "Notification Nos. 134-140", and 10563 repeals No. 134. The graph has one node per page, so an edge would repeal all seven. Only a page we hold can be checked, so a row that names a notification on a page we do not hold is reported too, unless it gives a full reference. There are five such rows (10563 rows 3, 5, 7 and 14, 10564 row 2);
 - a list whose sentence makes an exception ("are hereby repealed except for an existing PA - CB ...").
 
 | Direction | Rows that became REPEALS | Reported | Fixture |

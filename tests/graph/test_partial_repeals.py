@@ -20,7 +20,7 @@ from inforce.graph.repeal_lists import (
 )
 from inforce.graph.status import Graph
 from inforce.graph.verify import verify
-from inforce.models import Evidence, Stub
+from inforce.models import Evidence
 from inforce.store import Snapshot
 
 SBR_MD = "rbi:md:12550"
@@ -162,8 +162,7 @@ def test_one_notification_of_a_page_does_not_repeal_the_page():
     snap = Snapshot(docs=[parse("md10563"), parse("n224")])
     x = extract(snap, [])
     snap.edges = x.edges
-    (u,) = partials(x)
-    assert u["text"].startswith("7 | Notification No. DNBS.134/CGM(VSNM)-2000 |")
+    assert partials(x)[0]["text"].startswith("7 | Notification No. DNBS.134/CGM(VSNM)-2000 |")
     assert Graph(snap).status_on("rbi:nt:224", date(2026, 12, 22)).status == "in_force"
     # the circular in row 6 is one page, and is repealed
     assert "rbi:nt:227" in {e.dst for e in by(x.edges, type="REPEALS")}
@@ -177,19 +176,21 @@ def test_one_notification_of_a_page_does_not_repeal_the_page():
         "not all of it")]
 
 
-def test_a_page_known_by_another_notification_holds_more_than_the_row_names():
-    # RBI's supervision list calls page 1281 Notification 172; the row repeals No. 170
+def test_a_notification_on_a_page_we_do_not_hold_is_not_a_repeal_of_the_page():
+    # no page we can read holds just the one notification a list repeals (page 224 holds
+    # seven; RBI's list calls page 1281 Notification 172, the row repeals No. 170)
     row = next(p for p in parse("md10563").paragraphs if p.text.startswith("14 |"))
-    stub = Stub("rbi:nt:1281", "wd_dos", "Notification DNBS.172/CGM(OPA)-2003",
-                "RBI (NBFC) Returns Specifications, 1997", date(2003, 7, 31), None, 1281)
-    assert bundle_scope(row.text, None, stub) == "Notification 170 on a page of several"
-    same = dataclasses.replace(stub, ref="Notification DNBS.170/CGM(OPA)-2003")
-    assert bundle_scope(row.text, None, same) is None
-    # a page nothing else names is taken as the notification's own
-    assert bundle_scope(row.text, None, dataclasses.replace(stub, ref=None)) is None
+    assert bundle_scope(row.text, None) == "Notification 170 on a page we do not hold"
+    snap = Snapshot(docs=[parse("md10563")])
+    x = extract(snap, [])
+    assert [u["text"].split(" |")[0] for u in partials(x)] == ["7", "14"]
+    # and no node is made for the page: with no edge it would read as in force
+    assert {"rbi:nt:224", "rbi:nt:1281"}.isdisjoint({st.doc_id for st in snap.stubs})
+    # a full reference names the whole document
+    assert bundle_scope("Notification No.DOR.MRG.77/00-00-006/2026-27 | x", None) is None
 
 
 def test_a_circular_that_encloses_notifications_is_repealed_whole():
     doc = parse("n224")
     circular = "26 | DNBS(PD)CC.No.92/03.02.089/2006-07 | April 24, 2007 | Ceiling on interest"
-    assert bundle_scope(circular, doc, None) is None
+    assert bundle_scope(circular, doc) is None

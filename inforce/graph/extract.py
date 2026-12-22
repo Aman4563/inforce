@@ -369,17 +369,23 @@ class _DocPass:
                     self.unresolved("repeals_list_partial", item, item.text)
                     continue  # the document stays; its refs are left to refers_to
                 used.add(item.para_id)
+                if self._one_notification(item):
+                    self.unresolved("repeals_list_partial", item, item.text)
+                    continue
                 node = self._listed(item, rl.header, cols)
                 if node is None:
                     self.unresolved("repeals_list", item, item.text)
                     continue
-                if bundle_scope(item.text, self.nodes.docs.get(node),
-                                self.nodes.stubs.get(node)) is not None:
-                    self.unresolved("repeals_list_partial", item, item.text)
-                    continue
                 self.edge("REPEALS", self.doc.doc_id, node, item.text, "repeals_list",
                           _effective(self.doc), anchor=rl.intro.para_id)
         return used
+
+    def _one_notification(self, r: Paragraph) -> bool:
+        """True if the row links a page that may hold more than the notification it names.
+        Checked before a node is made: a page with no edge would read as in force."""
+        pages = [ln.target for ln in r.links if page_parts(ln.target) is not None]
+        return any(bundle_scope(r.text, self.nodes.docs.get(self.nodes.resolve(t) or t))
+                   is not None for t in pages)
 
     def _listed(self, r: Paragraph, header: Paragraph | None, cols: dict[str, int]) -> str | None:
         """The document a repeal-list row names: by its ref (in the ref column, when the row
