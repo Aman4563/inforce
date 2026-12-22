@@ -229,7 +229,7 @@ def run_batch(
         for _attempt in range(2):
             try:
                 call = parse(runner(backend, model, prompt))
-            except Exception as e:  # runner or envelope failure
+            except Exception as e:  # noqa: BLE001 - any runner or envelope failure becomes an item error
                 call, error = None, f"call failed: {e}"
                 break
             _append_run(
