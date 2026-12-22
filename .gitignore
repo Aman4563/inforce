@@ -1,6 +1,7 @@
 .venv/
 data/raw/
 data/cache/
+data/snapshot/
 data/inforce.sqlite
 .models/
 web/node_modules/
