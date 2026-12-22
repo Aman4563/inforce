@@ -16,6 +16,8 @@
 
 `corpus.lock` records these four pages with their hashes; `first_seen` is 2026-12-22 for each. The raw pages stay in `data/raw/`, which is not committed.
 
+The Master Directions listing has no main region, so its content hash at first covered the whole page, site footer included. Comparing this fetch with the 2026-12-21 research copy showed that only the footer had changed: "More Links" gained a colon, and "(652 kb)" became "(652 KB)". The hash now covers the listing's content area (`div.content_area`). Its lock entry was re-hashed from the same raw file with `inforce fetch import`: the raw hash and the dates are unchanged. Under the new hash, all four listings hash the same on 2026-12-21 and 2026-12-22.
+
 ## Pages per reason (the dry run's selection)
 
 | Reason | Pages |

@@ -101,6 +101,19 @@ class TooMany(Exception):
         self.report = report
 
 
+class ListingUnavailable(Exception):
+    """A listing page could not be fetched or held, so the selection would be partial.
+
+    The run stops before any document: a partial selection would give wrong counts and could
+    leave the G2 pages out.
+    """
+
+    def __init__(self, doc_keys: list[str], report: FetchReport) -> None:
+        super().__init__(f"listing unavailable: {', '.join(doc_keys)}")
+        self.doc_keys = doc_keys
+        self.report = report
+
+
 def make_client() -> PoliteClient:
     return PoliteClient()
 
@@ -219,16 +232,21 @@ def run_fetch(
     run = _Run(client, lock, report, report.fetched_on)
     try:
         rows: list[ListingRow] = []
+        missing: list[str] = []
         for key, url in listings.items():
             doc_key = f"rbi:list:{key}"
-            if run.fetch(doc_key, url) is None:
-                continue  # failure already recorded; this listing contributes no rows
+            if run.fetch(doc_key, url) is None:  # failure already recorded
+                missing.append(doc_key)
+                continue
             body = run.held_body(doc_key)
             if body is None:  # gone or not_html
                 run.fail(doc_key, url, f"listing unavailable ({lock.entries[doc_key].status})")
+                missing.append(doc_key)
                 continue
             rows.extend(LISTING_PARSERS[key](body.decode("utf-8", errors="replace")))
         lock.save()
+        if missing:
+            raise ListingUnavailable(missing, report)
 
         targets = select_pages(rows)
         report.selected = dict(Counter(t.reason for t in targets))
@@ -244,7 +262,8 @@ def run_fetch(
         report.g2 = g2_outcome(report)
         return report
     except Exception as exc:
-        # Blocked, TooMany or a network failure: the caller still gets what was done so far.
+        # Blocked, TooMany, ListingUnavailable or a network failure: the caller still gets
+        # what was done so far.
         if not hasattr(exc, "report"):
             exc.report = report  # type: ignore[attr-defined]
         raise
@@ -267,9 +286,17 @@ def _classify_repealed(run: _Run, targets: list[PageTarget]) -> None:
         report.repealed_words[target.doc_id] = len(main_text(body).split())
 
 
-def g2_outcome(report: FetchReport) -> str:
+def g2_outcome(report: FetchReport) -> str | None:
     """Gate G2 (with pre-flight M17): H1 if both G2 pages are held as HTML with a main region
-    of >= 500 words, H1-partial if exactly one is, H0 if neither."""
+    of >= 500 words, H1-partial if exactly one is, H0 if neither.
+
+    None (undecided) if a G2 page was not selected or its fetch failed (5xx, refused redirect,
+    no content): a failed request is no evidence about whether the page is served.
+    """
+    classified = set(report.repealed_html) | set(report.repealed_stub_only)
+    failed = {e["doc_key"] for e in report.errors}
+    if any(doc not in classified or doc in failed for doc in G2_DOCS):
+        return None
     served = [
         doc
         for doc in G2_DOCS

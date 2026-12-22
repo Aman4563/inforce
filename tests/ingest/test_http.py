@@ -382,3 +382,29 @@ def test_refused_host_is_a_value_error():
     with pytest.raises(RefusedHost):
         make_client(handler).get(URL)
     assert issubclass(RefusedHost, ValueError)
+
+
+def test_listing_footer_change_is_unchanged():
+    """The Master Directions listing has no main region; its content area decides the hash.
+
+    Between the 2026-12-21 and 2026-12-22 fetches only the site footer changed ("More Links"
+    gained a colon, "(652 kb)" became "(652 KB)"); the content area was identical.
+    """
+    a = fixture("md_list.html")
+    assert b'role="main"' not in a and b"content_area" in a
+
+    def with_footer(page: bytes, footer: bytes) -> bytes:
+        return page.replace(b"</body>", b'<div id="footer">' + footer + b"</div></body>")
+
+    old = with_footer(a, b'<h2><span class="blue">More</span> Links</h2><li>(652 kb)</li>')
+    new = with_footer(a, b'<h2><span class="blue">More</span> Links :</h2><li>(652 KB)</li>')
+    assert content_sha256(old) == content_sha256(new)
+    edited = new.replace(b"Relief/Savings Bonds", b"Relief/Savings Bonds 2")
+    assert content_sha256(edited) != content_sha256(new)
+
+
+def test_main_region_wins_over_content_area():
+    page = (b'<html><body><div class="content_area"><p>area</p>'
+            b'<div role="main"><p>main text</p></div></div></body></html>')
+    other = page.replace(b"<p>area</p>", b"<p>other</p>")
+    assert content_sha256(page) == content_sha256(other)

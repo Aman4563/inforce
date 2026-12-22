@@ -73,16 +73,27 @@ _VOID = frozenset(
 )
 
 
+def _is_main(attrs: list[tuple[str, str | None]]) -> bool:
+    return ("role", "main") in attrs
+
+
+def _is_content_area(attrs: list[tuple[str, str | None]]) -> bool:
+    # The Master Directions listing has no main region; its rows sit in div.content_area,
+    # outside the site menu and footer (whose wording changes between fetches).
+    return any(k == "class" and "content_area" in (v or "").split() for k, v in attrs)
+
+
 class _TextExtractor(HTMLParser):
     """Collects visible text, skipping script and style.
 
-    With ``main_only`` only text inside the first ``div[role=main]`` counts; otherwise
-    only text inside ``<body>`` counts.
+    With a ``region`` test only text inside the first ``div`` whose attributes pass it
+    counts; otherwise only text inside ``<body>`` counts.
     """
 
-    def __init__(self, main_only: bool) -> None:
+    def __init__(self, region: Callable[[list[tuple[str, str | None]]], bool] | None) -> None:
         super().__init__(convert_charrefs=True)
-        self.main_only = main_only
+        self.region = region
+        self.main_only = region is not None
         self.parts: list[str] = []
         self.has_main = False
         self._skip = 0
@@ -98,7 +109,7 @@ class _TextExtractor(HTMLParser):
         if tag == "div":
             if self._main_depth:
                 self._main_depth += 1
-            elif not self._main_done and ("role", "main") in attrs:
+            elif not self._main_done and self.region is not None and self.region(attrs):
                 self.has_main = True
                 self._main_depth = 1
 
@@ -131,13 +142,14 @@ def _collapse(parts: list[str]) -> str:
 
 def _html_text(body: bytes) -> str:
     text = body.decode("utf-8", errors="replace")
-    probe = _TextExtractor(main_only=True)
-    probe.feed(text)
-    probe.close()
-    if probe.has_main:
-        return _collapse(probe.parts)
-    # no div[role=main] (listings, FAQs): fall back to the <body> text
-    fallback = _TextExtractor(main_only=False)
+    # div[role=main], else div.content_area (the Master Directions listing), else <body>
+    for region in (_is_main, _is_content_area):
+        probe = _TextExtractor(region)
+        probe.feed(text)
+        probe.close()
+        if probe.has_main:
+            return _collapse(probe.parts)
+    fallback = _TextExtractor(None)
     fallback.feed(text)
     fallback.close()
     return _collapse(fallback.parts)
@@ -181,15 +193,16 @@ def _is_rss(body: bytes) -> bool:
 
 
 def main_text(body: bytes) -> str:
-    """The text content_sha256 hashes for an HTML page: div[role=main], else <body>."""
+    """The text content_sha256 hashes for an HTML page (main region, content area or body)."""
     return _html_text(body)
 
 
 def content_sha256(body: bytes) -> str:
     """Hash of the page content, ignoring rotating chrome (scripts, styles, menus).
 
-    HTML: the text of ``div[role=main]``, else the ``<body>`` text, with ``<script>`` and
-    ``<style>`` removed and whitespace collapsed. RSS: item titles, links and dates.
+    HTML: the text of ``div[role=main]``, else of ``div.content_area``, else the ``<body>``
+    text, with ``<script>`` and ``<style>`` removed and whitespace collapsed. RSS: item
+    titles, links and dates.
     Raises ContentError instead of hashing an empty string.
     """
     text = _rss_text(body) if _is_rss(body) else _html_text(body)

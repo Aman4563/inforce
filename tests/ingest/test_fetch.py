@@ -312,6 +312,7 @@ def test_5xx_is_a_per_document_failure(tmp_path):
     assert len(fake.doc_requests) == N_DOCS  # the run went on past the failure
     assert "rbi:nt:12550" not in saved_lock(tmp_path).entries
     assert "rbi:nt:12550" in report.repealed_stub_only
+    assert report.g2 is None  # a failed fetch of a G2 page is no evidence either way
 
 
 def test_redirect_to_rbidocs_is_a_per_document_failure(tmp_path):
@@ -408,6 +409,60 @@ def test_lock_saved_on_any_exception(tmp_path):
     with pytest.raises(KeyboardInterrupt):
         run(tmp_path, fake)
     assert len(saved_lock(tmp_path).entries) == 7
+
+
+@pytest.mark.parametrize(
+    "response",
+    [lambda r: httpx.Response(503), lambda r: httpx.Response(404)],
+    ids=["5xx", "gone"],
+)
+def test_listing_failure_stops_before_documents(tmp_path, response):
+    fake = FakeRBI()
+    fake.overrides[RBI_LISTINGS["wd"]] = response
+    with pytest.raises(fetch.ListingUnavailable) as err:
+        run(tmp_path, fake)
+    assert fake.doc_requests == []
+    assert len(fake.seen) == N_LISTINGS  # every listing was tried
+    report = err.value.report
+    assert [e["doc_key"] for e in report.errors] == ["rbi:list:wd"]
+    assert report.selected == {} and report.g2 is None
+    assert {"rbi:list:md", "rbi:list:amend", "rbi:list:rss"} <= set(saved_lock(tmp_path).entries)
+
+
+def test_listing_failure_cli_writes_report(tmp_path, monkeypatch):
+    fake = FakeRBI()
+    fake.overrides[RBI_LISTINGS["amend"]] = lambda r: httpx.Response(502)
+    monkeypatch.setattr(fetch, "make_client", lambda: client_for(fake))
+    result = cli(tmp_path, "rbi", "--dry-run")
+    assert result.exit_code == 1, result.output
+    report = json.loads((tmp_path / "report.json").read_text())
+    assert report["errors"][0]["error"] == "HTTP 502"
+
+
+def test_network_failure_still_writes_report(tmp_path, monkeypatch):
+    fake = FakeRBI()
+    target = "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12943"
+
+    def down(request):
+        raise httpx.ConnectError("down")
+
+    fake.overrides[target] = down
+    monkeypatch.setattr(fetch, "make_client", lambda: client_for(fake))
+    (tmp_path / "report.json").write_text('{"stale": true}')
+    result = cli(tmp_path, "rbi")
+    assert result.exit_code == 1
+    assert isinstance(result.exception, httpx.ConnectError)
+    report = json.loads((tmp_path / "report.json").read_text())
+    assert "stale" not in report
+    assert report["requested"] > N_LISTINGS
+    assert len(saved_lock(tmp_path).entries) == report["new"]
+
+
+def test_g2_undecided_without_evidence():
+    assert g2_outcome(report_with({"rbi:nt:12848": 4000})) is None  # 12550 never selected
+    errored = report_with({"rbi:nt:12848": 4000}, ["rbi:nt:12550"])
+    errored.errors.append({"doc_key": "rbi:nt:12550", "url": "u", "error": "HTTP 503"})
+    assert g2_outcome(errored) is None
 
 
 def test_lock_and_raw_dir_must_agree(tmp_path):

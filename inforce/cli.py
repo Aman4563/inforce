@@ -44,13 +44,23 @@ def fetch_rbi(
     ),
     max_pages: int = typer.Option(250, "--max-pages", help="Stop (exit 4) above this many."),
 ) -> None:
-    """Fetch the listings and the lens pages. Exit 3 if RBI blocks, 4 if too many pages."""
+    """Fetch the listings and the lens pages.
+
+    Exit 3 if RBI blocks, 4 if too many pages, 1 if a listing is unavailable or the run fails.
+    """
     import json
     from pathlib import Path
 
     from inforce.ingest import fetch
     from inforce.ingest.http import Blocked
     from inforce.ingest.lock import Lock
+
+    def write(report: fetch.FetchReport) -> str:
+        text = json.dumps(report.to_dict(), indent=2, sort_keys=True, ensure_ascii=False)
+        out = Path(report_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text + "\n", encoding="utf-8")
+        return text
 
     lock = Lock.load(lock_path, raw_dir=raw_dir)
     client = fetch.make_client()
@@ -66,13 +76,17 @@ def fetch_rbi(
     except fetch.TooMany as exc:
         report, code = exc.report, EXIT_TOO_MANY
         typer.echo(f"stopped: {exc}; nothing beyond the listings was fetched", err=True)
+    except fetch.ListingUnavailable as exc:
+        report, code = exc.report, 1
+        typer.echo(f"stopped: {exc}; no document was fetched", err=True)
+    except Exception as exc:
+        # any other stop (e.g. the network is down after retries): never leave a stale report
+        if getattr(exc, "report", None) is not None:
+            write(exc.report)
+        raise
     finally:
         client.close()
-    text = json.dumps(report.to_dict(), indent=2, sort_keys=True, ensure_ascii=False)
-    out = Path(report_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text + "\n", encoding="utf-8")
-    typer.echo(text)
+    typer.echo(write(report))
     if code:
         raise typer.Exit(code)
 
