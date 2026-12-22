@@ -72,17 +72,40 @@ def test_long_text_is_cut_at_the_model_limit(tmp_path):
     assert np.array_equal(a, b)
 
 
-def test_passages_are_cached_by_revision_and_text(tmp_path, monkeypatch):
+def test_passages_are_cached_by_text(tmp_path, monkeypatch):
     e = Embedder(ROLE, cache_dir=tmp_path)
     text = "₹1 crore"
     first = e.embed_passages([text])
     revision = models_lock.load_lock()[ROLE]["revision"]
-    path = tmp_path / revision / f"{hashlib.sha256(text.encode('utf-8')).hexdigest()}.npy"
+    (path,) = tmp_path.rglob("*.npy")
+    assert path.stem == hashlib.sha256(text.encode("utf-8")).hexdigest()
+    assert path.parent.parent == tmp_path / revision
     assert np.array_equal(np.load(path), first[0])
 
     again = Embedder(ROLE, cache_dir=tmp_path)
     monkeypatch.setattr(again, "_embed", lambda text: pytest.fail("embedded again"))
     assert np.array_equal(again.embed_passages([text]), first)
+
+
+@pytest.mark.parametrize("changed", ["onnx/model_quantized.onnx", "tokenizer.json", "runtime"])
+def test_a_vector_is_kept_for_its_model_tokenizer_and_runtime_only(tmp_path, monkeypatch, changed):
+    """The revision alone does not say which file was run: one revision holds several."""
+    import onnxruntime
+
+    Embedder(ROLE, cache_dir=tmp_path).embed_passages(["para 26"])
+    lock, read = models_lock.load_lock(), models_lock.read_pinned
+    if changed == "runtime":
+        monkeypatch.setattr(onnxruntime, "__version__", "0.0.0")
+    else:
+        lock[ROLE]["files"][changed] = "0" * 64  # another file of the same revision
+        monkeypatch.setattr(models_lock, "read_pinned",
+                            lambda role, file, *, dest, lock: read(role, file, dest=dest))
+    other = Embedder(ROLE, lock=lock, cache_dir=tmp_path)
+    made = []
+    monkeypatch.setattr(other, "_embed", lambda t: made.append(t) or np.ones(384, np.float32))
+    other.embed_passages(["para 26"])
+    assert made == ["para 26"]
+    assert len(list(tmp_path.rglob("*.npy"))) == 2
 
 
 @pytest.mark.parametrize("bad", [b"", b"not an array", None])
