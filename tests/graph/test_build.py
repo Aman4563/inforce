@@ -291,3 +291,19 @@ def test_a_confirmed_inferred_edge_that_stops_verifying_is_reported(tmp_path):
     assert f"confirmed edge {cut.edge_id} no longer verifies" in result.stderr
     after = {e.edge_id: e for e in read_snapshot(folder).edges}
     assert after[cut.edge_id].verified is False
+
+
+def test_graph_build_writes_nothing_if_the_two_ids_of_a_page_disagree(tmp_path, monkeypatch):
+    from inforce import graph
+    pairs = [{"md": f"rbi:md:{n}", "nt": f"rbi:nt:{n}", "joined": n == 3, "disagree_on": day}
+             for n, day in ((1, "2016-09-28"), (2, "2020-01-01"), (3, None))]
+    monkeypatch.setattr(graph, "page_pairs", lambda g: pairs)
+    ws = workspace(tmp_path)
+    result = run(ws)
+    assert result.exit_code == 1
+    assert json.loads(result.stdout)["written"] is False
+    assert not (Path(ws["snapshot"]) / "edges.jsonl").exists()
+    for n, day in ((1, "2016-09-28"), (2, "2020-01-01")):
+        assert f"rbi:md:{n} and rbi:nt:{n} have one page number and their statuses differ on {day}" \
+            in result.stderr
+    assert "rbi:md:3" not in result.stderr

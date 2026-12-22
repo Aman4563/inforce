@@ -34,7 +34,7 @@ The first version of the rule compared the old title with the clause's subject, 
 
 **What is not asked is listed, not dropped in silence.** Each old document with a clause it was not paired with gets a line in `not_asked.jsonl`, with the clauses and the reason: withdrawn on another day, no withdrawal date on RBI's list, or too few title words in the headings. `inforce edges not-asked` prints the same list without a model call. Such a document is withdrawn all the same. The list says only that nobody has looked for what carried it forward.
 
-A known gap: the Directions of July 31, 2026 (Department of Supervision) get no pair at all, because no old document on record stopped counting on that day: 495 stopped on another day, and RBI's list gives no withdrawal date for 120. The owner can link those by hand with `inforce edges add`.
+A known gap: the Directions of July 31, 2026 (Department of Supervision) get no pair at all, because no old document on record stopped counting on that day: 492 stopped on another day, and RBI's list gives no withdrawal date for 105. The owner can link those by hand with `inforce edges add`.
 
 ### What the model is asked, and what is kept
 
@@ -106,6 +106,8 @@ Finding a quote in the right paragraph is not enough: the quote must say what th
 - **A quote that does not name its dst**, for REPEALS, WITHDRAWN_BY, SUPERSEDES and CONSOLIDATES. In a repeal the name must stand before "stand repealed", because a document named after it announced the repeal. In a supersession it must follow "supersede", or precede "is superseded by these".
 - **A quote that does not state the relation.** A row of a list introduced as repealed states a repeal, and a row of a "List of Circulars Consolidated" states a consolidation. An AMENDS quote must say something is amended, and its dst must be named or be the document the source amends.
 - **A repeal, withdrawal or supersession of part of a document**, or one with an exception. The whole row or sentence is read, so a quote cannot leave the scope out.
+- **A consolidation of part of a circular.** A list headed "partially consolidated (to the extent they are applicable ...)" backs no CONSOLIDATES edge.
+- **A repeal or supersession dated before the Directions that state it took effect**, or before the amendment that added it to them.
 - **An inferred edge that is not shaped as above:** not SUPERSEDES, list evidence, a src that is not one of the repeal clauses, a quote outside that clause or without its subject, or a date other than the Direction's. The word "repealed" on its own backs nothing.
 
 Over the 256 parsed pages and the frozen listings the extractors build 10,648 edges, and all of them verify.
@@ -163,10 +165,30 @@ Some repeals are real but do not settle a circular's status for everyone:
 
 Each becomes a MAY_REPEAL edge with its quote. From its date the circular reads "unknown", unless another edge settles it. The verifier refuses MAY_REPEAL for a plain repeal, and REPEALS where there is an exception or before the later date.
 
+### Lists that do not say "stand repealed"
+
+- **"Stand subsumed in these Directions and repealed"** (13752, two circulars) is a repeal.
+- **A table of superseded circulars.** 12616 lists four under "have been superseded by these Directions". Each becomes a SUPERSEDES edge from 2024-04-01.
+- **A partial consolidation.** 12156 consolidates the circulars in its Table 1, and those in Table 2 only "to the extent they are applicable" to prepaid instruments. Table 2 is reported and gives no edge, so those circulars keep their own status.
+
+### Rows added to a list later
+
+RBI's page for an updated Direction shows its repeal list as it now stands. Two circulars in the list of 12300 were added by an amendment of 2024-03-07 (12620), not repealed when 12300 took effect on 2022-07-01. So:
+
+- if we hold an amendment dated on the page's version date and it repeals the same circular, the repeal has the amendment's date;
+- if the page marks its repeal section as amended and no amendment we hold dates the row, the row is reported and no date is asserted.
+
+Only 12300 carries such a mark. A row added to another updated page with no mark cannot be told from an original one.
+
 ## What "in force" needs
 
-- **A circular known only from a citation reads "unknown".** We hold no page and no list entry for it, so nothing says it is in force. The exception is a page that RBI's current Master Directions listing shows. If an edge ends the circular on a stated date, it was in force before that date.
-- **One RBI page has one status.** RBI numbers notifications and Master Directions in one series, so `rbi:md:10622` and `rbi:nt:10622` are the same page. Both ids stay, and they share a start date and every edge into either. Two ids are joined only if their titles agree. The build report lists every such pair (`page_pairs`) and any date on which two unjoined ones differ. The corpus has five pairs, all joined.
+- **A circular known only from a citation reads "unknown".** We hold no page and no list entry for it, so nothing says it is in force. That holds before a later repeal too: a repeal shows when a circular ended, not that it was in force all the time before. There are two exceptions:
+  - RBI's current Master Directions listing shows it, and the date asked about is on or after that listing or its own start date;
+  - the document that ends it says the circulars were deemed in force until then (12300, 12896, 13760 and others). It then reads "in force" from its own date to the date the sentence reaches. 12300 says "during the relevant periods, prior to the coming into effect of these directions", which is read as reaching 2022-07-01 and no later.
+- **Nothing reads "in force" before it existed.** A document starts on its own date. If no date is known, it reads "unknown" until the day a current listing shows it. A list row titled "Updated as on ..." gives the date of the update, so the start is unknown.
+- **One number with two dates reads "unknown".** 12156 gives circular 1381 of 2010-11 the date 2010-12-27 and the subject "Collection of Statistics on prepaid instruments". 12896 gives the same number 2010-12-20 and another subject. They may be two circulars, so the number has an entry of its own that reads "unknown". The Review Authority's list has a row with 12156's date and subject, and that row alone is consolidated by 12156.
+- **A list row with no number can still be matched.** The Regulations Review Authority's list gives many circulars a date and a subject only. A numbered circular with that date and nearly that subject is the same one, if exactly one row fits. This joined 22 circulars that had been two entries each.
+- **One RBI page has one status.** RBI numbers notifications and Master Directions in one series, so `rbi:md:10622` and `rbi:nt:10622` are the same page. Both ids stay, and they share a start date and every edge into either. Two ids are joined only if their titles agree. The build report lists every such pair (`page_pairs`). If two unjoined ids would differ on any date, the build prints the pair, writes no graph and exits 1. The corpus has five pairs, all joined.
 
 ## Reviewed edges whose evidence moved
 
@@ -193,7 +215,7 @@ The build report lists every refreshed edge. It also lists each inferred edge th
 
 ## Cost
 
-On the held pages the rule gives 2,136 pairs: 27 clauses and 360 old documents, in 86 calls of 25 pairs. The first version gave over 20,000 pairs. 253 old documents are not asked about at all: RBI's lists give no withdrawal date for 120, and 133 share too few title words with every Direction of their date. `inforce edges propose --dry-run` prints these counts for the current snapshot without calling the model.
+On the held pages the rule gives 2,136 pairs: 27 clauses and 360 old documents, in 86 calls of 25 pairs. The first version gave over 20,000 pairs. 238 old documents are not asked about at all: RBI's lists give no withdrawal date for 105, and 133 share too few title words with every Direction of their date. `inforce edges propose --dry-run` prints these counts for the current snapshot without calling the model.
 
 ## Results
 

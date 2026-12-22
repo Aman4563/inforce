@@ -358,6 +358,64 @@
       "constructed": true,
       "expected": {
         "by": [],
+        "notes": [
+          "the document that ends it says it was in force until 2026-12-01"
+        ],
+        "pending": [
+          "b5eb3b81602b6b20"
+        ],
+        "possible": [],
+        "since": "2016-09-29",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "deemed_until": "2026-12-01",
+          "dst": "rbi:md:1",
+          "edge_id": "b5eb3b81602b6b20",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "REPEALS",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:md:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "link",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        }
+      ],
+      "name": "cited, and deemed in force by the document that repeals it",
+      "node": "rbi:md:1",
+      "on": "2026-11-30"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
         "notes": [],
         "pending": [],
         "possible": [],
@@ -370,21 +428,81 @@
         {
           "aliases": [],
           "date": "2016-09-29",
+          "dates_differ": false,
           "deferred": false,
           "department": null,
           "doc_id": "rbi:md:1",
           "first_seen": null,
-          "listed": true,
+          "listed_on": "2026-12-22",
           "page_id": 1,
           "page_state": null,
           "ref": null,
           "source": "link",
-          "title": "Frauds in NBFCs, 2016"
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
         }
       ],
       "name": "cited, and listed by RBI as current",
       "node": "rbi:md:1",
       "on": "2026-12-21"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [
+          "known only from a citation; RBI's page or list entry for it is not held"
+        ],
+        "pending": [
+          "b5eb3b81602b6b20"
+        ],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "deemed_until": "2026-12-01",
+          "dst": "rbi:md:1",
+          "edge_id": "b5eb3b81602b6b20",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "REPEALS",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:md:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "link",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        }
+      ],
+      "name": "cited, from the day the deeming sentence stops",
+      "node": "rbi:md:1",
+      "on": "2026-12-01"
     },
     {
       "audience": null,
@@ -485,16 +603,18 @@
         {
           "aliases": [],
           "date": null,
+          "dates_differ": false,
           "deferred": false,
           "department": null,
           "doc_id": "rbi:md:12951",
           "first_seen": null,
-          "listed": false,
+          "listed_on": null,
           "page_id": 12951,
           "page_state": null,
           "ref": null,
           "source": "link",
-          "title": "rbi:md:12951"
+          "title": "rbi:md:12951",
+          "updated": false
         }
       ],
       "name": "nodes: a held document wins over a stub with its id",
@@ -520,16 +640,18 @@
         {
           "aliases": [],
           "date": "2025-12-01",
+          "dates_differ": false,
           "deferred": false,
           "department": null,
           "doc_id": "rbi:wd:14a91faec472",
           "first_seen": "2026-12-22",
-          "listed": false,
+          "listed_on": null,
           "page_id": null,
           "page_state": null,
           "ref": "DOR.STR.REC.272/21.04.177/2025-26",
           "source": "wd_dor",
-          "title": "A row naming md12951 by ref"
+          "title": "A row naming md12951 by ref",
+          "updated": false
         }
       ],
       "name": "nodes: a list row carrying a held document's ref names that document",
@@ -589,16 +711,18 @@
         {
           "aliases": [],
           "date": "2019-08-01",
+          "dates_differ": false,
           "deferred": false,
           "department": null,
           "doc_id": "rbi:wd:d64c30f3831f",
           "first_seen": "2026-12-22",
-          "listed": false,
+          "listed_on": null,
           "page_id": null,
           "page_state": null,
           "ref": "A.P. (DIR Series) Circular No. 31",
           "source": "wd_rra",
-          "title": "An older circular with the same number"
+          "title": "An older circular with the same number",
+          "updated": false
         }
       ],
       "name": "nodes: a ref line with no year joins nothing",
@@ -774,13 +898,15 @@
       "constructed": false,
       "expected": {
         "by": [],
-        "notes": [],
+        "notes": [
+          "known only from a citation; RBI's page or list entry for it is not held"
+        ],
         "pending": [
           "f1612f413820dc42"
         ],
         "possible": [],
-        "since": "2020-09-04",
-        "status": "in_force",
+        "since": null,
+        "status": "unknown",
         "successors": []
       },
       "extra_edges": [],
@@ -816,13 +942,15 @@
       "constructed": false,
       "expected": {
         "by": [],
-        "notes": [],
+        "notes": [
+          "known only from a citation; RBI's page or list entry for it is not held"
+        ],
         "pending": [
           "2f26d7c5aa82eeaa"
         ],
         "possible": [],
-        "since": "2025-01-07",
-        "status": "in_force",
+        "since": null,
+        "status": "unknown",
         "successors": []
       },
       "extra_edges": [],
@@ -983,6 +1111,341 @@
       "audience": null,
       "constructed": true,
       "expected": {
+        "by": [],
+        "notes": [
+          "its start is not known; first shown on 2016-09-29"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:nt:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "wd_dor",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": true
+        }
+      ],
+      "name": "start unknown: a list row for an updated version, before its date",
+      "node": "rbi:nt:1",
+      "on": "2016-09-28"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:nt:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "wd_dor",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": true
+        }
+      ],
+      "name": "start unknown: a list row for an updated version, from its date",
+      "node": "rbi:nt:1",
+      "on": "2016-09-29"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [
+          "its start is not known; first shown on 2026-12-22"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": null,
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:md:1",
+          "first_seen": null,
+          "listed_on": "2026-12-22",
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "link",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        }
+      ],
+      "name": "start unknown: listed as current, before the listing was seen",
+      "node": "rbi:md:1",
+      "on": "2026-12-21"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": null,
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:md:1",
+          "first_seen": null,
+          "listed_on": "2026-12-22",
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "link",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        }
+      ],
+      "name": "start unknown: listed as current, once the listing was seen",
+      "node": "rbi:md:1",
+      "on": "2026-12-22"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [
+          "known only from a citation; RBI's page or list entry for it is not held"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:nt:1",
+          "edge_id": "7782324eccba40ef",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "REPEALS",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:md:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "link",
+          "title": "Interest Rate on Deposits, 2016",
+          "updated": false
+        },
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:nt:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "wd_dor",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        }
+      ],
+      "name": "two ids of one number: unlike titles are not joined",
+      "node": "rbi:md:1",
+      "on": "2026-12-04"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": "2016-09-29",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:1",
+          "edge_id": "5ae36d40eef4c433",
+          "effective": "2018-05-02",
+          "evidence": {
+            "doc_id": "rbi:nt:1",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2018-05-02",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:1",
+          "type": "SUPERSEDES",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:md:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "link",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        },
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:nt:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "wd_dor",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        }
+      ],
+      "name": "two ids of one page: an edge between them does not count",
+      "node": "rbi:md:1",
+      "on": "2026-12-04"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": "2016-09-01",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:md:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "link",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        },
+        {
+          "aliases": [],
+          "date": "2016-09-01",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:nt:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "wd_dor",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        }
+      ],
+      "name": "two ids of one page: both use the earliest start",
+      "node": "rbi:md:1",
+      "on": "2016-09-01"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
         "by": [
           "7782324eccba40ef"
         ],
@@ -1018,30 +1481,34 @@
         {
           "aliases": [],
           "date": "2016-09-29",
+          "dates_differ": false,
           "deferred": false,
           "department": null,
           "doc_id": "rbi:md:1",
           "first_seen": null,
-          "listed": false,
+          "listed_on": null,
           "page_id": 1,
           "page_state": null,
           "ref": null,
           "source": "link",
-          "title": "Frauds in NBFCs, 2016"
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
         },
         {
           "aliases": [],
           "date": "2016-09-29",
+          "dates_differ": false,
           "deferred": false,
           "department": null,
           "doc_id": "rbi:nt:1",
           "first_seen": null,
-          "listed": false,
+          "listed_on": null,
           "page_id": 1,
           "page_state": null,
           "ref": null,
           "source": "wd_dor",
-          "title": "Frauds in NBFCs, 2016"
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
         }
       ],
       "name": "two ids of one page: rbi:md:1",
@@ -1087,35 +1554,151 @@
         {
           "aliases": [],
           "date": "2016-09-29",
+          "dates_differ": false,
           "deferred": false,
           "department": null,
           "doc_id": "rbi:md:1",
           "first_seen": null,
-          "listed": false,
+          "listed_on": null,
           "page_id": 1,
           "page_state": null,
           "ref": null,
           "source": "link",
-          "title": "Frauds in NBFCs, 2016"
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
         },
         {
           "aliases": [],
           "date": "2016-09-29",
+          "dates_differ": false,
           "deferred": false,
           "department": null,
           "doc_id": "rbi:nt:1",
           "first_seen": null,
-          "listed": false,
+          "listed_on": null,
           "page_id": 1,
           "page_state": null,
           "ref": null,
           "source": "wd_dor",
-          "title": "Frauds in NBFCs, 2016"
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
         }
       ],
       "name": "two ids of one page: rbi:nt:1",
       "node": "rbi:nt:1",
       "on": "2026-12-04"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [
+          "known only from a citation; RBI's page or list entry for it is not held"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:1",
+          "edge_id": "e5f92b3bf2d4a636",
+          "effective": null,
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "REFERS_TO",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:md:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "link",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        }
+      ],
+      "name": "unknown: a citation reached only by a REFERS_TO edge",
+      "node": "rbi:md:1",
+      "on": "2026-12-21"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [
+          "known only from a citation; RBI's page or list entry for it is not held"
+        ],
+        "pending": [
+          "b5eb3b81602b6b20"
+        ],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:1",
+          "edge_id": "b5eb3b81602b6b20",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "REPEALS",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:md:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "link",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        }
+      ],
+      "name": "unknown: a citation with a later repeal",
+      "node": "rbi:md:1",
+      "on": "2026-12-03"
     },
     {
       "audience": null,
@@ -1176,21 +1759,78 @@
         {
           "aliases": [],
           "date": "2016-09-29",
+          "dates_differ": false,
           "deferred": false,
           "department": null,
           "doc_id": "rbi:md:1",
           "first_seen": null,
-          "listed": false,
+          "listed_on": null,
           "page_id": 1,
           "page_state": null,
           "ref": null,
           "source": "link",
-          "title": "Frauds in NBFCs, 2016"
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
         }
       ],
       "name": "unknown: known only from a citation",
       "node": "rbi:md:1",
       "on": "2026-12-21"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "by": [],
+        "notes": [
+          "RBI's documents give this number two dates; it may be two circulars"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:1",
+          "edge_id": "b5eb3b81602b6b20",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "REPEALS",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": true,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:md:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "link",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        }
+      ],
+      "name": "unknown: one number, two dates",
+      "node": "rbi:md:1",
+      "on": "2026-12-04"
     },
     {
       "audience": null,
@@ -1423,5 +2063,5 @@
       "on": "2026-12-21"
     }
   ],
-  "description": "Shared contract for the in-force calculator: inforce/graph/status.py and any later port must pass every case. Load graph_fixture.json; add the case's 'extra_stubs' to its stubs, and its 'extra_edges' to its edges (an extra edge replaces the edge with its edge_id); then status_on(node, on, audience) must equal 'expected' without 'successors', and successors(node, on) must equal 'expected.successors'. NODES: a held document's id names it, and it wins over a stub with the same id; a stub names a held document that is one of its aliases or carries one of its ref keys, else itself; an alias names what its stub names; 'rbi:ref:<key>' names a held document carrying that key. Any other id is an error. REF KEYS: a document's keys are canonical_ref of every ref that find_refs finds in each line of its 'refs' (both are specified in refs_cases.json); the first document by doc_id wins a key. A stub's keys are those of its 'ref' line, then <key> for its own id and each alias of the form 'rbi:ref:<key>' when find_refs finds exactly that key in it. A line in which find_refs finds no ref (it needs a year, as in 'A.P. (DIR Series) Circular No. 31', a number that comes back every year) gives no key and joins nothing. TWO IDS OF ONE PAGE: if 'rbi:md:N' and 'rbi:nt:N' name two nodes and their titles agree, both ids stay, but every edge into either counts for both (an edge between the two for neither), and both start at the earliest start of the held ones, else of the stubs. Titles agree if, with '(updated as on ...)' removed, lower-cased, and split into runs of 4 or more letters a-z without the words master, direction, directions, reserve, bank and india, they share at least 60% of the shorter one's distinct words. QUALIFYING EDGES into a node are verified, not reviewed 'rejected', and, if provenance is 'inferred', reviewed 'confirmed'. A verified inferred edge reviewed neither 'confirmed' nor 'rejected' goes into 'possible' only and never changes a status. REPEALS sets 'repealed', WITHDRAWN_BY 'withdrawn', SUPERSEDES and CONSOLIDATES 'superseded', MAY_REPEAL 'unknown', RESCINDS_FOR 'repealed'. An edge with an audience counts only when the query's audience equals it; with audience null, one dated on or before 'on' adds the note '<verb> for <audience>' ('rescinded' for RESCINDS_FOR). AMENDS never changes a document's status. AN EDGE'S DATE is 'effective', or 'observed' when effective is null; such an edge adds the note '<kind> date not stated; on RBI's list by <observed>' when it decides or makes the status unknown (kind: withdrawal, supersession, consolidation, repeal, rescission, amendment). STATUS: (1) 'not_yet_effective' if on is before the start (a document's effective date, else its issue date; a stub's date; a stub with no date has no start). (2) Else the earliest qualifying edge dated on or before 'on' decides; on the same date REPEALS and RESCINDS_FOR outrank WITHDRAWN_BY, which outranks SUPERSEDES, CONSOLIDATES and AMENDS, then the lower edge_id wins. (3) Else 'unknown' if a qualifying edge with null effective has observed after 'on', or a MAY_REPEAL edge is dated on or before 'on' (it decides nothing in step 2, and adds the note 'a repeal is stated with an exception or a later date; read the passage'). (4) Else 'unknown' for a node known only from a citation (a stub whose source is link, ref or page and whose 'listed' is false, and its other id too if it has one) that no qualifying edge reaches, with the note 'known only from a citation; RBI's page or list entry for it is not held'. (5) Else 'in_force'. A paragraph takes its document's start and edges, plus the edges that target it; an AMENDS edge into it dated after the document's version_date supersedes it from its date, and one dated on or before is ignored (the held wording has it). If 'on' is before a held document's version_date and the status is not 'not_yet_effective', add the note 'wording as updated on <version_date>; wording in force on <on> not held'. Notes keep this order: audience notes, date notes, the wording note. RESULT: 'since' is the deciding edge's date, the start for 'in_force' (null for a stub with no date), null for 'not_yet_effective' and 'unknown'. 'by' is the deciding edge, or for 'unknown' the undated edges after 'on' and the MAY_REPEAL edges, by edge_id. 'pending' is the qualifying edges that count for the query's audience and have effective after 'on', by date then edge_id. 'possible' is sorted by edge_id. Each note appears once. SUCCESSORS: the document ids (a paragraph src stands for its document), sorted and unique, of qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges into the node (for a paragraph also the AMENDS edges that supersede it), with no audience, dated on or before 'on', whose source document is 'in_force' on 'on'. EXTRAS: an extra edge with extractor 'owner_review' is what an owner's review of a repeal clause produces, over a real quote and verified: its src is the clause paragraph and its quote the clause sentence. An edge's evidence may also carry 'anchor', a paragraph the UI may point to (here the chapter the content now sits under); it is not part of the quote, no rule here reads it, and it is absent when unset. A case with 'constructed' true adds made-up stubs or edges (extractor 'constructed', evidence quote not RBI text) or changes a fixture edge, to test a rule that no fixture page shows; it is never displayed. Other extras are fixture edges in another review or verification state, or stubs from a build that did not hold a page."
+  "description": "Shared contract for the in-force calculator: inforce/graph/status.py and any later port must pass every case. Load graph_fixture.json; add the case's 'extra_stubs' to its stubs, and its 'extra_edges' to its edges (an extra edge replaces the edge with its edge_id); then status_on(node, on, audience) must equal 'expected' without 'successors', and successors(node, on) must equal 'expected.successors'. NODES: a held document's id names it, and it wins over a stub with the same id; a stub names a held document that is one of its aliases or carries one of its ref keys, else itself; an alias that is not also an id names what its stub names; 'rbi:ref:<key>' names a held document carrying that key. Any other id is an error. REF KEYS: a document's keys are canonical_ref of every ref that find_refs finds in each line of its 'refs' (both are specified in refs_cases.json); the first document by doc_id wins a key. A stub's keys are those of its 'ref' line, then <key> for its own id and each alias of the form 'rbi:ref:<key>' when find_refs finds exactly that key in it. A line in which find_refs finds no ref (it needs a year, as in 'A.P. (DIR Series) Circular No. 31', a number that comes back every year) gives no key and joins nothing. TWO IDS OF ONE PAGE: if 'rbi:md:N' and 'rbi:nt:N' name two nodes and their titles agree, both ids stay, but every edge into either counts for both (an edge between the two for neither), and both start at the earliest start of the held ones, else of the stubs. Two nodes whose titles do not agree are not joined, and each keeps its own status. Titles agree if, with '(updated as on ...)' removed, lower-cased, and split into runs of 4 or more letters a-z without the words master, direction, directions, reserve, bank and india, they share at least 60% of the shorter one's distinct words. QUALIFYING EDGES into a node are verified, not reviewed 'rejected', and, if provenance is 'inferred', reviewed 'confirmed'. A verified inferred edge reviewed neither 'confirmed' nor 'rejected' goes into 'possible' only and never changes a status. REPEALS sets 'repealed', WITHDRAWN_BY 'withdrawn', SUPERSEDES and CONSOLIDATES 'superseded', MAY_REPEAL 'unknown', RESCINDS_FOR 'repealed'. An edge with an audience counts only when the query's audience equals it; with audience null, one dated on or before 'on' adds the note '<verb> for <audience>' ('rescinded' for RESCINDS_FOR). AMENDS never changes a document's status. AN EDGE'S DATE is 'effective', or 'observed' when effective is null; such an edge adds the note '<kind> date not stated; on RBI's list by <observed>' when it decides or makes the status unknown (kind: withdrawal, supersession, consolidation, repeal, rescission, amendment). START: a document's effective date, else its issue date; a stub's date. The start is unknown for a stub with no date and for one whose 'updated' is true (its date is an updated version's), unless its other id has a date no later than that. A node whose start is unknown has a first day shown: the earliest of the dates of its 'updated' stubs and of its stubs' 'listed_on', if any. STATUS: (1) 'not_yet_effective' if on is before the start. Else 'unknown' if 'dates_differ' is true for the stub (or for its other id), with the note 'RBI's documents give this number two dates; it may be two circulars'. (2) Else the earliest qualifying edge dated on or before 'on' decides; on the same date REPEALS and RESCINDS_FOR outrank WITHDRAWN_BY, which outranks SUPERSEDES, CONSOLIDATES and AMENDS, then the lower edge_id wins. (3) Else 'unknown' if a qualifying edge with null effective has observed after 'on', or a MAY_REPEAL edge is dated on or before 'on' (it decides nothing in step 2, and adds the note 'a repeal is stated with an exception or a later date; read the passage'). (4) Else 'unknown' for a node known only from a citation (a stub whose source is link, ref or page and whose 'listed_on' is null, and its other id too if it has one), with the note 'known only from a citation; RBI's page or list entry for it is not held'. A REFERS_TO edge does not help it, and neither does a later end: here no status-setting edge in the query's scope has decided, and one dated after 'on' says only when it ended. The one exception is a qualifying edge in scope whose 'deemed_until' (absent when unset) is after 'on': the document that ends the node says it was in force until then. The node goes on to (5), and an 'in_force' result adds the note 'the document that ends it says it was in force until <the latest such date>'. (5) Else 'unknown' if the start is unknown and 'on' is before the first day shown, or there is none, with the note 'its start is not known' and, if there is one, '; first shown on <day>'. (6) Else 'in_force'. A paragraph takes its document's start and edges, plus the edges that target it; an AMENDS edge into it dated after the document's version_date supersedes it from its date, and one dated on or before is ignored (the held wording has it). If 'on' is before a held document's version_date and the status is not 'not_yet_effective', add the note 'wording as updated on <version_date>; wording in force on <on> not held'. Notes keep this order: audience notes, date notes, the wording note. RESULT: 'since' is the deciding edge's date, the start for 'in_force' (null for a stub with no date), null for 'not_yet_effective' and 'unknown'. 'by' is the deciding edge, or for 'unknown' the undated edges after 'on' and the MAY_REPEAL edges, by edge_id. 'pending' is the qualifying edges that count for the query's audience and have effective after 'on', by date then edge_id. 'possible' is sorted by edge_id. Each note appears once. SUCCESSORS: the document ids (a paragraph src stands for its document), sorted and unique, of qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges into the node (for a paragraph also the AMENDS edges that supersede it), with no audience, dated on or before 'on', whose source document is 'in_force' on 'on'. A node whose 'dates_differ' is true has none. EXTRAS: an extra edge with extractor 'owner_review' is what an owner's review of a repeal clause produces, over a real quote and verified: its src is the clause paragraph and its quote the clause sentence. An edge's evidence may also carry 'anchor', a paragraph the UI may point to (here the chapter the content now sits under); it is not part of the quote, no rule here reads it, and it is absent when unset. A case with 'constructed' true adds made-up stubs or edges (extractor 'constructed', evidence quote not RBI text) or changes a fixture edge, to test a rule that no fixture page shows; it is never displayed. Other extras are fixture edges in another review or verification state, or stubs from a build that did not hold a page."
 }

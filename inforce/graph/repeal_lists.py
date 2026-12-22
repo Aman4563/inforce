@@ -17,6 +17,10 @@ III" (n12848), "listed in Annexure-2" (md12898). That sentence is the list's: it
 ("Save as provided herein, circulars listed in Annexure-3 stands repealed", md12896) holds
 for every row. An annex of circulars "to be repealed" that no sentence repeals is in doubt.
 
+The verb has variants: "stand subsumed in these Directions and repealed" (md13752) is a
+repeal. ``superseded_lists(doc)`` reads the same kind of table under "the following ... have
+been superseded by these Directions" (md12616).
+
 ``repeal_lists(doc)`` finds them; the extractor turns each listed circular into a REPEALS
 edge (inforce.graph.extract), and the verifier accepts a REPEALS quote that is a row of such
 a list (inforce.graph.verify). A list whose sentence makes an exception ("are hereby
@@ -37,15 +41,26 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 
-from inforce.graph.clauses import sentences
+from inforce.graph.clauses import (
+    STANDS_REPEALED,
+    SUPERSEDED_BY_THIS,
+    in_effect,
+    row_date,
+    sentences,
+)
+from inforce.ingest.rbi_pages import DATE
 from inforce.models import Doc, Paragraph
 from inforce.refs import find_ref_spans
 
 # "following" and the repeal verb in one clause: no sentence or clause end between them.
 FOLLOWING_REPEALED = re.compile(
-    r"\bfollowing\b[^.:;]*?\b(?:stands?|are|is)\s+(?:hereby\s+)?repealed\b", re.IGNORECASE
+    rf"\bfollowing\b[^.:;]*?\b(?:{STANDS_REPEALED}|(?:stands?|are|is)\s+(?:hereby\s+)?repealed)\b",
+    re.IGNORECASE,
 )
+# "Following guidelines and circulars ... have been superseded by these Directions:"
+_FOLLOWING = re.compile(r"\bfollowing\b", re.IGNORECASE)
 # The heading or sentence right over a table: "List of circulars repealed with the issuance of
 # this Master Direction", "The list of circulars / directions that are repealed are listed below".
 _LIST_OF_REPEALED = re.compile(
@@ -59,7 +74,19 @@ _ANNEX_LABEL = re.compile(
 # or part thereof repealed" (nt:10622) does not say which rows are repealed in part.
 _EXCEPT = re.compile(
     r"\b(?:except|save|excluding|other\s+than|to\s+the\s+extent|in\s+so\s+far\s+as|insofar\s+as"
-    r"|or\s+parts?\s+thereof)\b",
+    r"|or\s+parts?\s+thereof|with\s+the\s+exception\s+of|excepting|barring|unless"
+    r"|only\s+(?:for|in\s+relation\s+to|in\s+respect\s+of))\b",
+    re.IGNORECASE,
+)
+# A date of the sentence's own: "stand repealed with effect from April 1, 2027".
+_FROM_DATE = re.compile(
+    r"\b(?:with\s+effect\s+from|w\.?\s?e\.?\s?f\.?|effective(?:\s+from)?|from|after|on|until|till)"
+    rf"\s+(?:the\s+)?({DATE}|\d{{2}}[./-]\d{{2}}[./-]\d{{4}})",
+    re.IGNORECASE,
+)
+# An endnote on a change: "xxiii Amended vide Circular dated March 07, 2024".
+_CHANGE_NOTE = re.compile(
+    r"\W*(\d{1,3}|[ivxlc]{1,7})\W*\s*(?:amended|inserted|added|substituted|modified|updated)\b",
     re.IGNORECASE,
 )
 
@@ -119,6 +146,7 @@ class RepealList:
     kind: str = "table"  # or "lettered"
     item_ids: frozenset[str] = field(default_factory=frozenset)
     openers: frozenset[tuple[str, str]] = frozenset()  # (para_id, sentence) that introduce it
+    amended: bool = False  # an endnote says the section holding the list was amended
 
     def scope(self, item: Paragraph) -> str | None:
         """The part of a document that ``item`` repeals, if it is not the whole one."""
@@ -158,10 +186,14 @@ def intro_scope(sentence: str) -> str | None:
     return None
 
 
-def repeal_exception(sentence: str) -> str | None:
-    """The word that makes an exception to a repeal sentence, or None."""
+def repeal_exception(sentence: str, start: date) -> str | None:
+    """The words that limit a repeal sentence: an exception ("except", "save", "unless"), or
+    a date of its own after ``start``, the day its document takes effect. None if neither."""
     m = _EXCEPT.search(sentence)
-    return m.group(0) if m else None
+    if m is not None:
+        return m.group(0)
+    return next((m.group(0) for m in _FROM_DATE.finditer(sentence)
+                 if (day := row_date(m.group(1))) is not None and day > start), None)
 
 
 # "Notification No. DNBS.134/CGM(VSNM)-2000", "Notification No.DNBS.(PD).219/CGM (US)-2011"
@@ -216,8 +248,26 @@ def _table_after(paras: list[Paragraph], i: int) -> tuple[Paragraph | None, list
     return None, rows
 
 
-def _annexed_list(paras: list[Paragraph], i: int) -> RepealList | None:
+def _amended_near(doc: Doc, i: int, items: list[Paragraph]) -> bool:
+    """True if the mark of an endnote on a change stands on the list, on the sentence at
+    ``paras[i]`` or on the heading over it. Marks are glued to the text they stand on
+    ("xxiii34. Repeal"), so a number is read as one only at the end of a piece of text."""
+    marks = {m.group(1) for p in doc.paragraphs if p.kind != "table_row"
+             and (m := _CHANGE_NOTE.match(p.text))}
+    if not marks:
+        return False
+    paras = doc.paragraphs
+    head = next((p for p in reversed(paras[max(0, i - 3) : i]) if p.kind == "heading"), None)
+    texts = [paras[i].text, *([head.text] if head else [])]
+    texts += [c for p in items for c in (p.cells or [p.text])]
+    return any(re.match(rf"{m}(?=\d|\()", t) if m.isalpha()
+               else re.search(rf"(?<=[A-Za-z.:)]){m}$", t.strip())
+               for m in marks for t in texts)
+
+
+def _annexed_list(doc: Doc, i: int) -> RepealList | None:
     """The list under ``paras[i]``, if that is a "list of circulars ... repealed"."""
+    paras, start = doc.paragraphs, in_effect(doc)
     head = paras[i]
     if _LIST_OF_REPEALED.search(head.text) is None:
         return None
@@ -235,15 +285,16 @@ def _annexed_list(paras: list[Paragraph], i: int) -> RepealList | None:
     intro = stated[0][0] if stated else head
     # an exception in the heading counts too, so the heading is then part of the sentence
     said = [t for _, t in stated]
-    if not said or repeal_exception(head.text) is not None:
+    if not said or repeal_exception(head.text, start) is not None:
         said.append(head.text)
     sentence = " ".join(said)
-    conditional = (repeal_exception(sentence) is not None
+    conditional = (repeal_exception(sentence, start) is not None
                    or (not stated and _TO_BE.search(head.text) is not None))
     openers = {(p.para_id, t) for p, t in stated}
     openers |= {(head.para_id, head.text[a:b]) for a, b in sentences(head.text)}
     return RepealList(intro, sentence, items, header, conditional, "table",
-                      frozenset(x.para_id for x in items), frozenset(openers))
+                      frozenset(x.para_id for x in items), frozenset(openers),
+                      _amended_near(doc, i, items))
 
 
 def repeal_lists(doc: Doc) -> list[RepealList]:
@@ -261,12 +312,12 @@ def repeal_lists(doc: Doc) -> list[RepealList]:
             continue
         m = FOLLOWING_REPEALED.search(p.text)
         if m is None:
-            annexed = _annexed_list(paras, i)
+            annexed = _annexed_list(doc, i)
             if annexed is not None:
                 out.append(annexed)
             continue
         sentence = _sentence_around(p.text, m.start(), m.end())
-        conditional = repeal_exception(sentence) is not None
+        conditional = repeal_exception(sentence, in_effect(doc)) is not None
         j = i + 1
         items: list[Paragraph] = []
         header = None
@@ -286,5 +337,26 @@ def repeal_lists(doc: Doc) -> list[RepealList]:
         if not items:
             continue
         out.append(RepealList(p, sentence, items, header, conditional, kind,
-                              frozenset(x.para_id for x in items)))
+                              frozenset(x.para_id for x in items),
+                              amended=_amended_near(doc, i, items)))
+    return out
+
+
+def superseded_lists(doc: Doc) -> list[RepealList]:
+    """The tables of circulars "superseded by these Directions": the same shape as a table of
+    repealed ones, under a sentence that says "following" and that this document supersedes."""
+    out: list[RepealList] = []
+    for i, p in enumerate(doc.paragraphs):
+        if p.kind == "table_row":
+            continue
+        m = SUPERSEDED_BY_THIS.search(p.text)
+        if m is None:
+            continue
+        sentence = _sentence_around(p.text, m.start(), m.end())
+        header, items = _table_after(doc.paragraphs, i)
+        if items and _FOLLOWING.search(sentence):
+            out.append(RepealList(
+                p, sentence, items, header,
+                repeal_exception(sentence, in_effect(doc)) is not None, "table",
+                frozenset(x.para_id for x in items), frozenset({(p.para_id, sentence)})))
     return out

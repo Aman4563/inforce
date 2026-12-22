@@ -5,7 +5,8 @@
 1. the withdrawn-list rows become list stubs, and each list records the node of each row;
 2. per held document (sorted by id): AMENDS, SUPERSEDES, REPEALS (named in a repeal
    sentence, then each row of a "the following circulars ... stand repealed" list, see
-   inforce.graph.repeal_lists), CONSOLIDATES, REFERS_TO;
+   inforce.graph.repeal_lists), SUPERSEDES from the table under "the following circulars ...
+   have been superseded by these Directions", CONSOLIDATES, REFERS_TO;
 3. per list row: WITHDRAWN_BY (by notice 13170 or by the list; see inforce.graph.withdrawal),
    and SUPERSEDES from the Master Directions listing's "[superseded by ...]" rows.
 
@@ -15,8 +16,8 @@ text's version date for a document, and the listing page's ``first_seen`` for a 
 
 What cannot be resolved is reported in ``Extraction.unresolved``, never guessed: a clause
 whose target paragraph or row is not found, a supersede or repeal sentence that names no
-document (and a passive "have been superseded by these Directions", whose documents follow
-in a table), a row of a repeal list that names no document by ref or link, a repeal list
+document, a list of circulars consolidated only "partially" or "to the extent" they apply
+(they keep their own status), a row of a repeal list that names no document by ref or link, a repeal list
 whose sentence makes an exception ("are hereby repealed except for ..."; its rows also
 become MAY_REPEAL edges, as does a named repeal with an exception), a repeal of only
 part of a document ("Paragraph 60 and Annex XVII of the Master Direction ...", in a list or
@@ -27,11 +28,17 @@ date unknown).
 A REPEALS edge from a repeal list quotes the row, and its ``Evidence.anchor`` is the
 paragraph of the "following ... repealed" sentence, so the row can be shown under it.
 Where the repealing Directions bind some only from a later date, REPEALS has that date and a
-MAY_REPEAL edge covers the time from their commencement.
+MAY_REPEAL edge covers the time from their commencement. Where the text says the repealed
+circulars were deemed in force until then, both carry that date (``deemed_until``).
 
-``inforce.graph.clauses.repeal_clauses(snap)`` finds the "existing Directions ... relating to <subject> ... stand
-repealed" clauses that name no document. They are kept for owner review and never become
-edges here.
+An updated page shows its repeal list as it now stands, so a row can be newer than the
+Directions. If a held amendment dated on the page's version date repeals the same circular,
+the repeal has the amendment's date. If the page marks its repeal section as amended and no
+held amendment dates the row, the row is reported and no date is asserted for it.
+
+``inforce.graph.clauses.repeal_clauses(snap)`` finds the "existing Directions ... relating to
+<subject> ... stand repealed" clauses that name no document. They are kept for owner review
+and never become edges here.
 """
 
 from __future__ import annotations
@@ -47,13 +54,16 @@ from inforce.graph.clauses import (
     RELATING,
     SUPERSEDE,
     SUPERSEDED_BY_THIS,
+    amendments_of,
     consolidated_lists,
+    deemed_in_force,
     full_effect,
     in_effect,
     names_in,
     page_parts,
     repeal_object,
     repeal_span,
+    row_date,
     sentence_at,
     sentences,
 )
@@ -65,6 +75,7 @@ from inforce.graph.repeal_lists import (
     partial_scope,
     repeal_exception,
     repeal_lists,
+    superseded_lists,
 )
 from inforce.graph.stubs import Nodes, doc_ref_keys, row_node_id
 from inforce.graph.verify import SEP, Verifier
@@ -175,16 +186,19 @@ class _DocPass:
         self.own = set(doc_ref_keys(doc))
         self.named: set[tuple[str, int]] = set()  # ref spans already used as an edge's name
         self.lists: list[RepealList] = repeal_lists(doc)
+        self.superseded: list[RepealList] = superseded_lists(doc)
+        self.deemed = in_effect(doc) if deemed_in_force(doc) is not None else None
 
     def edge(self, type: EdgeType, src: str, dst: str, quote: str, extractor: str,
-             effective: date | None, anchor: str | None = None) -> None:
+             effective: date | None, anchor: str | None = None,
+             deemed_until: date | None = None) -> None:
         if dst == self.doc.doc_id or dst == src:
             return
         self.out.add(
             make_edge(
                 type, src, dst, effective=effective, observed=self.doc.version_date,
                 provenance="explicit", evidence=Evidence(self.doc.doc_id, quote, anchor),
-                extractor=extractor,
+                extractor=extractor, deemed_until=deemed_until,
             )
         )
 
@@ -197,7 +211,7 @@ class _DocPass:
         self.amends()
         self.supersedes()
         self.repeals()
-        listed = self.repeal_list_rows()
+        listed = self.repeal_list_rows() | self.superseded_rows()
         rows = self.consolidates()
         self.refers_to(rows | listed)
 
@@ -306,7 +320,8 @@ class _DocPass:
             for a, b in sentences(p.text):
                 m = SUPERSEDE.search(p.text, a, b)
                 if m is None:
-                    if SUPERSEDED_BY_THIS.search(p.text, a, b):
+                    if (SUPERSEDED_BY_THIS.search(p.text, a, b)
+                            and not any(rl.intro is p for rl in self.superseded)):
                         self.unresolved("supersedes", p, p.text[a:b])
                     continue
                 quote = p.text[a:b]
@@ -333,7 +348,7 @@ class _DocPass:
                 if span is None:
                     if (OTHER_REPEAL.search(p.text, a, b) and not self._opens_list(p, a, b)
                             and self.doc.doc_id != WITHDRAWAL_NOTICE):
-                        limited = repeal_exception(p.text[a:b]) is not None
+                        limited = repeal_exception(p.text[a:b], in_effect(self.doc)) is not None
                         self.unresolved("repeals_conditional" if limited else "repeals", p,
                                         p.text[a:b])
                         if limited:
@@ -345,7 +360,7 @@ class _DocPass:
                     if partial_scope(p.text[span[0]:span[1]]) is not None:
                         self.unresolved("repeals_partial", p, p.text[a:b])
                         continue
-                    if repeal_exception(p.text[a:b]) is not None:
+                    if repeal_exception(p.text[a:b], in_effect(self.doc)) is not None:
                         self.unresolved("repeals_conditional", p, p.text[a:b])
                         self._may_repeal_named(p, a, b)
                         continue
@@ -359,14 +374,18 @@ class _DocPass:
                     self._repeal(node, p.text[a:b], "repeals_named")
 
     def _repeal(self, node: str, quote: str, extractor: str, anchor: str | None = None,
-                limited: bool = False) -> None:
+                limited: bool = False, stated_by: date | None = None) -> None:
         """A repeal of ``node``: MAY_REPEAL if it is ``limited`` by an exception; else
-        REPEALS from the date it binds everyone, and MAY_REPEAL for the time before that."""
-        start, full = in_effect(self.doc), full_effect(self.doc)
+        REPEALS from the date it binds everyone (and is known to be stated, ``stated_by``),
+        and MAY_REPEAL for the time before that."""
+        start = in_effect(self.doc)
+        full = max(full_effect(self.doc), stated_by or start)
         if limited or full > start:
-            self.edge("MAY_REPEAL", self.doc.doc_id, node, quote, extractor, start, anchor)
+            self.edge("MAY_REPEAL", self.doc.doc_id, node, quote, extractor, start, anchor,
+                      self.deemed)
         if not limited:
-            self.edge("REPEALS", self.doc.doc_id, node, quote, extractor, full, anchor)
+            self.edge("REPEALS", self.doc.doc_id, node, quote, extractor, full, anchor,
+                      self.deemed)
 
     def _may_repeal_named(self, p: Paragraph, a: int, b: int) -> None:
         span = repeal_object(p.text, a, b)
@@ -385,11 +404,19 @@ class _DocPass:
     def repeal_list_rows(self) -> set[str]:
         """REPEALS edges for the rows of this document's repeal lists; returns the rows used.
         A list whose sentence makes an exception is reported once, and its rows become
-        MAY_REPEAL edges. A row that repeals only part of a document is reported."""
+        MAY_REPEAL edges. A row that repeals only part of a document is reported.
+
+        A list whose section an endnote marks as amended may have gained rows since the
+        document took effect. If the amendment is held, ``_date_added_rows`` dates the rows it
+        added. If not, the list is reported, and its repeals count from the held version."""
         used: set[str] = set()
         for rl in self.lists:
             if rl.conditional:
                 self.unresolved("repeals_list_conditional", rl.intro, rl.sentence)
+            stated_by = None
+            if rl.amended and not amendments_of(self.doc, self.nodes.docs.values()):
+                stated_by = self.doc.version_date
+                self.unresolved("repeals_list_amended", rl.intro, rl.sentence)
             cols = _columns(rl.header.cells) if rl.header is not None else {}
             for item in rl.items:
                 if rl.scope(item) is not None:
@@ -404,7 +431,32 @@ class _DocPass:
                     self.unresolved("repeals_list", item, item.text)
                     continue
                 self._repeal(node, item.text, "repeals_list", rl.intro.para_id,
-                             limited=rl.conditional)
+                             limited=rl.conditional, stated_by=stated_by)
+        return used
+
+    # ---- SUPERSEDES (each row of a table of circulars "superseded by these Directions")
+
+    def superseded_rows(self) -> set[str]:
+        """SUPERSEDES edges for the rows of a superseded-circulars table; returns the rows
+        used. A list with an exception, a row naming part of a document and a row naming
+        nothing are reported and make no edge."""
+        used: set[str] = set()
+        for rl in self.superseded:
+            if rl.conditional:
+                self.unresolved("supersedes_list_conditional", rl.intro, rl.sentence)
+                continue
+            cols = _columns(rl.header.cells) if rl.header is not None else {}
+            for item in rl.items:
+                if rl.scope(item) is not None:
+                    self.unresolved("supersedes_partial", item, item.text)
+                    continue
+                used.add(item.para_id)
+                node = self._listed(item, rl.header, cols)
+                if node is None:
+                    self.unresolved("supersedes", item, item.text)
+                    continue
+                self.edge("SUPERSEDES", self.doc.doc_id, node, item.text, "supersedes_list",
+                          in_effect(self.doc), rl.intro.para_id)
         return used
 
     def _one_notification(self, r: Paragraph) -> bool:
@@ -435,7 +487,7 @@ class _DocPass:
         else:
             title = r.text
         cells = [r.cells[cols["date"]]] if aligned and "date" in cols else r.cells
-        day = next((d for d in map(_row_date, cells) if d is not None), None)
+        day = next((d for d in map(row_date, cells) if d is not None), None)
         day = day or _dated(link.text if link is not None else r.text)
         for a, _, _ in spans:
             self.named.add((r.para_id, a))
@@ -450,8 +502,12 @@ class _DocPass:
     # ---- CONSOLIDATES ("List of Circulars Consolidated" appendix rows)
 
     def consolidates(self) -> set[str]:
+        """Edges for the rows of each consolidated list; returns the rows used. A list that
+        is consolidated only in part is reported: its circulars stay in force for the rest."""
         used: set[str] = set()
-        for rows in consolidated_lists(self.doc):
+        for head, _ in consolidated_lists(self.doc, partly=True):
+            self.unresolved("consolidates_partial", head, head.text)
+        for _, rows in consolidated_lists(self.doc):
             header = rows[0] if not find_ref_spans(rows[0].text) else None
             cols = _columns(header.cells) if header else {}
             for r in rows[1:] if header else rows:
@@ -473,10 +529,10 @@ class _DocPass:
         if aligned and "title" in cols:
             title = r.cells[cols["title"]]
         else:
-            plain = [c for c in r.cells if not find_ref_spans(c) and not _is_date(c)]
+            plain = [c for c in r.cells if not find_ref_spans(c) and row_date(c) is None]
             title = max(plain, key=len, default=spans[0][2])
         cells = [r.cells[cols["date"]]] if aligned and "date" in cols else r.cells
-        day = next((d for d in map(_as_date, cells) if d is not None), None)
+        day = next((d for d in map(row_date, cells) if d is not None), None)
         ln = next((x for x in r.links if any(
             x.start < b and a < x.end for a, b, _ in spans)), None)
         node = self.nodes.ref([s[2] for s in spans], ln.target if ln else None, title, day)
@@ -542,31 +598,6 @@ def _cell_bounds(cells: list[str]) -> list[tuple[int, int]]:
         out.append((at, at + len(c)))
         at += len(c) + len(SEP)
     return out
-
-
-def _as_date(text: str) -> date | None:
-    try:
-        return parse_date(text) if _is_date(text) else None
-    except ValueError:
-        return None
-
-
-_DOTTED = re.compile(r"\s*(\d{2})\.(\d{2})\.(\d{4})\s*")
-
-
-def _row_date(text: str) -> date | None:
-    """A date cell of a repeal list: "August 21, 2019", or day first as "14.06.2021"."""
-    m = _DOTTED.fullmatch(text)
-    if m is None:
-        return _as_date(text)
-    try:
-        return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
-    except ValueError:
-        return None
-
-
-def _is_date(text: str) -> bool:
-    return re.fullmatch(rf"\s*{DATE}\s*\.?", text, re.IGNORECASE) is not None
 
 
 # ------------------------------------------------------------------ list edges
@@ -669,6 +700,24 @@ def _listing_supersedes(lst: ListSnapshot, rows: list[ListingRow], nodes: Nodes,
         )
 
 
+def _date_added_rows(docs: list[Doc], out: _Out) -> None:
+    """Date the repeals an amendment added to an updated page. The page lists the circular
+    with those of its first version (nt:12300, in effect from 2022-07-01), and a held
+    amendment dated on the page's ``version_date`` repeals it too (nt:12620, 2024-03-07): the
+    repeal then holds from the amendment's date."""
+    repealed: dict[str, set[str]] = {}
+    for e in out.edges.values():
+        if e.type == "REPEALS":
+            repealed.setdefault(e.src, set()).add(e.dst)
+    for doc in docs:
+        for amendment in amendments_of(doc, docs) if doc.doc_id in repealed else []:
+            for e in list(out.edges.values()):
+                if (e.type == "REPEALS" and e.src == doc.doc_id
+                        and e.dst in repealed.get(amendment.doc_id, ())):
+                    out.edges[e.edge_id] = dataclasses.replace(
+                        e, effective=in_effect(amendment))
+
+
 # ------------------------------------------------------------------ entry points
 
 
@@ -710,6 +759,7 @@ def extract(snap, rows: list[ListingRow]) -> Extraction:
     # 2. held documents
     for doc in docs:
         _DocPass(doc, nodes, out).run()
+    _date_added_rows(docs, out)
 
     # 3. list edges
     quote, stated = _notice_sentence(nodes.docs.get(WITHDRAWAL_NOTICE))
@@ -728,7 +778,7 @@ def extract(snap, rows: list[ListingRow]) -> Extraction:
     # 5. cited pages that RBI lists as current
     for row in grouped.get("md", ()):
         if row.page_id and not row.superseded:
-            nodes.mark_listed(f"rbi:md:{row.page_id}")
+            nodes.mark_listed(f"rbi:md:{row.page_id}", row.date, lists["rbi:list:md"].first_seen)
 
     snap.stubs = nodes.stub_list()
     snap.lists = sorted(

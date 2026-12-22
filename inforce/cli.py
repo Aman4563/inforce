@@ -235,8 +235,9 @@ def graph_build(
     dst is a ref or link stub, and the DoR rows assigned to notice 13170 against its count.
 
     Edges that are inferred or reviewed are kept as they are. Exit 1, writing nothing, if
-    any explicit or withdrawn edge fails verification, or if the snapshot or a listing page
-    is missing.
+    any explicit or withdrawn edge fails verification, if the two ids of one RBI page
+    (rbi:md:N and rbi:nt:N) have unlike statuses on some date, or if the snapshot or a
+    listing page is missing.
     """
     import json
     from pathlib import Path
@@ -256,7 +257,8 @@ def graph_build(
         raise typer.Exit(1) from None
     snap.lists = lists
     result = build_graph(snap, rows, previous=snap.edges)
-    if not result.failed:
+    unlike = [x for x in result.report["page_pairs"] if x["disagree_on"]]
+    if not result.failed and not unlike:
         snap.edges = result.edges
         write_graph(snap, snapshot)
         result.report["written"] = True
@@ -266,11 +268,11 @@ def graph_build(
             f"stopped: {len(result.failed)} edges failed verification; nothing written",
             err=True,
         )
+    for x in unlike:
+        typer.echo(f"stopped: {x['md']} and {x['nt']} have one page number and their statuses "
+                   f"differ on {x['disagree_on']}; nothing written", err=True)
+    if result.failed or unlike:
         raise typer.Exit(1)
-    for x in result.report["page_pairs"]:
-        if x["disagree_on"]:
-            typer.echo(f"{x['md']} and {x['nt']} have one page number and unlike titles, and "
-                       f"their statuses differ on {x['disagree_on']}", err=True)
     for e in result.report["inferred_unverified"]:
         if e["review"] == "confirmed":
             typer.echo(f"confirmed edge {e['edge_id']} no longer verifies and does not count: "

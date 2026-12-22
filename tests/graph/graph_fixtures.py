@@ -36,7 +36,7 @@ TARGETS = {
 }
 # Pages for single tests, not part of ALL: md12616's para 4 supersedes "the regulations cited
 # in para 1" without naming them, and its section 9 says circulars "have been superseded by
-# these Directions" without naming them in the sentence.
+# these Directions" over a table that names them.
 EXTRA = {
     "md12616": PageTarget("rbi:md:12616", MD_URL.format(id=12616), "md_current", []),
     # "the following circulars ... stand repealed" and the list after it: a table naming
@@ -60,6 +60,12 @@ EXTRA = {
     "n12848": PageTarget("rbi:nt:12848", NT_URL.format(id=12848), "repealed_direction", ["nbfc"]),
     "md12896_annex": PageTarget("rbi:md:12896", MD_URL.format(id=12896), "md_current",
                                 ["payments"]),
+    # Annex-1's Table 1, consolidated, and Table 2, "partially consolidated (to the extent ...)"
+    "md12156": PageTarget("rbi:md:12156", MD_URL.format(id=12156), "md_current", ["payments"]),
+    # "stand subsumed in these Directions and repealed"
+    "md13752": PageTarget("rbi:md:13752", MD_URL.format(id=13752), "md_current", ["payments"]),
+    # an updated page whose repeal section is marked as amended; n12620 is the amendment
+    "n12300": PageTarget("rbi:nt:12300", NT_URL.format(id=12300), "repealed_direction", ["nbfc"]),
 }
 ALL = tuple(TARGETS)
 

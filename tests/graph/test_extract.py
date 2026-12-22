@@ -537,7 +537,7 @@ def test_supersede_naming_nothing_is_reported():
     # document, so there is no edge to make; the sentence is reported for review.
     md = parse("md12616")
     result = extract(Snapshot(docs=[md]), [])
-    assert by(result.edges, type="SUPERSEDES") == []
+    assert "para 1" not in " ".join(e.evidence.quote for e in by(result.edges, type="SUPERSEDES"))
     para4 = numbered(md, "4")
     assert {
         "kind": "supersedes", "doc_id": "rbi:md:12616", "para_id": para4.para_id,
@@ -635,9 +635,10 @@ def test_annex_label_ends_the_sentence():
 
 def test_passive_supersede_by_this_document_is_reported():
     # md12616 para 9: "Following guidelines and circulars issued in connection with BBPS have
-    # been superseded by these Directions:" and a table. This document is the superseder, but
-    # the sentence names nothing; it is reported, not turned into an edge.
+    # been superseded by these Directions:". This document is the superseder, but with no
+    # table after it the sentence names nothing; it is reported, not turned into an edge.
     md = parse("md12616")
+    md = dataclasses.replace(md, paragraphs=[p for p in md.paragraphs if p.kind != "table_row"])
     result = extract(Snapshot(docs=[md]), [])
     assert by(result.edges, type="SUPERSEDES") == []
     texts = [u["text"] for u in result.unresolved if u["kind"] == "supersedes"]

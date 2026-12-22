@@ -316,10 +316,15 @@ class Stub:
     - ``first_seen``: when the stub was first observed, for a list stub the listing page's
       ``first_seen``; edges from the list take it as ``observed``. None for link and ref
       stubs, which are known only through the document that names them.
-    - ``listed``: a cited page that RBI's Master Directions listing shows as current. Without
-      it, a link, ref or page stub that no edge repeals has the status "unknown".
+    - ``listed_on``: for a cited page that RBI's Master Directions listing shows as current,
+      the day we first saw it there. Without it, a link, ref or page stub is known only from
+      a citation, and its status is "unknown" (inforce.graph.status).
     - When several list rows name one page (the DoR list has a row per version of a
       Direction), the stub keeps the first row's title and the earliest row's date.
+    - ``updated``: that earliest row is an updated version ("... (Updated as on 10-10-2024)"),
+      so ``date`` is not when the document started, only a day by which it existed.
+    - ``dates_differ``: RBI's documents give this cited number two dates, so it may be two
+      circulars. ``date`` is then the earlier one, and the status is "unknown" from it on.
     """
 
     doc_id: str
@@ -333,21 +338,27 @@ class Stub:
     aliases: list[str] = field(default_factory=list)
     first_seen: date | None = None
     page_state: PageState | None = None
-    listed: bool = False
+    listed_on: date | None = None
+    updated: bool = False
+    dates_differ: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
         out["date"] = _iso(self.date)
         out["first_seen"] = _iso(self.first_seen)
+        out["listed_on"] = _iso(self.listed_on)
         return out
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Stub:
+        # "listed", an undated flag, is dropped: a rebuild sets "listed_on"
+        data = {k: v for k, v in data.items() if k != "listed"}
         return cls(
             **{
                 **data,
                 "date": _date(data["date"]),
                 "first_seen": _date(data["first_seen"]),
+                "listed_on": _date(data.get("listed_on")),
                 "aliases": list(data["aliases"]),
             }
         )
@@ -396,6 +407,9 @@ class Edge:
     ``sha1(type|src|dst|audience)[:16]`` (an absent audience is the empty string).
     ``effective`` is when the relation takes effect, if stated; ``observed`` is when it
     could first be seen (the evidence text's version date, or the list's first_seen).
+    ``deemed_until``, on a repeal, is the date until which ``src`` itself says the circulars
+    it repeals were in force ("deemed to have been in force prior to the coming into effect of
+    these directions"). It is left out of the file when unset.
     """
 
     edge_id: str
@@ -410,10 +424,15 @@ class Edge:
     extractor: str
     verified: bool
     review: Review
+    deemed_until: date | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
         out["effective"] = _iso(self.effective)
+        if self.deemed_until is None:
+            del out["deemed_until"]
+        else:
+            out["deemed_until"] = self.deemed_until.isoformat()
         out["observed"] = self.observed.isoformat()
         if self.evidence.anchor is None:
             del out["evidence"]["anchor"]  # optional; absent rather than null
@@ -426,6 +445,7 @@ class Edge:
                 **data,
                 "effective": _date(data["effective"]),
                 "observed": date.fromisoformat(data["observed"]),
+                "deemed_until": _date(data.get("deemed_until")),
                 "evidence": Evidence(**data["evidence"]),
             }
         )

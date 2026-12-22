@@ -31,7 +31,9 @@
        date), or None if the page is not held;
      - otherwise the list itself, which gives no date: ``effective`` is None;
 3. ``effective``, if set, is not before ``dst``'s issue date (a paragraph's is its
-   document's; a stub's is its date, when known);
+   document's; a stub's is its date, when known; an updated version's date is not one). A
+   repeal or supersession also cannot take effect before the Directions that state it, nor
+   before the amendment that added it;
 4. the quote supports the claim, not merely exists:
    - a document quote starts and ends on word boundaries ("igital lending" is refused);
    - an AMENDS edge into a paragraph quotes a sentence that names that paragraph's number;
@@ -49,9 +51,10 @@
        only from a later date, which a REPEALS edge may not precede;
      - WITHDRAWN_BY: it names ``dst`` and says something is withdrawn;
      - SUPERSEDES: it names ``dst`` after "supersede" or "in supersession of", or before "is
-       superseded by these ...";
+       superseded by these ...", or is a row of the table under "the following ... have been
+       superseded by these Directions";
      - CONSOLIDATES: it is a row naming ``dst`` in a "List of Circulars Consolidated", or
-       names it and says it is consolidated;
+       names it and says it is consolidated, and not only "partially" or "to the extent";
      - AMENDS into a document: it says something is amended, substituted, inserted or
        deleted, and names ``dst`` unless that is the document ``src`` amends (a document
        titled an amendment may just name it: "Please refer to ...");
@@ -73,10 +76,13 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from inforce.graph.clauses import (
+    PARTLY,
     SUPERSEDE,
     SUPERSEDED_BY_THIS,
     RepealClause,
+    amendments_of,
     consolidated_lists,
+    deemed_in_force,
     doc_clauses,
     full_effect,
     in_effect,
@@ -89,6 +95,7 @@ from inforce.graph.repeal_lists import (
     partial_scope,
     repeal_exception,
     repeal_lists,
+    superseded_lists,
 )
 from inforce.graph.stubs import doc_ref_keys, ref_keys
 from inforce.graph.withdrawal import (
@@ -152,7 +159,8 @@ class Verifier:
         self._spans: dict[tuple[str, str], list[Span]] = {}
         self._refs: dict[str, set[str]] | None = None
         self._repeal_items: dict[str, dict[str, RepealList]] = {}
-        self._consolidated: dict[str, set[str]] = {}
+        self._superseded_items: dict[str, dict[str, RepealList]] = {}
+        self._consolidated: dict[tuple[str, bool], set[str]] = {}
         self._clauses: dict[str, list[RepealClause]] = {}
 
     # ---- nodes
@@ -175,7 +183,8 @@ class Verifier:
         if node_id in self.docs:
             return self.docs[node_id].issued
         if node_id in self.stubs:
-            return self.stubs[node_id].date
+            stub = self.stubs[node_id]
+            return None if stub.updated else stub.date  # an updated version's date is later
         return None
 
     # ---- the checks
@@ -275,7 +284,11 @@ class Verifier:
         if edge.type == "REFERS_TO":
             return []  # changes no status; the quote's place is all that is checked
 
-        reasons = []
+        source = self.docs[edge.evidence.doc_id]
+        reasons = self._deemed(edge, source)
+        if edge.effective is not None and edge.effective < in_effect(source):
+            reasons.append(f"effective {edge.effective} is before {source.doc_id} is in effect "
+                           f"({in_effect(source)})")
         related = [self._relation(edge.type, p, sp) for p, sp in found]
         if not any(related):
             reasons.append(_UNRELATED.get(edge.type, "the quote does not say how src and dst "
@@ -284,12 +297,21 @@ class Verifier:
         if not any(dst in self._named(p, part) for (p, _), parts in zip(found, named, strict=True)
                    for part in parts):
             reasons.append(f"the quote does not name dst {edge.dst}")
-        limits = [self._repeal_limit(p, sp, dst) for p, sp in found]
+        if edge.type == "CONSOLIDATES":
+            if all(self._partly_consolidated(p, sp) for p, sp in found):
+                reasons.append(f"dst {edge.dst} is consolidated only in part, so it stays in "
+                               "force for the rest")
+            return reasons
+        limits = [self._repeal_limit(edge.type, p, sp, dst) for p, sp in found]
         later = self._binds_later(src)
+        added = [self._added(p, dst) for p, _ in found]
+        stated_by = None if None in added else min(added, default=None)
         if edge.type == "MAY_REPEAL":
             if any(part for part, _ in limits):
                 reasons.append(next(why for part, why in limits if part))
-            elif later is None and not any(why for _, why in limits):
+            elif (later is None and not any(why for _, why in limits)
+                    and not (stated_by is not None and edge.effective is not None
+                             and edge.effective < stated_by)):
                 reasons.append("the repeal is stated without an exception or a later date, so "
                                "it is REPEALS, not MAY_REPEAL")
         elif edge.type in ("REPEALS", "RESCINDS_FOR", "WITHDRAWN_BY", "SUPERSEDES"):
@@ -298,7 +320,36 @@ class Verifier:
             if (edge.type == "REPEALS" and later is not None and edge.effective is not None
                     and edge.effective < later):
                 reasons.append(f"{self.doc_of(src)} is not in effect for everyone before {later}")
+            if (edge.type == "REPEALS" and stated_by is not None and edge.effective is not None
+                    and edge.effective < stated_by):
+                reasons.append(f"the repeal was added on {stated_by} or cannot be shown to be "
+                               "older")
         return reasons
+
+    def _deemed(self, edge: Edge, source: Doc) -> list[str]:
+        """``deemed_until`` is the day ``source`` took effect, and needs its sentence."""
+        if edge.deemed_until is None:
+            return []
+        if (edge.type in ("REPEALS", "MAY_REPEAL") and deemed_in_force(source) is not None
+                and edge.deemed_until == in_effect(source)):
+            return []
+        return [(f"{source.doc_id} does not say that dst is deemed to have been in force until "
+                f"{edge.deemed_until}")]
+
+    def _added(self, p: Paragraph, dst: str) -> date | None:
+        """When the list row ``p`` was added to its page, if after the page took effect: the
+        date of the held amendment that repeals ``dst`` too, or, if the list's section is
+        marked as amended and no amendment is held, the page's version date."""
+        rl = self._listed_items(p.doc_id).get(p.para_id)
+        if rl is None:
+            return None
+        doc = self.docs[p.doc_id]
+        amendments = amendments_of(doc, self.docs.values())
+        for a in amendments:
+            if any(dst in self._named(q, (0, len(q.text)))
+                   for q in a.paragraphs if q.para_id in self._listed_items(a.doc_id)):
+                return in_effect(a)
+        return doc.version_date if rl.amended and not amendments else None
 
     def _binds_later(self, src: str) -> date | None:
         """The later date from which ``src``'s document binds everyone, if it gives one."""
@@ -348,7 +399,7 @@ class Verifier:
             return (_CONSOLIDATE.search(text) is not None
                     or p.para_id in self._consolidated_rows(p.doc_id))
         if type == "SUPERSEDES":
-            return bool(_supersession(text))
+            return bool(_supersession(text)) or p.para_id in self._superseded_rows(p.doc_id)
         return False
 
     def _related(self, type: str, p: Paragraph, span: Span) -> list[Span]:
@@ -368,19 +419,31 @@ class Verifier:
                     out.append((max(lo, start), min(hi, end)))
         return out
 
-    def _consolidated_rows(self, doc_id: str) -> set[str]:
-        rows = self._consolidated.get(doc_id)
+    def _consolidated_rows(self, doc_id: str, partly: bool = False) -> set[str]:
+        rows = self._consolidated.get((doc_id, partly))
         if rows is None:
-            rows = self._consolidated[doc_id] = {
-                p.para_id for table in consolidated_lists(self.docs[doc_id]) for p in table
+            rows = self._consolidated[doc_id, partly] = {
+                p.para_id for _, table in consolidated_lists(self.docs[doc_id], partly)
+                for p in table
             }
         return rows
 
-    def _repeal_limit(self, p: Paragraph, span: Span, dst: str) -> tuple[bool, str | None]:
+    def _partly_consolidated(self, p: Paragraph, span: Span) -> bool:
+        """True if ``p`` is a row of a list consolidated in part, or if a sentence the quote
+        touches says that what it names is."""
+        if p.kind == "table_row":
+            return p.para_id in self._consolidated_rows(p.doc_id, partly=True)
+        return any(PARTLY.search(p.text, a, b) for a, b in sentences(p.text)
+                   if a < span[1] and span[0] < b)
+
+    def _repeal_limit(self, type: str, p: Paragraph, span: Span, dst: str
+                      ) -> tuple[bool, str | None]:
         """Whether the passage around a repeal's quote repeals only part of a document, and
-        why it does not repeal a whole one for everyone, or None. It reads the whole row (with its list's sentence) or the whole
-        sentences the quote touches, so a quote cannot leave the limit out."""
-        rl = self._listed_items(p.doc_id).get(p.para_id)
+        why it does not repeal a whole one for everyone, or None. It reads the whole row (with
+        its list's sentence) or the whole sentences the quote touches, so a quote cannot leave
+        the limit out."""
+        items = self._superseded_rows if type == "SUPERSEDES" else self._listed_items
+        rl = items(p.doc_id).get(p.para_id)
         if rl is not None:
             sentence = rl.sentence
             scope = rl.scope(p) or bundle_scope(p.text, self.docs.get(dst))
@@ -390,7 +453,7 @@ class Verifier:
             scope = partial_scope(_VERB_ENDS.split(sentence)[0])
         if scope is not None:
             return True, f"the passage repeals only part of a document ({scope}), not all of it"
-        word = repeal_exception(sentence)
+        word = repeal_exception(sentence, in_effect(self.docs[p.doc_id]))
         if word is not None:
             return False, (f"the repeal makes an exception ({word!r}), so it does not hold for "
                            "everyone")
@@ -440,6 +503,15 @@ class Verifier:
         if items is None:
             items = self._repeal_items[doc_id] = {
                 p.para_id: rl for rl in repeal_lists(self.docs[doc_id]) for p in rl.items
+            }
+        return items
+
+    def _superseded_rows(self, doc_id: str) -> dict[str, RepealList]:
+        """The rows of ``doc_id``'s tables of superseded circulars, by paragraph id."""
+        items = self._superseded_items.get(doc_id)
+        if items is None:
+            items = self._superseded_items[doc_id] = {
+                p.para_id: rl for rl in superseded_lists(self.docs[doc_id]) for p in rl.items
             }
         return items
 

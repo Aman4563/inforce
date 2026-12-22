@@ -149,7 +149,7 @@ def test_named_repeal_of_a_paragraph_is_reported():
     ("The following circulars stand repealed:", False),
 ])
 def test_exception_before_or_after_the_verb(sentence, excepted):
-    assert (repeal_exception(sentence) is not None) == excepted
+    assert (repeal_exception(sentence, date(2026, 4, 21)) is not None) == excepted
     intro = next(p for p in parse("md13374").paragraphs if "following circulars" in p.text)
     doc = parse("md13374")
     doc = dataclasses.replace(doc, paragraphs=[

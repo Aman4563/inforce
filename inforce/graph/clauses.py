@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 
@@ -11,7 +12,9 @@ from inforce.ingest.rbi_pages import DATE, parse_date
 from inforce.models import Doc, Paragraph
 from inforce.refs import canonical_ref, find_ref_spans
 
-_STAND_REPEALED = re.compile(r"\bstands?\s+repealed\b", re.IGNORECASE)
+# "stand repealed", and md13752's "stand subsumed in these Directions and repealed"
+STANDS_REPEALED = r"stands?\s+(?:subsumed\b[^.:;]*?\band\s+)?repealed"
+_STAND_REPEALED = re.compile(rf"\b{STANDS_REPEALED}\b", re.IGNORECASE)
 # Other wordings of a repeal. They are reported, never read as an edge. "Had not been
 # repealed", in every savings clause, is not one.
 OTHER_REPEAL = re.compile(r"\b(?:is|are|to\s+be)\s+(?:hereby\s+)?repealed\b", re.IGNORECASE)
@@ -35,14 +38,25 @@ SUPERSEDE = re.compile(
     r"\b(?:(?:shall|hereby|will|do|does)\s+)?supersedes?\b(?!\s+by\b)", re.IGNORECASE
 )
 # The passive form with this document as the superseder: "Following guidelines and circulars
-# ... have been superseded by these Directions:" (md12616 section 9). The documents are in
-# the table that follows, so the sentence is reported, never made an edge.
+# ... have been superseded by these Directions:" (md12616 section 9). The documents are the
+# rows of the table that follows (repeal_lists.superseded_lists).
 SUPERSEDED_BY_THIS = re.compile(
     r"\b(?:is|are|was|were|has|have|had|stands?)\s+(?:been\s+)?(?:hereby\s+)?superseded\s+by"
     r"\s+(?:these|this|the\s+present)\b",
     re.IGNORECASE,
 )
 _CONSOLIDATED_HEADING = re.compile(r"\blist\s+of\b.*\bconsolidated\b", re.IGNORECASE)
+# "List of Circulars partially consolidated (to the extent they are applicable to ...)"
+PARTLY = re.compile(r"\b(?:partially|partly|in\s+part|to\s+the\s+extent)\b", re.IGNORECASE)
+# "All the repealed circulars are deemed to have been in force prior to the coming into
+# effect of these directions" (md10690), "The circulars and guidelines so repealed shall be
+# deemed to have been in force until the date of coming into effect of this Direction"
+_DEEMED = re.compile(
+    r"\brepealed\b.*?\bdeemed\s+to\s+have\s+been\s+in\s+force\b.*?\b(?:prior\s+to|until)\b"
+    r".*?\bcoming\s+into\s+(?:effect|force)\s+of\s+(?:these|this)\b",
+    re.IGNORECASE,
+)
+_AMENDMENT = re.compile(r"\bamendment\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -194,11 +208,62 @@ def doc_clauses(doc: Doc) -> list[RepealClause]:
     return out
 
 
-def consolidated_lists(doc: Doc) -> list[list[Paragraph]]:
-    """The table rows, header included, under each "List of Circulars Consolidated" heading."""
+def deemed_in_force(doc: Doc) -> Paragraph | None:
+    """The paragraph in which ``doc`` says the circulars it repeals were in force until it
+    took effect, or None. The sentence reaches to ``in_effect(doc)`` and no later."""
+    return next((p for p in doc.paragraphs if p.kind != "table_row"
+                 and any(_DEEMED.search(p.text, a, b) for a, b in sentences(p.text))), None)
+
+
+_WORD = re.compile(r"[a-z]{4,}")
+_UPDATED = re.compile(r"\(updated as on [^)]*\)", re.IGNORECASE)
+_COMMON = frozenset({"master", "direction", "directions", "reserve", "bank", "india"})
+
+
+def same_title(a: str, b: str) -> bool:
+    """True if two titles share at least 60% of the shorter one's words."""
+    x, y = ({w for w in _WORD.findall(_UPDATED.sub("", t).lower())} - _COMMON for t in (a, b))
+    return bool(x and y) and len(x & y) >= 0.6 * min(len(x), len(y))
+
+
+def amendments_of(doc: Doc, docs: Iterable[Doc]) -> list[Doc]:
+    """The held amendments that made ``doc``'s last update: dated on its ``version_date``,
+    and named by their title as an amendment of it."""
+    if doc.version_date == doc.issued:
+        return []
+    return [d for d in docs if d.doc_id != doc.doc_id and d.issued == doc.version_date
+            and _AMENDMENT.search(d.title) and same_title(d.title, doc.title)]
+
+
+_DAY_FIRST = re.compile(r"\s*(\d{2})([./-])(\d{2})\2(\d{4})\s*")
+
+
+def is_date(text: str) -> bool:
+    return re.fullmatch(rf"\s*{DATE}\s*\.?", text, re.IGNORECASE) is not None
+
+
+def row_date(text: str) -> date | None:
+    """A date cell of a list: "August 21, 2019", "December 31,1999", or day first as
+    "14.06.2021" or "03-10-2022"."""
+    m = _DAY_FIRST.fullmatch(text)
+    try:
+        if m is not None:
+            return date(int(m.group(4)), int(m.group(3)), int(m.group(1)))
+        text = re.sub(r",(?=\d)", ", ", text)
+        return parse_date(text) if is_date(text) else None
+    except ValueError:
+        return None
+
+
+def consolidated_lists(doc: Doc, partly: bool = False) -> list[tuple[Paragraph, list[Paragraph]]]:
+    """Each "List of Circulars Consolidated" heading with its table's rows, header included.
+    A list consolidated only in part leaves its circulars in force for the rest, so those are
+    given only with ``partly``, and then alone."""
     paras, out = doc.paragraphs, []
     for i, head in enumerate(paras):
         if head.kind == "table_row" or not _CONSOLIDATED_HEADING.search(head.text):
+            continue
+        if (PARTLY.search(head.text) is not None) != partly:
             continue
         rows = []
         for p in paras[i + 1 :]:
@@ -206,7 +271,7 @@ def consolidated_lists(doc: Doc) -> list[list[Paragraph]]:
                 break
             rows.append(p)
         if rows:
-            out.append(rows)
+            out.append((head, rows))
     return out
 
 

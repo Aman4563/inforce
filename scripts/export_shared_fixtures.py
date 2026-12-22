@@ -67,7 +67,7 @@ CASES_DESCRIPTION = (
     "'successors', and successors(node, on) must equal 'expected.successors'. "
     "NODES: a held document's id names it, and it wins over a stub with the same id; a stub "
     "names a held document that is one of its aliases or carries one of its ref keys, else "
-    "itself; an alias names what its stub names; 'rbi:ref:<key>' names a held document "
+    "itself; an alias that is not also an id names what its stub names; 'rbi:ref:<key>' names a held document "
     "carrying that key. Any other id is an error. REF KEYS: a document's keys are "
     "canonical_ref of every ref that find_refs finds in each line of its 'refs' (both are "
     "specified in refs_cases.json); the first document by doc_id wins a key. A stub's keys "
@@ -77,7 +77,8 @@ CASES_DESCRIPTION = (
     "comes back every year) gives no key and joins nothing. "
     "TWO IDS OF ONE PAGE: if 'rbi:md:N' and 'rbi:nt:N' name two nodes and their titles agree, "
     "both ids stay, but every edge into either counts for both (an edge between the two for "
-    "neither), and both start at the earliest start of the held ones, else of the stubs. "
+    "neither), and both start at the earliest start of the held ones, else of the stubs. Two "
+    "nodes whose titles do not agree are not joined, and each keeps its own status. "
     "Titles agree if, with '(updated as on ...)' removed, lower-cased, and split into runs of "
     "4 or more letters a-z without the words master, direction, directions, reserve, bank and "
     "india, they share at least 60% of the shorter one's distinct words. "
@@ -93,17 +94,31 @@ CASES_DESCRIPTION = (
     "the note '<kind> date not stated; on RBI's list by <observed>' when it decides or makes "
     "the status unknown (kind: withdrawal, supersession, consolidation, repeal, rescission, "
     "amendment). "
-    "STATUS: (1) 'not_yet_effective' if on is before the start (a document's effective date, "
-    "else its issue date; a stub's date; a stub with no date has no start). (2) Else the "
+    "START: a document's effective date, else its issue date; a stub's date. The start is "
+    "unknown for a stub with no date and for one whose 'updated' is true (its date is an "
+    "updated version's), unless its other id has a date no later than that. A node whose "
+    "start is unknown has a first day shown: the earliest of the dates of its 'updated' "
+    "stubs and of its stubs' 'listed_on', if any. "
+    "STATUS: (1) 'not_yet_effective' if on is before the start. Else 'unknown' if "
+    "'dates_differ' is true for the stub (or for its other id), with the note 'RBI's "
+    "documents give this number two dates; it may be two circulars'. (2) Else the "
     "earliest qualifying edge dated on or before 'on' decides; on the same date REPEALS and "
     "RESCINDS_FOR outrank WITHDRAWN_BY, which outranks SUPERSEDES, CONSOLIDATES and AMENDS, "
     "then the lower edge_id wins. (3) Else 'unknown' if a qualifying edge with null "
     "effective has observed after 'on', or a MAY_REPEAL edge is dated on or before 'on' (it "
     "decides nothing in step 2, and adds the note 'a repeal is stated with an exception or a "
     "later date; read the passage'). (4) Else 'unknown' for a node known only from a citation "
-    "(a stub whose source is link, ref or page and whose 'listed' is false, and its other id "
-    "too if it has one) that no qualifying edge reaches, with the note 'known only from a "
-    "citation; RBI's page or list entry for it is not held'. (5) Else 'in_force'. A paragraph takes its "
+    "(a stub whose source is link, ref or page and whose 'listed_on' is null, and its other "
+    "id too if it has one), with the note 'known only from a citation; RBI's page or list "
+    "entry for it is not held'. A REFERS_TO edge does not help it, and neither does a later "
+    "end: here no status-setting edge in the query's scope has decided, and one dated after "
+    "'on' says only when it ended. The one exception is a qualifying edge in scope whose "
+    "'deemed_until' (absent when unset) is after 'on': the document that ends the node says "
+    "it was in force until then. The node goes on to (5), and an 'in_force' result adds the "
+    "note 'the document that ends it says it was in force until <the latest such date>'. "
+    "(5) Else 'unknown' if the start is unknown and 'on' is before the first day shown, or "
+    "there is none, with the note 'its start is not known' and, if there is one, '; first "
+    "shown on <day>'. (6) Else 'in_force'. A paragraph takes its "
     "document's start and edges, plus the edges that target it; an AMENDS edge into it "
     "dated after the document's version_date supersedes it from its date, and one dated on "
     "or before is ignored (the held wording has it). If 'on' is before a held document's "
@@ -118,7 +133,8 @@ CASES_DESCRIPTION = (
     "SUCCESSORS: the document ids (a paragraph src stands for its document), sorted and "
     "unique, of qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges into the node (for a "
     "paragraph also the AMENDS edges that supersede it), with no audience, dated on or "
-    "before 'on', whose source document is 'in_force' on 'on'. "
+    "before 'on', whose source document is 'in_force' on 'on'. A node whose 'dates_differ' is "
+    "true has none. "
     "EXTRAS: an extra edge with extractor 'owner_review' is what an owner's review of a "
     "repeal clause produces, over a real quote and verified: its src is the clause "
     "paragraph and its quote the clause sentence. An edge's evidence may also carry "
@@ -234,12 +250,23 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
 
     # constructed inputs, for rules no fixture page shows
     in_held_text = dataclasses.replace(amend26_edge, effective=date(2026, 7, 1))
+    row_only = constructed_edge("REFERS_TO", "rbi:nt:13778", "rbi:md:1", None,
+                                observed=date(2026, 12, 4))
     psl_gone = constructed_edge("WITHDRAWN_BY", notice, "rbi:md:12799", date(2026, 1, 1))
     may = constructed_edge("MAY_REPEAL", "rbi:nt:13778", "rbi:md:12938", date(2026, 12, 4))
     cited = Stub(doc_id="rbi:md:1", source="link", ref=None, title="Frauds in NBFCs, 2016",
                  date=date(2016, 9, 29), department=None, page_id=1)
     twin = dataclasses.replace(cited, doc_id="rbi:nt:1", source="wd_dor")
+    one_id_cited = constructed_edge("REPEALS", "rbi:nt:13778", cited.doc_id, date(2026, 12, 4))
     one_id = constructed_edge("REPEALS", "rbi:nt:13778", twin.doc_id, date(2026, 12, 4))
+    earlier = dataclasses.replace(twin, date=date(2016, 9, 1))
+    between = constructed_edge("SUPERSEDES", twin.doc_id, cited.doc_id, date(2018, 5, 2))
+    other_page = dataclasses.replace(cited, title="Interest Rate on Deposits, 2016")
+    deemed = dataclasses.replace(
+        constructed_edge("REPEALS", "rbi:nt:13778", cited.doc_id, date(2026, 12, 4)),
+        deemed_until=date(2026, 12, 1))
+    undated = dataclasses.replace(cited, date=None, listed_on=LISTED_ON)
+    updated = dataclasses.replace(twin, updated=True)
     rescinded = constructed_edge("RESCINDS_FOR", "rbi:nt:13778", "rbi:md:12938",
                                  date(2026, 12, 4), audience="nbfc")
     repealed_same_day = constructed_edge("REPEALS", "rbi:md:12957", DL, date(2025, 11, 28))
@@ -252,6 +279,7 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
     sec_note = "wording as updated on 2026-07-01; wording in force on 2026-01-15 not held"
 
     sec_start, dl_start = date(2025, 11, 28), date(2025, 5, 8)
+    not_held = "known only from a citation; RBI's page or list entry for it is not held"
     listed = f"withdrawal date not stated; on RBI's list by {LISTED_ON.isoformat()}"
     d = date
     return [
@@ -310,7 +338,7 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
               extra_edges=[sbr["confirmed"]]),
         # explicit supersession: PSL 2020 by md12799
         _case("psl: the 2020 Directions the day before the 2025 ones", psl, d(2025, 3, 31),
-              _expected("in_force", d(2020, 9, 4), pending=[sup_psl])),
+              _expected("unknown", pending=[sup_psl], notes=[not_held])),
         _case("psl: the 2020 Directions superseded", psl, d(2025, 4, 1),
               _expected("superseded", d(2025, 4, 1), by=[sup_psl],
                         successors=["rbi:md:12799"])),
@@ -324,7 +352,7 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
               _expected("superseded", d(2026, 8, 7), by=[con], successors=["rbi:md:12799"])),
         # rule removed: notice 13778 repeals md12765
         _case("repealed: the day before the repeal", "rbi:md:12765", d(2026, 12, 3),
-              _expected("in_force", d(2025, 1, 7), pending=[rep])),
+              _expected("unknown", pending=[rep], notes=[not_held])),
         _case("repealed: from the repeal", "rbi:md:12765", d(2026, 12, 4),
               _expected("repealed", d(2026, 12, 4), by=[rep], successors=["rbi:nt:13778"])),
         # dates and notes
@@ -385,12 +413,52 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
               d(2026, 12, 3), _expected("in_force", sec_start, pending=[may.edge_id]),
               extra_edges=[may], constructed=True),
         _case("unknown: known only from a citation", cited.doc_id, d(2026, 12, 21),
-              _expected("unknown", notes=[
-                  "known only from a citation; RBI's page or list entry for it is not held"]),
+              _expected("unknown", notes=[not_held]),
               extra_stubs=[cited], constructed=True),
+        _case("unknown: a citation reached only by a REFERS_TO edge", cited.doc_id,
+              d(2026, 12, 21), _expected("unknown", notes=[not_held]),
+              extra_stubs=[cited], extra_edges=[row_only], constructed=True),
+        _case("unknown: a citation with a later repeal", cited.doc_id, d(2026, 12, 3),
+              _expected("unknown", pending=[one_id_cited.edge_id], notes=[not_held]),
+              extra_stubs=[cited], extra_edges=[one_id_cited], constructed=True),
+        _case("cited, and deemed in force by the document that repeals it", cited.doc_id,
+              d(2026, 11, 30),
+              _expected("in_force", d(2016, 9, 29), pending=[deemed.edge_id], notes=[
+                  "the document that ends it says it was in force until 2026-12-01"]),
+              extra_stubs=[cited], extra_edges=[deemed], constructed=True),
+        _case("cited, from the day the deeming sentence stops", cited.doc_id, d(2026, 12, 1),
+              _expected("unknown", pending=[deemed.edge_id], notes=[not_held]),
+              extra_stubs=[cited], extra_edges=[deemed], constructed=True),
+        _case("start unknown: listed as current, before the listing was seen", cited.doc_id,
+              d(2026, 12, 21), _expected("unknown", notes=[
+                  f"its start is not known; first shown on {LISTED_ON.isoformat()}"]),
+              extra_stubs=[undated], constructed=True),
+        _case("start unknown: listed as current, once the listing was seen", cited.doc_id,
+              LISTED_ON, _expected("in_force"), extra_stubs=[undated], constructed=True),
+        _case("start unknown: a list row for an updated version, before its date",
+              updated.doc_id, d(2016, 9, 28), _expected("unknown", notes=[
+                  "its start is not known; first shown on 2016-09-29"]),
+              extra_stubs=[updated], constructed=True),
+        _case("start unknown: a list row for an updated version, from its date",
+              updated.doc_id, d(2016, 9, 29), _expected("in_force"),
+              extra_stubs=[updated], constructed=True),
+        _case("unknown: one number, two dates", cited.doc_id, d(2026, 12, 4),
+              _expected("unknown", notes=[
+                  "RBI's documents give this number two dates; it may be two circulars"]),
+              extra_stubs=[dataclasses.replace(cited, dates_differ=True)],
+              extra_edges=[one_id_cited], constructed=True),
+        _case("two ids of one page: both use the earliest start", cited.doc_id, d(2016, 9, 1),
+              _expected("in_force", d(2016, 9, 1)),
+              extra_stubs=[cited, earlier], constructed=True),
+        _case("two ids of one page: an edge between them does not count", cited.doc_id,
+              d(2026, 12, 4), _expected("in_force", d(2016, 9, 29)),
+              extra_stubs=[cited, twin], extra_edges=[between], constructed=True),
+        _case("two ids of one number: unlike titles are not joined", other_page.doc_id,
+              d(2026, 12, 4), _expected("unknown", notes=[not_held]),
+              extra_stubs=[other_page, twin], extra_edges=[one_id], constructed=True),
         _case("cited, and listed by RBI as current", cited.doc_id, d(2026, 12, 21),
               _expected("in_force", d(2016, 9, 29)),
-              extra_stubs=[dataclasses.replace(cited, listed=True)], constructed=True),
+              extra_stubs=[dataclasses.replace(cited, listed_on=LISTED_ON)], constructed=True),
         *(_case(f"two ids of one page: {end}", end, d(2026, 12, 4),
                 _expected("repealed", d(2026, 12, 4), by=[one_id.edge_id],
                           successors=["rbi:nt:13778"]),

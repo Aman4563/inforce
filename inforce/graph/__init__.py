@@ -88,7 +88,7 @@ def carried_over(edges: list[Edge]) -> list[Edge]:
     return [e for e in edges if e.provenance == "inferred" or e.review != "none"]
 
 
-_DERIVED = ("effective", "observed", "evidence", "extractor", "provenance")
+_DERIVED = ("effective", "observed", "evidence", "extractor", "provenance", "deemed_until")
 _JUDGED = ("src", "dst", "effective", "evidence")  # what a review looked at
 
 

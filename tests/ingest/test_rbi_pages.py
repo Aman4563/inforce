@@ -799,9 +799,13 @@ MD12958 = PageTarget("rbi:md:12958", MD_URL.format(id=12958), "md_current", ["nb
 N13170 = PageTarget("rbi:nt:13170", NT_URL.format(id=13170), "pinned", [])
 MD12965 = PageTarget("rbi:md:12965", MD_URL.format(id=12965), "md_current", ["nbfc"])
 MD12616 = PageTarget("rbi:md:12616", MD_URL.format(id=12616), "md_current", [])
+MD12156 = PageTarget("rbi:md:12156", MD_URL.format(id=12156), "md_current", ["payments"])
+MD13752 = PageTarget("rbi:md:13752", MD_URL.format(id=13752), "md_current", ["payments"])
+N12300 = PageTarget("rbi:nt:12300", NT_URL.format(id=12300), "repealed_direction", ["nbfc"])
 SOURCE_TARGETS = {
     **TARGETS, "md13590": MD13590, "md12958": MD12958, "n13170": N13170, "md12965": MD12965,
-    "md12616": MD12616, **HEADER_TARGETS,
+    "md12616": MD12616, "md12156": MD12156, "md13752": MD13752, "n12300": N12300,
+    **HEADER_TARGETS,
 }
 
 

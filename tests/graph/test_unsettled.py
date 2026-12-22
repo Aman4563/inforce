@@ -42,7 +42,7 @@ def test_annex_list_repeals_each_circular():
     assert {e.effective for e in reps} == {date(2025, 5, 8)}
     # the anchor is the sentence that repeals them, not the annex heading
     assert {e.evidence.anchor for e in reps} == {"rbi:nt:12848/0005"}
-    assert status(snap, "rbi:nt:12382", "2025-05-07") == "in_force"
+    assert status(snap, "rbi:nt:12382", "2025-05-07") == "unknown"  # known only from this list
     assert status(snap, "rbi:nt:12382", "2025-05-08") == "repealed"
     assert not [u for u in x.unresolved if u["kind"].startswith("repeals")]
 
@@ -51,7 +51,7 @@ def test_a_list_binding_everyone_only_later_is_unknown_until_then():
     # 12898: "shall ensure compliance with these directions by April 01, 2026"
     snap, x = built("md12898")
     assert len(by(x.edges, type="REPEALS")) == len(by(x.edges, type="MAY_REPEAL")) == 8
-    assert status(snap, "rbi:nt:9183", "2025-09-24") == "in_force"
+    assert status(snap, "rbi:nt:9183", "2025-09-24") == "unknown"
     assert status(snap, "rbi:nt:9183", "2025-09-25") == "unknown"
     assert status(snap, "rbi:nt:9183", "2026-03-31") == "unknown"
     assert status(snap, "rbi:nt:9183", "2026-04-01") == "repealed"
@@ -167,15 +167,20 @@ def test_cited_only_is_unknown(source):
 
 
 def test_cited_but_listed_as_current_is_in_force():
-    snap = Snapshot(stubs=[stub("rbi:md:7", "link", listed=True)])
+    snap = Snapshot(stubs=[stub("rbi:md:7", "link", listed_on=date(2026, 12, 22))])
     assert status(snap, "rbi:md:7", "2026-12-22") == "in_force"
 
 
-def test_cited_and_repealed_later_was_in_force_before():
-    snap = Snapshot(docs=[parse("n12848")], stubs=[stub("rbi:nt:7", "link")])
+def test_cited_and_repealed_later_is_unknown_before():
+    # something we do not hold may have ended it first
+    snap = Snapshot(docs=[parse("n12848")],
+                    stubs=[stub("rbi:nt:7", "link", date=date(2010, 1, 1))])
     snap.edges = [constructed_edge("REPEALS", "rbi:nt:12848", "rbi:nt:7", date(2025, 5, 8))]
-    assert status(snap, "rbi:nt:7", "2025-05-07") == "in_force"
+    assert status(snap, "rbi:nt:7", "2025-05-07") == "unknown"
     assert status(snap, "rbi:nt:7", "2025-05-08") == "repealed"
+    # the repealing document says it was in force until then
+    snap.edges = [dataclasses.replace(snap.edges[0], deemed_until=date(2025, 5, 8))]
+    assert status(snap, "rbi:nt:7", "2025-05-07") == "in_force"
 
 
 # ---- one RBI page, two ids
