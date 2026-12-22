@@ -359,7 +359,7 @@ class Nodes:
         A ref nothing else has is a list row with no number if it is cited with the row's
         date and nearly its subject, no code in it is another department's, and nothing else
         fits: no second row for the ref, no second ref for the row (two spellings of one ref
-        are one). RBI's list of circulars withdrawn by the Regulations Review Authority gives
+        are one), and no circular we hold or RBI lists by number. RBI's list of circulars withdrawn by the Regulations Review Authority gives
         many payment circulars so, and md12156 lists the same ones by number.
 
         If the ref is cited with another date too, it may be two circulars. It then has a stub
@@ -376,6 +376,15 @@ class Nodes:
 
     def _match_rows(self, ms: list[Mention]) -> None:
         free = [m for m in ms if m.refs and self._known(m) is None]
+        # every circular whose number is known counts too, cited or not: the row may be its
+        known = [m for m in ms if m.refs and self._known(m) is not None]
+        known += [Mention(tuple(d.refs), None, d.title, d.issued) for d in self.docs.values()]
+        known += [Mention((t.ref,) if t.ref else (), None, t.title, t.date)
+                  for t in self.stubs.values() if t.ref or t.page_id is not None]
+        dated: dict[date, list[Mention]] = {}
+        for m in known:
+            if m.day is not None:
+                dated.setdefault(m.day, []).append(m)
         claims: list[tuple[str, Mention]] = []
         for m in free:
             rows = [r for r in self._unnumbered.get(m.day, ()) if self._fits(r, m)] \
@@ -384,8 +393,8 @@ class Nodes:
         for row in sorted({r for r, _ in claims}):
             mine = [m for r, m in claims if r == row]
             rivals = [m for r, m in claims if (r == row) != _same_ref(m, mine[0])]
-            if rivals:
-                continue  # another ref for this row, or another row for this ref
+            if rivals or any(self._fits(row, m) for m in dated.get(mine[0].day, ())):
+                continue  # another circular for this row, or another row for this ref
             cited = [m for m in free if _same_ref(m, mine[0])]
             days = {m.day for m in cited if m.day is not None}
             keys = list(dict.fromkeys(k for m in cited for k in m.keys))

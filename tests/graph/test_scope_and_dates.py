@@ -19,7 +19,7 @@ from inforce.graph.review import _show_asserted, _View
 from inforce.graph.status import Graph, page_pairs
 from inforce.graph.stubs import Mention, Nodes
 from inforce.graph.verify import Verifier, verify
-from inforce.models import Edge, Evidence
+from inforce.models import Edge, Evidence, Link
 from inforce.store import Snapshot
 
 SEEN = date(2026, 12, 22)
@@ -320,6 +320,44 @@ def test_two_numbers_that_claim_one_row_both_stay_apart(order):
     nodes, (row,) = settled([(DAY, SUBJECT)], *(Mention((r,), None, SUBJECT, DAY) for r in refs))
     assert row not in {nodes.ref([r], None, SUBJECT, DAY) for r in refs}
     assert nodes.stubs[row].aliases == [] and not nodes.matched(row)
+
+
+R9001, R9002 = "DPSS.CO.PD.No.9001/02.14.006/2013-14", "DPSS.CO.PD.No.9002/02.14.006/2013-14"
+
+
+@pytest.mark.parametrize("known", ["held, cited", "held, not cited", "listed", "held, by link"])
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_number_already_known_is_a_rival_for_the_row(order, known):
+    # two made-up circulars of one department, date and subject: the row may be either
+    link = "rbi:nt:9002" if known == "held, by link" else None
+    citing = parse("md13752")
+    head, one, two = citing.paragraphs[-3:]
+    rows = [dataclasses.replace(p, cells=[str(i), r, "March 28, 2014", SUBJECT],
+                                text=f"{i} | {r} | March 28, 2014 | {SUBJECT}", links=[])
+            for i, (p, r) in enumerate([(one, R9001), (two, R9002)], 1)]
+    if known in ("held, not cited", "listed"):
+        rows = rows[:1]
+    if link is not None:
+        a = rows[1].text.index(R9002)
+        rows[1] = dataclasses.replace(rows[1], links=[Link(link, R9002, a, a + len(R9002))])
+    citing = dataclasses.replace(
+        citing, paragraphs=[*citing.paragraphs[:-3], head, *rows[::order]])
+    docs = [citing]
+    bare = [bare_row(DAY, SUBJECT)]
+    if known == "listed":
+        bare.append(dataclasses.replace(bare[0], page_kind="nt", page_id=9002, ref=R9002))
+    else:
+        docs.append(dataclasses.replace(
+            parse("md13752"), doc_id="rbi:nt:9002", title=SUBJECT, issued=DAY, version_date=DAY,
+            effective=None, refs=[] if link else [R9002], paragraphs=[]))
+    snap, _ = with_rows(docs[::order], bare)
+    g = Graph(snap)
+    row = next(s for s in snap.stubs if s.doc_id.startswith("rbi:wd:"))
+    assert row.aliases == []
+    n9001 = "rbi:ref:DPSS.CO.PD.NO.9001/02.14.006/2013-14"
+    assert g.resolve(n9001) == n9001
+    assert g.status_on(n9001, date(2020, 1, 1)).status == "unknown"
+    assert g.status_on(row.doc_id, date(2026, 12, 22)).status == "withdrawn"
 
 
 @pytest.mark.parametrize("order", [1, -1])

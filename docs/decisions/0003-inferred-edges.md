@@ -190,7 +190,7 @@ Only 12300 carries such a mark. A row added to another updated page with no mark
 - **A list row with no number can still be matched.** The Regulations Review Authority's list gives many circulars a date and a subject only. A numbered circular is matched to such a row if:
   - the date is equal and the subjects share at least 80% of the shorter one's words;
   - the department code in the number is not another department's than the row's;
-  - only one row fits the number, and only one number fits the row. If two numbers claim a row, neither gets it.
+  - only one row fits the number, and only one number fits the row. If two numbers claim a row, neither gets it. A circular we already hold, or that RBI lists by number, counts as a claim if its date and subject fit, whether or not any page cites it.
 
   The match is ours, not RBI's, so every edge that relies on it says so in its evidence (`matched_by`: "date and subject"), the review screen shows it, and the verifier refuses the edge without it. It holds for 24 rows: 23 circulars, and the row that 12156 describes under number 1381.
 - **The order the pages are read in does not matter.** Every citation in every page is collected first, then what each one names is settled by the rules above, and only then are edges made. Building the whole corpus with the pages reversed or shuffled gives the same edges and the same statuses.
