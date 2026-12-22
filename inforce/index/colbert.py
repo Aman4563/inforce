@@ -14,6 +14,7 @@ the passage's token vectors.
 from __future__ import annotations
 
 import hashlib
+import importlib.metadata
 import os
 import struct
 from pathlib import Path
@@ -45,13 +46,15 @@ class ColbertScorer:
         folder = models_lock.path(role, "config.json", dest=dest, lock=lock).parent
         self.role = role
         self._pins = lock[role]["files"]
+        self._version = importlib.metadata.version("pylate")
         self._model = pylate_models.ColBERT(model_name_or_path=str(folder), device="cpu")
         self._vectors = np.empty((0, 0), dtype=np.float32)  # every passage's tokens, in a row
         self._offsets = np.zeros(1, dtype=np.int64)  # passage i is [offsets[i], offsets[i + 1])
 
     def build(self, texts: list[str], cache_dir: str | Path | None = None) -> None:
         """Encode the passages (minutes for the corpus), or read them from ``cache_dir``."""
-        key = hashlib.sha256(repr((sorted(self._pins.items()), texts)).encode("utf-8")).hexdigest()
+        made_from = (sorted(self._pins.items()), self._version, texts)
+        key = hashlib.sha256(repr(made_from).encode("utf-8")).hexdigest()
         folder = Path(cache_dir) if cache_dir is not None else None
         if folder is not None and self._read(folder, key, len(texts)):
             return

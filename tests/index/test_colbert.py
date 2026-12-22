@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import importlib.metadata
 import struct
 import sys
 
@@ -43,6 +44,21 @@ def test_rescore_sums_each_question_tokens_best_match(monkeypatch):
     assert s.rescore(Q, [], 5) == []
 
 
+def test_kept_vectors_are_for_one_version_of_the_package(tmp_path, monkeypatch):
+    calls = []
+
+    def encode(_self, texts, *, is_query):
+        calls.append(len(texts))
+        return [np.ones((1, 2), dtype=np.float32) for _ in texts]
+
+    monkeypatch.setattr(ColbertScorer, "_encode", encode)
+    for version, runs in (("1.6.0", 1), ("1.6.0", 1), ("1.7.0", 2)):
+        s = bare([[0, 0]], [0, 1])
+        s._pins, s._version = {"model.safetensors": "0" * 64}, version
+        s.build(TEXTS, cache_dir=tmp_path)
+        assert len(calls) == runs
+
+
 def test_write_1bit(tmp_path):
     s = bare([[0.5, -1, 0, 1, 0, 0, 0, 0], [-1] * 7 + [1]], [0, 1, 1, 2])
     s.write_1bit(tmp_path / "x.bin")
@@ -61,6 +77,7 @@ def test_a_file_that_is_not_the_pinned_one_is_refused():
 def test_the_model_ranks_the_answer_first_and_keeps_its_vectors(tmp_path, monkeypatch):
     pytest.importorskip("pylate")
     s = ColbertScorer()
+    assert s._version == importlib.metadata.version("pylate")
     s.build(TEXTS, cache_dir=tmp_path)
     got = s.rescore(Q, [0, 1, 2], 2)
     assert got[0][0] == 1 and len(got) == 2
