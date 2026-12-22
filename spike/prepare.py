@@ -1,4 +1,4 @@
-"""Inputs for the M1 browser spike, written to a gitignored folder (web/spike/data).
+"""Inputs for the browser spike, written to a gitignored folder (web/spike/data).
 
     uv run --group spike python spike/prepare.py --research <research dir> --out web/spike/data
 

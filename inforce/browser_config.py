@@ -1,34 +1,34 @@
-"""Gate G1 (M1 browser spike): turn the spike's measured results into config/browser.json.
+"""Gate G1 (the browser spike): turn the spike's measured results into config/browser.json.
 
 `decide(results)` is pure: it reads only the results dict that web/spike/run.spec.ts and
 web/spike/answer.spec.ts write (docs/decisions/0001-browser-spike.json) and applies the G1 table
-with the controller's rulings:
+with these rules:
 
-- R11: S1-S3 and isolation must pass on both backends (WebGPU and WASM); S4 is WebGPU only (M4).
+- S1-S3 and isolation must pass on both backends (WebGPU and WASM); S4 is WebGPU only.
 - p50 decides timings and overlaps; G1 names the mean for cosines.
 - Isolation is decided first, because it applies site-wide; S1-S3 are then judged on the sessions
   served that way (isolated sessions if isolation passes, plain ones if not).
-- Ruling 1, as amended by fix round 1 (a): only the reranker has a per-backend file
+- Only the reranker has a per-backend file
   (`backend_files`, from models.lock.json `webgpu`: fp16, used on WebGPU with shader-f16); on
   WebGPU it is judged on that file. Every other row must be the pinned file (`variant` false): the
   embedders use their pinned q8 file on both backends (so the query and the offline q8 index come
   from one file), and ColBERT its int8 file. A per-backend file for any other role is refused.
-- Cap (fix round 1 (a), replacing ruling 2's narrower list): everything evidence mode downloads
+- Cap: everything evidence mode downloads
   automatically per visit counts against 100 MB (1e6 bytes each): the model files
   (`model_bytes`), the ORT runtime (`sizes` "ort/..."), the data and index files (`sizes`: chunks,
   BM25, the chosen embedder's dense index, the 1-bit file for LI1) and the page JS (`sizes`
   "spike_js", standing in for the app's). Options are tried in table order and one that pushes the
   total over fails. The opt-in answer models (and their page JS) are outside the cap.
-- Ruling 4: only rows of the session of record (same invocation_id) count; sessions judged together
+- Only rows of the session of record (same invocation_id) count; sessions judged together
   must share one load1_basis; cosine rows are not assumed to have 30 runs.
-- Controller amendment (load), enforced in fix round 1: the decision is provisional if a deciding
+- Load: the decision is provisional if a deciding
   timing row ran at load1 >= its session's threshold (`load_flag`; cosines, overlaps and the
   load_ms presence check do not count, since load does not move them), or if any session of record
   (or answer model's warm run) raised load_max above 4 but started at load1 >= its start_max.
-- allowed_hosts (fix round 1 (c)): CSP `connect-src` sources, taken from the CSP the spike ran
+- allowed_hosts: CSP `connect-src` sources, taken from the CSP the spike ran
   under (`method.csp`, zero violations): every source in the family (registrable domain) of a host
   that was contacted. `evidence` uses the hosts of the isolated network session that the isolation
-  host check accepts; `llm` the hosts the answer models' downloads contacted (ruling 6), recorded
+  host check accepts; `llm` the hosts the answer models' downloads contacted, recorded
   even under W0. Wildcard sources are broad, so the loader must check each file's sha256 from
   models.lock.json.
 
@@ -52,14 +52,14 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config" / "browser.json"
 
 BACKENDS = ("webgpu", "wasm")
-CAP_BYTES = 100_000_000  # 100 MB per visit, automatic, evidence mode (fix round 1 (a))
-WEBGPU_FILE_ROLES = {"reranker"}  # ruling 1 as amended by fix round 1 (a)
+CAP_BYTES = 100_000_000  # 100 MB per visit, automatic, evidence mode
+WEBGPU_FILE_ROLES = {"reranker"}
 # What else evidence mode downloads on every visit (keys of results["sizes"], gzip bytes).
 RUNTIME_PREFIX = "ort/"
 DATA_FILES = ("chunks.json", "bm25.bin", "bm25-vocab.json")  # + dense_<embedder>.bin
 APP_JS = "spike_js"
-# TODO(Task 15): the build-time test_size_cap enforces this same full total on the real app build
-# (its JS, runtime and the Task 8 corpus's data files), which will grow past the spike's numbers.
+# TODO: the app's build-time test_size_cap enforces this same full total on the real app build
+# (its JS, runtime and the full corpus's data files), which will grow past the spike's numbers.
 
 # S1 embedder
 EMBEDDERS = (("E1", "embedder"), ("E2", "embedder_alt"))
@@ -211,7 +211,7 @@ class _Results:
             if files["webgpu"] != files["wasm"] and role not in WEBGPU_FILE_ROLES:
                 raise MeasurementError(
                     f"{role} has a per-backend file ({files['webgpu']}); only "
-                    f"{sorted(WEBGPU_FILE_ROLES)} may (fix round 1, ruling (a))"
+                    f"{sorted(WEBGPU_FILE_ROLES)} may"
                 )
 
     def session(self, backend: str, isolated: bool) -> dict:
@@ -238,7 +238,7 @@ class _Results:
             return False
         if not row.get("variant"):
             return True
-        # Ruling 1/4: a variant row counts only as the per-backend file of an allowed role.
+        # A variant row counts only as the per-backend file of an allowed role.
         return role in WEBGPU_FILE_ROLES and self.per_backend(role, backend)
 
     def error(self, session: dict, gate: str, role: str | None, options: set[str]) -> str | None:
@@ -309,7 +309,7 @@ def _mb(b: int) -> str:
 
 
 def download_parts(results: dict, backend: str, embedder: str, late: str = "offline") -> dict:
-    """What evidence mode downloads automatically per visit on `backend` (fix round 1 (a)):
+    """What evidence mode downloads automatically per visit on `backend`:
     {"models": [(role@dtype, bytes)], "runtime", "data", "page_js", "total"} in bytes."""
     sizes = results.get("sizes", {})
     runtime = sum(int(v) for k, v in sizes.items() if k.startswith(RUNTIME_PREFIX))
@@ -457,7 +457,7 @@ def _family(host: str) -> str:
 
 
 def _csp_sources(csp: str | None, hosts: list[str], what: str) -> tuple[str, ...]:
-    """The CSP connect-src sources in the family of each contacted host (fix round 1 (c))."""
+    """The CSP connect-src sources in the family of each contacted host."""
     sources = _connect_src(csp)
 
     def allows(src: str, host: str) -> bool:
@@ -634,7 +634,7 @@ def _s3(res: _Results, sessions: dict[str, dict], embedder: str) -> tuple[str, _
             g.chosen = name
             return name, g
     g.chosen = "offline"
-    g.note = "LI0: measured offline only; the app never names it (pre-flight M5)"
+    g.note = "LI0: measured offline only; the app never names it"
     return "offline", g
 
 
@@ -691,7 +691,7 @@ def _s4(res: _Results) -> tuple[list[str], list[dict], _Gate]:
 def _provisional(
     sessions: list[tuple[str, dict]], used_rows: list[dict], used_answers: list[dict]
 ) -> str | None:
-    """Controller amendment, enforced (fix round 1). Returns the reason, or None."""
+    """The load rule. Returns the reason, or None."""
     parts = []
     for name, s in sessions:
         load_max, start_max = s.get("load_max") or 4, s.get("start_max") or 4
@@ -733,7 +733,7 @@ def decide(results: dict) -> BrowserConfig:
     late, g3 = _s3(res, sessions, embedder)
     offer, used_answers, g4 = _s4(res)
     default = "llm_main" if "llm_main" in offer else (offer[0] if offer else None)
-    # Fix round 1 (c): evidence hosts from the isolated network session the host check accepts
+    # Evidence hosts from the isolated network session the host check accepts
     # (else a plain network session; else, with no network evidence at all, the hosts the judged
     # sessions contacted), as the CSP sources the spike ran under.
     src = _network_session(res, True) or _network_session(res, False)
@@ -744,7 +744,7 @@ def decide(results: dict) -> BrowserConfig:
     )
     csp = results.get("method", {}).get("csp")
     evidence = _csp_sources(csp, seen, "evidence")
-    # Ruling 6: the hosts WebLLM's own downloads contacted (every measured model, offered or
+    # The hosts WebLLM's own downloads contacted (every measured model, offered or
     # not). They are needed only when llm.offer is non-empty; under W0 no LLM is downloaded.
     llm_seen = sorted(
         {

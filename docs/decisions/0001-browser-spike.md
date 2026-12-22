@@ -1,10 +1,12 @@
 # 0001: Browser spike (gate G1)
 
-**Status: decided 2026-12-22 (Task 3), revised in fix round 1 the same day.** The config did not change; the revision changed how parts of it are worked out. It is not provisional, and `decide()` now enforces the load amendment itself (see "Load on a shared machine").
+**Status: decided 2026-12-22, revised the same day.** The config did not change; the revision changed how parts of it are worked out. It is not provisional, and `decide()` now enforces the load rule itself (see "Load on a shared machine").
 
-**S4 chose W0: there are no on-device answers in release 1.** Per G1, Task 26 is skipped and the owner is told; the controller confirmed W0 in fix round 1.
+G1 is the decision this record makes from the spike's measurements: which models and options the browser app uses.
+
+**S4 chose W0: there are no on-device answers in release 1.** Per G1, the on-device answer feature is not built and the owner is told.
 - **Why both models fail.** Neither gets its first token within 3 s. The first token arrives within 10 ms of WebLLM finishing prefill, and the 6-chunk prompts are 2,031–2,415 tokens long. On this machine that takes 4.5–5.7 s for the 1B model and 7.2–8.6 s for the 1.7B model.
-- **For later.** A top-3 prompt and a cap on quote length are design changes, not G1 options.
+- **For later.** A top-3 prompt and a cap on quote length would change the product, so they are not G1 options.
 
 RBI text appears in this record and its results file only as contents-table headings (used as queries) and chunk ids. Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI.
 
@@ -15,7 +17,7 @@ RBI text appears in this record and its results file only as contents-table head
 | Isolation | **on** (COOP `same-origin` + COEP `credentialless`) | The WASM cross-encoder takes 7,819 ms for 30 pairs (p50) without isolation and 2,169 ms with it, 72.3% faster (20% needed). Under isolation, every retrieval model loaded from the network with no CSP violation, and both answer models downloaded too. |
 | S1 embedder | **E2** `embedder_alt` (snowflake-arctic-embed-xs) | **E1 is rejected on its q8 WebGPU query embed: 66.1 ms against 50 ms, measured at load1 4.55.** It passes everything else on both backends, and fits the cap at 89.9 MB. A quiet re-check would be worth doing later: a run 1.32× faster would flip S1 to E1. E2 uses its pinned q8 file on both backends. Its chunk cosine against Python is 0.9995 on WebGPU and 0.9997 on WASM. Query embedding takes 26.9 ms and 4.3 ms; retrieval plus fusion takes 1.9 ms and 1.8 ms. The per-visit download totals 78.9 MB and 56.4 MB. |
 | S2 reranker | **R30**: depth 30, no progressive rendering | 30 pairs take 303 ms on WebGPU (its fp16 file) and 2,169 ms on WASM with isolation. Top-8 overlap with Python has p50 1.0 on both. |
-| S3 late interaction | **LI0, offline only** (`"offline"`) | LI1 fails the 1-bit vs fp32 top-10 overlap on both backends: p50 0.50, mean 0.457, against 0.8 needed. The same scheme in Python gives 0.45, so the browser is not the cause. LI1 also fails the cap on WebGPU (100.6 MB). LI2 fails on WebGPU: encoding 30 and MaxSim take 1,230 ms against 500 ms, because ColBERT has no per-backend file and runs int8. It fits the cap there (99.7 MB) and passes on WASM (1,059 ms), but R11 needs both backends. As pre-flight M5 requires, the app never uses the term. |
+| S3 late interaction | **LI0, offline only** (`"offline"`) | LI1 fails the 1-bit vs fp32 top-10 overlap on both backends: p50 0.50, mean 0.457, against 0.8 needed. The same scheme in Python gives 0.45, so the browser is not the cause. LI1 also fails the cap on WebGPU (100.6 MB). LI2 fails on WebGPU: encoding 30 and MaxSim take 1,230 ms against 500 ms, because ColBERT has no per-backend file and runs int8. It fits the cap there (99.7 MB) and passes on WASM (1,059 ms), but an option must pass on both backends. The app never uses the term. |
 | S4 on-device answers | **W0** | W1 (`llm_main`): first token 8.28 s and total 19.52 s (p50), 9 of 10 schema-valid. W2 (`llm_small`): first token 5.19 s, total 13.33 s, 3 of 10 schema-valid; 7 of 10 answers stopped at the 400-token limit. |
 
 `config/browser.json`, written by `uv run python -m inforce.browser_config --results docs/decisions/0001-browser-spike.json --write config/browser.json --record docs/decisions/0001-browser-spike.md`:
@@ -38,14 +40,14 @@ RBI text appears in this record and its results file only as contents-table head
 
 CI checks that this file is exactly `decide()` of the committed results, and that the generated block below is exactly `render()` of them (`tests/test_decision_record.py`).
 
-## Model files per backend (ruling 1, as amended by fix round 1 (a))
+## Model files per backend
 
 - **The reranker** is the only role with a per-backend file. On WebGPU, when the adapter reports `shader-f16`, it loads the fp16 file pinned under `webgpu` in `models.lock.json`; otherwise it loads the pinned q8 file. The q8 file is dynamically quantised (`MatMulInteger`) and takes 2,406 ms for 30 pairs on WebGPU, against 303 ms in fp16.
 - **WebGPU devices without `shader-f16`** should route to isolated WASM. There the q8 reranker took 2,169 ms, faster than the 2,406 ms it took on WebGPU.
 - **The embedders** use their pinned q8 file on both backends. The offline dense index is built from that same file, so queries and index no longer mix fp16 and q8. Their fp16 files stay in the lock as variants: measured, not shipped. Against the q8 files, those fp16 files gave a mean chunk cosine of 0.9974 (E1) and 0.9983 (E2) in Python (`cross_dtype`, now context only).
 - **ColBERT** uses its hosted int8 file everywhere.
 
-## The 100 MB cap (fix round 1 (a), replacing ruling 2's narrower list)
+## The 100 MB cap
 
 The cap covers everything evidence mode downloads automatically per visit, for the backend in use:
 - the model files;
@@ -62,13 +64,13 @@ MB means 10^6 bytes, and exactly 100 MB passes. The answer models and their page
 | E2 + LI1 (ColBERT int8 20,834,421 + 1-bit file 848,970) | 100.6 MB (over) | 78.1 MB |
 | E2 + LI2 (ColBERT int8) | 99.7 MB | 77.3 MB |
 
-The spike's data covers 1,717 research chunks. Task 15's build-time `test_size_cap` will enforce this same full total on the real app build once Task 8 grows the corpus (`TODO(Task 15)` in `inforce/browser_config.py`).
+The spike's data covers 1,717 research chunks. The app's build-time `test_size_cap` is to enforce this same full total on the real app build once the full corpus is in (see the `TODO` in `inforce/browser_config.py`).
 
-## Load on a shared machine (ruling 5 and its amendment)
+## Load on a shared machine
 
 - **Calibration.** One idle run covered all four sessions with N = 5 and no per-block wait, holding the shared measure lock throughout. The load average before each session, after its wait, was below 4 every time: webgpu 3.52 (waited 1.5 min), wasm 3.51 (7 min), webgpu+iso 3.41 (0 min) and wasm+iso 3.94 (0.5 min). Raising the threshold was therefore allowed. Within the sessions, load1 rose to 9.04 on webgpu (mean 6.78, with ambient load from other projects at the same time), 4.18 on wasm (1 ORT thread), 5.42 on webgpu+iso and 4.98 on wasm+iso.
 - **Thresholds chosen.** Every session waits for load1 below 4 before it starts (`SPIKE_START_MAX=4`, 30 min budget). Each block then waits up to 90 s for load1 below the session's `SPIKE_LOAD_MAX`, which sits just above that session's own calibrated peak: 5.5 for webgpu+iso, 5 for wasm+iso and 4.5 for plain wasm. With a flat threshold of 4, 64 of 67, 29 of 32 and 3 of 8 rows in those sessions would have been flagged. Each session, and the answer run, held the shared lock from start to finish.
-- **The amendment, enforced.** `decide()` marks the decision provisional in two cases:
+- **The rule, enforced.** `decide()` marks the decision provisional in two cases:
   - a session of record, or an answer model's warm run, raised `load_max` above 4 but started at load1 at or above its `start_max`. The three raised sessions started at 3.73, 3.50 and 3.53; the answer runs kept `load_max` at 4.
   - a deciding timing row ran at load1 at or above its session's `load_max`. None did. Cosines, overlaps and the `load_ms` presence check do not count, because load does not move them.
 - **Sessions of record.**
@@ -77,25 +79,25 @@ The spike's data covers 1,717 research chunks. Task 15's build-time `test_size_c
   |---|---|---|---|---|
   | webgpu+iso, with the per-backend files | 20261221T220107Z-61b4 | 3.73 (4 min) | 3.73–5.45 | 0 of 67 |
   | wasm+iso (disk) | 20261221T221356Z-af86, now under `replaced` | 3.31 (6.5 min) | 4.17–4.92 | 0 of 32 |
-  | wasm, S2 only (scope addition) | 20261221T222723Z-8fae | 3.50 (3 min) | 3.70–4.46 | 0 of 8 |
+  | wasm, S2 only (extra session) | 20261221T222723Z-8fae | 3.50 (3 min) | 3.70–4.46 | 0 of 8 |
   | wasm+iso (network), first | 20261221T223953Z-5b01, now under `replaced` | 3.93 (4 min) | 3.93–5.66 | 5 of 32 |
   | wasm+iso (network), re-run, **of record** | 20261221T230743Z-f644 | 3.53 (0 min) | 3.53–4.85 | 0 of 32 |
   | answers: llm_small cold / warm | 20261221T225255Z-0762 | 3.78 (2 min) / 3.60 (0.5 min) | 2.73–3.94 (threshold 4) | 0 of 10 |
   | answers: llm_main cold / warm | 20261221T225255Z-0762 | 2.86 (0 min) / 3.18 (0.5 min) | 2.41–3.86 (threshold 4) | 0 of 10 |
 
-- **The re-run (approved in fix round 1).** The first network session had 5 flagged rows, all in the ColBERT model block at load1 5.57–5.66, and none of them a timing that decides a gate. It was re-run once, with 0 flagged rows. The re-run is of record. The first run stays under `replaced` with a `replaced_reason`. The deciding timings agree within 7%: R30 2,042 vs 2,169 ms, R20 1,358 vs 1,338 ms, LI2 1,030 vs 1,059 ms, E2 query 4.25 vs 4.33 ms. The disk session agrees too, with R30 at 2,030 ms. With either run of record, the decision is the same.
+- **The re-run.** The first network session had 5 flagged rows, all in the ColBERT model block at load1 5.57–5.66, and none of them a timing that decides a gate. It was re-run once, with 0 flagged rows. The re-run is of record. The first run stays under `replaced` with a `replaced_reason`. The deciding timings agree within 7%: R30 2,042 vs 2,169 ms, R20 1,358 vs 1,338 ms, LI2 1,030 vs 1,059 ms, E2 query 4.25 vs 4.33 ms. The disk session agrees too, with R30 at 2,030 ms. With either run of record, the decision is the same.
 - **Robustness.** One gate is within reach of a modest timing change:
   - **S1 could flip.** If E1's q8 WebGPU query embed came in 1.32× faster (66.1 → 50 ms), S1 would choose E1.
   - **S4 cannot flip on timing alone.** W2 also fails schema validity (3 of 10), which does not depend on load, and W1 would need a first token 2.76× faster.
   - **The rest have wide margins.** R30 on WASM has 1.84×, LI2 on WebGPU 2.46×, and the isolation gain is 72% against 20%. On WebGPU the cap total is 78.9 MB against 100 MB.
 
-## Scope additions and what was not re-measured
+## Extra measurements and what was not re-measured
 
-- **A plain-WASM S2 session** (20261221T222723Z-8fae) gives the isolation gate a baseline on the same `block_start` basis. Ruling 4 forbids comparing new rows with Task 2's `block_end` rows.
+- **A plain-WASM S2 session** (20261221T222723Z-8fae) gives the isolation gate a baseline on the same `block_start` basis. New rows are not compared with the first run's `block_end` rows.
 - **The network wasm+iso session was run twice** (see above).
-- **The isolation host check also requires no CSP violation** in the accepted isolated network session (added in fix round 1). None was recorded.
-- **The plain WebGPU session is still Task 2's** (`legacy-1`, `block_end`, every row flagged). Isolation is on, so no gate reads it and it was not re-measured; its column is context only.
-- **Fix round 1 measured nothing new.** It changed the lock, `decide()`, the record and the harness, and transformed the results file without changing any measured value. The changes are listed in the results' `revisions`:
+- **The isolation host check also requires no CSP violation** in the accepted isolated network session (added in the revision). None was recorded.
+- **The plain WebGPU session is still the first run's** (`legacy-1`, `block_end`, every row flagged). Isolation is on, so no gate reads it and it was not re-measured; its column is context only.
+- **The revision measured nothing new.** It changed the lock, `decide()`, the record and the harness, and transformed the results file without changing any measured value. The changes are listed in the results' `revisions`:
   - the embedders' WebGPU file;
   - `replaced_reason`;
   - recomputed quote counts;
@@ -108,7 +110,7 @@ The spike's data covers 1,717 research chunks. Task 15's build-time `test_size_c
 - **Cold download.** `llm_small` downloaded 704.4 MB in 78.2 s and `llm_main` 986.6 MB in 93.3 s. Hosts: huggingface.co and us.aws.cdn.hf.co for the weights, raw.githubusercontent.com for the model library. Warm loads took 1.9 s and 2.2 s.
 - **Speed.** Prefill runs at about 430 tokens/s for the 1B model and about 290 tokens/s for the 1.7B model (p50); decode runs at about 48 and 24 tokens/s. A 3 s first token would need prompts of roughly 850–1,300 tokens.
 - **Outputs.** The model outputs are not in the repo. The results keep each output's `output_sha256` and `output_len`, and the full outputs are kept outside the repo.
-- **Quotes, corrected in fix round 1** (for Task 21, Task 26 and G3; none of this decides G1). The first count looked up the cited chunk id with the square brackets the prompt writes around it. 15 of W1's 21 claims copied those brackets, so the count read 0. Recomputed with the brackets stripped:
+- **Quotes, corrected in the revision** (for the answer verifier; none of this decides G1). The first count looked up the cited chunk id with the square brackets the prompt writes around it. 15 of W1's 21 claims copied those brackets, so the count read 0. Recomputed with the brackets stripped:
 
   | Model | Claims (schema-valid answers) | Cite one of the 6 given chunks | Exact in the cited chunk | Exact in a different given chunk | Exact anywhere | Match after loosening | Altered |
   |---|---|---|---|---|---|---|---|
@@ -129,12 +131,12 @@ The spike's data covers 1,717 research chunks. Task 15's build-time `test_size_c
 
 ## Hosts and open points
 
-- **Hosts (fix round 1 (c)).** `allowed_hosts` lists CSP `connect-src` sources taken from the CSP the spike ran under (`method.csp`), which recorded zero violations. It includes every source in the family of a host that was contacted.
+- **Hosts.** `allowed_hosts` lists CSP `connect-src` sources taken from the CSP the spike ran under (`method.csp`), which recorded zero violations. It includes every source in the family of a host that was contacted.
   - Evidence mode uses the hosts of the isolated network session that the isolation check accepted: huggingface.co, and us.aws.cdn.hf.co, the regional CDN host picked for the measuring machine. This gives `https://huggingface.co`, `https://*.huggingface.co` and `https://*.hf.co`, so visitors redirected to another region's CDN host are allowed too.
   - The model files are not self-hosted. The wildcards are broad, so **the loader must verify each file's sha256 from `models.lock.json`** before use.
-- **Answer-model hosts.** `allowed_hosts.llm` adds `https://raw.githubusercontent.com` (ruling 6). It is recorded even though `llm.offer` is empty; the app should add these sources only when an answer model is offered.
+- **Answer-model hosts.** `allowed_hosts.llm` adds `https://raw.githubusercontent.com`. It is recorded even though `llm.offer` is empty; the app should add these sources only when an answer model is offered.
 - **Re-check E1 later.** A quiet re-measure of E1's q8 WebGPU query embed could change S1 (see "Robustness").
-- **Re-checking the 1-bit file.** If Task 8's corpus re-measure changes the 1-bit file size, S3's size check runs again. LI1 already fails on overlap, so S3 stays offline whatever the size.
+- **Re-checking the 1-bit file.** If a re-measure on the full corpus changes the 1-bit file size, S3's size check runs again. LI1 already fails on overlap, so S3 stays offline whatever the size.
 
 The tables below are generated from `docs/decisions/0001-browser-spike.json`; do not edit them by hand.
 
@@ -264,7 +266,7 @@ Cells: timings `p50 / p95` (ms), quality `p50 / p95 / mean`, then `[n; load1]`, 
 | ort/ort-wasm-simd-threaded.asyncify.mjs | 19,285 |
 | ort/ort-wasm-simd-threaded.asyncify.wasm | 6,596,786 |
 
-Per-visit automatic download for evidence mode, as decided (fix round 1 (a): models, the ORT runtime, the data and index files and the page JS; the answer page's JS is loaded only after the consent click; cap 100 MB = 100,000,000 bytes):
+Per-visit automatic download for evidence mode, as decided (models, the ORT runtime, the data and index files and the page JS; the answer page's JS is loaded only after the consent click; cap 100 MB = 100,000,000 bytes):
 
 | Backend | Model files | Runtime | Data | Page JS | Total | Under cap |
 |---|---|---|---|---|---|---|
@@ -296,7 +298,7 @@ Per-visit automatic download for evidence mode, as decided (fix round 1 (a): mod
 | R30 | wasm | yes | ✓ [q8] 30 pairs p50 2169 ms (<= 4000)<br>✓ top-8 overlap with Python p50 1.000 (mean 0.975; >= 0.9) |
 
 #### S3: offline
-LI0: measured offline only; the app never names it (pre-flight M5).
+LI0: measured offline only; the app never names it.
 
 | Option | Backend | Pass | Checks |
 |---|---|---|---|

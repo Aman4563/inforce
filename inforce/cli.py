@@ -25,3 +25,123 @@ def models_fetch(
 
     paths = models_lock.fetch(dest=dest, variants=variants)
     typer.echo(f"{len(paths)} files ok")
+
+
+fetch_app = typer.Typer(help="Fetch RBI pages politely (corpus.lock).", no_args_is_help=True)
+app.add_typer(fetch_app, name="fetch")
+
+EXIT_BLOCKED = 3
+EXIT_TOO_MANY = 4
+
+
+@fetch_app.command("rbi")
+def fetch_rbi(
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Fetch the listing pages only and report the selection. The listing pages are "
+        "still recorded in the lock and in data/raw/.",
+    ),
+    lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
+    raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
+    report_path: str = typer.Option(
+        "data/cache/fetch-report.json", "--report", help="Where to write the report."
+    ),
+    max_pages: int = typer.Option(266, "--max-pages", help="Stop (exit 4) above this many."),
+) -> None:
+    """Fetch the listings and the lens pages.
+
+    Exit 3 if RBI blocks, 4 if too many pages, 1 if a listing is unavailable or the run fails.
+    """
+    import json
+    from pathlib import Path
+
+    from inforce.ingest import fetch
+    from inforce.ingest.http import Blocked
+    from inforce.ingest.lock import Lock
+
+    def write(report: fetch.FetchReport) -> str:
+        text = json.dumps(report.to_dict(), indent=2, sort_keys=True, ensure_ascii=False)
+        out = Path(report_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text + "\n", encoding="utf-8")
+        return text
+
+    lock = Lock.load(lock_path, raw_dir=raw_dir)
+    client = fetch.make_client()
+    code = 0
+    try:
+        report = fetch.run_fetch(
+            client, lock, Path(raw_dir), dry_run=dry_run, max_pages=max_pages,
+            today=fetch.today_ist(),
+        )
+    except Blocked as exc:
+        report, code = exc.report, EXIT_BLOCKED
+        typer.echo(f"stopped: blocked by RBI at {exc.url}", err=True)
+    except fetch.TooMany as exc:
+        report, code = exc.report, EXIT_TOO_MANY
+        typer.echo(f"stopped: {exc}; nothing beyond the listings was fetched", err=True)
+    except fetch.ListingUnavailable as exc:
+        report, code = exc.report, 1
+        typer.echo(f"stopped: {exc}; no document was fetched", err=True)
+    except Exception as exc:
+        # any other stop (e.g. the network is down after retries): never leave a stale report
+        if getattr(exc, "report", None) is not None:
+            write(exc.report)
+        raise
+    finally:
+        client.close()
+    typer.echo(write(report))
+    if code:
+        raise typer.Exit(code)
+
+
+@fetch_app.command("import")
+def fetch_import(
+    file: str = typer.Argument(..., help="A page saved from a browser."),
+    doc_id: str = typer.Option(..., "--doc-id", help="e.g. rbi:nt:12848"),
+    url: str = typer.Option(..., "--url", help="The page's www.rbi.org.in URL."),
+    etag: str = typer.Option(None, "--etag", help="ETag to record; default: keep the old one."),
+    last_modified: str = typer.Option(
+        None, "--last-modified", help="Last-Modified to record; default: keep the old one."
+    ),
+    lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
+    raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
+) -> None:
+    """Add a page the owner saved by hand. Challenge pages are refused (exit 3)."""
+    from inforce.ingest import fetch
+    from inforce.ingest.http import Blocked
+    from inforce.ingest.lock import Lock
+
+    lock = Lock.load(lock_path, raw_dir=raw_dir)
+    try:
+        state = fetch.import_page(
+            lock, file, doc_id=doc_id, url=url, today=fetch.today_ist(),
+            etag=etag, last_modified=last_modified,
+        )
+    except Blocked:
+        typer.echo(f"refused: {file} is an RBI challenge page, not the document", err=True)
+        raise typer.Exit(EXIT_BLOCKED) from None
+    except (ValueError, OSError) as exc:  # ContentError is a ValueError
+        typer.echo(f"refused: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"{doc_id}: {state}")
+
+
+@fetch_app.command("rehash")
+def fetch_rehash(
+    doc_key: str = typer.Argument(..., help="e.g. rbi:list:md"),
+    lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
+    raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
+) -> None:
+    """Recompute a page's content_sha256 from its raw file (offline; nothing else changes)."""
+    from inforce.ingest import fetch
+    from inforce.ingest.lock import Lock
+
+    lock = Lock.load(lock_path, raw_dir=raw_dir)
+    try:
+        changed = fetch.rehash(lock, doc_key)
+    except (ValueError, OSError) as exc:
+        typer.echo(f"refused: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"{doc_key}: content_sha256 {'updated' if changed else 'unchanged'}")

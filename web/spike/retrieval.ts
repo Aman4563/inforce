@@ -1,5 +1,5 @@
 /**
- * M1 browser spike, part 1: retrieval models in the browser (gates S1–S3 of G1).
+ * Browser spike, part 1: retrieval models in the browser (gates S1–S3 of G1).
  *
  * Every model comes from models.lock.json (repo, revision, dtype, ONNX file). Spike inputs come
  * from web/spike/data (written by spike/prepare.py). `window.spike.runSession()` measures one
@@ -25,7 +25,7 @@ type LockEntry = {
   document_prefix?: string;
   query_length?: number;
   document_length?: number;
-  /** G1 ruling 1: per-backend file (fp16) loaded on WebGPU when the adapter has shader-f16. */
+  /** Per-backend file (fp16) loaded on WebGPU when the adapter has shader-f16. */
   webgpu?: { dtype: string; onnx: string; sha256: string; requires: string[] };
   variants?: Record<string, { onnx: string; sha256: string }>;
 };
@@ -68,7 +68,7 @@ export interface SessionOptions {
 const BASE = new URL("./", location.href);
 const RUNS_DEFAULT = 30;
 
-// Runtime and cache setup (M14): the onnxruntime-web module and binary are same-origin files.
+// Runtime and cache setup: the onnxruntime-web module and binary are same-origin files.
 // useWasmCache=false keeps the module a same-origin URL; Transformers.js would otherwise turn it
 // into a blob: URL, which `script-src 'self'` blocks.
 env.allowLocalModels = false;
@@ -190,7 +190,7 @@ type PyColbert = {
   queries: { input_ids: number[]; vectors: number[][] }[];
 };
 
-// --- BM25, dense int8, RRF (bm25.bin / dense.bin layouts of Task 15) --------------------------
+// --- BM25, dense int8, RRF (bm25.bin / dense.bin layouts of the app's data files) --------------------------
 
 export function bm25Tokenize(text: string): string[] {
   return text.toLowerCase().match(/[\p{L}\p{N}_]{2,}/gu) ?? [];
@@ -289,7 +289,7 @@ type Choice = { dtype: string; onnx: string; variant: boolean; file: "pinned" | 
 
 /**
  * Files measured for a role: always the pinned file; on WebGPU with shader-f16, the role's WebGPU
- * file (production configuration, G1 ruling 1); with `withVariants`, the other ONNX dtypes too.
+ * file (production configuration); with `withVariants`, the other ONNX dtypes too.
  */
 function choices(role: string, withVariants: boolean, webgpuFile: boolean): Choice[] {
   const e = lock[role];
@@ -408,7 +408,7 @@ export async function runSession(opts: SessionOptions): Promise<SessionResult> {
     cache,
     variants_measured: withVariants,
   };
-  let webgpuFile = false; // the per-backend fp16 file needs shader-f16 (G1 ruling 1)
+  let webgpuFile = false; // the per-backend fp16 file needs shader-f16
   if (backend === "webgpu") {
     const gpu = (navigator as unknown as { gpu?: { requestAdapter: () => Promise<{ info?: Record<string, string>; features?: Set<string> } | null> } }).gpu;
     const adapter = gpu ? await gpu.requestAdapter() : null;
