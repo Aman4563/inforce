@@ -78,7 +78,7 @@ class FetchReport:
     selected: dict[str, int] = field(default_factory=dict)
     repealed_html: list[str] = field(default_factory=list)
     repealed_stub_only: list[str] = field(default_factory=list)
-    # beyond the brief's fields
+    # detail behind the counts
     not_html: int = 0
     repealed_words: dict[str, int] = field(default_factory=dict)  # main-region words, HTML only
     errors: list[dict[str, str]] = field(default_factory=list)  # per-document failures

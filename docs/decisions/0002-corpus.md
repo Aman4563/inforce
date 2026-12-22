@@ -32,11 +32,19 @@ The full corpus was therefore built over two runs, not one. Before the completio
 - **The earlier rule:** hash the text of `div[role=main]`, or the whole `<body>` text if there is no such div.
 - **This amendment:** hash `div[role=main]`, else `div.content_area`, else `<body>`.
 
-**Why.** The Master Directions listing is the only one of the four listings without `div[role=main]`, so under the earlier rule its hash included the site menu and footer. This fetch was compared with a copy of the same page from 2026-12-21. The listing itself, in `div.content_area`, was identical, with the same rows and the same text. Only the footer had changed: "More Links" gained a colon, and "(652 kb)" became "(652 KB)". Under the earlier rule, that footer edit would have counted as a changed listing. Pages that have `div[role=main]` hash exactly as before. Under the amended rule, all four listings hash the same on 2026-12-21 and 2026-12-22.
+**Why.** The Master Directions listing is the only one of the four listings without `div[role=main]`, so under the earlier rule its hash included the site menu and footer. This fetch was compared with a copy of the same page from 2026-12-21. The listing itself, in `div.content_area`, was identical, with the same rows and the same text. Only the footer had changed: "More Links" gained a colon, and "(652 kb)" became "(652 KB)". Under the earlier rule, that footer edit would have counted as a changed listing. Pages that have `div[role=main]` hash exactly as before. Under the amended rule, all four listings hashed the same on 2026-12-21 and at the dry run on 2026-12-22.
 
 **The lock entry.** The `rbi:list:md` entry was re-hashed offline from the raw file already held. Only `content_sha256` changed; the raw hash, validators and dates are as fetched.
 - The re-hash was first done with `inforce fetch import`. That changed nothing else here, because the page had sent no validators.
 - `inforce fetch rehash <doc_key>` now does this without touching anything else, and it reports all four entries as current.
+
+**The Master Directions listing hash changed later the same day.** It was `e4b18e85…` in the dry run's lock and is `d21bdc7a…` now. The 2026-12-21 copy of the page still hashes to `e4b18e85…`, so it has the same text as the dry run's page and can be compared with the page held now. The listing parses to the same 368 rows, none added or removed. The only differences are two PDF size labels: "773 kb" became "792 kb", and "397 kb" became "401 kb". The hash counts such labels, so they read as a change.
+
+### Amendment: the archive menu is not hashed
+
+A notification page keeps a year-and-month "Archives" menu inside its main region. RBI adds a year to it each year, so a hash that included it would have reported every one of the 266 document pages as `changed` in 2027 with no change to their text. `content_sha256` now hashes the page without that menu.
+
+The 266 document entries in `corpus.lock` were re-hashed offline with `inforce fetch rehash`, after checking that all 270 raw files matched their `raw_sha256`. Only `content_sha256` changed. The four listing hashes did not move. No request was made.
 
 ## Pages per reason
 
@@ -84,7 +92,9 @@ Both runs reported `"g2": "H1"`. That value is wrong; see below.
 
 ## Repealed Directions: HTML or stubs
 
-All 169 repealed Directions were served as HTML pages; none became a stub. A page being served does not mean it carries the Direction's text: for 27 of the 169, the page has fewer than 500 words of its own (the smallest has 12). Each of those 27 pages links a PDF, which is not fetched; how much of the text is only in the PDF was checked for `rbi:nt:12550` alone.
+All 169 repealed Directions were served as HTML pages; none became a stub. A page being served does not mean it carries the Direction's text: for 27 of the 169, the page has fewer than 500 words of its own (the smallest has 12). Each of those 27 pages links a PDF, which is not fetched.
+
+The 500-word rule decides G2 only, and G2 looks at two pages. One of the 27 is `rbi:nt:12550`, treated as below. The other 26 are kept and quoted as they are, not turned into stubs: some are complete short letters. They were not checked one by one.
 
 ## Gate G2
 
@@ -95,7 +105,7 @@ All 169 repealed Directions were served as HTML pages; none became a stub. A pag
 | `rbi:nt:12848` (Digital Lending Directions, 2025) | 6,386 | yes |
 | `rbi:nt:12550` (NBFC Scale Based Regulation Directions, 2023) | 280 | no |
 
-The HTML page for `rbi:nt:12550` holds the title, the update dates and the opening paragraph; its chapters are only in the PDF. So what is served is to be indexed, and `rbi:nt:12550` is to be treated as a title stub. The indexing step has to apply this: the fetch report still lists the page under `repealed_html`. **For the owner:** answers cannot quote the text of the 2023 Scale Based Regulation Direction from this corpus.
+The HTML page for `rbi:nt:12550` holds the title, the update dates and the opening paragraph. The HTML has no chapters; the PDF was not fetched. So what is served is to be indexed, and `rbi:nt:12550` is to be treated as a title stub. The indexing step has to apply this: the fetch report still lists the page under `repealed_html`. **For the owner:** answers cannot quote the text of the 2023 Scale Based Regulation Direction from this corpus.
 
 **Why the runs reported H1.** A notification page keeps a year-and-month "Archives" menu inside its main region, and the word count included it. That menu alone is over 500 words, so no page could fail the 500-word test (`rbi:nt:12550` counted 821). The count now leaves the menu out (`main_text` in `inforce/ingest/http.py`). The figures above were recomputed offline with the corrected code from the pages the second run held; no further request was made.
 
@@ -105,12 +115,12 @@ The HTML page for `rbi:nt:12550` holds the title, the update dates and the openi
 - **H0:** neither is served. Repealed Directions are kept as title stubs only, and the owner is told.
 - **Undecided:** either page was not selected, or its fetch failed. A failed request says nothing about whether the page is served.
 
-## Known limit: the archive menu is still hashed
+## Known limit: a resumed run starts over
 
-`content_sha256` still hashes the main region with the archive menu in it, so that the hashes recorded here stay valid. When RBI adds a year to that menu, pages that have it will read as `changed` although their text has not.
+A run that is interrupted and started again requests every page, including pages already saved by the interrupted run. The lock records a fetch date but not which run fetched a page, so skipping them safely needs a record of the run that does not exist yet. A skip based on the date alone would also skip the same-day second run that checks for changes.
 
 ## Acceptance check
 
-Passed: the second run found 0 new and 0 changed pages, and every `content_sha256` is identical between the two runs' locks.
+Passed: the second run found 0 new and 0 changed pages, and every `content_sha256` was identical between the two runs' locks (compared before the re-hash described above).
 
 Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI.

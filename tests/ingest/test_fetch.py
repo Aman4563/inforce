@@ -23,6 +23,8 @@ from inforce.ingest.fetch import (
 )
 from inforce.ingest.http import Blocked, PoliteClient, content_sha256
 from inforce.ingest.lock import Lock
+from inforce.ingest.scope import PageTarget
+from inforce.models import LockEntry
 
 FIX = Path(__file__).parent.parent / "fixtures" / "rbi"
 DAY1, DAY2 = "2026-12-22", "2026-12-23"
@@ -112,7 +114,7 @@ def saved_lock(tmp_path: Path) -> Lock:
     return lock_at(tmp_path)  # re-read from disk
 
 
-# ---- the brief's five tests ---------------------------------------------------------------
+# ---- core run behaviour -------------------------------------------------------------------
 
 
 def test_second_run_zero_changed(tmp_path):
@@ -525,6 +527,41 @@ def test_g2_outcomes():
     assert g2_outcome(report_with({"rbi:nt:12848": 499, "rbi:nt:12550": 9000})) == "H1-partial"
 
 
+def test_short_g2_page_is_not_served_because_of_its_archive_menu(tmp_path):
+    # The fixture's own text is under 500 words. Its menu is repeated to the length of a real
+    # one, which alone is over 500 words.
+    page = fixture("nt12848.html")
+    start = page.index(b'<h2 class="accordionButton year"')
+    year = page[start : page.index(b"</div></span>", start)]
+    page = page[:start] + year * 40 + page[start:]
+    lock = lock_at(tmp_path)
+    targets = []
+    for doc in G2_DOCS:
+        url = f"https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id={doc.split(':')[2]}&Mode=0"
+        lock.upsert(
+            LockEntry(doc, url, DAY1, DAY1, "r", "c", None, None, "ok"), body=page
+        )
+        targets.append(PageTarget(doc, url, "repealed_direction", []))
+    report = FetchReport(fetched_on=DAY1)
+    fetch._classify_repealed(fetch._Run(None, lock, report, DAY1), targets)
+    assert all(0 < n < 500 for n in report.repealed_words.values())
+    assert report.repealed_html == list(G2_DOCS)
+    assert g2_outcome(report) == "H0"
+
+
+def test_cli_default_cap_is_266(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_run(client, lock, raw_dir, **kwargs):
+        seen.update(kwargs)
+        return FetchReport(fetched_on=DAY1)
+
+    monkeypatch.setattr(fetch, "run_fetch", fake_run)
+    result = cli(tmp_path, "rbi")
+    assert result.exit_code == 0, result.output
+    assert seen["max_pages"] == 266
+
+
 # ---- helpers ---------------------------------------------------------------------------------
 
 
@@ -537,7 +574,7 @@ def cli(tmp_path: Path, *args: str):
     return CliRunner().invoke(app, ["fetch", *args, *common])
 
 
-# ---- fix round 1: rehash, import keeps validators, import robustness ----------------------
+# ---- rehash, import keeps validators, import robustness ----------------------
 
 MD_URL_12943 = "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12943"
 NT_URL_12848 = "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12848&Mode=0"

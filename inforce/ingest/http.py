@@ -1,6 +1,6 @@
 """Polite HTTP client for www.rbi.org.in, with challenge detection.
 
-Rules (plan Global Constraints): honest user agent, at least 3 s between requests
+Rules: an honest user agent, at least 3 s between requests
 per host, conditional GETs, never fetch rbidocs.rbi.org.in, and never retry or work
 around a challenge page or a 403/418/429.
 """
@@ -225,19 +225,20 @@ def _is_rss(body: bytes) -> bool:
 
 def main_text(body: bytes) -> str:
     """The page's own text: its main region (else content area, else body) without the archive
-    menu. content_sha256 hashes the same region with the menu still in it."""
+    menu, which gains an entry every year. content_sha256 hashes exactly this for HTML."""
     return _html_text(body, drop=_is_archive_menu)
 
 
 def content_sha256(body: bytes) -> str:
     """Hash of the page content, ignoring rotating chrome (scripts, styles, menus).
 
-    HTML: the text of ``div[role=main]``, else of ``div.content_area``, else the ``<body>``
-    text, with ``<script>`` and ``<style>`` removed and whitespace collapsed. RSS: item
+    HTML: ``main_text``, that is the text of ``div[role=main]``, else of ``div.content_area``,
+    else the ``<body>`` text, without the archive menu, with ``<script>`` and ``<style>``
+    removed and whitespace collapsed. RSS: item
     titles, links and dates.
     Raises ContentError instead of hashing an empty string.
     """
-    text = _rss_text(body) if _is_rss(body) else _html_text(body)
+    text = _rss_text(body) if _is_rss(body) else main_text(body)
     if not text.strip():
         raise ContentError("no content to hash: no div[role=main] and no <body> text")
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
