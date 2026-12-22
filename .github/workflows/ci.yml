@@ -28,6 +28,10 @@ jobs:
           key: emb-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('models.lock.json', 'uv.lock') }}-${{ hashFiles('tests/golden/*.json', 'inforce/index/chunker.py') }}
           restore-keys: |
             emb-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('models.lock.json', 'uv.lock') }}-
+      # the keyword scores are checked in JavaScript too
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
       - run: uv run ruff check .
       - run: uv run pytest -m "not raw and not live and not llm"
 

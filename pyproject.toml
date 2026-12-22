@@ -6,7 +6,6 @@ readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "bm25s>=0.3.17",
     "httpx>=0.29.0",
     "numpy>=2.5.5",
     "onnxruntime>=1.32.0",
@@ -21,6 +20,7 @@ inforce = "inforce.cli:app"
 
 [dependency-groups]
 dev = [
+    "bm25s>=0.3.17",
     "pytest>=8",
     "ruff>=0.6",
 ]

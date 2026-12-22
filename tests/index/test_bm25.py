@@ -1,21 +1,38 @@
-"""BM25 postings: bm25s's "lucene" scores over our own tokens, searched by float32 sums."""
+"""BM25 postings: term counts and lengths in the file, scores worked out when it is read.
+
+tests/shared/bm25_cases.json is the contract with the web app: files, queries and the exact
+float32 scores. bm25s is the outside reference, and tests/node/bm25.mjs reads the same files in
+Node, whose numbers are the browser's."""
 
 from __future__ import annotations
 
+import base64
+import json
 import math
+import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
-from index_fixtures import fixture_chunks
+from index_fixtures import ROOT, fixture_chunks
 
 from inforce.index.bm25 import (
     Bm25Index,
     bm25_search,
     build_bm25,
     postings_bytes,
+    read_bm25,
     vocab_bytes,
 )
+from inforce.index.chunker import load_tokenizer
+from inforce.index.passages import index_chunks, index_text
 from inforce.index.tokenize import query_terms, tokenize
+from inforce.store import SNAPSHOT_DIR, read_snapshot
+
+LOCAL = ROOT / SNAPSHOT_DIR
+SHARED = json.loads((ROOT / "tests" / "shared" / "bm25_cases.json").read_text(encoding="utf-8"))
+NODE_SCRIPT = ROOT / "tests" / "node" / "bm25.mjs"
+REL = 1e-6  # how far a score may be from bm25s's, which rounds in another order
 
 # Twenty questions in the words a visitor might use about the fixture pages.
 QUERIES = [
@@ -66,23 +83,117 @@ def test_enough_queries_and_chunks(texts):
     assert len(texts) >= 40
 
 
-@pytest.mark.parametrize("q", QUERIES)
-def test_bm25_matches_bm25s(q, texts, index, reference):
+def assert_matches_bm25s(index, reference, q, k=10):
     """bm25s promises no order among equal scores, so the scores are compared in order, and
-    the ids within each score; ids at the last score may be any of the chunks that tie."""
+    the ids above the last score; ids at the last score may be any of the texts that tie."""
     terms = query_terms(q)
-    ours = bm25_search(index, terms, k=10)
-    ids, scores = reference.retrieve([terms], k=10, show_progress=False)
+    ours = bm25_search(index, terms, k=k)
+    ids, scores = reference.retrieve([terms], k=k, show_progress=False)
     theirs = [(int(i), float(s)) for i, s in zip(ids[0], scores[0], strict=True) if s > 0]
     assert ours
-    assert len(ours) == len(theirs)
-    assert [s for _, s in ours] == pytest.approx([s for _, s in theirs], rel=1e-5)
+    assert [s for _, s in ours] == pytest.approx([s for _, s in theirs], rel=REL)
     everyone = reference.get_scores(terms)
-    last = ours[-1][1]
     for i, s in ours:
-        assert everyone[i] == pytest.approx(s, rel=1e-5)
-    clear = {i for i, s in ours if s > last * (1 + 1e-5)}
-    assert clear == {i for i, s in theirs if s > last * (1 + 1e-5)}
+        assert everyone[i] == pytest.approx(s, rel=REL)
+    last = ours[-1][1] * (1 + REL)
+    assert {i for i, s in ours if s > last} == {i for i, s in theirs if s > last}
+
+
+def in_node(tmp_path: Path, bm25: bytes, vocab: bytes, queries: list[dict]) -> list:
+    """The hits tests/node/bm25.mjs finds, reading the files as the web app will."""
+    for name, data in (("bm25.bin", bm25), ("bm25-vocab.json", vocab),
+                       ("queries.json", json.dumps(queries).encode())):
+        (tmp_path / name).write_bytes(data)
+    p = subprocess.run(["node", str(NODE_SCRIPT), str(tmp_path)], capture_output=True, text=True,
+                       check=False)
+    assert p.returncode == 0, p.stderr
+    return [[(i, s) for i, s in hits] for hits in json.loads(p.stdout)]
+
+
+@pytest.mark.parametrize("q", QUERIES)
+def test_bm25_matches_bm25s(q, index, reference):
+    assert_matches_bm25s(index, reference, q)
+
+
+def test_node_gives_the_same_floats(tmp_path, index):
+    queries = [{"terms": query_terms(q), "k": 10} for q in QUERIES]
+    got = in_node(tmp_path, postings_bytes(index), vocab_bytes(index), queries)
+    assert got == [bm25_search(index, q["terms"], q["k"]) for q in queries]
+
+
+def test_full_local_corpus(tmp_path):
+    """Every query, on the variant the web app ships: bm25s within REL, and Node exactly."""
+    if not (LOCAL / "docs.jsonl").exists():
+        pytest.skip("the parsed corpus is not in the repo: `inforce parse` writes it locally")
+    import bm25s
+
+    chunks = index_chunks(read_snapshot(LOCAL), load_tokenizer())
+    texts = [index_text(c, "breadcrumb") for c in chunks]
+    idx = build_bm25(texts)
+    ref = bm25s.BM25(method="lucene", k1=1.5, b=0.75)
+    ref.index([tokenize(t) for t in texts], show_progress=False)
+    for q in QUERIES:
+        assert_matches_bm25s(idx, ref, q)
+    queries = [{"terms": query_terms(q), "k": 50} for q in QUERIES]
+    got = in_node(tmp_path, postings_bytes(idx), vocab_bytes(idx), queries)
+    assert got == [bm25_search(idx, q["terms"], q["k"]) for q in queries]
+
+
+# ------------------------------------------------------------------ shared cases
+
+
+def shared_index(case) -> Bm25Index:
+    return read_bm25(base64.b64decode(case["bm25_bin_base64"]), case["bm25_vocab"].encode())
+
+
+@pytest.mark.parametrize("case", SHARED["indexes"], ids=[c["note"] for c in SHARED["indexes"]])
+def test_shared_cases(case, tmp_path):
+    built = build_bm25(case["texts"])
+    assert postings_bytes(built) == base64.b64decode(case["bm25_bin_base64"])
+    assert vocab_bytes(built) == case["bm25_vocab"].encode()
+    import bm25s
+
+    ref = bm25s.BM25(method="lucene", k1=1.5, b=0.75)
+    ref.index([tokenize(t) for t in case["texts"]], show_progress=False)
+    want = []
+    for q in case["queries"]:
+        assert query_terms(q["query"]) == q["terms"], q["note"]
+        hits = [(i, s) for i, s in q["hits"]]
+        assert bm25_search(shared_index(case), q["terms"], q["k"]) == hits, q["note"]
+        known = [t for t in q["terms"] if t in built.vocab]
+        scores = ref.get_scores(known) if known else np.zeros(len(case["texts"]))
+        for i, s in hits:
+            assert scores[i] == pytest.approx(s, rel=REL)
+        assert len(hits) == min(q["k"], int((scores > 0).sum())), q["note"]
+        want.append(hits)
+    assert in_node(tmp_path, base64.b64decode(case["bm25_bin_base64"]),
+                   case["bm25_vocab"].encode(), case["queries"]) == want
+
+
+def test_shared_cases_cover_what_can_go_wrong():
+    queries = {q["note"]: (c, q) for c in SHARED["indexes"] for q in c["queries"]}
+
+    def hits(note):
+        return queries[note][1]["hits"]
+
+    tie = hits("equal scores: the lower index first, and the cut falls inside the tie")
+    assert len({s for _, s in tie}) == 1
+    assert [i for i, _ in tie] == sorted(i for i, _ in tie)
+    case, q = queries["a term in every text still scores"]
+    assert len(q["hits"]) == len(case["texts"])
+    assert hits("a repeated query term counts once") == hits("the same term once")
+    assert hits("an unknown term changes nothing") == hits("the same term once")
+    assert hits("only unknown terms: nothing is found") == []
+    # adding in another order, or rounding only at the end, gives another float32
+    case, q = queries["the order of the sum shows in the last bit"]
+    idx = shared_index(case)
+    assert bm25_search(idx, q["terms"][::-1], q["k"]) != [tuple(h) for h in q["hits"]]
+    exact = np.zeros(len(case["texts"]))
+    for w in q["terms"]:
+        t = idx.vocab.index(w)
+        a, b = int(idx.offsets[t]), int(idx.offsets[t + 1])
+        exact[idx.doc_ids[a:b]] += idx.scores[a:b].astype(np.float64)
+    assert [float(np.float32(exact[i])) for i, _ in q["hits"]] != [s for _, s in q["hits"]]
 
 
 def test_layout(texts, index):
@@ -94,9 +205,15 @@ def test_layout(texts, index):
     assert index.offsets[0] == 0
     assert index.offsets[-1] == len(index.doc_ids) == len(index.scores)
     assert (index.scores > 0).all()
+    assert (index.counts.dtype, index.lengths.dtype) == (np.uint8, np.uint16)
+    assert index.lengths.tolist() == [len(d) for d in docs]
+    assert (index.k1, index.b) == (1.5, 0.75)
+    assert index.average == sum(map(len, docs)) / len(docs)
     for t, w in enumerate(index.vocab):
         a, b = int(index.offsets[t]), int(index.offsets[t + 1])
-        assert index.doc_ids[a:b].tolist() == [i for i, d in enumerate(docs) if w in d]
+        ids = [i for i, d in enumerate(docs) if w in d]
+        assert index.doc_ids[a:b].tolist() == ids
+        assert index.counts[a:b].tolist() == [docs[i].count(w) for i in ids]
 
 
 def test_idf_and_score_formula():
@@ -145,19 +262,57 @@ def test_nothing_to_index():
         build_bm25(["of the", ""])
 
 
-def test_file_layouts(index):
-    """bm25.bin: u32 n_terms, u32 n_postings, u32 offsets, u32 doc_ids, f32 scores."""
+def test_file_layout(index):
+    """The byte layout in the docstring of postings_bytes, read here without the module."""
     data = postings_bytes(index)
-    head = np.frombuffer(data, "<u4", 2)
-    assert head.tolist() == [len(index.vocab), len(index.doc_ids)]
-    n = len(index.vocab) + 1
-    assert np.array_equal(np.frombuffer(data, "<u4", n, 8), index.offsets)
-    at = 8 + 4 * n
-    assert np.array_equal(np.frombuffer(data, "<u4", len(index.doc_ids), at), index.doc_ids)
-    at += 4 * len(index.doc_ids)
-    assert np.array_equal(np.frombuffer(data, "<f4", -1, at), index.scores)
-    import json
-
+    version, terms, texts, postings = np.frombuffer(data, "<u4", 4).tolist()
+    assert (version, terms, texts) == (2, len(index.vocab), len(index.lengths))
+    assert postings == len(index.doc_ids)
+    assert np.frombuffer(data, "<f8", 3, 16).tolist() == [1.5, 0.75, index.average]
+    at = 40
+    df = np.frombuffer(data, "<u4", terms, at)
+    assert np.array_equal(np.cumsum(df), index.offsets[1:])
+    at += 4 * terms
+    assert np.array_equal(np.frombuffer(data, "<u2", texts, at), index.lengths)
+    at += 2 * texts
+    low = np.frombuffer(data, "u1", postings, at).astype(int)
+    high = np.frombuffer(data, "u1", postings, at + postings).astype(int)
+    ids = []
+    for t in range(terms):
+        a, b = int(index.offsets[t]), int(index.offsets[t + 1])
+        ids += np.cumsum(low[a:b] + 256 * high[a:b]).tolist()
+    assert ids == index.doc_ids.tolist()
+    assert np.array_equal(np.frombuffer(data, "u1", -1, at + 2 * postings), index.counts)
     vocab = json.loads(vocab_bytes(index))
     assert vocab["vocab"] == index.vocab
     assert np.array_equal(np.array(vocab["idf"], dtype=np.float32), index.idf)
+
+
+def test_read_gives_back_the_index(index):
+    got = read_bm25(postings_bytes(index), vocab_bytes(index))
+    assert (got.vocab, got.k1, got.b, got.average) == (
+        index.vocab, index.k1, index.b, index.average)
+    for name in ("idf", "offsets", "doc_ids", "counts", "lengths", "scores"):
+        a, b = getattr(got, name), getattr(index, name)
+        assert a.dtype == b.dtype, name
+        assert np.array_equal(a, b), name
+
+
+def test_read_refuses_a_file_that_does_not_fit(index):
+    data, vocab = postings_bytes(index), vocab_bytes(index)
+    with pytest.raises(ValueError, match="version"):
+        read_bm25(b"\x01" + data[1:], vocab)
+    with pytest.raises(ValueError, match="bytes"):
+        read_bm25(data[:-1], vocab)
+    with pytest.raises(ValueError, match="terms"):
+        read_bm25(data, b'{"vocab": ["loan"], "idf": [1.0]}')
+
+
+def test_gaps_past_one_byte_and_counts_at_the_limit():
+    texts = ["loan"] + ["deposit"] * 700 + ["loan " * 255]
+    idx = build_bm25(texts)
+    got = read_bm25(postings_bytes(idx), vocab_bytes(idx))
+    assert got.doc_ids[-2:].tolist() == [0, 701]
+    assert got.counts[-1] == 255
+    with pytest.raises(ValueError, match="255"):
+        build_bm25(["loan " * 256])
