@@ -41,6 +41,9 @@ from datetime import date
 
 from inforce.graph.clauses import (
     RELATING,
+    SUPERSEDE,
+    SUPERSEDED_BY_THIS,
+    consolidated_lists,
     names_in,
     page_parts,
     repeal_span,
@@ -140,22 +143,9 @@ _PARA_CLAUSE = re.compile(
     r"(substituted|inserted|deleted|omitted)\b",
     re.IGNORECASE,
 )
-# Active forms only: in "X, since superseded by Y" the name after the verb is the newer
-# document, and reading it as "this document supersedes Y" would reverse the edge.
 # An amendment's own clause, "(2) Para 27 shall be substituted ...": never quoted text.
 _CLAUSE_START = re.compile(
     r"\(\w{1,4}\)\s+para(?:graph)?\s+\d{1,3}[A-Z]?\b[^\"]*?\bshall\s+be\b", re.IGNORECASE
-)
-_SUPERSEDE = re.compile(
-    r"\b(?:(?:shall|hereby|will|do|does)\s+)?supersedes?\b(?!\s+by\b)", re.IGNORECASE
-)
-# The passive form with this document as the superseder: "Following guidelines and circulars
-# ... have been superseded by these Directions:" (md12616 section 9). The documents are in
-# the table that follows, so the sentence is reported, never made an edge.
-_SUPERSEDED_BY_THIS = re.compile(
-    r"\b(?:is|are|was|were|has|have|had|stands?)\s+(?:been\s+)?(?:hereby\s+)?superseded\s+by"
-    r"\s+(?:these|this|the\s+present)\b",
-    re.IGNORECASE,
 )
 # "RBI may supersede the Board" (md13586) is a power over a body, not a document: a modal
 # supersede whose object names no document is not reported.
@@ -164,7 +154,6 @@ _DOCUMENT_WORD = re.compile(
     r"\b(?:circulars?|directions?|instructions?|guidelines?|notifications?|regulations?)\b",
     re.IGNORECASE,
 )
-_CONSOLIDATED_HEADING = re.compile(r"\blist\s+of\b.*\bconsolidated\b", re.IGNORECASE)
 _PARA_REF = re.compile(
     r"\bpara(?:graph)?s?\s+(\d{1,3}[A-Z]?(?:\.\d{1,3}[A-Z]?)*)(?:\s?\([^()\s]{1,6}\))*"
     r"\s+(?:of|in)\s+these\s+Directions\b",
@@ -311,12 +300,16 @@ class _DocPass:
             if p.kind == "table_row":
                 continue
             for a, b in sentences(p.text):
-                m = _SUPERSEDE.search(p.text, a, b)
+                m = SUPERSEDE.search(p.text, a, b)
                 if m is None:
-                    if _SUPERSEDED_BY_THIS.search(p.text, a, b):
+                    if SUPERSEDED_BY_THIS.search(p.text, a, b):
                         self.unresolved("supersedes", p, p.text[a:b])
                     continue
                 quote = p.text[a:b]
+                if (names_in(p, self.doc, self.own, m.end(), b)
+                        and partial_scope(p.text[m.end():b]) is not None):
+                    self.unresolved("supersedes_partial", p, quote)
+                    continue
                 named = list(self.names(p, m.end(), b))
                 modal = _MAY.search(p.text, a, m.start()) is not None
                 if not named and not (modal and not _DOCUMENT_WORD.search(p.text, m.end(), b)):
@@ -419,18 +412,8 @@ class _DocPass:
     # ---- CONSOLIDATES ("List of Circulars Consolidated" appendix rows)
 
     def consolidates(self) -> set[str]:
-        doc, used = self.doc, set()
-        paras = doc.paragraphs
-        for i, head in enumerate(paras):
-            if head.kind == "table_row" or not _CONSOLIDATED_HEADING.search(head.text):
-                continue
-            j = i + 1
-            rows: list[Paragraph] = []
-            while j < len(paras) and paras[j].kind == "table_row":
-                rows.append(paras[j])
-                j += 1
-            if not rows:
-                continue
+        used: set[str] = set()
+        for rows in consolidated_lists(self.doc):
             header = rows[0] if not find_ref_spans(rows[0].text) else None
             cols = _columns(header.cells) if header else {}
             for r in rows[1:] if header else rows:

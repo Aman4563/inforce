@@ -16,6 +16,21 @@ RELATING = re.compile(
     re.IGNORECASE,
 )
 
+# Active forms only: in "X, since superseded by Y" the name after the verb is the newer
+# document, and reading it as "this document supersedes Y" would reverse the edge.
+SUPERSEDE = re.compile(
+    r"\b(?:(?:shall|hereby|will|do|does)\s+)?supersedes?\b(?!\s+by\b)", re.IGNORECASE
+)
+# The passive form with this document as the superseder: "Following guidelines and circulars
+# ... have been superseded by these Directions:" (md12616 section 9). The documents are in
+# the table that follows, so the sentence is reported, never made an edge.
+SUPERSEDED_BY_THIS = re.compile(
+    r"\b(?:is|are|was|were|has|have|had|stands?)\s+(?:been\s+)?(?:hereby\s+)?superseded\s+by"
+    r"\s+(?:these|this|the\s+present)\b",
+    re.IGNORECASE,
+)
+_CONSOLIDATED_HEADING = re.compile(r"\blist\s+of\b.*\bconsolidated\b", re.IGNORECASE)
+
 
 @dataclass(frozen=True)
 class RepealClause:
@@ -121,21 +136,41 @@ def repeal_clauses(snap) -> list[RepealClause]:
     guidelines relating to <subject> ... stand repealed". They are kept for owner review,
     since what they repeal must be read from the subject; they never become edges here. A
     clause that names what it repeals is a REPEALS edge instead."""
+    return [c for doc in sorted(snap.docs, key=lambda d: d.doc_id) for c in doc_clauses(doc)]
+
+
+def doc_clauses(doc: Doc) -> list[RepealClause]:
+    """The repeal clauses of one document (see ``repeal_clauses``)."""
     out: list[RepealClause] = []
-    for doc in sorted(snap.docs, key=lambda d: d.doc_id):
-        own = set(doc_ref_keys(doc))
-        for p in doc.paragraphs:
-            if p.kind == "table_row":
+    own = set(doc_ref_keys(doc))
+    for p in doc.paragraphs:
+        if p.kind == "table_row":
+            continue
+        for a, b in sentences(p.text):
+            span = repeal_span(p.text, a, b)
+            if span is None or names_in(p, doc, own, *span):
                 continue
-            for a, b in sentences(p.text):
-                span = repeal_span(p.text, a, b)
-                if span is None or names_in(p, doc, own, *span):
-                    continue
-                m = RELATING.search(p.text, a, b)
-                if m is None:
-                    continue
-                out.append(RepealClause(doc.doc_id, p.para_id, p.text[a:b],
-                                        m.group("subject").strip()))
+            m = RELATING.search(p.text, a, b)
+            if m is None:
+                continue
+            out.append(RepealClause(doc.doc_id, p.para_id, p.text[a:b],
+                                    m.group("subject").strip()))
+    return out
+
+
+def consolidated_lists(doc: Doc) -> list[list[Paragraph]]:
+    """The table rows, header included, under each "List of Circulars Consolidated" heading."""
+    paras, out = doc.paragraphs, []
+    for i, head in enumerate(paras):
+        if head.kind == "table_row" or not _CONSOLIDATED_HEADING.search(head.text):
+            continue
+        rows = []
+        for p in paras[i + 1 :]:
+            if p.kind != "table_row":
+                break
+            rows.append(p)
+        if rows:
+            out.append(rows)
     return out
 
 

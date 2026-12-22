@@ -22,8 +22,9 @@ For each item answer with one object:
   document's content now sits, copied exactly; null if no single heading fits or when not
   related.
 - "evidence_quote": when related, the words of "clause" that cover the older document,
-  copied exactly from "clause" (a contiguous run of whole words, including the words that
-  say it is repealed); "" when not related.
+  copied exactly from "clause": one contiguous run of whole words that includes both the
+  clause's whole subject (what follows "relating to") and the words that say it is repealed;
+  "" when not related.
 - "rationale": one or two plain sentences saying why, naming the subject both documents share
   or the difference between them.
 

@@ -59,7 +59,7 @@ from inforce.models import Edge, Evidence
 from inforce.textnorm import find_normalized, normalize
 
 TASK = "infer_successor"
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 PROMPT_PATH = Path(__file__).resolve().parent.parent.parent / "prompts" / f"{TASK}.md"
 EXTRACTOR = TASK
 PROPOSALS = "proposals.jsonl"

@@ -196,7 +196,7 @@ def test_prompt_is_pinned_to_its_version():
     # so the cache never reuses an answer to different words.
     digest = hashlib.sha256(Path(PROMPT_PATH).read_bytes()).hexdigest()
     framed = hashlib.sha256(render([{"id": "x"}]).encode()).hexdigest()
-    assert (PROMPT_VERSION, digest, framed) == ("v1", PINNED_PROMPT_SHA256, PINNED_RENDER_SHA256)
+    assert (PROMPT_VERSION, digest, framed) == ("v2", PINNED_PROMPT_SHA256, PINNED_RENDER_SHA256)
 
 
 def test_items_are_framed_as_untrusted_data():
@@ -235,8 +235,8 @@ def test_render_shows_each_item_once():
                              "old_title", "old_status"}
 
 
-PINNED_PROMPT_SHA256 = "3b5d74e83058ec801dfa73bf1df71e822ac6e568bf7d916ab3de0e125bda6711"
-PINNED_RENDER_SHA256 = "508d3ef07bf0f56085e982040b1a2beb2841c071f736a5b42a36e062d37a6567"
+PINNED_PROMPT_SHA256 = "b934ba57c0a7c1535a786ccec6e903e212d06487bc329cb0988b0eda7f098448"
+PINNED_RENDER_SHA256 = "67b21ab77194f535dc7dba404c9b3f956e8519f65cf62b91429eede1c842f9b9"
 
 
 # ------------------------------------------------------------------ inforce edges propose

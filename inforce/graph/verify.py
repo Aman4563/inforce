@@ -38,18 +38,28 @@
    - a list backs only what it states: a withdrawn list WITHDRAWN_BY, the Master
      Directions listing SUPERSEDES;
    - a WITHDRAWN_BY or REPEALS edge from notice 13170 quotes its withdrawal sentence
-     (``NOTICE_SENTENCE``), not another of its paragraphs; any other document's WITHDRAWN_BY
-     quote says something is withdrawn;
-   - a REPEALS edge from notice 13170 names a circular the notice lists: a Department of
-     Regulation row dated on or before it. Any other REPEALS quote names ``dst`` (by a ref
-     or a link inside the quote) and either states a repeal or is a row of a list of
-     circulars introduced as repealed (inforce.graph.repeal_lists). The row or sentence
-     must repeal the whole document for everyone: one scoped to a paragraph, annex, chapter
-     or the like, or one that makes an exception, backs no REPEALS, even if the quote leaves
-     the scope out;
-   - an inferred edge carries content forward from a repeal clause: it is SUPERSEDES, it
-     quotes a sentence that repeals or supersedes, its ``src`` is that sentence's paragraph,
-     and its ``effective`` is that document's effective date, else its issue date.
+     (``NOTICE_SENTENCE``), not another of its paragraphs, and a REPEALS edge from it names
+     a circular the notice lists: a Department of Regulation row dated on or before it;
+   - every other quote, except a REFERS_TO edge's, names ``dst`` and says how the two are
+     related:
+     - REPEALS, RESCINDS_FOR: ``dst`` is named (by a ref or a link inside the quote) as what
+       is repealed, so not after "stand repealed", and the quote states a repeal or is a row
+       of a list of circulars introduced as repealed (inforce.graph.repeal_lists);
+     - WITHDRAWN_BY: it names ``dst`` and says something is withdrawn;
+     - SUPERSEDES: it names ``dst`` after "supersede" or "in supersession of", or before "is
+       superseded by these ...";
+     - CONSOLIDATES: it is a row naming ``dst`` in a "List of Circulars Consolidated", or
+       names it and says it is consolidated;
+     - AMENDS into a document: it says something is amended, substituted, inserted or
+       deleted, and names ``dst`` unless that is the document ``src`` amends (a document
+       titled an amendment may just name it: "Please refer to ...");
+   - a repeal, withdrawal or supersession must be of the whole document, for everyone: a row
+     or sentence scoped to a paragraph, annex, chapter or the like, or one that makes an
+     exception, backs none of them, even if the quote leaves the scope out;
+   - an inferred edge carries content forward from a repeal clause: it is SUPERSEDES, its
+     ``src`` is the paragraph of one of ``clauses.repeal_clauses``, its quote lies in that
+     clause and includes the clause's subject and its verb, and its ``effective`` is that
+     document's effective date, else its issue date.
 
    ``Evidence.anchor`` is a pointer for the UI and is never read here.
 """
@@ -60,7 +70,15 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
-from inforce.graph.clauses import sentences
+from inforce.graph.clauses import (
+    SUPERSEDE,
+    SUPERSEDED_BY_THIS,
+    RepealClause,
+    consolidated_lists,
+    doc_clauses,
+    repeal_span,
+    sentences,
+)
 from inforce.graph.repeal_lists import (
     RepealList,
     partial_scope,
@@ -129,6 +147,8 @@ class Verifier:
         self._spans: dict[tuple[str, str], list[Span]] = {}
         self._refs: dict[str, set[str]] | None = None
         self._repeal_items: dict[str, dict[str, RepealList]] = {}
+        self._consolidated: dict[str, set[str]] = {}
+        self._clauses: dict[str, list[RepealClause]] = {}
 
     # ---- nodes
 
@@ -239,45 +259,104 @@ class Verifier:
                      found: list[tuple[Paragraph, Span]]) -> list[str]:
         notice = self.node(WITHDRAWAL_NOTICE)
         from_notice = notice is not None and self.doc_of(src) == notice
-        reasons: list[str] = []
-        if edge.type == "AMENDS" and dst in self.paras:
-            reasons.extend(_names_paragraph(edge.evidence.quote, self.paras[dst]))
+        if edge.provenance == "inferred":
+            return []  # it names a subject, not dst; see _inferred
         if edge.type in ("WITHDRAWN_BY", "REPEALS") and from_notice:
-            if NOTICE_SENTENCE.search(normalize(edge.evidence.quote)) is None:
-                reasons.append(f"a {edge.type} edge from the notice must quote its withdrawal "
-                               "sentence (\"... circulars listed in the Annex ... hereby "
-                               "repealed.\"), not another of its paragraphs")
-        elif edge.type == "WITHDRAWN_BY" and not _WITHDRAW.search(edge.evidence.quote):
-            reasons.append("the quote does not say anything is withdrawn")
-        if edge.type == "REPEALS":
-            reasons.extend(self._repeal_support(edge, dst, found, from_notice))
+            return self._notice_support(edge, dst)
+        if edge.type == "AMENDS" and dst in self.paras:
+            return _names_paragraph(edge.evidence.quote, self.paras[dst])
+        if edge.type == "AMENDS":
+            return self._amend_support(edge, src, dst, found)
+        if edge.type == "REFERS_TO":
+            return []  # changes no status; the quote's place is all that is checked
+
+        reasons = []
+        related = [self._relation(edge.type, p, sp) for p, sp in found]
+        if not any(related):
+            reasons.append(_UNRELATED.get(edge.type, "the quote does not say how src and dst "
+                                          "are related"))
+        named = [self._related(edge.type, p, sp) for p, sp in found]
+        if not any(dst in self._named(p, part) for (p, _), parts in zip(found, named, strict=True)
+                   for part in parts):
+            reasons.append(f"the quote does not name dst {edge.dst}")
+        if edge.type in ("REPEALS", "RESCINDS_FOR", "WITHDRAWN_BY", "SUPERSEDES"):
+            limits = [self._repeal_limit(p, sp) for p, sp in found]
+            if all(limits):
+                reasons.append(limits[0])
         return reasons
 
-    def _repeal_support(self, edge: Edge, dst: str, found: list[tuple[Paragraph, Span]],
-                        from_notice: bool) -> list[str]:
-        if from_notice:
-            plain, marked = self._notice_nodes()
-            if dst in plain or dst in marked:
-                return []
-            cutoff = WITHDRAWAL_DATE.isoformat()
-            why = (f"notice 13170 repeals only the circulars in its Annex, the rows of "
-                   f"{DOR_LIST} dated on or before {cutoff}; dst {edge.dst} is not one")
-            return [why]
+    def _notice_support(self, edge: Edge, dst: str) -> list[str]:
         reasons = []
-        if not any(dst in self._named(p, sp) for p, sp in found):
-            reasons.append(f"the quote does not name dst {edge.dst}")
-        states = _REPEAL.search(normalize(edge.evidence.quote)) is not None
-        listed = any(p.para_id in self._listed_items(p.doc_id) for p, _ in found)
-        if not states and not listed:
-            reasons.append("the quote neither states a repeal nor is a row of a list of "
-                           "circulars introduced as repealed")
-        limits = [self._repeal_limit(p, sp) for p, sp in found]
-        if all(limits):
-            reasons.append(limits[0])
+        if NOTICE_SENTENCE.search(normalize(edge.evidence.quote)) is None:
+            reasons.append(f"a {edge.type} edge from the notice must quote its withdrawal "
+                           "sentence (\"... circulars listed in the Annex ... hereby "
+                           "repealed.\"), not another of its paragraphs")
+        plain, marked = self._notice_nodes()
+        if edge.type == "REPEALS" and dst not in plain and dst not in marked:
+            reasons.append(f"notice 13170 repeals only the circulars in its Annex, the rows of "
+                           f"{DOR_LIST} dated on or before {WITHDRAWAL_DATE.isoformat()}; dst "
+                           f"{edge.dst} is not one")
         return reasons
+
+    def _amend_support(self, edge: Edge, src: str, dst: str,
+                       found: list[tuple[Paragraph, Span]]) -> list[str]:
+        """An amendment's clause ("Paragraph 27A shall be inserted as below") rarely names
+        the document it amends, which its opening does (``Doc.parent_ids``)."""
+        reasons = []
+        doc = self.docs.get(self.doc_of(src))
+        named = any(dst in self._named(p, sp) for p, sp in found)
+        # an amendment by its title may just name its parent: "Please refer to <parent>"
+        titled = doc is not None and _AMEND.search(doc.title) is not None
+        if not _AMEND.search(edge.evidence.quote) and not (named and titled):
+            reasons.append("the quote does not say anything is amended")
+        parents = {self.node(x) for x in doc.parent_ids} if doc is not None else set()
+        if dst not in parents and not named:
+            reasons.append(f"dst {edge.dst} is neither named by the quote nor the document src "
+                           "amends")
+        return reasons
+
+    def _relation(self, type: str, p: Paragraph, span: Span) -> bool:
+        """True if ``p.text[span]`` says ``src`` has a ``type`` relation to something."""
+        text = p.text[span[0] : span[1]]
+        if type == "WITHDRAWN_BY":
+            return _WITHDRAW.search(text) is not None
+        if type in ("REPEALS", "RESCINDS_FOR"):
+            return (_REPEAL.search(text) is not None
+                    or p.para_id in self._listed_items(p.doc_id))
+        if type == "CONSOLIDATES":
+            return (_CONSOLIDATE.search(text) is not None
+                    or p.para_id in self._consolidated_rows(p.doc_id))
+        if type == "SUPERSEDES":
+            return bool(_supersession(text))
+        return False
+
+    def _related(self, type: str, p: Paragraph, span: Span) -> list[Span]:
+        """The parts of ``p.text[span]`` that can name the ``dst`` of a ``type`` edge: what
+        is repealed stands before "stand repealed", what is superseded after "supersede"."""
+        start, end = span
+        if type == "SUPERSEDES":
+            parts = _supersession(p.text[start:end])
+            return [(start + a, start + b) for a, b in parts] or [span]
+        if type != "REPEALS" or p.kind == "table_row":
+            return [span]
+        out = []
+        for a, b in sentences(p.text):
+            if a < end and start < b:
+                lo, hi = repeal_span(p.text, a, b) or (a, b)
+                if max(lo, start) < min(hi, end):
+                    out.append((max(lo, start), min(hi, end)))
+        return out
+
+    def _consolidated_rows(self, doc_id: str) -> set[str]:
+        rows = self._consolidated.get(doc_id)
+        if rows is None:
+            rows = self._consolidated[doc_id] = {
+                p.para_id for table in consolidated_lists(self.docs[doc_id]) for p in table
+            }
+        return rows
 
     def _repeal_limit(self, p: Paragraph, span: Span) -> str | None:
-        """Why the passage around a REPEALS quote does not repeal a whole document for
+        """Why the passage around a repeal's quote does not repeal a whole document for
         everyone, or None. It reads the whole row (with its list's sentence) or the whole
         sentences the quote touches, so a quote cannot leave the limit out."""
         rl = self._listed_items(p.doc_id).get(p.para_id)
@@ -286,7 +365,7 @@ class Verifier:
         else:
             sentence = " ".join(p.text[a:b] for a, b in sentences(p.text)
                                 if a < span[1] and span[0] < b)
-            scope = partial_scope(re.split(r"\bstands?\s+(?:hereby\s+)?repealed\b", sentence)[0])
+            scope = partial_scope(_VERB_ENDS.split(sentence)[0])
         if scope is not None:
             return f"the passage repeals only part of a document ({scope}), not all of it"
         word = repeal_exception(sentence)
@@ -356,12 +435,34 @@ class Verifier:
         if src not in self.paras:
             reasons.append(f"an inferred edge's src must be the paragraph of its clause, not "
                            f"{edge.src}")
+        else:
+            reasons.extend(self._clause_quote(edge, src))
         doc = self.docs.get(self.doc_of(src))
         if doc is not None and edge.effective != (doc.effective or doc.issued):
             reasons.append(f"effective {edge.effective} is not "
                            f"{(doc.effective or doc.issued).isoformat()}, the effective or "
                            f"issue date of {doc.doc_id}")
         return reasons
+
+    def _clause_quote(self, edge: Edge, src: str) -> list[str]:
+        """The quote must lie in one of ``src``'s repeal clauses and include its subject,
+        the only thing in the clause that says what it repeals."""
+        doc_id = self.paras[src].doc_id
+        clauses = self._clauses.get(doc_id)
+        if clauses is None:
+            clauses = self._clauses[doc_id] = doc_clauses(self.docs[doc_id])
+        clauses = [c for c in clauses if c.para_id == src]
+        if not clauses:
+            return [("an inferred edge's src must be a repeal clause (\"the existing Directions "
+                    f"... relating to <subject> ... stand repealed\"); {src} is not one")]
+        quote = normalize(edge.evidence.quote)
+        inside = [c for c in clauses if quote in normalize(c.quote)]
+        if not inside:
+            return ["an inferred edge's quote must lie inside the repeal clause of its src"]
+        if any(normalize(c.subject) in quote for c in inside):
+            return []
+        return [(f"an inferred edge's quote must include the clause's subject "
+                f"(\"{inside[0].subject}\")")]
 
     def _notice_nodes(self) -> tuple[set[str], set[str]]:
         """The nodes named by Department of Regulation rows dated on or before the notice:
@@ -495,12 +596,41 @@ class Verifier:
 
 _WITHDRAW = re.compile(r"\bwithdraw", re.IGNORECASE)
 _REPEAL = re.compile(r"\brepeal", re.IGNORECASE)
+_CONSOLIDATE = re.compile(r"\bconsolidat", re.IGNORECASE)
+_AMEND = re.compile(r"\b(?:amend|substitut|insert|delet|omit|modif|replac)", re.IGNORECASE)
+_SUPERSESSION = re.compile(r"\bin\s+supersession\s+of\b", re.IGNORECASE)
+# where a repeal or withdrawal sentence stops naming what it acts on
+_VERB_ENDS = re.compile(
+    r"\bstands?\s+(?:hereby\s+)?(?:repealed|withdrawn)\b", re.IGNORECASE
+)
+_UNRELATED = {
+    "WITHDRAWN_BY": "the quote does not say anything is withdrawn",
+    "REPEALS": "the quote neither states a repeal nor is a row of a list of circulars "
+               "introduced as repealed",
+    "SUPERSEDES": "the quote does not say src supersedes anything",
+    "CONSOLIDATES": "the quote does not say dst is consolidated",
+}
 _CLAUSE_VERB = re.compile(r"\brepeal|\bsupersed", re.IGNORECASE)
 _NUM = r"\d{1,3}[A-Z]?(?:\.\d{1,3}[A-Z]?)*"
 # "para 26", "Paragraph 27A", "paras 5, 6 and 7", "Paragraph 26 & 27"
 _PARA_NAMES = re.compile(
     rf"\bpara(?:graph)?s?\s+({_NUM}(?:\s*(?:,|and|&)\s*{_NUM})*)", re.IGNORECASE
 )
+
+
+def _supersession(text: str) -> list[Span]:
+    """The parts of ``text`` that say what is superseded: after "supersede(s)" or "in
+    supersession of", or before "is superseded by these ..."."""
+    out: list[Span] = []
+    for a, b in sentences(text) or [(0, len(text))]:
+        m = SUPERSEDE.search(text, a, b) or _SUPERSESSION.search(text, a, b)
+        if m is not None:
+            out.append((m.end(), b))
+            continue
+        m = SUPERSEDED_BY_THIS.search(text, a, b)
+        if m is not None:
+            out.append((a, m.start()))
+    return out
 
 
 def _on_word_bounds(text: str, start: int, end: int) -> bool:

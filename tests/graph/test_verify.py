@@ -155,13 +155,18 @@ def test_verify_row_quote_cell_by_cell():
         extractor="test",
     )
     v = Verifier(snap)
-    assert v.verify(base).ok  # "(iii) | Investments | " with its empty last cell
+    not_found = "quote is not in src paragraph"
+
+    def found(e) -> bool:  # wherever the quote is, these rows name no other document
+        return not any(r.startswith(not_found) for r in v.verify(e).reasons)
+
+    assert found(base)  # "(iii) | Investments | " with its empty last cell
     first = dataclasses.replace(base, src=empty_first.para_id)  # a paragraph quotes itself
-    assert v.verify(with_quote(first, empty_first.text)).ok  # " | (a) | ..." empty first cell
-    assert v.verify(with_quote(base, "(iii) | Investments")).ok  # whole cells
-    assert v.verify(with_quote(base, "Investments")).ok  # inside one cell
-    assert not v.verify(with_quote(base, "(iii) | Invest")).ok  # cuts a cell
-    assert not v.verify(with_quote(base, "ii) | Investments")).ok  # cuts a cell
+    assert found(with_quote(first, empty_first.text))  # " | (a) | ..." empty first cell
+    assert found(with_quote(base, "(iii) | Investments"))  # whole cells
+    assert found(with_quote(base, "Investments"))  # inside one cell
+    assert not found(with_quote(base, "(iii) | Invest"))  # cuts a cell
+    assert not found(with_quote(base, "ii) | Investments"))  # cuts a cell
 
 
 def test_edges_verify_after_read_back(tmp_path):
