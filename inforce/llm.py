@@ -9,7 +9,14 @@ returns one `LLMResult` per item. Everything is meant to be auditable and repeat
 - Every model call (including a retry) appends a line to `<cache_dir>/runs.jsonl` with the task,
   model, CLI version, date, cost and token counts.
 - Output that is not valid JSON gets one retry; after that every item in the batch carries an error.
-- An item the model left out of its answer gets the error "missing in output".
+- An item the model left out of its answer gets the error "missing in output", and a batch with
+  any such item is not cached, so a rerun redoes the whole batch.
+- A call that times out, exits non-zero or reports an error result gives every item in the batch
+  an error and writes no cache entry. An error result that carries a cost is still logged.
+- The cache key's model slot is `<model>@<cli_version>` (claude) or `<model>@<digest>` (ollama),
+  so a CLI upgrade or a re-pulled model starts a fresh cache.
+- `tokens_in` is input + cache-creation + cache-read tokens; the run line also carries the two
+  cache counts separately as `cache_read_tokens` and `cache_creation_tokens`.
 
 Backends: `claude` runs `claude -p --output-format json --model <m>` with the prompt on stdin;
 `ollama` posts to the local server's /api/generate. Models and the CLI version come from
@@ -33,6 +40,9 @@ from zoneinfo import ZoneInfo
 import httpx
 
 BATCH_SIZE = 25
+TIMEOUT_S = 600
+# Markers that make the CLI refuse to run inside another agent session; dropped for the subprocess.
+AGENT_ENV_VARS = ("CLAUDECODE", "CLAUDE_CODE", "AI_AGENT")
 OLLAMA_URL = "http://localhost:11434/api/generate"
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "llm.json"
 
@@ -70,24 +80,40 @@ class _Call:
     cost_usd: float | None
     tokens_in: int | None
     tokens_out: int | None
+    cache_read_tokens: int | None = None
+    cache_creation_tokens: int | None = None
+
+
+class LLMCallError(RuntimeError):
+    """The call returned, but not a usable answer; `call` carries any billed cost."""
+
+    def __init__(self, message: str, call: _Call | None = None):
+        super().__init__(message)
+        self.call = call
 
 
 def load_config(path: Path = CONFIG_PATH) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _backend_settings(backend: str, config: dict) -> tuple[str, str | None]:
-    """Return (model, cli_version) for the backend, or raise if it is not configured."""
+def _backend_settings(backend: str, config: dict) -> tuple[str, str | None, str]:
+    """Return (model, cli_version, version_tag) for the backend, or raise if not configured.
+
+    `version_tag` is what the cache key's model slot carries after the "@".
+    """
     if backend == "claude":
         c = config["claude"]
-        return c["model"], c["cli_version"]
+        return c["model"], c["cli_version"], c["cli_version"]
     if backend == "ollama":
         model = config["ollama"].get("model")
         if not model:
             raise LLMConfigError(
                 "ollama is not configured: set ollama.model and ollama.digest in config/llm.json"
             )
-        return model, None
+        digest = config["ollama"].get("digest")
+        if not digest:
+            raise LLMConfigError("ollama.digest is not set in config/llm.json")
+        return model, None, digest
     raise ValueError(f"unknown backend {backend!r}")
 
 
@@ -100,17 +126,17 @@ def canonical_json(obj) -> str:
 
 
 def cache_key(task: str, prompt_version: str, backend: str, model: str, batch: list[dict]) -> str:
-    raw = "|".join([task, prompt_version, backend, model, canonical_json(batch)])
+    raw = canonical_json([task, prompt_version, backend, model, canonical_json(batch)])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def default_runner(backend: str, model: str, prompt: str) -> str:
     if backend == "claude":
         # The CLI refuses to nest inside another agent session; drop those markers.
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE", "AI_AGENT")}
+        env = {k: v for k, v in os.environ.items() if k not in AGENT_ENV_VARS}
         p = subprocess.run(
             ["claude", "-p", "--output-format", "json", "--model", model],
-            input=prompt, capture_output=True, text=True, env=env, check=False,
+            input=prompt, capture_output=True, text=True, env=env, check=False, timeout=TIMEOUT_S,
         )
         if p.returncode != 0:
             raise RuntimeError(f"claude exited {p.returncode}: {p.stderr.strip()[:300]}")
@@ -119,7 +145,7 @@ def default_runner(backend: str, model: str, prompt: str) -> str:
         r = httpx.post(
             OLLAMA_URL,
             json={"model": model, "prompt": prompt, "format": "json", "stream": False},
-            timeout=600,
+            timeout=TIMEOUT_S,
         )
         r.raise_for_status()
         return r.text
@@ -133,21 +159,31 @@ def _parse_claude(stdout: str) -> _Call:
         if not events:
             raise ValueError("no result event in claude output")
         data = events[-1]
-    if data.get("is_error"):
-        raise RuntimeError(f"claude reported an error: {str(data.get('result'))[:300]}")
     usage = data.get("usage") or {}
     tin = sum(
         usage.get(k) or 0
         for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
     )
     models = list((data.get("modelUsage") or {}).keys())
-    return _Call(
-        text=data["result"],
+    call = _Call(
+        text=data.get("result") if isinstance(data.get("result"), str) else "",
         model=models[0] if len(models) == 1 else None,
         cost_usd=data.get("total_cost_usd"),
         tokens_in=tin if usage else None,
         tokens_out=usage.get("output_tokens") if usage else None,
+        cache_read_tokens=usage.get("cache_read_input_tokens") if usage else None,
+        cache_creation_tokens=usage.get("cache_creation_input_tokens") if usage else None,
     )
+    subtype = data.get("subtype")
+    if subtype != "success" or data.get("is_error"):
+        raise LLMCallError(
+            f"claude result subtype {subtype!r}, is_error {data.get('is_error')!r}: "
+            f"{str(data.get('result'))[:200]}",
+            call,
+        )
+    if not isinstance(data.get("result"), str):
+        raise LLMCallError("claude result has no text", call)
+    return call
 
 
 def _parse_ollama(body: str) -> _Call:
@@ -173,10 +209,54 @@ def _entries(text: str) -> list[dict]:
     return data
 
 
+def _write_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _read_cache(path: Path) -> dict | None:
+    try:
+        hit = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(hit["entries"], list) and isinstance(hit["meta"], dict):
+            return hit
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def _check_ids(items: list[dict]) -> None:
+    seen = set()
+    for it in items:
+        if not isinstance(it, dict) or "id" not in it:
+            raise ValueError(f"every item needs an 'id': {it!r}"[:200])
+        if it["id"] in seen:
+            raise ValueError(f"duplicate item id {it['id']!r}")
+        seen.add(it["id"])
+
+
 def _append_run(cache_dir: Path, rec: dict) -> None:
     cache_dir.mkdir(parents=True, exist_ok=True)
     with (cache_dir / "runs.jsonl").open("a", encoding="utf-8") as f:
         f.write(canonical_json(rec) + "\n")
+
+
+def _log(cache_dir, task, call, model, cli_version, date) -> None:
+    _append_run(
+        cache_dir,
+        {
+            "task": task,
+            "model": call.model or model,
+            "cli_version": cli_version,
+            "date": date,
+            "cost_usd": call.cost_usd,
+            "tokens_in": call.tokens_in,
+            "tokens_out": call.tokens_out,
+            "cache_read_tokens": call.cache_read_tokens,
+            "cache_creation_tokens": call.cache_creation_tokens,
+        },
+    )
 
 
 def _results(batch, entries, meta, cached) -> list[LLMResult]:
@@ -210,16 +290,18 @@ def run_batch(
 ) -> list[LLMResult]:
     cache_dir = Path(cache_dir)
     runner = runner or default_runner
-    model, cli_version = _backend_settings(backend, config or load_config())
+    _check_ids(items)
+    model, cli_version, version_tag = _backend_settings(backend, config or load_config())
+    keyed_model = f"{model}@{version_tag}"
     date = run_date or _today_ist()
     results: list[LLMResult] = []
 
     for start in range(0, len(items), BATCH_SIZE):
         batch = items[start : start + BATCH_SIZE]
-        key = cache_key(task, prompt_version, backend, model, batch)
+        key = cache_key(task, prompt_version, backend, keyed_model, batch)
         path = cache_dir / f"{key}.json"
-        if path.exists():
-            hit = json.loads(path.read_text(encoding="utf-8"))
+        hit = _read_cache(path)
+        if hit is not None:
             results += _results(batch, hit["entries"], hit["meta"], cached=True)
             continue
 
@@ -229,21 +311,18 @@ def run_batch(
         for _attempt in range(2):
             try:
                 call = parse(runner(backend, model, prompt))
-            except Exception as e:  # noqa: BLE001 - any runner or envelope failure becomes an item error
-                call, error = None, f"call failed: {e}"
+            except (subprocess.TimeoutExpired, httpx.TimeoutException):
+                call, error = None, f"call timed out after {TIMEOUT_S} s"
                 break
-            _append_run(
-                cache_dir,
-                {
-                    "task": task,
-                    "model": call.model or model,
-                    "cli_version": cli_version,
-                    "date": date,
-                    "cost_usd": call.cost_usd,
-                    "tokens_in": call.tokens_in,
-                    "tokens_out": call.tokens_out,
-                },
-            )
+            except LLMCallError as e:
+                call, error = e.call, f"call failed: {e}"
+                if call is not None and call.cost_usd is not None:
+                    _log(cache_dir, task, call, model, cli_version, date)
+                break
+            except Exception as e:  # noqa: BLE001 - any runner or envelope failure becomes an item error
+                call, error = None, f"call failed: {e!r}"
+                break
+            _log(cache_dir, task, call, model, cli_version, date)
             try:
                 entries = _entries(call.text)
                 error = None
@@ -265,8 +344,9 @@ def run_batch(
                 for i in batch
             ]
             continue
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        path.write_text(canonical_json({"entries": entries, "meta": meta}), encoding="utf-8")
+        got = {str(e["id"]) for e in entries if "id" in e}
+        if all(str(i["id"]) in got for i in batch):  # a partial answer is never cached
+            _write_atomic(path, canonical_json({"entries": entries, "meta": meta}))
         results += _results(batch, entries, meta, cached=False)
     return results
 
