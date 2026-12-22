@@ -25,7 +25,14 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from inforce.graph.amendments import AMENDMENT_LIST, looks_like_one, not_held
+from inforce.graph.amendments import (
+    AMENDMENT_LIST,
+    UNSETTLED_LIST,
+    looks_like_one,
+    not_held,
+    notes_name,
+)
+from inforce.graph.clauses import in_effect
 from inforce.graph.extract import extract
 from inforce.graph.status import Graph, page_pairs
 from inforce.graph.verify import Verifier
@@ -220,7 +227,9 @@ def amendment_report(amendments: list[dict], docs, edges: list[Edge],
             if a["doc_id"] not in ids:
                 ids.append(a["doc_id"])
     known = {e.src for e in edges if e.type == "AMENDS"}
-    known |= {u["doc_id"] for u in unresolved if u["kind"].startswith("amends")}
+    # an endnote elsewhere that names a page does not say that the page itself was read
+    known |= {u["doc_id"] for u in unresolved
+              if u["kind"].startswith("amends") and u["kind"] != "amends_note"}
     known |= {a["doc_id"] for a in amendments if a.get("decided") == []}
     pairs = {(e.src, e.dst.split("/")[0]) for e in edges if e.type == "AMENDS"}
     pairs |= {(u["doc_id"], u["para_id"].rsplit("/", 1)[0]) for u in unresolved
@@ -254,6 +263,17 @@ def amendment_report(amendments: list[dict], docs, edges: list[Edge],
     }
 
 
+def _unsettled(amendments: list[dict], docs) -> list[tuple[str, str, date]]:
+    """The held documents that an amendment we could not link may amend, each with the amendment
+    and its date. Left out: one that an endnote of the document names, for it is in the wording."""
+    out = set()
+    for a in amendments:
+        for u in a["unresolved"]:
+            out |= {(a["doc_id"], x, in_effect(docs[a["doc_id"]])) for x in u["suggested"]
+                    if x in docs and not notes_name(docs[x], a["doc_id"])}
+    return sorted(out)
+
+
 def build_graph(snap, rows: list[ListingRow], previous: list[Edge],
                 decided: dict[str, list[str]] | None = None,
                 listed: list[ListingRow] | None = None) -> BuildResult:
@@ -276,7 +296,13 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge],
     result = extract(snap, rows, decided)
     absent = not_held({d.doc_id: d for d in snap.docs}, (
         (f"rbi:{r.page_kind}:{r.page_id}", r.title, r.date) for r in listed or ()))
-    snap.lists = [x for x in snap.lists if x.list_id != AMENDMENT_LIST]
+    snap.lists = [x for x in snap.lists if x.list_id not in (AMENDMENT_LIST, UNSETTLED_LIST)]
+    unsettled = _unsettled(result.amendments, {d.doc_id: d for d in snap.docs})
+    if unsettled:
+        snap.lists = sorted([*snap.lists, ListSnapshot(
+            UNSETTLED_LIST, None, rows=[], stub_ids=[a for a, _, _ in unsettled],
+            row_titles=[t for _, t, _ in unsettled], row_dates=[d for _, _, d in unsettled])],
+            key=lambda x: x.list_id)
     if absent:  # the rows that warn (inforce.graph.status); the others name documents not held
         rows_kept = dict.fromkeys((node, title, day) for node, _, title, day in absent)
         snap.lists = sorted([*snap.lists, ListSnapshot(

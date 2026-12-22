@@ -41,6 +41,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from inforce.graph.amend_clauses import Effect, leading_number, read_clause
@@ -53,9 +54,18 @@ if TYPE_CHECKING:
 
 _NUMBER = r"\d{1,3}[A-Z]?(?:\.\d{1,3}[A-Z]?)*"
 # What an inserted paragraph or title begins with, after footnote marks, brackets and quotes.
+# "18. An NBFC shall ...": a number with its full stop
 _ANEW = re.compile(
-    r"\d|[A-Z]{1,2}\d*(?:\.\d+)*\s*[.):-](?:\s|$)|[A-Z]{1,2}\.?\d"
-    r"|(?:Chapter|(?:Sub-?)?Section|Part|Annex(?:ure)?|Appendix|Schedule)\b|$")
+    r"\d{1,3}[A-Z]{0,2}(?:\.\d+)*\.(?!\d)|\d{0,3}[A-Z]{1,2}(?:\.\d+)+|\d{0,3}[A-Z]{1,2}\d+\.(?!\d)|$")
+# A number that is no rule's: "100 * {...}", "H10 = ...", "1) any right ...", "30 days ..."
+_OF_THE_RULE = re.compile(
+    r"\d+(?:\.\d+)?\s*[*\u00d7\u00f7=+/%]|[A-Z]{1,2}\d*\s*=|\d{1,2}\)\s"
+    r"|\d+(?:\s*(?:-|to|/)\s*\d+)*\s*(?:days?|months?|years?|per\s*cent)\b")
+# What may begin a rule or be a line of the one above: "18 An NBFC shall ...", "11B (i) ...", "A."
+_MAYBE = re.compile(
+    r"\d|[A-Z]{1,2}\.?\d|[A-Z]{1,2}\s*[.):-](?:\s|$)"
+    r"|(?:Chapter|(?:Sub-?)?Section|Part|Annex(?:ure)?|Appendix|Schedule)\b")
+_ROMAN = re.compile(r"[IVX]{1,4}\.\s")  # an item, if a line that ends in ":" or another is above
 _OPENING = re.compile(r"(?:[\s\[\]\"'\u2018\u2019\u201c\u201d]|\d{1,3}(?=\[))+")
 _AMENDING = re.compile(r"\bamendment\b", re.IGNORECASE)
 _NOTES = re.compile(r"\s*Notes?\s*:", re.IGNORECASE)
@@ -99,15 +109,16 @@ def is_rule(p: Paragraph) -> bool:
     return p.kind != "heading" and not (p.number is None and NOTE.match(p.text))
 
 
-def _begins_anew(p: Paragraph, first: Paragraph) -> bool:
-    """True if ``p`` begins a rule or section of its own, or may do, and is not of ``first``."""
+def _begins_anew(p: Paragraph, first: Paragraph, above: Paragraph | None = None) -> bool | None:
+    """True if ``p`` begins a rule or section of its own and is not of ``first``, None if it may.
+    ``above``: the line before it."""
     if p.kind == "table_row":
         return False
     if p.number:
         return (not p.number.startswith(f"{leading_number(first)}.")
                 and re.match(r"[\dA-Z]", p.number) is not None)
     if _TITLED.match(p.text):
-        return True
+        return True if "[" in p.text[:6] else None
     marks = {m.start: m.end for m in p.footnotes}
     at = 0
     while True:  # marks and brackets come in either order
@@ -118,20 +129,28 @@ def _begins_anew(p: Paragraph, first: Paragraph) -> bool:
         at = after
     if _SUB_PARAGRAPH.match(p.text, at):
         return False
-    return _ANEW.match(p.text[at:].lstrip("(")) is not None
+    text = p.text[at:].lstrip("(")
+    if _ANEW.match(text):
+        return True
+    if _ROMAN.match(text) and above is not None and (
+            above.text.rstrip().endswith(":") or _ROMAN.match(above.text)):
+        return False
+    if _OF_THE_RULE.match(text):
+        return False
+    return None if _MAYBE.match(text) else False
 
 
 def _whole_rule(paragraphs: list[Paragraph], at: int, notes_stay: bool = False,
                 quoted: bool = False) -> list[Paragraph]:
-    """The paragraph at ``at`` and those that belong to it. ``notes_stay``: the clause keeps the
+    """The paragraph at ``at`` and those that surely belong to it. ``notes_stay``: the clause keeps the
     notes under it. ``quoted``: it is new text in an amendment, which ends where the quote does."""
     first = paragraphs[at]
     out = [first]
     if quoted and first.text.count('"') % 2 and not first.text.startswith('"'):
         return out
     section = first.section
-    for p in paragraphs[at + 1 :]:
-        if p.chapter != first.chapter or _begins_anew(p, first) or (
+    for above, p in pairwise(paragraphs[at:]):
+        if p.chapter != first.chapter or _begins_anew(p, first, above) is not False or (
                 notes_stay and _NOTES.match(p.text)):
             break
         if p.kind == "heading" and _SUB_PARAGRAPH.match(p.text):
@@ -148,12 +167,15 @@ def _whole_rule(paragraphs: list[Paragraph], at: int, notes_stay: bool = False,
 _ELSEWHERE = re.compile(r"\s*(?:Chapter|Annex|Appendix|Schedule)", re.IGNORECASE)
 
 
-def _reach(paragraphs: list[Paragraph], at: int) -> list[Paragraph]:
+def _reach(paragraphs: list[Paragraph], at: int, notes_stay: bool = False,
+           quoted: bool = False) -> list[Paragraph]:
     """All that may belong to the paragraph at ``at``: what follows it up to the next numbered
     paragraph, past headings without a number of that kind."""
     first, out = paragraphs[at], [paragraphs[at]]
+    if quoted and first.text.count('"') % 2 and not first.text.startswith('"'):
+        return out
     for p in paragraphs[at + 1 :]:
-        if p.chapter != first.chapter:
+        if p.chapter != first.chapter or (notes_stay and _NOTES.match(p.text)):
             break
         if p.kind == "heading" and not _SUB_PARAGRAPH.match(p.text):
             if _ELSEWHERE.match(p.text) or (p.number and p.number[0].isdigit()):
@@ -163,6 +185,8 @@ def _reach(paragraphs: list[Paragraph], at: int) -> list[Paragraph]:
             break
         if is_rule(p):
             out.append(p)
+        if quoted and p.text.count('"') % 2:
+            break
     return out
 
 
@@ -214,12 +238,10 @@ def effects(paragraphs: list[Paragraph], at: int, quote: str, limit: bool = Fals
     reading = read_clause(quote)
     effect: Effect = "amended" if limit else clause_effect(quote, number)
     notes_stay = reading is not None and reading.notes_stay
-    if quoted:
-        return {p.para_id: effect for p in _whole_rule(paragraphs, at, notes_stay, True)}
-    rule = _reach(paragraphs, at)
-    out: dict[str, Effect] = {} if notes_stay else {p.para_id: "amended" for p in rule}
-    if effect != "amended" or notes_stay:
-        out |= {p.para_id: effect for p in _whole_rule(paragraphs, at, notes_stay)}
+    rule = _reach(paragraphs, at, notes_stay, quoted)
+    out: dict[str, Effect] = {p.para_id: "amended" for p in rule}
+    if effect != "amended":
+        out |= {p.para_id: effect for p in _whole_rule(paragraphs, at, notes_stay, quoted)}
     elif reading is not None and number and not limit:
         for path in reading.items_of(number):
             out |= {p.para_id: reading.effect for p in _item(rule, path)}

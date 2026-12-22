@@ -40,12 +40,13 @@ reason, when
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
 from itertools import combinations
 
-from inforce.graph.amend_clauses import named_parts, read_clause
+from inforce.graph.amend_clauses import context_of, named_parts, read_clause
+from inforce.graph.amend_lines import at_once, background, plain, signature
 from inforce.graph.clauses import in_effect, page_parts, sentences
 from inforce.ingest.rbi_pages import DATE, parse_date
 from inforce.models import Doc, Paragraph, Stub
@@ -108,7 +109,9 @@ class Statement:
     said: tuple[tuple[Paragraph, int, int], ...]  # where the amended document is named
     effective: date
     alone: bool  # the page has no other, so the page's own title is about this one
-    assumed: bool = False  # nothing on the page says from when: ``effective`` is its own date
+    # no plain line of the page says from when: ``effective`` is its own date, or one that is
+    # given with more ("January 1, 2027, except clause 4(2), ...")
+    assumed: bool = False
 
 
 @dataclass(frozen=True)
@@ -205,11 +208,16 @@ def restarts(text: str) -> bool:
 def statements(doc: Doc) -> list[Statement]:
     """The amending statements of ``doc``, in order. None if it amends nothing."""
     paras = doc.paragraphs
-    plain = outside_quotes(paras)
+    plain_ = outside_quotes(paras)
     at = [i for i, p in enumerate(paras)
-          if plain[i] and p.kind != "table_row" and STATEMENT.search(p.text)
+          if plain_[i] and p.kind != "table_row" and STATEMENT.search(p.text)
           and not p.text.lstrip().lower().startswith(("consequent", "the above"))]
     out = []
+    given = doc.effective is not None and any(
+        doc.effective in dates_in(p.text[a:b]) and _BINDS.search(p.text[a:b])
+        and plain(p.text[a:b], doc.effective)
+        for p, own in zip(paras, plain_, strict=True) if own and p.kind != "table_row"
+        for a, b in sentences(p.text))
     for n, i in enumerate(at):
         p = paras[i]
         said = [(p, 0, len(p.text))]
@@ -219,44 +227,42 @@ def statements(doc: Doc) -> list[Statement]:
         out.append(Statement(
             i, at[n + 1] if n + 1 < len(at) else len(paras), tuple(said),
             parse_date(m[1]) if m else in_effect(doc), len(at) == 1,
-            m is None and doc.effective is None))
+            m is None and not given))
     return out
 
 
-_WHICHEVER = re.compile(r"\bwhichever\s+is\s+(?:earlier|later)\b", re.IGNORECASE)
 _NEAR = 90  # characters
 
 
-def later_dates(doc: Doc, after: date) -> tuple[list[date], bool]:
+def later_dates(doc: Doc, after: date) -> list[date]:
     """The dates after ``after`` that the page gives near "applicable", "effect" or "force", in
-    its own words, and whether it says "whichever is earlier" of when it applies."""
+    its own words. They are only logged: a page may word a later start in other ways."""
     found: set[date] = set()
-    either = False
     for p in own_words(doc):
-        if p is None or p.kind == "table_row":
-            continue
-        for m in _ANY_DATE.finditer(p.text):
-            near = p.text[max(0, m.start() - _NEAR) : m.end() + _NEAR]
-            if _BINDS.search(near):
+        for m in _ANY_DATE.finditer(p.text) if p is not None and p.kind != "table_row" else ():
+            if _BINDS.search(p.text[max(0, m.start() - _NEAR) : m.end() + _NEAR]):
                 found |= {d for d in dates_in(m[0]) if d > after}
-        either = either or (_WHICHEVER.search(p.text) is not None
-                            and _BINDS.search(p.text) is not None)
-    return sorted(found), either
+    return sorted(found)
 
 
-def date_in_doubt(doc: Doc, effective: date, target: Doc, wording: date) -> bool:
-    """True if ``target``'s wording of ``wording`` may lack what ``doc`` changes in it although
-    ``effective`` is no later: the page does not say that it takes effect then, and it names a
-    later date, or leaves the day open. An endnote of ``target`` that names ``doc`` settles it."""
-    if effective > wording or not any(
-            s.assumed and s.effective == effective for s in statements(doc)):
-        return False
-    later, either = later_dates(doc, effective)
-    if later:
-        open_ = later[-1] > wording
-    else:
-        open_ = either
-    return open_ and not notes_name(target, doc.doc_id)
+def undated(doc: Doc, st: Statement) -> bool:
+    """True if no plain line of the page says when the changes of ``st`` take effect: neither a
+    date, nor "immediate", nor its date of issue."""
+    return st.assumed and not any(
+        at_once(p.text[a:b]) for p in own_words(doc) if p is not None and p.kind != "table_row"
+        for a, b in sentences(p.text))
+
+
+def date_in_doubt(doc: Doc, effective: date, target: Doc) -> bool:
+    """True if what ``doc`` changes in ``target`` from ``effective`` may start later (``undated``).
+    An endnote of ``target`` that names ``doc`` settles it: the change is in the wording."""
+    return any(s.effective == effective and undated(doc, s) for s in statements(doc)
+               ) and not notes_name(target, doc.doc_id)
+
+
+def not_noted(doc: Doc, target: Doc) -> bool:
+    """True if ``target`` has endnotes that name the amendments it has, and none names ``doc``."""
+    return any(named for _, named in endnotes(target)) and not notes_name(target, doc.doc_id)
 
 
 _HEADER = re.compile(r"[:,\-\u2013]\s*$|\bfollowing\b|\bas\s+(?:under|below|follows)\b", re.IGNORECASE)
@@ -264,6 +270,11 @@ _HEADER = re.compile(r"[:,\-\u2013]\s*$|\bfollowing\b|\bas\s+(?:under|below|foll
 _CHANGES = re.compile(
     r"\b(?:chang|amend|modif|substitut|insert|delet|replac)|^\s*(?:\(?\w{1,5}[.)]\s*)?in\b",
     re.IGNORECASE)
+# a title that is only cited: "as defined in <title>", "shall comply with <title>"
+_CITED = re.compile(
+    r"\b(?:defined|specified|prescribed|provided|contained|given|laid\s+down|mentioned)\s+(?:in|under)"
+    r"\s+(?:the\s+)?$|\b(?:in\s+terms\s+of|as\s+per|under|in\s+accordance\s+with|compl\w+\s+with"
+    r"|(?:paragraphs?|chapter|section|annex)\b[^.]{0,60}\bof)\s+(?:the\s+)?$", re.IGNORECASE)
 _TOP = re.compile(r"\s*(\d{1,2})\.\s")
 
 
@@ -285,15 +296,31 @@ def header_over(doc: Doc, at: int) -> tuple[Paragraph | None, bool]:
     return None, False
 
 
+_SAYS = re.compile(r"\b(?:shall|will|would|is|are|was|were|has|have)\b", re.IGNORECASE)
+
+
 def is_header(p: Paragraph) -> bool:
+    """True if ``p`` names other Directions, says nothing of them that is known here, and does not
+    only cite them: the clauses under it may be of those Directions."""
     found = direction_title(p.text)
     if found is None or found[2] or p.kind == "table_row":
         return False
     m = _MODERN.search(p.text)
-    alone = m is not None and len(p.text) - (m.end() - m.start()) < 12
-    return ((alone or (_HEADER.search(p.text) is not None and _CHANGES.search(p.text) is not None))
-            and IN_THE_FOLLOWING.search(p.text) is None
+    changes = _CHANGES.search(p.text) is not None and _HEADER.search(p.text) is not None
+    return ((m is None or changes or _CITED.search(p.text[: m.start()]) is None)
+            and IN_THE_FOLLOWING.search(p.text) is None and STATEMENT.search(p.text) is None
+            and not (_SAYS.search(p.text) and _HEADER.search(p.text) is None
+                     and all(plain(p.text[a:b]) for a, b in sentences(p.text)))
             and not any(read_clause(p.text[a:b]) for a, b in sentences(p.text)))
+
+
+def sure_header(p: Paragraph) -> bool:
+    """True if ``p`` says itself that what follows changes the Directions it names, or is only
+    their title."""
+    m = _MODERN.search(p.text)
+    alone = m is not None and len(p.text) - (m.end() - m.start()) < 12
+    return alone or (_CHANGES.search(p.text) is not None and (
+        _HEADER.search(p.text) is not None or not p.text.rstrip().endswith(".")))
 
 
 NOT_SAID = "a line above names other Directions, and it is not clear if this clause is of them"
@@ -311,9 +338,10 @@ def headed_target(doc: Doc, at: int, known: Directions) -> Target | None:
     p, governs = header_over(doc, at)
     if p is None:
         return None
-    if not governs:
-        return Target(None, None, (), NOT_SAID)
-    return _settle(doc, ((p, 0, len(p.text)),), known, None)
+    t = _settle(doc, ((p, 0, len(p.text)),), known, None)
+    if governs and (sure_header(p) or (t.node is None and t.unsure)):
+        return t
+    return Target(None, None, (), NOT_SAID, t.unsure or ((t.node,) if t.node else ()))
 
 
 def _defined(before: list[Paragraph]) -> list[tuple[Paragraph, int, int]]:
@@ -410,6 +438,8 @@ def endnotes(doc: Doc) -> list[tuple[Paragraph, list[str]]]:
 
 
 AMENDMENT_LIST = "rbi:list:amend"
+# amendments we could not link, each with a held document it may amend: not a list of RBI's
+UNSETTLED_LIST = "rbi:list:amend_unsettled"
 
 
 def not_held(docs: dict[str, Doc], rows: Iterable[tuple[str, str, date]]
@@ -564,13 +594,52 @@ _BINDS = re.compile(r"\b(?:force|effect|effective|appl\w+)\b", re.IGNORECASE)
 
 
 def limited(doc: Doc, at: int) -> bool:
-    """True if a later line of the page limits what the clause at ``at`` does ("The above shall
-    not apply to HFCs in the Base Layer"), or gives it a later date."""
+    """True if what the clause at ``at`` does is not certain: a later line of the page limits it
+    ("The above shall not apply to HFCs in the Base Layer") or gives it a later date, a line of the
+    page is not explained (``unexplained``), or nothing says when it takes effect."""
     st = governing(doc, at)
     if st is None:
         return False
-    return any(p is not None and limits_above(p, st.effective)
-               for p in own_words(doc)[at + 1 : st.end])
+    return (any(p is not None and limits_above(p, st.effective)
+                for p in own_words(doc)[at + 1 : st.end])
+            or undated(doc, st) or next(unexplained(doc), None) is not None)
+
+
+def unexplained(doc: Doc) -> Iterator[tuple[int, str]]:
+    """The sentences of the page's own words that are not known to be harmless, each with the
+    place of its paragraph. Below the first amending statement, all are given but the clauses that
+    are read, plain lines (inforce.graph.amend_lines) and the signature. Above it, the
+    reasons for the amendment are left out too."""
+    found = statements(doc)
+    if not found:
+        return
+    named = False  # the short title was given: what follows is about these Directions
+    for i, p in enumerate(own_words(doc)):
+        if p is None:
+            continue
+        below = i > found[0].at
+        if p.kind == "table_row":
+            if below:
+                yield i, p.text
+            continue
+        if below and (context_of(p.text) or signature(p.text) or list_header(doc, p)):
+            continue
+        st = governing(doc, i)
+        when = st.effective if st is not None else found[0].effective
+        for a, b in sentences(p.text):
+            text = p.text[a:b]
+            if re.search(r"[A-Za-z]", text) is None or plain(text, when):
+                named = named or _NAMES_ITSELF.search(text) is not None
+                continue
+            if not below and not named and i != found[0].at and background(text):
+                continue
+            if IN_THE_FOLLOWING.search(text) or (
+                    read_clause(text) is not None and not any(d > when for d in dates_in(text))):
+                continue
+            yield i, text
+
+
+_NAMES_ITSELF = re.compile(r"\bshall\s+be\s+called\b|\bshort\s+title\b", re.IGNORECASE)
 
 
 def limits_above(p: Paragraph, effective: date) -> bool:

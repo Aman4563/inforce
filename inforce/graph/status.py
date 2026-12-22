@@ -91,7 +91,13 @@ from functools import cached_property
 from typing import Any, Literal
 
 from inforce.graph.amend_clauses import Effect, annex_named, only_adds, paragraphs_named
-from inforce.graph.amendments import AMENDMENT_LIST, date_in_doubt, not_held
+from inforce.graph.amendments import (
+    AMENDMENT_LIST,
+    UNSETTLED_LIST,
+    date_in_doubt,
+    not_held,
+    not_noted,
+)
 from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_changes
 from inforce.graph.clauses import same_title, wording_date
 from inforce.graph.stubs import CITED
@@ -211,11 +217,15 @@ class DocumentAmendment:
     - ``paragraphs``: the held wording does not have the change yet, and we could not tell which
       paragraphs it changes: any may be one of them. ``names``: what its clause names, if the
       document's text is not held;
-    - ``date``: the page does not say when it takes effect, and gives a later date or leaves the
-      day open, so the held wording may or may not have the change;
+    - ``date``: the page does not plainly say when it takes effect, so the held wording may or may
+      not have the change, and nothing it changes is shown as gone;
+    - ``wording``: it took effect by the date of the held wording, whose endnotes name other
+      amendments and not this one;
     - ``annex``: it changes ``names``, an annex that is not on the page we hold;
     - ``page``: RBI lists it as an amendment of this document, and its page is not held. There is
-      no edge, and ``effective`` is the date in the list.
+      no edge, and ``effective`` is the date in the list;
+    - ``target``: this may be the document it amends, and that is left for a person to settle.
+      There is no edge.
 
     ``in_effect`` is False while that is still to come on the date asked about."""
 
@@ -224,7 +234,7 @@ class DocumentAmendment:
     in_effect: bool
     edge_id: str | None
     ended: date | None = None  # by the date asked about, when ``by`` was withdrawn or replaced
-    why: Literal["paragraphs", "date", "annex", "page"] = "paragraphs"
+    why: Literal["paragraphs", "date", "wording", "annex", "page", "target"] = "paragraphs"
     names: str | None = None
 
     @property
@@ -237,6 +247,12 @@ class DocumentAmendment:
         elif self.why == "page":
             text = (f"{self.by} of {self.effective.isoformat()} amends this document, and its page "
                     "is not held; what it changes, and from when, is not known")
+        elif self.why == "target":
+            text = (f"{self.by} may amend this document from {self.effective.isoformat()}; what it "
+                    "amends is not settled")
+        elif self.why == "wording":
+            text = (f"{self.by} amends this document from {self.effective.isoformat()}, and no "
+                    "endnote of it says so; the wording held may not have the change")
         elif self.why == "date":
             text = (f"amended by {self.by}; its date of effect is not certain "
                     f"({self.effective.isoformat()} or later), so the wording held may not have "
@@ -281,6 +297,7 @@ class Graph:
         ids = [e.edge_id for e in snap.edges]
         if len(ids) != len(set(ids)):
             raise ValueError("duplicate edge ids")
+        self._unsettled_list = [x for x in snap.lists if x.list_id == UNSETTLED_LIST]
         self._amendment_list = [x for x in snap.lists if x.list_id == AMENDMENT_LIST]
         self._by_id: dict[str, Edge] = {e.edge_id: e for e in snap.edges}
         self._twin: dict[str, str] = {}
@@ -594,27 +611,39 @@ class Graph:
                     self.docs, zip(x.stub_ids, x.row_titles, x.row_dates, strict=True)):
                 out.setdefault(target, []).append(
                     DocumentAmendment(node, day, True, None, None, "page"))
+        for x in self._unsettled_list:
+            for node, target, day in zip(x.stub_ids, x.row_titles, x.row_dates, strict=True):
+                out.setdefault(target, []).append(
+                    DocumentAmendment(node, day, True, None, None, "target"))
         return out
 
     def _doubtful(self, doc_id: str) -> list[tuple[Edge, date, date | None, str, str | None]]:
-        """The amendments of a held document whose date is in doubt (one edge of each), and those
-        of an annex that is not on its page."""
+        """The amendments of a held document whose date is in doubt or that its endnotes leave out
+        (one edge of each), and those of an annex that is not on its page."""
         out: list[tuple[Edge, date, date | None, str, str | None]] = []
         doc, wording = self.docs[doc_id], wording_date(self.docs[doc_id])
         seen: set[tuple[str, date]] = set()
         for nid in (doc_id, *(p.para_id for p in doc.paragraphs)):
             for e in self._into.get(nid, ()):
-                if e.type != "AMENDS" or not _counts(e) or self._never_applied(e):
+                if e.type != "AMENDS" or not _counts(e) or self._never_applied(e) or (
+                        self.doc_of(e.src), edge_date(e)) in seen:
                     continue
                 when = edge_date(e)
                 source = self.docs.get(self.doc_of(e.src))
                 annex = annex_named(e.evidence.quote) if nid == doc_id else None
                 if annex is not None and not holds_annex(doc, annex):
                     out.append((e, when, self._ended(e.src), "annex", annex))
-                elif source is not None and (e.src, when) not in seen and date_in_doubt(
-                        source, when, doc, wording):
-                    seen.add((e.src, when))
-                    out.append((e, when, self._ended(e.src), "date", None))
+                    continue
+                if source is None:
+                    continue
+                if date_in_doubt(source, when, doc):
+                    why = "date"
+                elif when <= wording and not_noted(source, doc):
+                    why = "wording"
+                else:
+                    continue
+                seen.add((self.doc_of(e.src), when))
+                out.append((e, when, self._ended(e.src), why, None))
         return out
 
     # ---- references

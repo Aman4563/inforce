@@ -11,6 +11,7 @@ import pytest
 
 from inforce.graph import amendment_report
 from inforce.graph.amend_clauses import read_clause
+from inforce.graph.amend_lines import at_once
 from inforce.graph.clauses import wording_date
 from inforce.graph.status import Graph
 from inforce.graph.verify import verify
@@ -178,7 +179,7 @@ def test_a_plain_closing_line_sets_no_limit():
 ])
 def test_a_sentence_that_names_a_paragraph_and_is_not_read_warns(words):
     snap, result = built(12939, docs=[clauses("(1) Paragraph 151 shall be deleted.", words)])
-    assert effects(snap, HFC) == {"151": "deleted"}
+    assert effects(snap, HFC) == {"151": "amended"}  # the line may limit it
     assert warned(snap, HFC) == [
         "amended by rbi:nt:13673 from 2027-01-01; paragraphs not identified"]
     (log,) = result.report["amendments"]["paragraphs_not_identified"]
@@ -229,11 +230,11 @@ def test_one_sentence_that_inserts_and_deletes_is_two_clauses():
 # ------------------------------------------------------------------ dates nothing states
 
 
-def undated(*words: str, held: str = "150") -> tuple:
+def undated(*words: str, issued: date = date(2026, 8, 6)) -> tuple:
     """An amendment with no date of effect, issued before the date of the held wording."""
     doc = clauses("(1) Paragraph 150 shall be deleted.", *words)
     doc = dataclasses.replace(
-        doc, effective=None, issued=date(2026, 8, 6),
+        doc, effective=None, issued=issued,
         paragraphs=[p for p in doc.paragraphs if "come into effect" not in p.text])
     return built(12939, docs=[doc])
 
@@ -241,8 +242,10 @@ def undated(*words: str, held: str = "150") -> tuple:
 def test_an_assumed_date_is_logged():
     snap, result = undated()
     assert result.report["amendments"]["dates_assumed"] == [
-        {"doc_id": "rbi:nt:13673", "date": "2026-08-06", "later": [], "warns": []}]
-    assert warned(snap, HFC) == []
+        {"doc_id": "rbi:nt:13673", "date": "2026-08-06", "later": [], "warns": [HFC]}]
+    assert len(warned(snap, HFC)) == 1
+    snap, _ = undated(issued=date(2026, 12, 1))  # after the date of the held wording
+    assert len(warned(snap, HFC)) == 1 and effects(snap, HFC) == {"150": "amended"}
 
 
 @pytest.mark.parametrize("words", [
@@ -252,8 +255,7 @@ def test_an_assumed_date_is_logged():
 ])
 def test_a_later_date_warns_and_is_not_taken_to_be_in_the_wording(words):
     snap, result = undated(words)
-    (note,) = warned(snap, HFC)
-    assert "its date of effect is not certain" in note and "rbi:nt:13673" in note
+    assert any("its date of effect is not certain" in n for n in warned(snap, HFC))
     (log,) = result.report["amendments"]["dates_assumed"]
     assert log["warns"] == [HFC]
 
@@ -494,8 +496,19 @@ def test_new_text_that_cites_another_direction_is_no_header():
         ("Exposures as defined in Reserve Bank of India (Non-Banking Financial Companies - "
          "Responsible Business Conduct) Directions, 2025 shall be disclosed as per the following "
          "table:"), "(2) Paragraph 151 shall be deleted.")])
-    assert effects(snap, HFC) == {"150": "amended", "151": "deleted"}
+    # no header, so 151 is of 12939; and no line of the clauses either, so nothing is certain
+    assert effects(snap, HFC) == {"150": "amended", "151": "amended"}
     assert result.report["amendments"]["partly_resolved"] == []
+
+
+def test_new_text_that_names_a_direction_not_held_asks_nobody():
+    """10286 prints "8. The provisions of ... Directions, 2007 shall apply" without quotes."""
+    snap, result = built(12939, docs=[clauses(
+        "(1) In paragraph 150, a new sub-paragraph (9A) shall be inserted, as given below:",
+        ("The provisions of Reserve Bank of India (Non-Banking Financial Companies - Made Up) "
+         "Directions, 2007 apply to an HFC."), "(2) Paragraph 151 shall be deleted.")])
+    assert result.report["amendments"]["partly_resolved"] == []
+    assert "deleted" not in effects(snap, HFC).values() and warned(snap, HFC)
 
 
 def test_the_title_checks_the_number_it_stands_with():
@@ -512,3 +525,225 @@ def test_the_title_checks_the_number_it_stands_with():
     t = target_of(doc, statements(doc)[0], known)
     assert (t.node, t.rule) == ("rbi:nt:1113", "number")
     assert {"named", "number", "dated"} <= set(t.signs)
+
+
+# ------------------------------------------------------------------ wordings not met so far
+
+
+@pytest.mark.parametrize("line", [
+    "5. Clause (1) shall take effect on April 1, 2028.",
+    "5. This shall not apply to loans sanctioned before January 1, 2027.",
+    "5. Loans sanctioned earlier are governed by the old text.",
+    "5. The above amendments shall come into force from April 1, 2028.",
+    "5. HFCs in the Base Layer have six more months.",
+    # words of a plain line, and no date
+    "5. The said modification shall come into effect separately, on issue of a notification.",
+    ("5. The modification under this direction shall come into effect from the date of commencement "
+     "of the revised framework."),
+])
+def test_a_line_that_is_not_explained_leaves_no_certain_mark(line):
+    for words in (("(1) Paragraph 150 shall be deleted.", line),
+                  (line, "(1) Paragraph 150 shall be deleted.")):
+        snap, result = built(12939, docs=[clauses(*words)])
+        assert effects(snap, HFC) == {"150": "amended"}
+        assert not result.failed
+
+
+def test_a_header_with_a_limit_makes_changes_in_part():
+    snap, _ = built(12939, docs=[clauses(
+        "The following amendments shall apply only to HFCs in the Middle Layer:",
+        "(1) Paragraph 150 shall be deleted.")])
+    assert effects(snap, HFC) == {"150": "amended"}
+
+
+@pytest.mark.parametrize("words", [
+    ("These Directions shall come into effect from January 1, 2027, except clause 4(2), which "
+     "shall come into effect from April 1, 2028."),
+    "These Directions shall come into effect from January 1, 2027 for HFCs in the Upper Layer.",
+])
+def test_a_commencement_line_with_an_exception_makes_changes_in_part(words):
+    doc = clauses("(1) Paragraph 150 shall be deleted.", "(2) Paragraph 151 shall be deleted.")
+    changed = dataclasses.replace(doc, paragraphs=[
+        dataclasses.replace(p, text=words) if "come into effect" in p.text else p
+        for p in doc.paragraphs])
+    assert changed != doc
+    snap, _ = built(12939, docs=[changed])
+    assert effects(snap, HFC) == {"150": "amended", "151": "amended"}
+
+
+@pytest.mark.parametrize("line", [
+    "5. Consequential changes to {}", "5. {}", "5. As a consequence, the {} also change.",
+    "5. The following changes are made in terms of {}:",
+])
+def test_a_line_with_no_verb_names_the_directions_for_the_clauses_under_it(line):
+    line = line.format("Reserve Bank of India (Non-Banking Financial Companies - "
+                       "Responsible Business Conduct) Directions, 2025")
+    doc = clauses("(1) Paragraph 150 shall be deleted.", line, "(1) Paragraph 26 shall be deleted.")
+    snap, _ = built(12942, docs=[with_numbers(HFC, "26"), doc])
+    assert "26" not in effects(snap, HFC)
+    # one sign is not enough for a link, and the Direction it names says that it may be changed
+    assert warned(snap, RBC) == [
+        "rbi:nt:13673 may amend this document from 2027-01-01; what it amends is not settled"]
+
+
+def test_a_clause_that_may_be_of_either_direction_warns_on_both():
+    line = ("5. In the Reserve Bank of India (Non-Banking Financial Companies - Responsible "
+            "Business Conduct) Directions, 2025, the following changes shall be made:")
+    snap, result = built(12942, 12939, docs=[clauses(
+        line, "(1) Paragraph 26 shall be deleted.", "6. Paragraph 150 shall be deleted.")])
+    assert effects(snap, HFC) == {} and effects(snap, RBC) == {}
+    assert warned(snap, HFC) and warned(snap, RBC) and not result.failed
+    # and not only when nothing else of the page was read
+    snap, _ = built(12942, 12939, docs=[clauses(
+        "(1) Paragraph 151 shall be deleted.", line, "(1) Paragraph 26 shall be deleted.",
+        "6. Paragraph 150 shall be deleted.")])
+    assert effects(snap, HFC) == {"151": "deleted"}
+    assert warned(snap, HFC) == [
+        "amended by rbi:nt:13673 from 2027-01-01; paragraphs not identified"]
+
+
+def test_a_clause_with_a_later_date_may_speak_of_the_others():
+    snap, _ = built(12939, docs=[clauses(
+        "(1) Paragraph 150 shall be deleted.",
+        "(2) Paragraph 151, and those above, shall be modified from April 1, 2028.")])
+    assert effects(snap, HFC) == {"150": "amended", "151": "amended"}
+
+
+@pytest.mark.parametrize("words", [
+    "5. These Directions shall come into force on a date to be notified.",
+    "5. These Directions shall come into force six months from the date of issue.",
+    "5. These Directions shall be applicable from the financial year 2027-28.",
+    ("5. These Directions shall be effective, for every company to which they are addressed and "
+     "for each of the classes set out in the Annex to them, whatever its size, from April 1, 2028."),
+    "5. HFCs may need time to make the changes.",
+    "5. These Directions shall come into force from the date of issue of a separate notification.",
+    ("5. These Directions shall come into force immediately following the date of issue of the "
+     "revised Directions."),
+])
+@pytest.mark.parametrize("issued", [date(2026, 8, 6), date(2026, 12, 1)])
+def test_an_assumed_date_warns_and_ends_no_rule(words, issued):
+    """Issued before, and after, the date of the held wording (October 1, 2026)."""
+    snap, result = undated(words, issued=issued)
+    assert any("its date of effect is not certain" in n for n in warned(snap, HFC))
+    assert set(effects(snap, HFC).values()) <= {"amended"}
+    assert result.report["amendments"]["dates_assumed"][0]["warns"] == [HFC]
+
+
+@pytest.mark.parametrize("words", [
+    "5. These Directions shall come into force with immediate effect.",
+    "5. The above amendment shall come into force immediately.",
+    "5. These Amendment Directions shall come into force with effect from date of issuance.",
+    "5. These Amendment Directions shall come into force forthwith.",
+])
+def test_a_page_that_takes_effect_at_once_leaves_no_doubt(words):
+    snap, _ = undated(words, issued=date(2026, 12, 1))
+    assert effects(snap, HFC) == {"150": "deleted"} and warned(snap, HFC) == []
+
+
+@pytest.mark.parametrize("words", [
+    # 10347, 1109 and 885: the powers used, and "with immediate effect" in the same sentence
+    ("The Reserve Bank of India, (the Bank) having considered it necessary in public interest, in "
+     "exercise of the powers conferred by section 45-JA, hereby directs that the said Directions "
+     "shall be amended with immediate effect as follows, namely -"),
+    ("The Reserve Bank of India, having considered it necessary in the public interest, hereby, in "
+     "exercise of the powers conferred by Sections 45J and 45K and all the powers enabling it, "
+     "directs that the said Directions contained in Notification No.DFC.55/DG(O)-87 dated the May "
+     "15, 1987 shall stand amended with immediate effect as follows, namely :-"),
+    ("The said directions contained in Notification No.DFC.39/DG(H)- 77 dated June 20, 1977 be "
+     "amended forthwith, as follows, namely -"),
+])
+def test_an_amending_sentence_that_says_immediate_is_plain(words):
+    assert at_once(words)
+    assert not at_once(words.replace("with immediate effect", "from a date to be notified")
+                       .replace("forthwith", "if notified"))
+
+
+def test_a_wording_whose_endnotes_do_not_name_the_amendment_warns():
+    """12939 has an endnote for each past change. An amendment in effect before its date that
+    none of them names may have been left out of the text."""
+    snap, _ = undated("5. These Directions shall come into force with immediate effect.")
+    assert warned(snap, HFC) == [
+        ("rbi:nt:13673 amends this document from 2026-08-06, and no endnote of it says so; the "
+        "wording held may not have the change")]
+
+
+def test_a_line_that_is_not_read_warns():
+    snap, result = built(12939, docs=[clauses(
+        "(1) A new paragraph 158A shall be inserted after paragraph 158.",
+        "(2) HFCs shall cease to follow the rule on brochures.")])
+    assert warned(snap, HFC) == [
+        "amended by rbi:nt:13673 from 2027-01-01; paragraphs not identified"]
+    assert not result.failed
+
+
+def test_clauses_after_a_quote_that_never_closes_warn():
+    snap, _ = built(12939, docs=[clauses(
+        "(1) A new paragraph 158A shall be inserted after paragraph 158:",
+        '"158A. An HFC shall keep a register.', "(2) The rule on brochures shall be deleted.")])
+    assert warned(snap, HFC)
+
+
+@pytest.mark.parametrize("clause", [
+    "Section B shall be replaced by the following:", "Section B shall be modified as under:"])
+def test_a_section_with_new_text_is_not_a_change_of_heading(clause):
+    assert read_clause(clause).kind == "unclear"
+
+
+def test_an_inserted_paragraph_whose_number_is_taken_warns():
+    snap, _ = built(12939, docs=[clauses("(1) Paragraph 150 shall be inserted as under:")])
+    assert warned(snap, HFC)
+
+
+@pytest.mark.parametrize("clause", [
+    "Section B of Annex II and paragraph 3 shall be deleted.",
+    "Section B with effect from April 1, 2028 and paragraph 3 shall be deleted.",
+])
+def test_an_annex_or_a_date_in_the_subject_makes_it_a_change_in_part(clause):
+    assert read_clause(clause).effect_on("3") == "amended"
+
+
+@pytest.mark.parametrize(("line", "effect"), [
+    ("100 * {(4-.25) / (5-.25)} = 78.95", "deleted"),
+    ("H10 = 10-business-day haircut for the instrument", "deleted"),
+    ("I. HFCs that do not meet the test shall wait.", "amended"),  # an item, or a section
+    ("1) any right acquired thereunder;", "deleted"),
+    ("30 days from the end of the month;", "deleted"),
+    ("16 An HFC shall keep a register.", "amended"),  # a new rule, or not
+    # 1113 prints "11B (i) No equipment leasing company ..." right after its paragraph 11A
+    ("16B (i) No HFC shall invest in land.", "amended"),
+    ("2FA is not needed for gift cards.", "amended"),
+    ("16. An HFC shall keep a register.", None),
+    ("6[16A. An HFC shall keep a register.", None),
+])
+def test_what_a_line_begins_with_says_if_it_is_of_the_rule(line, effect):
+    md = with_numbers(HFC, "160", "161")
+    at = next(i for i, p in enumerate(md.paragraphs) if p.number == "161")
+    new = [dataclasses.replace(md.paragraphs[at], para_id=f"{HFC}/07{n:02d}", ordinal=700 + n,
+                               number=None, text=x) for n, x in enumerate((line, "More of it."))]
+    md.paragraphs[at:at] = new
+    snap, _ = built(docs=[md, clauses("(1) Paragraph 160 shall be deleted.")])
+    got = [[c.effect for c in Graph(snap).paragraph_changes.get(p.para_id, ())] for p in new]
+    assert got == [[effect] if effect else []] * 2
+
+
+def test_roman_items_after_a_colon_are_of_the_rule():
+    """12965/38A: "... shall be as under:", then "I. NBFCs ..."."""
+    md = with_numbers(HFC, "160", "161")
+    at = next(i for i, p in enumerate(md.paragraphs) if p.number == "161")
+    new = [dataclasses.replace(md.paragraphs[at], para_id=f"{HFC}/07{n:02d}", ordinal=700 + n,
+                               number=None, text=x)
+           for n, x in enumerate(("Explanation:", "I. HFCs that wait.", "II. All others."))]
+    md.paragraphs[at:at] = new
+    snap, _ = built(docs=[md, clauses("(1) Paragraph 160 shall be deleted.")])
+    changes = Graph(snap).paragraph_changes
+    assert [[c.effect for c in changes[p.para_id]] for p in new] == [["deleted"]] * 3
+
+
+def test_an_entry_from_an_endnote_does_not_account_for_an_amendment(monkeypatch):
+    """13567 is named in endnotes of 12939. If its own page is not read, the build still stops."""
+    import sys
+
+    module = sys.modules["inforce.graph.extract"]
+    monkeypatch.setattr(module._DocPass, "amends", lambda self: None)
+    _, result = built(13567, 12939)
+    assert "rbi:nt:13567" in result.report["amendments"]["unaccounted"]

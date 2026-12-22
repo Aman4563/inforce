@@ -6,7 +6,7 @@
   only if the clause takes the whole of each ("Paragraphs 26, 27 and 89 to 97 shall be
   deleted", "For paragraph 32, the following shall be substituted"). Anything else that touches
   a paragraph is ``amended``: a sub-paragraph deleted, a proviso added, a word replaced;
-- ``addition``: only new text is added ("Paragraph 27A shall be inserted", "a new chapter shall
+- ``addition`` (``paragraphs`` are the new ones, if it gives their numbers): only new text is added ("Paragraph 27A shall be inserted", "a new chapter shall
   be inserted"), so nothing that is held stops holding;
 - ``heading``: only a heading is reworded;
 - ``unclear``: it changes something, and which paragraph is not said in a way known here
@@ -115,8 +115,12 @@ _WITHIN = re.compile(r"\b(?:in|to|of|under|at)\s+(?:the\s+)?(?:existing\s+|said\
 _MARKER = re.compile(r"\s*(?:\(\w{1,5}\)|\d{1,2}\(\d{1,2}\)\.?|\w{1,5}[.)])\s*")
 _QUOTED = re.compile(r"(?<!\w)(['\"])(?:(?!\1).)*\1(?!\w)")
 _HEADING = re.compile(
-    r"^(?:in\s+chapter[^,]*,\s*)?(?:the\s+)?(?:heading\s+of\b.*"
-    r"|(?:sub-?\s?)?section\s+[A-Z0-9.]+\s*)$", re.IGNORECASE)
+    r"^(?:in\s+chapter[^,]*,\s*)?(?:the\s+)?heading\s+of\b.*$", re.IGNORECASE)
+# "the Section I shall stand modified as 'Responsibilities of ...'": its title, and all of it
+_RETITLED = re.compile(
+    r"^(?:\W*\(?\w{1,5}[.)]\s*)?(?:in\s+chapter[^,]*,\s*)?(?:the\s+)?(?:sub-?\s?)?section\s+"
+    r"[A-Z0-9.]+\s+shall\s+(?:stand\s+|be\s+)*(?:modified|renamed|amended|revised|substituted)\s+"
+    r"(?:as|by|to\s+read\s+as)\s*(['\"]).{3,160}\1[\s.;,]*(?:and)?\s*$", re.IGNORECASE)
 _EXCEPT_NOTES = re.compile(r"\(\s*except\s+(?:the\s+)?notes?\s*\)", re.IGNORECASE)
 _DATE = re.compile(DATE, re.IGNORECASE)
 _LIMIT = re.compile(
@@ -244,7 +248,7 @@ def read_clause(sentence: str, context: str | None = None) -> Reading | None:
         if any(p.sub for p in named):
             return Reading("paragraphs", tuple(p for p in named if p.sub))
         if named:
-            return Reading("addition")
+            return Reading("addition", tuple(named))
         piece = _PIECE.search(text) is not None
         if placed:
             if piece or any(p.sub for p in placed):
@@ -254,7 +258,8 @@ def read_clause(sentence: str, context: str | None = None) -> Reading | None:
             return _in_context(context)
         return Reading("addition")
 
-    if _HEADING.match(subject.strip()) and not removes:
+    if not removes and (_RETITLED.match(sentence) or (
+            _HEADING.match(subject.strip()) and not _PARAS.search(subject))):
         return Reading("heading")
     touched = tuple(within + named)
     if not touched:

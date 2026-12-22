@@ -25,7 +25,8 @@ pass both. The build compares the result with two sources that the reading does 
 
 **No guessing.** If two signs name different documents, if only one sign names any, or if we do
 not hold or list the document, no edge is made. The build report lists the amendment under
-`amendments`, with what it may be. A person can settle it in `config/amendments.md`; only ticked
+`amendments`, with what it may be, and if that is one held document, every hit of it says that the
+amendment may change it. A person can settle it in `config/amendments.md`; only ticked
 lines count. If a page looks like an amendment and has neither an edge nor an entry in that
 list, `inforce graph build` stops and writes nothing.
 
@@ -33,14 +34,14 @@ list, `inforce graph build` stops and writes nothing.
 Directions we hold ("1 Inserted with effect from ..., vide ..."). If either names an amendment that
 is neither linked nor logged, it stops too. A page may be named only in an endnote: it changed the
 Direction as a consequence, and does not say so itself. That is logged, not linked, for the change
-is in the wording. An amendment on RBI's list whose page we do not hold is logged, and every hit of
+is in the wording. An endnote does not show that the page itself was read, so it does not count as
+an entry for it. An amendment on RBI's list whose page we do not hold is logged, and every hit of
 the Direction in its title says that the amendment is not held.
 
 **Paragraphs.** Each clause is read for the paragraphs it deletes, replaces or changes in part. A
 rule is shown as gone only if the clause names the whole of it in words known here. Anything else
 before or after the number (a sub-section, an annex, a date, "for NBFC-UL", "other than its
-proviso") makes it a change in part, and so does a later line of the page that limits the clause
-("The above shall not apply to ..."). A change in part leaves the text in force with a mark.
+proviso") makes it a change in part. A change in part leaves the text in force with a mark.
 "Sub-paragraph 7(7) shall be deleted" ends that sub-paragraph and marks the rest of paragraph 7,
 past plain headings up to the next number. A sentence that names a paragraph and cannot be read
 is logged, and every hit of the document says "amended by ... from ...; paragraphs not
@@ -48,16 +49,28 @@ identified", or names the paragraph if its text is not held, and reads as upcomi
 date. New text that RBI prints without quotation marks may be taken for such a sentence, so this can
 warn too often. If the change is to an annex that is not on RBI's page, the note names the annex.
 
-**From when.** If the page does not say, its own date is used, and that is logged. If it also gives a
-later date near "applicable", "effect" or "force", or says "whichever is earlier", the change is not
-taken to be in the held wording and every hit warns, unless an endnote of the Direction names
-the amendment.
+**A line that nobody has explained.** Any other line of the page may limit its clauses ("Clause (1)
+shall take effect on April 1, 2028", "This shall not apply to loans sanctioned before ..."). Such
+lines cannot be listed, so the harmless ones are (`inforce/graph/amend_lines.py`): the short title,
+a plain commencement line, the powers used, the reasons given above the first clause. If a page
+has one line of its own that is neither that nor a clause that is read, none of its deletions and
+replacements is certain: each becomes a change in part, and the document warns too. A line that
+names another Direction, and does not just cite it, is taken to open a list of changes to it.
+
+**Where a rule ends.** A deleted paragraph takes with it what follows, up to the next number with
+its full stop. A line that only may begin a rule ("11B (i) No equipment leasing company ...",
+"A. ...") ends what is certain: from there on the text is marked as changed in part.
+
+**From when.** If no plain line of the page says from when, its own date is used and logged, nothing
+it changes is shown as gone, and every hit warns, unless the page says that it takes effect at
+once or an endnote of the Direction names the amendment.
 
 **An amendment that ended.** Withdrawn or replaced before its date, it changes nothing. After its
 date, nothing says whether the old paragraph came back, so the paragraph's status is unknown.
 
 **Already in the wording.** An amendment in effect on or before the date in RBI's "(Updated as on
-...)" is taken to be in the held wording, and gives no warning. This trusts RBI's date.
+...)" is taken to be in the held wording. This trusts RBI's date. If the Direction has endnotes that
+name its amendments and none names this one, every hit says so.
 `tests/graph/test_wording_dates.py` tries it on the pages we hold: the new words of the earlier
 amendments are in the held text, and those of the later ones are not. One could not be tried:
 13379 adds to Annex I of 12961, which is not on RBI's page.

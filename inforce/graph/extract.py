@@ -66,6 +66,7 @@ from inforce.graph.amend_clauses import (
 from inforce.graph.amendments import (
     AMENDMENT_TITLE,
     IN_THE_FOLLOWING,
+    NOT_SAID,
     STATEMENT,
     Directions,
     Statement,
@@ -85,7 +86,9 @@ from inforce.graph.amendments import (
     restarts,
     statements,
     suggestions,
+    sure_header,
     target_of,
+    unexplained,
 )
 from inforce.graph.changes import printed_number
 from inforce.graph.clauses import (
@@ -435,10 +438,10 @@ class _DocPass:
         if not st.assumed:
             return
         target = self.nodes.docs.get(node)
-        later, _ = later_dates(self.doc, st.effective)
+        later = later_dates(self.doc, st.effective)
         row = {"date": st.effective.isoformat(), "later": [d.isoformat() for d in later],
                "warns": [node] if target is not None and date_in_doubt(
-                   self.doc, st.effective, target, wording_date(target)) else []}
+                   self.doc, st.effective, target) else []}
         if row not in entry.setdefault("dates_assumed", []):
             entry["dates_assumed"].append(row)
 
@@ -453,6 +456,8 @@ class _DocPass:
         doc = self.doc
         context: str | None = None
         opened: Paragraph | None = None
+        strange = {i for i, _ in unexplained(doc)}
+        logged: int | None = None  # the last line of a run that nothing explains: one entry
         for i in range(st.at, st.end):
             p = doc.paragraphs[i]
             if not plain[i]:
@@ -460,9 +465,15 @@ class _DocPass:
                 continue
             if opened is not None and (restarts(p.text) and self._unclosed(opened, i)):
                 # a clause of this document inside "quoted" text: a closing quote was lost
-                self.unresolved("amends_quote", opened, opened.text)
+                self._lost_quote(works.get(target.node or ""), opened)
             opened = None
-            if p.kind == "table_row" or _ABOUT_ABOVE.match(p.text):
+            if i in strange and i > st.at and not is_header(p) and not named_parts(p.text) and not (
+                    limits_above(p, st.effective)):
+                if logged is None or logged < i - 1:
+                    self._read(works.get(target.node or ""), Reading("unclear"), p.text, i)
+                logged = i
+            if p.kind == "table_row" or (
+                    _ABOUT_ABOVE.match(p.text) and i not in strange and not is_header(p)):
                 continue
             if i > st.at and limits_above(p, st.effective) and not _changes_something(p.text):
                 continue  # read with the clauses above it: ``limited``
@@ -475,8 +486,15 @@ class _DocPass:
                 headed = False
             if own is not None and i > st.at and own.node != target.node:
                 if own.node is None:
-                    if not headed or is_header(p) or _changes_something(p.text):
+                    # new text that names a document not held, or a clause under it: there is
+                    # nothing to suggest to a person, so the document only warns
+                    nameless = headed and not own.unsure and own.reason == NOT_SAID and not (
+                        sure_header(p) and is_header(p))
+                    changes = _changes_something(p.text)
+                    if not nameless and (not headed or is_header(p) or changes):
                         self._no_target(entry, p, own.reason, own.unsure)
+                    if own.reason == NOT_SAID and (nameless or changes):
+                        self._read(works.get(target.node or ""), Reading("unclear"), p.text, i)
                     continue
                 node = own.node
                 works.setdefault(node, _Work(own, st, i))
@@ -504,17 +522,24 @@ class _DocPass:
                     continue
                 if named_parts(quote):
                     context = None
-                if reading.effect != "amended" and limited(doc, i):
-                    reading = dataclasses.replace(reading, effect="amended")
                 if reading.effect != "amended" and _more_follows(p.text[b:]):
                     # "... shall be deleted. The proviso shall continue to apply.": what follows
                     # may set a limit, so it is quoted too, and the change is one of a part
                     quote = p.text[a:]
                     reading = dataclasses.replace(reading, effect="amended")
+                if reading.effect != "amended" and limited(doc, i):
+                    reading = dataclasses.replace(reading, effect="amended")
                 self._read(works.get(node or ""), reading, quote, i)
         if opened is not None and self._unclosed(opened, st.end):
             # the quoted text never closed, so every clause after it was skipped
-            self.unresolved("amends_quote", opened, opened.text)
+            self._lost_quote(works.get(target.node or ""), opened)
+
+    def _lost_quote(self, work: _Work | None, opened: Paragraph) -> None:
+        """New text whose closing quotation mark is missing: a clause may stand inside it."""
+        self.unresolved("amends_quote", opened, opened.text)
+        if work is not None:
+            work.read = True
+            work.unread.append(opened.text)
 
     def _unclosed(self, opened: Paragraph, end: int) -> bool:
         paras = self.doc.paragraphs
@@ -526,10 +551,12 @@ class _DocPass:
             return
         work.read = True
         p = self.doc.paragraphs[at]
+        target = self.nodes.docs.get(work.target.node or "")
         if reading.kind in ("addition", "heading"):
             work.added.append(quote)
+            if target is not None and any(held_paragraphs(target, x) for x in reading.parts):
+                work.unread.append(quote)  # the number is taken: by this change, or another rule
             return
-        target = self.nodes.docs.get(work.target.node or "")
         if target is None:
             if reading.kind == "unclear":
                 self.unresolved("amends", p, quote)
@@ -567,7 +594,7 @@ class _DocPass:
             self.edge("AMENDS", doc.doc_id, para_id, quote, rule, when)
         if work.unread or not work.read or not (work.changes or work.added):
             said = doc.paragraphs[work.at]
-            known = [q for q in work.unread if read_clause(q) is not None]
+            known = [q for q in work.unread if read_clause(q) is not None and not only_adds(q)]
             quote = known[0] if known else _quote(said, _amending_at(said.text))
             self.edge("AMENDS", doc.doc_id, node, quote, rule, when)
         elif work.added:
