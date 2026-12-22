@@ -9,7 +9,13 @@ from pathlib import Path
 import pytest
 from selectolax.lexbor import LexborHTMLParser
 
-from inforce.ingest.rbi_pages import effective_date, has_contact, parse_page, parse_page_full
+from inforce.ingest.rbi_pages import (
+    effective_date,
+    has_contact,
+    paragraph_number,
+    parse_page,
+    parse_page_full,
+)
 from inforce.ingest.scope import MD_URL, NT_URL, PageTarget
 from inforce.textnorm import normalize
 
@@ -18,12 +24,13 @@ FIX = ROOT / "tests" / "fixtures" / "rbi"
 GOLDEN = ROOT / "tests" / "golden"
 RAW = ROOT / "data" / "raw"
 
-# md12799 (PSL) and n13778 (FEMA) are outside the lens, so select_pages never yields them;
-# their targets are built by hand.
+# md12799 (PSL), md12938 (Primary Dealers) and n13778 (FEMA) are outside the lens, so
+# select_pages never yields them; their targets are built by hand.
 TARGETS = {
     "md12951": PageTarget("rbi:md:12951", MD_URL.format(id=12951), "md_current", ["nbfc"]),
     "md12957": PageTarget("rbi:md:12957", MD_URL.format(id=12957), "md_current", ["nbfc"]),
     "md12799": PageTarget("rbi:md:12799", MD_URL.format(id=12799), "md_current", []),
+    "md12938": PageTarget("rbi:md:12938", MD_URL.format(id=12938), "md_current", []),
     "n13755": PageTarget("rbi:nt:13755", NT_URL.format(id=13755), "amendment", ["nbfc"]),
     "n13778": PageTarget("rbi:nt:13778", NT_URL.format(id=13778), "rss", []),
 }
@@ -133,6 +140,117 @@ def test_cell_with_pipe_raises():
         parse_page(html, TARGETS["md12799"])
 
 
+MD12938 = TARGETS["md12938"]
+
+
+def test_empty_cells_keep_their_column():
+    # md12938's risk weights: "(iii) Investments" heads a group whose items sit one column
+    # in, under a blank cell. Dropping the blank cell would put "(a)" under "Nature of
+    # asset/item" and the weight under the wrong heading.
+    doc = parse_page(read("md12938"), MD12938)
+    rows = [p for p in doc.paragraphs if p.kind == "table_row"]
+    head = next(p for p in rows if p.text.startswith("(iii)"))
+    assert head.cells == ["(iii)", "Investments", ""]
+    assert head.text == "(iii) | Investments | "
+    item = next(p for p in rows if "Government securities" in p.text)
+    assert item.cells[:2] == ["", "(a)"] and item.cells[3] == "0" and len(item.cells) == 4
+    assert item.text == " | ".join(item.cells)
+    assert item.text.startswith(" | (a) | Government securities")
+    for p in rows:
+        assert p.text == " | ".join(p.cells)
+
+
+def test_link_offsets_after_a_blank_cell():
+    # md12799's appendix row 1 with its "1" emptied: the link in the next cell keeps its span
+    html = read("md12799").replace(
+        '<td width="64" align="center" valign="top">1</td>',
+        '<td width="64" align="center" valign="top"> </td>',
+    )
+    doc = parse_page(html, TARGETS["md12799"])
+    row = [p for p in doc.paragraphs if p.kind == "table_row"][1]
+    assert row.cells[0] == ""
+    assert row.text.startswith(" | FIDD.CO.PSD.BC.No.10/04.09.001/2026-27 | ")
+    (ln,) = row.links
+    assert ln.target == "rbi:nt:13698"
+    assert row.text[ln.start : ln.end] == ln.text == "FIDD.CO.PSD.BC.No.10/04.09.001/2026-27"
+
+
+FORMULA = "as per the following formula:"
+
+
+def test_image_is_marked_not_lost():
+    # md12938 para 48: the formula is an image in its own <div>, after "... formula:". It
+    # has no text; the paragraph it follows records where it stood.
+    result = parse_page_full(read("md12938"), MD12938)
+    assert result.dropped["image"] == 1
+    before = next(p for p in result.doc.paragraphs if p.text.endswith(FORMULA))
+    assert before.images == [len(before.text)]
+    assert "jpg" not in result.doc.text
+    assert sum(len(p.images) for p in result.doc.paragraphs) == 1
+
+
+def test_image_positions_inside_text_and_cells():
+    html = read("md12938")
+    html = html.replace("<p>H = haircut", '<p>H <img src="a.jpg">= haircut', 1)
+    html = html.replace(">Fixed Deposits,", '><img src="b.jpg">Fixed Deposits,', 1)
+    html = html.replace("<p>(J P Sharma)", '<p><img src="sign.jpg">(J P Sharma)', 1)
+    result = parse_page_full(html, MD12938)
+    assert result.dropped["image"] == 4  # the formula, two here, and one in the signature
+    doc = result.doc
+    h = next(p for p in doc.paragraphs if p.text == "H = haircut")
+    assert h.images == [2]  # before "="
+    row = next(p for p in doc.paragraphs if "Fixed Deposits" in p.text)
+    assert row.images == [row.text.index("Fixed Deposits")]
+    # the signature image goes with the dropped signature
+    assert sum(len(p.images) for p in doc.paragraphs) == 3
+    assert all(p.images == [] for p in doc.paragraphs if p.text.startswith("(J P"))
+
+
+FOOTNOTED_TABLE = (
+    "<table>"
+    "<tr><td>Nature of asset/item</td><td>Percentage weight</td></tr>"
+    '<tr><td>Cash<sup><a href="#F1">1</a></sup></td><td>0</td></tr>'
+    '<tr><td>Call money<sup><a href="#FN2">2</a></sup></td><td>20</td></tr>'
+    '<tr><td>Bonds<sup><a href="#FT3">3</a></sup></td><td>100</td></tr>'
+    '<tr><td>Shares<sup><a href="#FM4">4</a></sup></td><td>@</td></tr>'
+    "</table>"
+)
+
+
+def test_footnoted_table_is_not_contents():
+    # Four of five rows link to an anchor on the page, but the anchors are footnotes
+    # (#F1, #FN2, #FT3, #FM4: the four shapes the research pages use), not headings.
+    html = read("md12938").replace("<p>48. Formula", FOOTNOTED_TABLE + "<p>48. Formula", 1)
+    result = parse_page_full(html, MD12938)
+    assert result.dropped["contents"] == 14  # the real contents table only
+    texts = [p.text for p in result.doc.paragraphs]
+    assert "Cash1 | 0" in texts and "Shares4 | @" in texts
+    assert_in_source(result, html)
+
+
+def test_footnote_marks_are_recorded():
+    # md12957 para 31 was deleted: "31.<sup><a href="#F3">3</a></sup>[*****]". The text keeps
+    # the mark; its span is recorded, so the number is 31, not "31.3".
+    doc = parse("md12957")
+    p31 = numbered(doc, "31")
+    assert p31.text == "31.3[*****]"
+    assert [(f.start, f.end, f.text) for f in p31.footnotes] == [(3, 4, "3")]
+    # a footnote's own label is a mark too, and gives no number
+    fn2 = next(p for p in doc.paragraphs if p.text.startswith("2 Substituted"))
+    assert (fn2.footnotes[0].start, fn2.footnotes[0].text) == (0, "2")
+    assert fn2.number is None
+    # an ordinal suffix is not a mark
+    assert all(f.text.isdigit() or f.text in "*#@$" for p in doc.paragraphs for f in p.footnotes)
+
+
+def test_paragraph_number_skips_footnote_marks():
+    assert paragraph_number("31.3[*****]", [(3, 4)]) == "31"
+    assert paragraph_number("6.24 For the purpose", [(3, 4)]) == "6.2"
+    assert paragraph_number("31.3[*****]") is None  # no number is made up without the mark
+    assert paragraph_number("1 Inserted with effect from", [(0, 1)]) is None
+    assert paragraph_number("(ii)3 The provisions", [(4, 5)]) == "(ii)"
+
+
 def test_effective_is_the_first_commencement_clause():
     # Real sentences from the research pages. The literal "first dated match" rule would
     # take a sub-provision's date for all three Master Directions.
@@ -211,9 +329,15 @@ def test_doc_text_and_offsets(name):
         assert p.para_id == f"{doc.doc_id}/{i:04d}"
         assert p.doc_id == doc.doc_id
         assert doc.text[p.start : p.end] == p.text
-        assert p.text and p.text == normalize(p.text)
+        assert p.text
         if p.kind == "table_row":
-            assert all(cell for cell in p.text.split(" | "))
+            # empty cells keep their column, so the row text may hold "|  |" or end in " "
+            assert p.text == " | ".join(p.cells)
+            assert any(p.cells)
+            assert all(cell == normalize(cell) and "|" not in cell for cell in p.cells)
+        else:
+            assert p.text == normalize(p.text)
+            assert p.cells == []
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -280,11 +404,12 @@ def test_parent_ids_only_from_please_refer_to():
 # ------------------------------------------------------------------ dropped text
 
 DROPPED = {
-    "md12951": {"contents": 37, "previous_versions": 1, "signature": 1, "contact": 0},
-    "md12957": {"contents": 53, "previous_versions": 1, "signature": 1, "contact": 0},
-    "md12799": {"contents": 5, "previous_versions": 0, "signature": 2, "contact": 0},
-    "n13755": {"contents": 0, "previous_versions": 0, "signature": 1, "contact": 0},
-    "n13778": {"contents": 0, "previous_versions": 0, "signature": 2, "contact": 0},
+    "md12951": {"contents": 37, "previous_versions": 1, "signature": 1, "contact": 0, "image": 0},
+    "md12957": {"contents": 53, "previous_versions": 1, "signature": 1, "contact": 0, "image": 0},
+    "md12799": {"contents": 5, "previous_versions": 0, "signature": 2, "contact": 0, "image": 0},
+    "md12938": {"contents": 14, "previous_versions": 1, "signature": 1, "contact": 0, "image": 1},
+    "n13755": {"contents": 0, "previous_versions": 0, "signature": 1, "contact": 0, "image": 0},
+    "n13778": {"contents": 0, "previous_versions": 0, "signature": 2, "contact": 0, "image": 0},
 }
 
 SIGNATURE = re.compile(r"^\([^()]+\) .*(Manager|Director|Governor)", re.IGNORECASE)
@@ -319,6 +444,11 @@ def test_contact_predicate():
     assert has_contact("write to fmgconbfc@notrbi.org.in")
     assert has_contact("fmgconbfc@rbi.org.in, phone 0123456789")  # a phone still drops
     assert has_contact("call 0123456789 now")  # a bare 10-digit run
+    assert has_contact("Tel: 0123456789.")
+    # ten digits inside an alphanumeric identifier are not a phone number
+    assert not has_contact("application AB1234567890 is closed")
+    assert not has_contact("reference 1234567890AB is closed")
+    assert not has_contact("token X0123456789_1 is closed")
     assert has_contact("call 01234 56789 now")
     assert not has_contact("Total | 1280695 | 1288885 | 981 | 9171")
     assert not has_contact("DOR.STR.REC.272/21.04.177/2025-26")
@@ -428,12 +558,34 @@ class Source:
     body: list[str]  # body segments, in page order
     in_contents: list[bool]  # body[i] lies inside a contents table
     tail: list[str]  # region segments below the body cell
+    rows: list[list[str]]  # the cells of each table row with any text, empty ones too
+    images: int  # <img> elements in the body cell
+
+
+def table_rows(node, out: list[list[str]]) -> None:
+    """Rows of the tables under node, in page order. A table of one row and one cell is a
+    layout wrapper, read for the tables inside it; a table nested in a data cell is part of
+    that cell's text."""
+    for child in node.iter():
+        if child.tag == "table":
+            rows = direct_rows(child)
+            cells = [[c for c in r.iter() if c.tag in ("td", "th")] for r in rows]
+            if len(rows) == 1 and len(cells[0]) == 1:
+                table_rows(cells[0][0], out)
+                continue
+            for row in cells:
+                texts = [normalize(c.text(separator="")) for c in row]
+                if any(texts):
+                    out.append(texts)
+        elif child.is_element_node and child.tag not in ("script", "style"):
+            table_rows(child, out)
 
 
 def read_source(html: str) -> Source:
     tree = LexborHTMLParser(html)
     region = tree.css_first("div[role=main]") or tree.body
     body = region.css_first("tr.tablecontent2 > td")
+    images = len(body.css("img"))
     for table in body.css("table"):
         if is_contents_table(table):
             table.insert_before(f"\n{TOC_START}\n")
@@ -445,7 +597,8 @@ def read_source(html: str) -> Source:
     for node in region.css(SOURCE_BLOCKS):
         node.insert_before("\n")
         node.insert_after("\n")
-    src = Source([], [], [], [])
+    src = Source([], [], [], [], [], images)
+    table_rows(body, src.rows)  # after the newlines, so blocks in a cell stay apart
     where, toc = "head", False
     for piece in (normalize(x) for x in region.text(deep=True, separator="").split("\n")):
         if piece in (BODY_START, BODY_END):
@@ -476,8 +629,8 @@ def page_order(result) -> list:
 
 
 def pieces_of(unit) -> list[str]:
-    is_row = unit.kind == "table_row" if hasattr(unit, "kind") else bool(unit.cells)
-    return [c for c in unit.text.split(" | ") if c] if is_row else [unit.text]
+    """What a unit spells: a row's non-empty cells, or the text (none for a dropped image)."""
+    return [c for c in unit.cells if c] if unit.cells else [unit.text] if unit.text else []
 
 
 def take(src: Source, i: int, piece: str, what: str) -> int:
@@ -512,6 +665,12 @@ def assert_in_source(result, html: str) -> None:
                 assert inside and all(inside), ("dropped as contents", unit.text[:80])
     assert i == len(src.body), ("left over in the source", src.body[i : i + 3])
     assert counted == {r: result.dropped[r] for r in rules}
+    # an empty cell spells nothing, so check every row's cells, empty ones included
+    assert [u.cells for _, u in page_order(result) if u.cells] == src.rows
+    # every image is counted, and marked on a paragraph unless its block was dropped
+    assert result.dropped["image"] == src.images
+    marked = sum(len(p.images) for p in doc.paragraphs)
+    assert marked + sum(d.images for d in result.drops) == src.images
 
 
 SOURCE_TARGETS = {**TARGETS, "md13590": MD13590}
@@ -542,8 +701,8 @@ def _without(doc, number: str):
 def _edit_row(doc, row: int, change):
     rows = [p for p in doc.paragraphs if p.kind == "table_row"]
     target = rows[row]
-    cells = change(target.text.split(" | "))
-    bad = dataclasses.replace(target, text=" | ".join(cells))
+    cells = change(list(target.cells))
+    bad = dataclasses.replace(target, text=" | ".join(cells), cells=cells)
     return dataclasses.replace(
         doc, paragraphs=[bad if p is target else p for p in doc.paragraphs]
     )
@@ -561,7 +720,9 @@ def _keep_contents_row(result):
     """Move the first dropped contents row into the document, where it stood."""
     k = next(k for k, d in enumerate(result.drops) if d.rule == "contents" and d.cells)
     d = result.drops[k]
-    row = dataclasses.replace(result.doc.paragraphs[0], kind="table_row", text=d.text)
+    row = dataclasses.replace(
+        result.doc.paragraphs[0], kind="table_row", text=d.text, cells=d.cells
+    )
     paras = list(result.doc.paragraphs)
     paras.insert(d.after, row)
     drops = [
@@ -582,17 +743,26 @@ def _forget_drop(result):
     return dataclasses.replace(result, drops=drops, dropped=dropped)
 
 
+def _p26(change):
+    return _on_doc(lambda d: _edit(d, "26", change))
+
+
+def _row(n: int, change):
+    return _on_doc(lambda d: _edit_row(d, n, change))
+
+
 MUTATIONS = {
-    "altered word": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.replace("₹1", "₹2")))),
-    "merged words": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.replace("et s", "ets")))),
-    "dropped word": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.replace("minimum ", "")))),
-    "reworded": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.replace("issuance", "issue")))),
-    "last word cut": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.rsplit(" ", 1)[0]))),
-    "first word cut": ("md12951", _on_doc(lambda d: _edit(d, "26", lambda t: t.split(" ", 1)[1]))),
+    "altered word": ("md12951", _p26(lambda t: t.replace("₹1", "₹2"))),
+    "merged words": ("md12951", _p26(lambda t: t.replace("et s", "ets"))),
+    "dropped word": ("md12951", _p26(lambda t: t.replace("minimum ", ""))),
+    "reworded": ("md12951", _p26(lambda t: t.replace("issuance", "issue"))),
+    "last word cut": ("md12951", _p26(lambda t: t.rsplit(" ", 1)[0])),
+    "first word cut": ("md12951", _p26(lambda t: t.split(" ", 1)[1])),
     "paragraph dropped": ("md12951", _on_doc(lambda d: _without(d, "27"))),
     "paragraphs swapped": ("md12951", _on_doc(lambda d: _swap(d, "26", "27"))),
-    "cell dropped": ("md12799", _on_doc(lambda d: _edit_row(d, 1, lambda c: c[:1] + c[2:]))),
-    "cells swapped": ("md12799", _on_doc(lambda d: _edit_row(d, 1, lambda c: [c[1], c[0], *c[2:]]))),
+    "cell dropped": ("md12799", _row(1, lambda c: c[:1] + c[2:])),
+    "cells swapped": ("md12799", _row(1, lambda c: [c[1], c[0], *c[2:]])),
+    "empty cell dropped": ("md12938", _row(4, lambda c: c[1:])),
     "contents row kept": ("md12951", _keep_contents_row),
     "drop not recorded": ("n13755", _forget_drop),
 }
@@ -602,7 +772,7 @@ MUTATIONS = {
 def test_in_source_check_catches_altered_text(mutation):
     name, mutate = MUTATIONS[mutation]
     html = read(name)
-    result = parse_page_full(html, TARGETS[name])
+    result = parse_page_full(html, SOURCE_TARGETS[name])
     assert_in_source(result, html)  # the unaltered result passes
     with pytest.raises(AssertionError):
         assert_in_source(mutate(result), html)

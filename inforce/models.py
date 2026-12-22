@@ -73,11 +73,32 @@ class Link:
 
 
 @dataclass(frozen=True)
+class FootnoteMark:
+    """A footnote mark in a paragraph: a superscript number or symbol ("3", "#", "@").
+
+    start and end are offsets into the paragraph's own ``text``; the mark stays in the
+    text. In a footnote paragraph the first mark is the footnote's own label.
+    """
+
+    text: str
+    start: int
+    end: int
+
+
+@dataclass(frozen=True)
 class Paragraph:
     """One block of a page: a heading, a text paragraph or a table row.
 
-    text is normalised (inforce.textnorm). A table row is its non-empty cells joined with
-    " | ". start and end are offsets into ``Doc.text``.
+    text is normalised (inforce.textnorm). A table row's text is its ``cells`` joined with
+    " | ", empty cells included so that every cell keeps its column (``"a |  | b"``); each
+    cell is normalised, but the row text as a whole need not be (it may hold two spaces or
+    end in one). ``cells`` is empty for any other kind. start and end are offsets into
+    ``Doc.text``.
+
+    ``images`` marks where an image stood, as offsets into ``text``: images carry no text,
+    so none is put in it. An image in a block of its own is marked at the end of the
+    paragraph before it (at 0 on the next one if it comes first). ``footnotes`` are the
+    footnote marks in ``text`` (see FootnoteMark).
     """
 
     para_id: str
@@ -91,6 +112,9 @@ class Paragraph:
     start: int
     end: int
     links: list[Link] = field(default_factory=list)
+    cells: list[str] = field(default_factory=list)
+    images: list[int] = field(default_factory=list)
+    footnotes: list[FootnoteMark] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -98,7 +122,8 @@ class Paragraph:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Paragraph:
         links = [Link(**ln) for ln in data.get("links", [])]
-        return cls(**{**data, "links": links})
+        footnotes = [FootnoteMark(**f) for f in data.get("footnotes", [])]
+        return cls(**{**data, "links": links, "footnotes": footnotes})
 
 
 def _iso(d: date | None) -> str | None:
