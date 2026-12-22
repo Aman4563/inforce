@@ -13,6 +13,7 @@ ROUTES = [
     ("What is RBI/2026-27/306 about?", "lookup"),
     ("DOR.STR.REC.258/21.04.177/2026-27", "lookup"),
     ("rbi/2026-2027/306", "lookup"),
+    ("Is rbi/dor/2025-26/353 in force?", "lookup"),
     ("Was RBI/2025-26/36 withdrawn on 28 November 2025?", "lookup"),
     # temporal: a date after "as on", "before" and so on, or a month and year
     ("Which digital lending rules applied as on 1 June 2025?", "temporal"),
@@ -74,3 +75,8 @@ def test_query_refs_are_canonical_and_keep_their_place():
     spans = query_refs(text)
     assert [r for _, _, r in spans] == ["RBI/2026-27/306", "DOR.STR.REC.258/21.04.177/2026-27"]
     assert text[spans[0][0]:spans[0][1]] == "rbi/2026-2027/306"
+
+
+def test_a_department_in_a_lower_case_rbi_reference():
+    assert [r for _, _, r in query_refs("is rbi/dor/2025-26/353 live")] == ["RBI/DOR/2025-26/353"]
+    assert query_refs("the rbi/fidd list of 2025") == []

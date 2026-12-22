@@ -44,13 +44,13 @@ _DATE = re.compile(
     rf"|{_WHEN}(?P<y4>{_YEAR})-(?P<m4>\d\d)-(?P<d4>\d\d)(?!\d)"
     rf"|{_WHEN}(?P<d5>\d{{1,2}})(?P<sep>[./-])(?P<m5>\d{{1,2}})(?P=sep)(?P<y5>{_YEAR})",
     re.IGNORECASE)
-_LOWER_RBI = re.compile(r"(?<![\w/])rbi(?=/)", re.IGNORECASE)
+_RBI = re.compile(r"(?<![\w/])rbi/(?:[a-z]+/)?(?=\d)", re.IGNORECASE)
 
 
 def query_refs(text: str) -> list[tuple[int, int, str]]:
     """``(start, end, canonical ref)`` of each reference in a question, in order. People type
-    references in lower case, so "rbi/" counts as "RBI/" here."""
-    found = find_ref_spans(_LOWER_RBI.sub("RBI", text))  # the same length, so offsets hold
+    references in lower case, so "rbi/dor/" counts as "RBI/DOR/" here."""
+    found = find_ref_spans(_RBI.sub(lambda m: m[0].upper(), text))  # the same length, so offsets hold
     return [(a, b, canonical_ref(ref)) for a, b, ref in found]
 
 
