@@ -185,3 +185,32 @@ def parse(
     if report.withheld == "no_docs":
         typer.echo("stopped: no lens page is held in the raw folder; nothing written", err=True)
         raise typer.Exit(1)
+
+
+@app.command("stats")
+def stats(
+    snapshot: str = typer.Option(
+        "data/snapshot/rbi", "--snapshot", help="Snapshot folder to measure."
+    ),
+    max_tokens: int = typer.Option(350, "--max-tokens", help="Chunk limit in embedder tokens."),
+) -> None:
+    """Print corpus sizes as JSON: documents, words, tokens, chunks and index size estimates.
+
+    Reads the snapshot and the pinned tokenizer only (no network). Exit 1 if there is no
+    snapshot, or if the tokenizer is not fetched or does not match its pin.
+    """
+    import json
+    from pathlib import Path
+
+    from inforce.models_lock import ModelHashError
+    from inforce.stats import corpus_stats
+
+    if not (Path(snapshot) / "docs.jsonl").exists():
+        typer.echo(f"no snapshot at {snapshot}: run `inforce parse` first", err=True)
+        raise typer.Exit(1)
+    try:
+        out = corpus_stats(snapshot, max_tokens=max_tokens)
+    except (FileNotFoundError, ModelHashError) as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(json.dumps(out, indent=2, sort_keys=True, ensure_ascii=False))

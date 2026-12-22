@@ -690,7 +690,9 @@ def assert_in_source(result, html: str) -> None:
     assert marked + sum(d.images for d in result.drops) == src.images
 
 
-SOURCE_TARGETS = {**TARGETS, "md13590": MD13590}
+# md12958 (not a golden) holds the long paragraph the chunker tests split
+MD12958 = PageTarget("rbi:md:12958", MD_URL.format(id=12958), "md_current", ["nbfc"])
+SOURCE_TARGETS = {**TARGETS, "md13590": MD13590, "md12958": MD12958}
 
 
 @pytest.mark.parametrize("name", list(SOURCE_TARGETS))

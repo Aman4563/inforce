@@ -126,6 +126,35 @@ class Paragraph:
         return cls(**{**data, "links": links, "footnotes": footnotes})
 
 
+@dataclass(frozen=True)
+class Chunk:
+    """A retrieval unit: a verbatim slice of a document's text (inforce.index.chunker).
+
+    ``text == doc.text[start:end]`` always; the text is never modified or re-normalised.
+    ``n`` counts from 1 within the document, like paragraph ordinals, and ``chunk_id`` is
+    ``<doc_id>#<n:04d>``. ``para_ids`` are the paragraphs the slice touches, in order.
+    ``tokens`` is the active embedder's token count of ``text`` without special tokens.
+    ``breadcrumb`` is retrieval-only context, never rendered and never part of ``text``.
+    """
+
+    chunk_id: str
+    doc_id: str
+    n: int
+    para_ids: list[str]
+    text: str
+    start: int
+    end: int
+    tokens: int
+    breadcrumb: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Chunk:
+        return cls(**{**data, "para_ids": list(data["para_ids"])})
+
+
 def _iso(d: date | None) -> str | None:
     return d.isoformat() if d is not None else None
 

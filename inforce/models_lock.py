@@ -54,6 +54,26 @@ def sha256_file(p: Path) -> str:
     return h.hexdigest()
 
 
+def read_pinned(
+    role: str, file: str, dest: str | Path = ".models", lock: dict | None = None
+) -> bytes:
+    """The bytes of a pinned file, checked against its sha256 in models.lock.json.
+
+    The hash is taken over the bytes returned, so what the caller loads is what was checked.
+    Raises FileNotFoundError if the file is not fetched, ModelHashError if it differs.
+    """
+    lock = lock if lock is not None else load_lock()
+    expected = lock[role]["files"][file]
+    p = path(role, file, dest=dest, lock=lock)
+    if not p.exists():
+        raise FileNotFoundError(f"{p} not found: run `uv run inforce models fetch`")
+    data = p.read_bytes()
+    sha = hashlib.sha256(data).hexdigest()
+    if sha != expected:
+        raise ModelHashError(f"{p}: sha256 {sha} != pinned {expected}")
+    return data
+
+
 def download(url: str, target: Path, expected_sha: str | None = None, opener=None) -> str:
     """Download url to target atomically and return its sha256.
 
