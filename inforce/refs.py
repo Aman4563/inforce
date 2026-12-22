@@ -14,11 +14,24 @@ from __future__ import annotations
 import re
 
 RBI_REF = re.compile(r"(?<![\w/])RBI/(?:[A-Z]+/)?\d{4}-\d{2,4}/\d+(?!\d)")
-# The end of a department ref: "/<file code>/<year>", with the stray spaces RBI sometimes
-# leaves around a slash ("No.11 /04.09.001", "S725/ 04.09.001").
+# The end of a department ref: "/<file code>/<year>", with the stray spaces and dots RBI
+# sometimes leaves around a slash ("No.11 /04.09.001", "S725/ 04.09.001", "BC.4./21.06"),
+# and a file code's letter suffix ("03.05.28(B)", "03.05.28-A").
 _DEPT_TAIL = re.compile(
-    r"\s?/\s?\d{2}[.-]\d{2}[.-]\d{2,3}(?:[.-]\d{2,3})?\s?/\s?(?:19|20)\d{2}-\d{2,4}(?![\d])"
+    r"\.?\s?/\s?\d{2}[.-]\d{2}[.-]\d{2,3}(?:[.-]\d{2,3})?(?:\([A-Z]\)|-[A-Z])?"
+    r"\s?/\s?(?:19|20)\d{2}-\d{2,4}(?![\d])"
 )
+# "No." before a department code ("Notification No.DOR.MRG.77/...") is not part of the ref.
+_LEADING_NO = re.compile(r"[Nn][Oo]\.(?=[A-Za-z])")
+# "No." opening the serial ("DBOD No.BP.BC.19", "CC No.340"): a space may join the code
+# before it, and a ref that would start here has lost its code.
+_SERIAL_NO = re.compile(r"[Nn][Oo][.:]")
+_BARE_SERIAL = re.compile(r"[Nn][Oo][.:]?\s?\d")
+
+
+def _code(token: str) -> bool:
+    """An upper-case department code token: "DBOD", "CC", "DNBS(PD)CC", "(PCB)CIR"."""
+    return any(ch.isalpha() for ch in token) and not any(ch.islower() for ch in token)
 # Characters of one token of a department ref's prefix ("DoR(NBFC)", "No:9", "(PD-MGC)C").
 _TOKEN = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789()-:&")
 _SEPARATORS = "./"
@@ -63,8 +76,10 @@ def _prefix_start(text: str, end: int) -> int | None:
 
     Tokens join across "." and "/". A space joins only inside a ref: after a dot whose
     token is itself chained (``FIDD.CO. Plan``, ``REC. 69``), after a word that follows a
-    separator (``UBD.BPD.DIR No.3``), or around a parenthesised token
-    (``DNBR (PD) CC``). Prose before a ref ("vide circular ", "27. ") never joins.
+    separator (``UBD.BPD.DIR No.3``), around a parenthesised token (``DNBR (PD) CC``,
+    ``DOR (NBFC).CC``), or between an upper-case code and the "No." of its serial
+    (``DBOD No.BP``). Prose before a ref ("vide circular ", "27. ", "Master Direction/")
+    never joins. None if the ref would start at a bare "No.<serial>".
     """
     start = _token_start(text, end)
     if start == end:
@@ -72,14 +87,30 @@ def _prefix_start(text: str, end: int) -> int | None:
     while start > 0:
         c = text[start - 1]
         if c in _SEPARATORS:
-            t = _token_start(text, start - 1)
-            if t == start - 1:
+            k = start - 1
+            if k > 0 and text[k - 1] in _SEPARATORS:
+                k -= 1  # a stray dot before a slash ("PPG./SEC")
+            t = _token_start(text, k)
+            if t == k:
                 break
+            if c == "/" and not _chained(text, t) and not _code(text[t:k]):
+                break  # a word joined by a slash: "Master Direction/DBR.FSD..."
             start = t
             continue
         if c != " " or start < 2:
             break
         before = text[start - 2]
+        if _SERIAL_NO.match(text, start):
+            k = start - 2 if before == "." else start - 1  # "CC No." or "CC. No."
+            t = _token_start(text, k)
+            if t < k and _code(text[t:k]):
+                start = t
+                continue
+        if text[start] == "(" and _closed(text, start) and before in _TOKEN:
+            t = _token_start(text, start - 1)
+            if text[t].isalpha():
+                start = t  # the word before "(NBFC)" in "DOR (NBFC).CC"
+                continue
         if before == ".":
             t = _token_start(text, start - 2)
             if t < start - 2 and _chained(text, t):
@@ -99,7 +130,21 @@ def _prefix_start(text: str, end: int) -> int | None:
                 start = _token_start(text, t - 1)  # the word before "(PD)"
             continue
         break
+    while text[start] == "(" and not _closed(text, start):
+        start += 1  # an opening bracket around the ref: "(DOR.FIN.REC.No.258/...)"
+    if _LEADING_NO.match(text, start):
+        start += 3
+    if _BARE_SERIAL.match(text, start):
+        return None  # the code before "No.17" was not found: never return a ref cut short
     return start
+
+
+def _closed(text: str, start: int) -> bool:
+    """True if the token starting at ``start`` with "(" closes its bracket."""
+    end = start
+    while end < len(text) and text[end] in _TOKEN:
+        end += 1
+    return ")" in text[start:end]
 
 
 def find_ref_spans(text: str) -> list[tuple[int, int, str]]:

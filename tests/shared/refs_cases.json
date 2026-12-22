@@ -1,5 +1,5 @@
 {
-  "description": "Shared contract for RBI reference numbers: inforce/refs.py and any later port must pass every case. canonical_ref: remove all whitespace, upper-case, strip trailing dots; in a department ref (anything not starting with RBI/) turn '-' into '.' in the file code, the segment just before the year (in the usual three-segment ref this is the segment between the first and second '/'); shorten a year 'YYYY-YYYY' to 'YYYY-YY'. find_refs: every RBI ref (RBI/[DEPT/]YYYY-YY/N) and department ref (prefix.serial/file.code/YYYY-YY) in the text, verbatim as written (inner spaces kept), in order of appearance. Department-ref strings are real refs from RBI pages and listings.",
+  "description": "Shared contract for RBI reference numbers: inforce/refs.py and any later port must pass every case. canonical_ref: remove all whitespace, upper-case, strip trailing dots; in a department ref (anything not starting with RBI/) turn '-' into '.' in the file code, the segment just before the year (in the usual three-segment ref this is the segment between the first and second '/'); shorten a year 'YYYY-YYYY' to 'YYYY-YY'. find_refs: every RBI ref (RBI/[DEPT/]YYYY-YY/N) and department ref (prefix.serial/file.code/YYYY-YY) in the text, verbatim as written (inner spaces kept), in order of appearance. A leading 'No.' is not part of a ref, and a space joins an upper-case code to the 'No.' that opens its serial ('DBOD No.BP.BC.19'). A ref that would start at a bare 'No.<serial>' or at a word joined by '/' ('Master Direction/') is cut back or dropped, never returned short. Refs without a four-digit year (pre-2000 shapes such as 'DBOD.No.BP.BC.30/21.04.048/97') are out of scope. Department-ref strings are real refs from RBI pages and listings.",
   "canonical": [
     {"input": "DOR.STR.REC.258/21-04-177/2026-27", "canonical": "DOR.STR.REC.258/21.04.177/2026-27"},
     {"input": "DOR.STR.REC.258/21.04.177/2026-27", "canonical": "DOR.STR.REC.258/21.04.177/2026-27"},
@@ -51,6 +51,22 @@
     {"text": "circulars DBOD.No.Dir.BC.16/13.03.00/2007-08 and DBOD.No.Dir.BC.10/13.03.00/2003-04 are withdrawn", "refs": ["DBOD.No.Dir.BC.16/13.03.00/2007-08", "DBOD.No.Dir.BC.10/13.03.00/2003-04"]},
     {"text": "see RBI/2026-27/306.", "refs": ["RBI/2026-27/306"]},
     {"text": "A.P. (DIR Series) Circular No. 31", "refs": []},
-    {"text": "the ratio is 12/03.10.124/2017-18 here", "refs": []}
+    {"text": "the ratio is 12/03.10.124/2017-18 here", "refs": []},
+    {"text": "DOR (NBFC).CC.PD.No.109/22.10.106/2019-20", "refs": ["DOR (NBFC).CC.PD.No.109/22.10.106/2019-20"]},
+    {"text": "vide circular DNBS (PD)CC.No.334/03.02.001/2013-14 dated", "refs": ["DNBS (PD)CC.No.334/03.02.001/2013-14"]},
+    {"text": "DBR.No.BP.BC.4./21.06.001/2015-16", "refs": ["DBR.No.BP.BC.4./21.06.001/2015-16"]},
+    {"text": "DoS.CO.PPG./SEC.03/11.01.005/2020-21", "refs": ["DoS.CO.PPG./SEC.03/11.01.005/2020-21"]},
+    {"text": "RPCD.CO.RRB.No.21/03.05.28(B)/2012-13", "refs": ["RPCD.CO.RRB.No.21/03.05.28(B)/2012-13"]},
+    {"text": "RPCD.CO.RRB.BC No.29/03.05.28-A/2006-07", "refs": ["RPCD.CO.RRB.BC No.29/03.05.28-A/2006-07"]},
+    {"text": "Notification No.DOR.MRG.77/00-00-007/2022-23", "refs": ["DOR.MRG.77/00-00-007/2022-23"]},
+    {"text": "the Directions (DOR.FIN.REC.No.258/03.10.119/2025-26) apply", "refs": ["DOR.FIN.REC.No.258/03.10.119/2025-26"]},
+    {"text": "DBOD.No.BP.BC.30/21.04.048/97", "refs": []},
+    {"text": "DNBS(PD)CC No.340/03.10.042/2013-14", "refs": ["DNBS(PD)CC No.340/03.10.042/2013-14"]},
+    {"text": "vide DBOD No.BP.BC.19/21.04.141/2011-12 dated", "refs": ["DBOD No.BP.BC.19/21.04.141/2011-12"]},
+    {"text": "DNBS (PD) CC No.348/03.02.001/2013-14", "refs": ["DNBS (PD) CC No.348/03.02.001/2013-14"]},
+    {"text": "DNBS (PD) CC. No.108/03.02.21/2007-08", "refs": ["DNBS (PD) CC. No.108/03.02.21/2007-08"]},
+    {"text": "Circular No.DOR.STR.REC.1/21.06.201/2026-27", "refs": ["DOR.STR.REC.1/21.06.201/2026-27"]},
+    {"text": "Master Direction/DBR.FSD.No.101/24.01.041/2015-16", "refs": ["DBR.FSD.No.101/24.01.041/2015-16"]},
+    {"text": "UBD BPD.AD Cir No.17/13.01.000/2008-09", "refs": []}
   ]
 }

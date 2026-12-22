@@ -12,7 +12,8 @@ document, an existing stub or one of its aliases, or a new stub:
 - a linked page with no ref becomes a ``link`` stub, titled from the link text.
 
 The first stub made for an id wins; a later list row with the same id is merged into it
-(counted in ``merged_rows``), keeping the first title and the earliest date.
+(counted in ``merged_rows``), keeping the first title and the earliest date. The merged
+row's own ref, if it is spelled differently, becomes an alias ``rbi:ref:<canonical>``.
 """
 
 from __future__ import annotations
@@ -40,15 +41,16 @@ def row_node_id(row: ListingRow) -> str:
     return wd_stub_id(row.source, row.date, row.title)
 
 
+def ref_keys(line: str) -> list[str]:
+    """Canonical refs in a ref line, read through ``find_refs`` (a line may carry words, as
+    md12799's "Master Directions FIDD.CO.PSD..." or a list's "Notification No.DOR..."),
+    so they match refs found in body text; a line with no recognisable ref counts whole."""
+    return [canonical_ref(r) for r in (find_refs(line) or [line])]
+
+
 def doc_ref_keys(doc: Doc) -> list[str]:
-    """Canonical refs of a held document, read through ``find_refs`` line by line (a ref
-    line may carry words, as md12799's "Master Directions FIDD.CO.PSD..."); a line with no
-    recognisable ref counts whole."""
-    keys: list[str] = []
-    for line in doc.refs:
-        found = find_refs(line) or [line]
-        keys.extend(canonical_ref(r) for r in found)
-    return keys
+    """Canonical refs of a held document, line by line."""
+    return [key for line in doc.refs for key in ref_keys(line)]
 
 
 class Nodes:
@@ -82,7 +84,8 @@ class Nodes:
     def _add(self, stub: Stub) -> None:
         self.stubs[stub.doc_id] = stub
         if stub.ref:
-            self.by_ref.setdefault(canonical_ref(stub.ref), stub.doc_id)
+            for key in ref_keys(stub.ref):
+                self.by_ref.setdefault(key, stub.doc_id)
         for a in stub.aliases:
             self.alias.setdefault(a, stub.doc_id)
 
@@ -92,8 +95,18 @@ class Nodes:
         old = self.stubs.get(nid)
         if old is not None:
             self.merged_rows += 1
-            if old.date is None or row.date < old.date:
-                self.stubs[nid] = dataclasses.replace(old, date=row.date)
+            day = row.date if old.date is None or row.date < old.date else old.date
+            aliases = list(old.aliases)
+            own = set(ref_keys(old.ref)) if old.ref else set()
+            for key in ref_keys(row.ref) if row.ref else []:
+                # another spelling of the same page ("DoR(NBFC).PD.003/..." and
+                # "DNBR.PD.003/..."): a body ref in it must reach this node, not a new one
+                if key not in own and self.by_ref.setdefault(key, nid) == nid:
+                    alias = f"rbi:ref:{key}"
+                    if alias not in aliases:
+                        aliases.append(alias)
+                        self.alias.setdefault(alias, nid)
+            self.stubs[nid] = dataclasses.replace(old, date=day, aliases=aliases)
             return nid
         self._add(
             Stub(

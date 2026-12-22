@@ -178,6 +178,10 @@ _PARA_CLAUSE = re.compile(
 )
 # Active forms only: in "X, since superseded by Y" the name after the verb is the newer
 # document, and reading it as "this document supersedes Y" would reverse the edge.
+# An amendment's own clause, "(2) Para 27 shall be substituted ...": never quoted text.
+_CLAUSE_START = re.compile(
+    r"\(\w{1,4}\)\s+para(?:graph)?\s+\d{1,3}[A-Z]?\b[^\"]*?\bshall\s+be\b", re.IGNORECASE
+)
 _SUPERSEDE = re.compile(
     r"\b(?:(?:shall|hereby|will|do|does)\s+)?supersedes?\b(?!\s+by\b)", re.IGNORECASE
 )
@@ -267,12 +271,19 @@ class _DocPass:
         parent = doc.parent_ids[0]
         clauses = 0
         in_quote = False
+        opened: Paragraph | None = None
         for p in doc.paragraphs:
             for ln in p.links:
                 if ln.target in doc.parent_ids:
                     parent = ln.target
             text = p.text.strip()
-            if in_quote or text.startswith('"'):
+            if in_quote and _CLAUSE_START.match(text):
+                # a clause of this document inside "quoted" text: a closing quote was lost
+                self.unresolved("amends_quote", opened or p, (opened or p).text)
+                in_quote = False
+            elif in_quote or text.startswith('"'):
+                if not in_quote:
+                    opened = p
                 in_quote = not (text.endswith('"') and (in_quote or len(text) > 1))
                 continue  # replacement text being quoted, not a clause of this document
             for m in _PARA_CLAUSE.finditer(p.text):
@@ -294,6 +305,9 @@ class _DocPass:
                     self.unresolved("amends", p, quote)
                     continue
                 self.edge("AMENDS", doc.doc_id, dst, quote, "amends_para", _effective(doc))
+        if in_quote and opened is not None:
+            # the quoted text never closed, so every clause after it was skipped
+            self.unresolved("amends_quote", opened, opened.text)
         if clauses:
             return
         for parent in doc.parent_ids:

@@ -86,6 +86,38 @@ def test_amends_unresolved_paragraph_is_reported():
     assert any(u["kind"] == "amends" and "Para 26" in u["text"] for u in result.unresolved)
 
 
+def _unclose(doc, ending):
+    """``doc`` with the closing quote of the paragraph ending in ``ending`` lost."""
+    paras = [
+        dataclasses.replace(p, text=p.text[:-1]) if p.text.endswith(ending) else p
+        for p in doc.paragraphs
+    ]
+    return dataclasses.replace(doc, paragraphs=paras)
+
+
+def test_amends_unclosed_quote_is_reported():
+    # Replacement text is skipped from its opening quote to its closing one. If a closing
+    # quote is lost, the next clause would be skipped silently: a clause-shaped paragraph
+    # ("(2) Para 27 shall be ...") ends the quote, and the lost quote is reported.
+    n13755, md = parse("n13755"), parse("md12951")
+    whole = by(build("md12951", "n13755", lists=False)[1], type="AMENDS")
+    result = extract(Snapshot(docs=[_unclose(n13755, 'investor."'), md]), [])
+    assert sorted(e.dst for e in result.edges if e.type == "AMENDS") == sorted(
+        e.dst for e in whole
+    )
+    (u,) = [u for u in result.unresolved if u["kind"] == "amends_quote"]
+    assert u["para_id"] == n13755.paragraphs[8].para_id  # where the quote opened
+    assert u["text"].startswith('"26. The issuance')
+
+
+def test_amends_quote_open_at_the_end_is_reported():
+    n13755 = parse("n13755")
+    result = extract(Snapshot(docs=[_unclose(n13755, 'above."'), parse("md12951")]), [])
+    (u,) = [u for u in result.unresolved if u["kind"] == "amends_quote"]
+    assert u["para_id"] == n13755.paragraphs[14].para_id
+    assert u["text"].startswith('"27A.')
+
+
 # ------------------------------------------------------------------ SUPERSEDES
 
 
@@ -288,6 +320,34 @@ def test_colliding_rows_share_one_stub():
     lst2 = dataclasses.replace(lst, rows=twice, row_titles=["A", "B"])
     result2 = extract(Snapshot(docs=[parse("n13170")], lists=[lst2]), twice)
     assert len(result2.edges) == 1 and result2.duplicate_edges == 1
+
+
+def test_merged_row_keeps_its_ref():
+    # The live list names rbi:md:10564 under "DoR(NBFC).PD.003/..." and "DNBR.PD.003/...":
+    # a document citing the second spelling must reach the same page stub, not a new node.
+    def row(day, ref):
+        return ListingRow(
+            source="wd_dor", page_kind="md", page_id=999002, ref=ref, title="A Direction",
+            date=day, department="Department of Regulation",
+        )
+
+    rows = [row(date(2025, 5, 5), "DoR(NBFC).PD.003/03.10.119/2016-17"),
+            row(date(2019, 11, 22), "DNBR.PD.003/03.10.119/2016-17")]
+    lst = ListSnapshot(
+        list_id="rbi:list:wd_dor", heading=DOR, rows=rows, row_titles=[r.title for r in rows],
+        fetched_on=LISTED_ON, first_seen=LISTED_ON,
+    )
+    doc, extra = _with_paragraph(
+        parse("md12951"), "This replaces circular DNBR.PD.003/03.10.119/2016-17 in full."
+    )
+    snap = Snapshot(docs=[doc], lists=[lst])
+    edges = extract_explicit(snap, rows)
+    (s,) = [x for x in snap.stubs if x.source == "wd_dor"]
+    assert s.ref == "DoR(NBFC).PD.003/03.10.119/2016-17"
+    assert s.aliases == ["rbi:ref:DNBR.PD.003/03.10.119/2016-17"]
+    (ref_edge,) = by(edges, type="REFERS_TO", src=extra.para_id)
+    assert ref_edge.dst == "rbi:md:999002" and ref_edge.verified
+    assert not [x for x in snap.stubs if x.source == "ref"]
 
 
 def test_rows_must_match_their_list():
