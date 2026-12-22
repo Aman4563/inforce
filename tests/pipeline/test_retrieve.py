@@ -315,6 +315,34 @@ def test_a_paragraph_amended_in_part_stays_and_says_so():
     assert part.edge_id in [a.edge_id for a in hit.attached if a.kind == "amended_by"]
 
 
+def test_an_amendment_withdrawn_before_its_date_ends_no_paragraph():
+    gone = constructed_edge("WITHDRAWN_BY", "rbi:nt:13170", "rbi:nt:13755", date(2027, 2, 1))
+    res = ask(HAIRCUT, LATER, g=with_edges(DELETED, REPLACED, gone))
+    hit = next(h for h in res.in_force if h.chunk_id == WHOLE)
+    assert (hit.status.status, hit.paragraphs) == ("in_force", [])
+
+
+def test_a_paragraph_whose_amendment_was_withdrawn_later_is_unclear():
+    gone = constructed_edge("WITHDRAWN_BY", "rbi:nt:13170", "rbi:nt:13755", date(2027, 9, 1))
+    g = with_edges(DELETED, REPLACED, gone)
+
+    def whole(on: date):
+        res = ask(HAIRCUT, on, g=g)
+        assert WHOLE not in res.ranked
+        return next(h for h in res.superseded if h.chunk_id == WHOLE)
+
+    assert whole(date(2027, 8, 31)).status.status == "superseded"
+    hit = whole(date(2027, 9, 1))
+    assert (hit.status.status, hit.status.since) == ("unknown", None)
+    assert "withdrawn or replaced from 2027-09-01" in hit.status.notes[-1]
+    assert {p.status for p in hit.paragraphs} == {"unknown"}
+    # a part changed: the passage stays, and says it is not clear
+    part = clause("(4) Paragraph 48(2) shall be inserted as below:", "rbi:md:12938/0019")
+    res = ask(HAIRCUT, date(2027, 9, 1), g=with_edges(part, gone))
+    hit = next(h for h in res.in_force if h.chunk_id == WHOLE)
+    assert [(p.status, p.change) for p in hit.paragraphs] == [("unknown", "amended")]
+
+
 def test_a_pinned_document_shows_a_passage_that_is_in_force():
     text = f"RBI/DOR/2025-26/366 {HAIRCUT}"
     assert ask(text, DAY_BEFORE, g=with_edges(DELETED, REPLACED)).ranked[0] == WHOLE

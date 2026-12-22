@@ -61,7 +61,7 @@ late-interaction or fused score. So scores compare only within one of these grou
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -150,7 +150,8 @@ class ParagraphStatus:
     Until that date the change is only to come, and ``status`` is the document's. From then on
     a paragraph ``replaced`` or ``deleted`` has a status of its own and no longer holds. One
     ``amended`` keeps the document's: a part of it has changed, or the amendment does not say
-    clearly that all of it has. ``para_id`` is then the numbered paragraph, which may begin in
+    clearly that all of it has. If ``by`` was itself withdrawn later, either is ``unknown`` from
+    then on. ``para_id`` is then the numbered paragraph, which may begin in
     the passage before."""
 
     para_id: str
@@ -279,6 +280,9 @@ class _Search:
         """True if the paragraph no longer holds on the date asked about."""
         return c.effect != "amended" and c.effective <= self.q.as_of
 
+    def unclear(self, c: ParagraphChange) -> bool:
+        return c.by_ended is not None and max(c.by_ended, c.effective) <= self.q.as_of
+
     def _all_gone(self, at: int) -> bool:
         ended = {c.para_id for c in self.changes[at] if self.ends(c)}
         held = set(self.idx.chunks[at].para_ids)
@@ -292,11 +296,18 @@ class _Search:
         return self._status[doc_id]
 
     def paragraph_status(self, para_id: str) -> StatusResult:
-        """The paragraph's own status if it no longer holds, else its document's."""
-        for c in self.graph.paragraph_changes.get(para_id, ()):
-            if self.ends(c):
-                return self.status(c.named)
-        return self.status(self.graph.doc_of(para_id))
+        """The paragraph's own status if it no longer holds, else its document's. Unknown if the
+        amendment that ended it has itself ended since: nothing says that the rule came back."""
+        of_doc = self.status(self.graph.doc_of(para_id))
+        ended = [c for c in self.graph.paragraph_changes.get(para_id, ()) if self.ends(c)]
+        if not ended:
+            return of_doc
+        own = self.status(ended[0].named)
+        if of_doc.status != "in_force" or not all(self.unclear(c) for c in ended):
+            return own
+        note = (f"the amendment that ended it was withdrawn or replaced from "
+                f"{ended[-1].by_ended.isoformat()}; what applies since is not known")
+        return replace(own, status="unknown", since=None, notes=[*own.notes, note])
 
     def passage_status(self, doc_id: str, at: int | None) -> StatusResult:
         if at in self.gone:
@@ -445,9 +456,11 @@ class _Search:
         out: dict[tuple[str, str], ParagraphStatus] = {}
         for c in self.changes.get(at, ()):
             para_id = c.named if c.effect == "amended" else c.para_id
+            status = self.paragraph_status(para_id).status
+            if c.effect == "amended" and status == "in_force" and self.unclear(c):
+                status = "unknown"
             out.setdefault((para_id, c.edge_id), ParagraphStatus(
-                para_id, self.paragraph_status(para_id).status, c.effect, c.by, c.effective,
-                c.edge_id))
+                para_id, status, c.effect, c.by, c.effective, c.edge_id))
         return list(out.values())
 
 
