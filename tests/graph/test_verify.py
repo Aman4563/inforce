@@ -1,3 +1,6 @@
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13755&Mode=0
+
 from __future__ import annotations
 
 import dataclasses

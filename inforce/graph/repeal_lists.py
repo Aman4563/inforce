@@ -37,6 +37,9 @@ never becomes a repeal of the whole document. The rule prefers a report to a wro
 a row that only looks scoped is reported too.
 """
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12896
+
 from __future__ import annotations
 
 import re

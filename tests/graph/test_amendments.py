@@ -1,5 +1,9 @@
 """What an amendment amends, and what checks it: excerpts of RBI's own amendments."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13540&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13672&Mode=0
+
 import dataclasses
 from datetime import date
 

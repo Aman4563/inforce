@@ -1,5 +1,8 @@
 """Late interaction. PyLate is optional and not installed in CI, where the model tests skip."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12951
+
 from __future__ import annotations
 
 import copy

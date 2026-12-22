@@ -31,7 +31,7 @@
   {"note": "superscript digit (footnote marker)", "input": "Farmers¹ (SMFs)", "expected": "Farmers1 (SMFs)"},
   {"note": "roman numeral character", "input": "Chapter Ⅳ", "expected": "Chapter IV"},
   {"note": "precomposed accent kept", "input": "vis-à-vis", "expected": "vis-à-vis"},
-  {"note": "plain ASCII unchanged", "input": "26. The minimum ticket size for issuance of securitisation notes shall be ₹1 crore.", "expected": "26. The minimum ticket size for issuance of securitisation notes shall be ₹1 crore."},
+  {"note": "plain ASCII unchanged", "source": "Source: Reserve Bank of India. Excerpt, text unchanged; not endorsed by RBI. https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12951", "input": "26. The minimum ticket size for issuance of securitisation notes shall be ₹1 crore.", "expected": "26. The minimum ticket size for issuance of securitisation notes shall be ₹1 crore."},
   {"note": "only whitespace", "input": "  \r\n\t", "expected": ""},
   {"note": "empty", "input": "", "expected": ""}
 ]

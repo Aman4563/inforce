@@ -1,5 +1,10 @@
 """Sentences, and the repeal clauses among them: shared by the extractors and the verifier."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12156
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13760
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=10622&Mode=0
+
 from __future__ import annotations
 
 import re

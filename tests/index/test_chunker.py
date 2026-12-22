@@ -5,6 +5,9 @@ models.lock.json). CI fetches the pinned model files before pytest (ci.yml), so 
 against the real file and fail, rather than skip, if it is missing.
 """
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12951
+
 from __future__ import annotations
 
 import dataclasses

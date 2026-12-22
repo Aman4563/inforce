@@ -4,6 +4,26 @@ never silence, and never a live rule shown as gone.
 The clauses in ``clauses(...)`` are constructed. They stand under the real opening of an RBI
 amendment (tests/fixtures/rbi/amendments.json) and are not RBI text."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12949
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12957
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=10286&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=10347&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=1109&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=1173&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13255&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13370&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13379&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13407&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13501&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13539&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13540&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13567&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13672&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=224&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=421&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=8663&Mode=0
+
 import dataclasses
 import time
 from datetime import date

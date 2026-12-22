@@ -23,8 +23,9 @@ from typing import Any
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tests" / "pipeline"))
+sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "tests" / "pipeline")]
 
+from credits import credit
 from pipeline_fixtures import SHARED, SNAPSHOT, constructed_edge, graph, index, snapshot
 
 from inforce import browser_config, models_lock
@@ -53,8 +54,7 @@ DESCRIPTION = (
     "link and highlight exactly, and scores as float32. The models themselves are compared by "
     "cosine and within a tolerance, since processors differ in how they run the quantised files. "
     "A question's 'edges' are added to the snapshot's; they are made up, not RBI's. "
-    "The snapshot's edge from 12957 to 12848 is test data: no person has confirmed it. RBI text: "
-    "Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI."
+    "The snapshot's edge from 12957 to 12848 is test data: no person has confirmed it. 'source' credits RBI's text."
 )
 TOP10_DESCRIPTION = (
     "The keyword top 10 of each question over the breadcrumb text of the small snapshot's "
@@ -216,6 +216,7 @@ def render(record: bool = False) -> dict[Path, bytes]:
     return {
         CASES_PATH: _compact(_dump({
             "description": DESCRIPTION,
+            "source": credit(*sorted(d.doc_id for d in snapshot().docs)),
             "snapshot": str(SNAPSHOT.relative_to(ROOT)),
             "models": {role: {k: lock[role][k] for k in ("repo", "revision", "onnx")}
                        for role in (idx.embedder.role, idx.reranker.role)},

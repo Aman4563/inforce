@@ -1,6 +1,9 @@
 """Repeals that do not settle a circular's status, circulars known only from a citation, and
 one RBI page known by two ids."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12704&Mode=0
+
 from __future__ import annotations
 
 import dataclasses

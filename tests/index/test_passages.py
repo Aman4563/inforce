@@ -1,5 +1,9 @@
 """What is indexed, and the text each index variant holds for it."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12896
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12704&Mode=0
+
 from __future__ import annotations
 
 import dataclasses

@@ -1,6 +1,8 @@
 # RBI test fixtures
 
-Trimmed pages from www.rbi.org.in, reproduced for testing with acknowledgement to the Reserve Bank of India.
+Trimmed pages from www.rbi.org.in, for testing. Source: Reserve Bank of India. Excerpts, text unchanged; not endorsed by RBI. This text is not covered by the MIT licence of the code ([NOTICE](../../../NOTICE)).
+
+Each file starts with a comment that gives this credit and the address of its page; in `amendments.json` each document has it as `source`. The comment is not RBI's. The lists are at `https://www.rbi.org.in/Scripts/BS_ViewMasterDirections.aspx`, `https://www.rbi.org.in/Scripts/Fs_AmendmentDirections.aspx` and `https://www.rbi.org.in/Scripts/NotificationUserWithdrawnCircular.aspx`. `tests/test_credits.py` fails for a file without its credit.
 
 - `challenge.html`: the `<head>` of a bot-challenge response (carries `bobcmn` and `/TSPD/`).
 - `md12943_a.html`, `md12943_b.html`: the same Master Direction page, cut to the top of its main region, from two fetches that differ only in the rotating `f5_cspm` script.
@@ -16,7 +18,7 @@ Golden pages for the page parser. Each keeps the page's main region with whole e
 - `md12951.html` (Securitisation Transactions): the header (refs, date, "Previous Versions", title), the full contents table, Chapter I with section A and paras 1-2, Chapter II with section F and paras 26-27 (the two paragraphs n13755 substitutes), the signature and the one footnote. The page has no other table.
 - `md12957.html` (Credit Facilities): the header, the full contents table, the "Chapter III - Digital Lending" heading with section A, para 6 and 6(1), the Chapter IV heading with para 31 (deleted: `31.<sup>3</sup>[*****]`, whose footnote mark must not read as "31.3"), the Chapter X heading with section A and para 112, the signature and the five footnotes.
 - `md12799.html` (Priority Sector Lending): the cover letter (refs, the date with its three "Updated as on" lines, addressee, title, paras 1-2 with the unspaced `FIDD.CO.Plan.BC.5`, sign-off), the INDEX cut to its header and first three rows, the Directions' title, enacting sentence, CHAPTER - I, PRELIMINARY, para 1 and clauses 1.1-1.2 (with the spaced `FIDD.CO. Plan.BC.5`), and the Appendix "List of Circulars Consolidated" cut to its header and rows 1-10. The footnotes are left out.
-- `n13755.html` (Securitisation amendment, November 23, 2026): the whole notice.
+- `n13755.html` (Securitisation amendment, November 23, 2026): the header (refs, date, title), "Please refer to", paras 3 and 4, and the three clauses with the new text of paras 27 and 27A. Left out: para 2 (the powers used) and the new text of para 26, so that under half of the notice is kept.
 - `n13778.html` (Non-resident Investment in Debt Instruments, December 4, 2026): the header (refs, date, addressee, title), paras 4-5 and the sign-off.
 - `md12938.html` (Standalone Primary Dealers): the header and the full contents table, para 19 with its risk-weight table cut to the header and 13 rows (the items under "(iii) Investments" and "(iv) Current assets" sit under a blank leading cell), para 48 and the "as per the following formula:" paragraph with the formula image that follows it in its own `<div>`, the "Where:" lines, the signature and the three footnotes.
 - `md13590.html` (Fraud Risk Management; not a golden): the header, the Chapter VI and Chapter VIII headings with paras 45 and 57 (the only research-page paragraphs with an e-mail address: the RBI's own, so they are kept), the bare signature and the footnotes.
@@ -24,7 +26,7 @@ Golden pages for the page parser. Each keeps the page's main region with whole e
 
 Graph fixtures, used by the supersession-graph tests. Cut the same way as the goldens: whole elements of the main region, kept text unchanged, the archive year tree removed. None is a golden.
 
-- `n13170.html` (Consolidation of Regulations - Withdrawal of circulars, November 28, 2025): the header (refs, date, title) and paras 1-4. Para 3 is the mass withdrawal ("9445 circulars listed in the Annex ... are withdrawn ... and are hereby repealed.") that every dated withdrawal edge quotes. The sign-off and the signature are left out.
+- `n13170.html` (Consolidation of Regulations - Withdrawal of circulars, November 28, 2025): the header (refs, date, title) and para 3, which is a third of the notice. Para 3 is the mass withdrawal ("9445 circulars listed in the Annex ... are withdrawn ... and are hereby repealed.") that every dated withdrawal edge quotes. The other paragraphs, the sign-off and the signature are left out.
 - `md12965.html` (Registration, Exemptions and Framework for Scale Based Regulation): the header (refs, date, "Previous Versions", title), the "Chapter-VI - Repeal and Other Provisions" and "A. Repeal and saving" headings, and para 69, the repeal clause "relating to Registration, Exemptions and Framework for Scale Based Regulation ... stand repealed", which names no repealed document and links notice 13170 as the circular that communicated it. The contents table, every other paragraph and the footnotes are left out.
 - `md12616.html` (Bharat Bill Payment System, February 29, 2024): the header (refs, date, addressee, salutation, title), the cover letter's paras 1-4 (para 1 cites the circular being replaced; para 4 "shall supersede the regulations cited in para 1", a supersede sentence that names no document), and section 9, "Following guidelines and circulars ... have been superseded by these Directions:", with its table of four circulars. The sign-off, the signature and the rest of the Directions are left out.
 
@@ -45,7 +47,7 @@ Header-layout fixtures, used by the page-parser tests: one page per way a header
 - `n882.html` (Notification 159, October 1, 2002): the date ends the "Notification No. ... dated ..." line. The letterhead, that line and the enacting paragraph.
 - `n2671.html` (Submission of returns by MNBCs): a title and an empty body, as the site serves it. The whole region.
 - `n5084.html` (Miscellaneous Non-Banking Companies, July 1, 2009): the whole document sits in one cell of a two-row table. The cell is cut to its header.
-- `n7.html` (Notification 130, December 18, 1998): no date in the header, only in the title. The whole notification.
+- `n7.html` (Notification 130, December 18, 1998): no date in the header, only in the title. The title, the enacting paragraph and the signature.
 - `n7392.html` (Master Circular on NBFC-MFIs, July 2, 2012): a circular that reproduces the 2011 Directions. The header, and the Directions' "Short title and commencement" heading with its two clauses ("with effect from December 2, 2011").
 
 Bundled-page fixtures, used by the supersession-graph tests: a repeal list that names one notification on a page holding several. Cut the same way.

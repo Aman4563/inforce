@@ -1,5 +1,8 @@
 """From a question to ranked, dated passages, on the small committed snapshot."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12951
+
 from __future__ import annotations
 
 import dataclasses

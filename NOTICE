@@ -1,0 +1,27 @@
+inforce
+Copyright (c) 2026 Aman Yadav
+
+The code and the project's own documentation are under the MIT licence (LICENSE).
+
+TEXT OF THE RESERVE BANK OF INDIA IS NOT COVERED BY THE MIT LICENCE
+
+This repository quotes notifications, Master Directions and lists published by
+the Reserve Bank of India (RBI) on www.rbi.org.in. That text belongs to RBI.
+The MIT licence gives no right to it, and this project claims none. To reuse
+it, follow RBI's own terms; docs/DATA_TERMS.md quotes them.
+
+What is included, and why:
+
+- Short excerpts, because the tests check how the code reads RBI's real
+  wording and page layout. They are cut pages and lists in tests/fixtures/rbi,
+  what the code makes of them in tests/golden, tests/fixtures and tests/shared,
+  and single sentences quoted in the code, the tests and the documents.
+- The excerpts of a page are together under half of its text. What is kept of a
+  sentence or a paragraph is unchanged, except where a file says it is cut.
+- Each file with an excerpt (a dozen of RBI's words in a row, or more) names
+  RBI as the source and gives the address of the page, in the file itself or in
+  the README beside it.
+- The full text of RBI's pages is not included. It is fetched and parsed on
+  the user's own machine and is never committed.
+
+Source: Reserve Bank of India. RBI has not endorsed this project.

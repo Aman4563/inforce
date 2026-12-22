@@ -37,6 +37,9 @@ reason, when
   may not vouch for it. The verifier (inforce.graph.verify) asks for a second sign of its own.
 """
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=224&Mode=0
+
 from __future__ import annotations
 
 import re

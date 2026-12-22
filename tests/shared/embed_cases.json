@@ -1,5 +1,6 @@
 {
-  "description": "Texts and their vectors from the pinned embedder. A 'query' gets the role's query_prefix from models.lock.json before it is embedded; a 'passage' is embedded as it is. Vectors are the [CLS] output, L2-normalised, one text per call. Compare by cosine: processors differ in how they run the quantised file. RBI text: Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI.",
+  "description": "Texts and their vectors from the pinned embedder. A 'query' gets the role's query_prefix from models.lock.json before it is embedded; a 'passage' is embedded as it is. Vectors are the [CLS] output, L2-normalised, one text per call. Compare by cosine: processors differ in how they run the quantised file. 'source' credits RBI's text.",
+  "source": "Source: Reserve Bank of India. Excerpt, text unchanged; not endorsed by RBI. https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12938, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12951, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12957, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13755&Mode=0",
   "model": {
     "role": "embedder_alt",
     "repo": "Snowflake/snowflake-arctic-embed-xs",

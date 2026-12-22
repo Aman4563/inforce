@@ -226,3 +226,5 @@ On the held pages the rule gives 2,136 pairs: 27 clauses and 360 old documents, 
 ## Results
 
 Numbers come after the first reviewed run.
+
+RBI text quoted here: Source: Reserve Bank of India. Excerpts; not endorsed by RBI. `https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12957`, `https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12300&Mode=0`, `https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12848&Mode=0`.

@@ -13,6 +13,10 @@ sentence listed at ``_KINDS``, and ``addressed`` the lines of a letter's head. A
 a limit too ("The deletion of paragraph 160 is for Upper Layer HFCs."), so it is not explained.
 """
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13501&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13542&Mode=0
+
 from __future__ import annotations
 
 import re
