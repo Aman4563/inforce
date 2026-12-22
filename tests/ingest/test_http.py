@@ -292,7 +292,7 @@ def test_blocked_is_an_exception_with_url():
     assert isinstance(err, Exception)
 
 
-# ---- Task 6 carries: pacing across hosts and redirect hops, RSS guard, _is_rss --------
+# ---- pacing across hosts and redirect hops, RSS guard, _is_rss --------
 
 RSS_URL = "https://rbi.org.in/notifications_rss.xml"
 RSS_BODY = b"<?xml version='1.0'?><rss><channel><item><title>T</title></item></channel></rss>"

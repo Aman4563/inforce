@@ -28,7 +28,7 @@ _PAYMENTS_TITLE = re.compile(
 # "Non Banking" without the hyphen does not match.
 LENS_TITLE = re.compile(_NBFC_TITLE.pattern + "|" + _PAYMENTS_TITLE.pattern, re.IGNORECASE)
 
-PINNED = ("rbi:nt:13170",)  # the mass-withdrawal notice that every R10 edge cites
+PINNED = ("rbi:nt:13170",)  # the mass-withdrawal notice
 
 Reason = Literal["md_current", "md_superseded", "amendment", "rss", "repealed_direction", "pinned"]
 

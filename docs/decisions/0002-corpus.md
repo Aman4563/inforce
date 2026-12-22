@@ -84,7 +84,7 @@ Both runs reported `"g2": "H1"`. That value is wrong; see below.
 
 ## Repealed Directions: HTML or stubs
 
-All 169 repealed Directions were served as HTML pages; none became a stub. A page being served does not mean it carries the Direction's text: for 27 of the 169, the page has fewer than 500 words of its own (the smallest has 12). Those pages are mostly a title and a cover note, with the text in a PDF, which is not fetched.
+All 169 repealed Directions were served as HTML pages; none became a stub. A page being served does not mean it carries the Direction's text: for 27 of the 169, the page has fewer than 500 words of its own (the smallest has 12). Each of those 27 pages links a PDF, which is not fetched; how much of the text is only in the PDF was checked for `rbi:nt:12550` alone.
 
 ## Gate G2
 
@@ -95,7 +95,7 @@ All 169 repealed Directions were served as HTML pages; none became a stub. A pag
 | `rbi:nt:12848` (Digital Lending Directions, 2025) | 6,386 | yes |
 | `rbi:nt:12550` (NBFC Scale Based Regulation Directions, 2023) | 280 | no |
 
-The HTML page for `rbi:nt:12550` holds the title, the update dates and the opening paragraph; its chapters are only in the PDF. So what is served is indexed, and `rbi:nt:12550` is treated as a title stub. **For the owner:** answers cannot quote the text of the 2023 Scale Based Regulation Direction from this corpus.
+The HTML page for `rbi:nt:12550` holds the title, the update dates and the opening paragraph; its chapters are only in the PDF. So what is served is to be indexed, and `rbi:nt:12550` is to be treated as a title stub. The indexing step has to apply this: the fetch report still lists the page under `repealed_html`. **For the owner:** answers cannot quote the text of the 2023 Scale Based Regulation Direction from this corpus.
 
 **Why the runs reported H1.** A notification page keeps a year-and-month "Archives" menu inside its main region, and the word count included it. That menu alone is over 500 words, so no page could fail the 500-word test (`rbi:nt:12550` counted 821). The count now leaves the menu out (`main_text` in `inforce/ingest/http.py`). The figures above were recomputed offline with the corrected code from the pages the second run held; no further request was made.
 
