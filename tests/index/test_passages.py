@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import dataclasses
+from datetime import date
 
 import pytest
 from index_fixtures import ROOT, golden, golden_chunks, golden_docs
 
+from inforce.graph.status import Graph
 from inforce.index.chunker import chunk_doc, load_tokenizer
-from inforce.index.passages import TITLE_ONLY, VARIANTS, index_chunks, index_text
+from inforce.index.passages import VARIANTS, index_chunks, index_text, opening_only
 from inforce.models import UnreadDoc
 from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot
 
@@ -46,40 +48,63 @@ def test_index_chunks_are_every_document_in_id_order(tok):
     assert {c.chunk_id for c in chunks} == {c.chunk_id for c in golden_chunks()}
 
 
-def title_only(doc_id: str):
-    """The golden notice cut to its reference, date and title: a page with nothing to quote."""
+TITLE, ENACTING = 2, 4  # paragraphs of the golden notice: its title, and "... hereby issues ..."
+
+
+def cut(*keep: int):
+    """The golden notice with its reference and date, and only the paragraphs in ``keep``."""
     doc = golden("rbi:nt:13755")
-    return dataclasses.replace(doc, doc_id=doc_id, paragraphs=doc.paragraphs[:3])
+    return dataclasses.replace(doc, paragraphs=[doc.paragraphs[i] for i in (0, 1, *keep)])
 
 
-def test_a_title_only_page_is_never_indexed(tok):
-    assert "rbi:nt:12550" in TITLE_ONLY
-    stub = title_only("rbi:nt:12550")
-    assert chunk_doc(stub, tok)  # it would give a chunk
+def with_text(doc, index: int, text: str, kind: str = "text"):
+    paras = list(doc.paragraphs)
+    paras[index] = dataclasses.replace(paras[index], text=text, kind=kind)
+    return dataclasses.replace(doc, paragraphs=paras)
+
+
+def test_a_page_that_only_issues_its_directions_is_never_indexed(tok):
+    page = cut(TITLE, ENACTING)
+    assert page.paragraphs[3].text.endswith("hereby issues the Amendment Directions hereinafter "
+                                            "specified.")
+    assert chunk_doc(page, tok)  # it would give a chunk
+    assert opening_only(page)
     unread = UnreadDoc("rbi:nt:2671", "empty", "A title", "no text")
-    snap = Snapshot(docs=[stub, golden("rbi:md:12951")], unread=[unread])
-    chunks = index_chunks(snap, tok)
-    assert {c.doc_id for c in chunks} == {"rbi:md:12951"}
-    # the rule is the list, not the shape of the page
-    other = Snapshot(docs=[title_only("rbi:nt:1")])
-    assert index_chunks(other, tok)
-    assert index_chunks(other, tok, title_only={"rbi:nt:1": "why"}) == []
+    snap = Snapshot(docs=[page, golden("rbi:md:12951")], unread=[unread])
+    assert {c.doc_id for c in index_chunks(snap, tok)} == {"rbi:md:12951"}
 
 
-def test_a_listed_page_that_gains_its_text_stops_the_build(tok):
-    """The list would otherwise go on hiding a rule that can now be quoted."""
-    full = dataclasses.replace(golden("rbi:nt:13755"), doc_id="rbi:nt:12550")
-    paras = list(full.paragraphs) * 3
-    with pytest.raises(ValueError, match="rbi:nt:12550.*500 words"):
-        index_chunks(Snapshot(docs=[dataclasses.replace(full, paragraphs=paras)]), tok)
+def test_a_starred_note_is_not_a_rule():
+    page = cut(TITLE, ENACTING, 5)
+    assert not opening_only(page)
+    assert opening_only(with_text(page, 4, "* Replaced rather than marked up.", "heading"))
 
 
-def test_local_corpus_leaves_out_the_title_only_pages(tok):
+@pytest.mark.parametrize("extra", range(5, 15))
+def test_one_paragraph_more_is_enough_to_quote(extra):
+    assert not opening_only(cut(TITLE, ENACTING, extra))
+
+
+def test_pages_that_issue_nothing_are_kept():
+    page = cut(TITLE, ENACTING)
+    assert not opening_only(cut(TITLE, 3))  # a letter of one paragraph
+    assert not opening_only(cut(TITLE))
+    assert not opening_only(cut(ENACTING))  # no title to start from
+    text = page.paragraphs[3].text
+    assert not opening_only(with_text(page, 3, text + " No NBFC shall lend."))
+    assert not any(opening_only(d) for d in golden_docs())
+
+
+def test_local_corpus_leaves_out_exactly_two_documents(tok):
     if not (LOCAL / "docs.jsonl").exists():
         pytest.skip("the parsed corpus is not in the repo: `inforce parse` writes it locally")
     snap = read_snapshot(LOCAL)
     held = {d.doc_id for d in snap.docs}
-    assert "rbi:nt:12550" in held
     indexed = {c.doc_id for c in index_chunks(snap, tok)}
-    assert indexed == held - set(TITLE_ONLY)
+    assert held - indexed == {"rbi:nt:12030", "rbi:nt:12550"}
     assert indexed.isdisjoint(u.doc_id for u in snap.unread)
+    # they are still listed with a status, and no edge quotes them
+    graph = Graph(snap)
+    for doc_id in held - indexed:
+        assert graph.status_on(doc_id, date(2026, 12, 22)).status == "withdrawn"
+    assert not [e for e in snap.edges if e.evidence.doc_id in held - indexed]

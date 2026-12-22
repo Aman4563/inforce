@@ -15,6 +15,8 @@ The caps are the recorded ones, and are only reported against, never changed her
   runtime and page JS are taken from the browser spike's record, and its data files are replaced
   by the ones built here.
 
+``left_out`` names the pages with no rule on them (inforce.index.passages.opening_only).
+
 ``snapshot_files`` are the snapshot's own document and graph files, measured as they are stored.
 The bundle's versions of them are not built yet and will be smaller or larger, so they only show
 the order of size. ``breadcrumb_llm`` is measured only if ``llm_context.jsonl`` exists.
@@ -34,7 +36,7 @@ from inforce.index.bm25 import build_bm25, postings_bytes, vocab_bytes
 from inforce.index.chunker import embedder_role, load_tokenizer
 from inforce.index.dense import CACHE_DIR, MAX_TOKENS, Embedder, dense_bytes, quantize_int8
 from inforce.index.llm_context import CONTEXT_FILE, read_contexts
-from inforce.index.passages import Variant, index_chunks, index_text
+from inforce.index.passages import Variant, index_chunks, index_text, opening_only
 from inforce.models import Chunk
 from inforce.stats import _gzip
 from inforce.store import SNAPSHOT_DIR, read_snapshot
@@ -68,7 +70,8 @@ def index_sizes(
 ) -> dict[str, Any]:
     src = Path(snapshot_dir)
     role = embedder_role()
-    chunks = index_chunks(read_snapshot(src), tok or load_tokenizer(role))
+    snap = read_snapshot(src)
+    chunks = index_chunks(snap, tok or load_tokenizer(role))
     embedder = Embedder(role, cache_dir=cache_dir)
     record = json.loads(RECORD_PATH.read_text(encoding="utf-8"))
 
@@ -106,6 +109,8 @@ def index_sizes(
         }
     return {
         "snapshot": str(snapshot_dir),
+        "documents": len({c.doc_id for c in chunks}),
+        "left_out": sorted(d.doc_id for d in snap.docs if opening_only(d)),
         "chunks": len(chunks),
         "embedder": role,
         "model_token_limit": MAX_TOKENS,

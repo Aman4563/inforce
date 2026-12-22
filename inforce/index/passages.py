@@ -1,9 +1,9 @@
 """What the search index holds: which chunks, and which text stands for each.
 
 ``index_chunks`` is the only way chunks get into an index. It chunks every document of a
-snapshot except the title-only pages, which are listed with their status and never quoted. A
-page the parser read no text from is not a document at all (``Snapshot.unread``), so it gives
-no chunk either. ``TITLE_ONLY`` names the pages the parser does read but that hold no rule.
+snapshot except the pages with no rule on them (``opening_only``), which are listed with their
+status and never quoted. A page the parser read no text from is not a document at all
+(``Snapshot.unread``), so it gives no chunk either.
 
 ``index_text`` is the text a variant indexes for a chunk. The breadcrumb and the model-written
 context help retrieval only: neither is ever shown, or becomes part of ``Chunk.text``.
@@ -11,11 +11,12 @@ context help retrieval only: neither is ever shown, or becomes part of ``Chunk.t
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Literal, get_args
 
 from inforce.index.chunker import chunk_doc
-from inforce.models import Chunk
+from inforce.models import Chunk, Doc
 
 if TYPE_CHECKING:
     from tokenizers import Tokenizer
@@ -25,31 +26,34 @@ if TYPE_CHECKING:
 Variant = Literal["text", "breadcrumb", "breadcrumb_llm"]
 VARIANTS: tuple[Variant, ...] = get_args(Variant)
 
-# Each page and why (docs/decisions/0002-corpus.md).
-TITLE_ONLY: Mapping[str, str] = {
-    "rbi:nt:12550": "the page holds the title, dates and opening paragraph; the Direction "
-    "itself is in a PDF we do not hold",
-}
-# A page with this many words carries its Direction's text (gate G2's rule, 0002-corpus.md).
-SERVED_WORDS = 500
+# The paragraph that issues a Direction, whose text is to follow: "... hereby issues ... the
+# Directions hereinafter specified."
+_ENACTING = re.compile(r"\bhereby,? issues?\b.*\bhereinafter specified\.?", re.DOTALL)
 
 
-def index_chunks(
-    snap: Snapshot, tok: Tokenizer, *, title_only: Mapping[str, str] = TITLE_ONLY
-) -> list[Chunk]:
-    """The chunks to index, by document id and then position. Raises ValueError if a page in
-    ``title_only`` now has text of its own, so that a rule is never left out unnoticed."""
-    out: list[Chunk] = []
-    for doc in sorted(snap.docs, key=lambda d: d.doc_id):
-        if doc.doc_id in title_only:
-            if len(doc.text.split()) >= SERVED_WORDS:
-                raise ValueError(
-                    f"{doc.doc_id} is listed as title-only but has at least {SERVED_WORDS} words: "
-                    "take it off TITLE_ONLY"
-                )
-            continue
-        out.extend(chunk_doc(doc, tok))
-    return out
+def opening_only(doc: Doc) -> bool:
+    """True if the page stops where its Direction should start: after the title there is one
+    paragraph, and it issues the Directions "hereinafter specified". Notes that start with "*" do
+    not count. The Direction itself is then in a PDF we do not hold, so nothing here can be
+    quoted as a rule. Any other paragraph, however short the page, makes it quotable."""
+    title = next((i for i, p in enumerate(doc.paragraphs) if p.kind == "heading"), None)
+    if title is None:
+        return False
+    body = [p.text for p in doc.paragraphs[title + 1 :] if not p.text.startswith("*")]
+    if len(body) != 1:
+        return False
+    m = _ENACTING.search(body[0])
+    return m is not None and m.end() == len(body[0])
+
+
+def index_chunks(snap: Snapshot, tok: Tokenizer) -> list[Chunk]:
+    """The chunks to index, by document id and then position."""
+    return [
+        chunk
+        for doc in sorted(snap.docs, key=lambda d: d.doc_id)
+        if not opening_only(doc)
+        for chunk in chunk_doc(doc, tok)
+    ]
 
 
 def index_text(chunk: Chunk, variant: Variant, llm_ctx: Mapping[str, str] | None = None) -> str:

@@ -173,9 +173,9 @@ def test_llm_context_never_in_text(tmp_path, tok):
         assert index_text(c, "breadcrumb_llm", ctx).endswith("\n" + c.text)
 
 
-def test_title_only_pages_are_not_sent(tmp_path, tok):
+def test_pages_with_no_rule_are_not_sent(tmp_path, tok):
     doc = golden("rbi:nt:13755")
-    stub = dataclasses.replace(doc, doc_id="rbi:nt:12550", paragraphs=doc.paragraphs[:3])
+    stub = dataclasses.replace(doc, doc_id="rbi:nt:1", paragraphs=[doc.paragraphs[i] for i in (0, 1, 2, 4)])
     fake = Fake()
     run(tmp_path, tok, fake, docs=[stub, doc])
     assert {blocks(p)[0][0]["doc_id"] for p in fake.prompts} == {"rbi:nt:13755"}

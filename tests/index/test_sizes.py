@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import gzip
 import json
 
@@ -61,6 +62,19 @@ def test_visit_totals_replace_only_the_data_files_of_the_browser_record(sizes):
     for backend in ("webgpu", "wasm"):
         parts = browser_config.download_parts(record, backend, "embedder_alt")
         assert row["visit"][backend] == parts["total"] - parts["data"] + row["index_gzip"]
+
+
+def test_pages_left_out_are_named(tmp_path):
+    doc = golden_docs()[4]
+    assert doc.doc_id == "rbi:nt:13755"
+    paras = [doc.paragraphs[i] for i in (0, 1, 2, 4)]
+    page = dataclasses.replace(doc, doc_id="rbi:nt:1", paragraphs=[
+        dataclasses.replace(p, doc_id="rbi:nt:1", para_id=f"rbi:nt:1/{n:04d}", ordinal=n)
+        for n, p in enumerate(paras, 1)])
+    write_snapshot(Snapshot(docs=[page, doc]), tmp_path)
+    got = index_sizes(tmp_path, tok=load_tokenizer())
+    assert got["left_out"] == ["rbi:nt:1"]
+    assert (got["documents"], got["chunks"]) == (1, 2)
 
 
 def test_chunks_json_holds_the_verbatim_text():
