@@ -54,7 +54,13 @@ amendments of 2025 and 2026 would have warned before their text was in the wordi
 **A line that nobody has explained.** Any other line of the page may limit its clauses ("Clause (1)
 shall take effect on April 1, 2028", "This shall not apply to loans sanctioned before ..."). Such
 lines cannot be listed, so the harmless ones are (`inforce/graph/amend_lines.py`): the short title,
-a plain commencement line, the powers used, the reasons given above the first clause. If a page
+a plain commencement line and the powers used. Above the first clause a page also has the head of a
+letter (its number, date, title, address and greeting) and its reasons. Those may hold a limit too
+("The deletion of paragraph 160 is for Upper Layer HFCs."), so only the kinds of sentence that the
+held pages open with are harmless there: "Please refer to ...", "Certain instructions on ... have
+been issued to ...", "The Reserve Bank had issued ...", "it has been decided to issue instructions
+on ... to all ...", "there is a need to amend ...", and none of them if it also says whom, when or
+what a change is limited to. If a page
 has one line of its own that is neither that nor a clause that is read, none of its deletions and
 replacements is certain: each becomes a change in part, and the document warns too. A line that
 names another Direction, and does not just cite it, is taken to open a list of changes to it.
