@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from selectolax.lexbor import LexborHTMLParser
 
-from inforce.ingest.rbi_pages import has_contact, parse_page, parse_page_full
+from inforce.ingest.rbi_pages import effective_date, has_contact, parse_page, parse_page_full
 from inforce.ingest.scope import MD_URL, NT_URL, PageTarget
 from inforce.textnorm import normalize
 
@@ -133,6 +133,59 @@ def test_cell_with_pipe_raises():
         parse_page(html, TARGETS["md12799"])
 
 
+def test_effective_is_the_first_commencement_clause():
+    # Real sentences from the research pages. The literal "first dated match" rule would
+    # take a sub-provision's date for all three Master Directions.
+    md12945 = [
+        "2. These Directions shall come into force with immediate effect.",
+        (
+            "Note: As regards NFB credit limits, the bank shall be guided by the Reserve Bank "
+            "of India (Non-Banking Financial Companies - Credit Facilities) Directions, 2025, "
+            "as amended from time to time. These Directions shall come into force from April "
+            "1, 2026, or from any earlier date as decided by an NBFC as per its internal "
+            'policy ("effective date").'
+        ),
+    ]
+    md12952 = [
+        (
+            "2. These Directions shall come into effect on the day it is placed on the "
+            "official website of the Reserve Bank of India of India."
+        ),
+        (
+            "Provided that, the Directions under Part B shall come into force from January 1, "
+            "2026, or from any earlier date as decided by a NBFC as per its internal policy "
+            '("effective date").'
+        ),
+    ]
+    md13751 = [
+        (
+            "3. The Directions shall come into effect on the day they are placed on the "
+            "official website of the RBI for Large1 and Medium2 non-bank PSOs. For small "
+            "non-bank PSOs3, the directions shall come into effect from April 01, 2028."
+        )
+    ]
+    n13755 = ["3. The Amendment Directions shall come into effect from April 01, 2027."]
+    assert effective_date(md12945) is None
+    assert effective_date(md12952) is None
+    assert effective_date(md13751) is None
+    assert effective_date(n13755) == date(2027, 4, 1)
+    assert effective_date(["no commencement clause"]) is None
+
+
+def test_table_caption_is_kept():
+    # md12799's appendix table carries no <caption>; give it the heading text as one
+    html = read("md12799").replace(
+        '<tr class="head">    <td width="6%" align="center">Sr. #',
+        '<caption>List of Circulars Consolidated</caption>'
+        '<tr class="head">    <td width="6%" align="center">Sr. #',
+    )
+    doc = parse_page(html, TARGETS["md12799"])
+    texts = [p.text for p in doc.paragraphs]
+    i = texts.index("Sr. # | Circular No. | Date | Subject")
+    assert texts[i - 1] == "List of Circulars Consolidated"
+    assert doc.paragraphs[i - 1].kind == "text"
+
+
 def test_list_markers_are_not_invented():
     doc = parse("n13778")
     items = [p for p in doc.paragraphs if p.text.startswith(("Non-resident Indians", "Individual"))]
@@ -165,12 +218,41 @@ def test_doc_text_and_offsets(name):
 
 @pytest.mark.parametrize("name", NAMES)
 def test_links(name):
-    doc = parse(name)
+    html = read(name)
+    doc = parse_page(html, TARGETS[name])
+    anchors = page_anchors(html)
+    seen = 0
     for p in doc.paragraphs:
         for ln in p.links:
             assert re.fullmatch(r"rbi:(md|nt):\d+", ln.target), ln
             assert p.text[ln.start : ln.end] == ln.text
             assert ln.text == ln.text.strip() and ln.text
+            # independent of the offsets: the page has an anchor to this target with this text
+            assert (ln.target, ln.text) in anchors, ln
+            seen += 1
+    assert seen == sum(1 for t, _ in anchors_in_body(html))  # no md/nt anchor is lost
+
+
+_PAGE_LINK = re.compile(
+    r"(BS_ViewMasDirections|NotificationUser)\.aspx\?id=(\d+)", re.IGNORECASE
+)
+
+
+def anchors_in_body(html: str) -> list[tuple[str, str]]:
+    """(target, normalised anchor text) for each md/nt anchor in the document body, read
+    straight from the DOM. Anchors in dropped paragraphs (none in the goldens) would count."""
+    body = LexborHTMLParser(html).css_first("tr.tablecontent2 > td")
+    out = []
+    for a in body.css("a[href]"):
+        m = _PAGE_LINK.search(a.attributes.get("href") or "")
+        if m:
+            kind = "md" if m.group(1).lower().startswith("bs_") else "nt"
+            out.append((f"rbi:{kind}:{m.group(2)}", normalize(a.text(separator=""))))
+    return out
+
+
+def page_anchors(html: str) -> set[tuple[str, str]]:
+    return set(anchors_in_body(html))
 
 
 def test_link_targets_by_page():

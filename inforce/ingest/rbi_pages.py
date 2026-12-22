@@ -61,9 +61,8 @@ _MDY = rf"(?:{_MONTHS})\.? \d{{1,2}}(?:st|nd|rd|th)?,? \d{{4}}"
 _DMY = rf"\d{{1,2}}(?:st|nd|rd|th)? (?:{_MONTHS})\.?,? \d{{4}}"
 DATE = rf"(?:{_MDY}|{_DMY})"
 _DATE_RE = re.compile(DATE, re.IGNORECASE)
-_EFFECTIVE = re.compile(
-    rf"\bcomes? into (?:force|effect) (?:on|from|with effect from) ({DATE})", re.IGNORECASE
-)
+_COMES_INTO = re.compile(r"\bcomes? into (?:force|effect)\b", re.IGNORECASE)
+_EFFECTIVE_DATE = re.compile(rf" (?:on|from|with effect from) ({DATE})", re.IGNORECASE)
 _UPDATED = re.compile(rf"\(updated as on ({DATE})\)", re.IGNORECASE)
 _UPDATED_ANY = re.compile(r"\s*\(updated as on [^)]*\)", re.IGNORECASE)
 
@@ -143,6 +142,24 @@ def paragraph_number(text: str) -> str | None:
     m = _LETTER.match(text)
     if m:
         return m.group(1)
+    return None
+
+
+def effective_date(texts: list[str]) -> date | None:
+    """The commencement date: the first "come(s) into force/effect" in the document, if a
+    date follows it directly ("on", "from" or "with effect from" <date>); else None.
+
+    Only the first mention counts. A later dated mention is a sub-provision's date, not the
+    document's: a proviso for one Part (md12952, "Part B ... from January 1, 2026"), one
+    audience (md13751, "for small non-bank PSOs ... from April 01, 2028") or another
+    Direction quoted in a note (md12945). Those documents commence "immediately" or "on the
+    day these are placed on the official website", which give no date, so None.
+    """
+    for text in texts:
+        m = _COMES_INTO.search(text)
+        if m:
+            d = _EFFECTIVE_DATE.match(text, m.end())
+            return parse_date(d.group(1)) if d else None
     return None
 
 
@@ -324,6 +341,10 @@ class _Walker:
         self.para(buf, None)
 
     def table(self, table: LexborNode) -> None:
+        for caption in (c for c in table.iter() if c.tag == "caption"):
+            buf = _Buf()
+            _collect(caption, buf, block_breaks=True)
+            self.para(buf, caption)
         rows = _rows(table)
         if not rows:
             return
@@ -493,12 +514,7 @@ def parse_page_full(html: str, target: PageTarget) -> ParseResult:
         else:
             placed.append((b, chapter, section))
 
-    effective = None
-    for b in kept:
-        m = _EFFECTIVE.search(b.text)
-        if m:
-            effective = parse_date(m.group(1))
-            break
+    effective = effective_date([b.text for b in kept])
 
     parent_ids: list[str] = []
     for b in kept:
