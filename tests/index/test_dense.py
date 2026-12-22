@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +14,7 @@ from index_fixtures import golden_chunks
 
 from inforce import models_lock
 from inforce.index.chunker import embedder_role
-from inforce.index.dense import Embedder, dense_bytes, dense_search, quantize_int8
+from inforce.index.dense import Embedder, dense_bytes, dense_search, quantize_int8, read_dense
 
 SHARED = Path(__file__).resolve().parents[1] / "shared"
 ROLE = embedder_role()
@@ -154,7 +156,65 @@ def test_file_layout():
     assert np.array_equal(np.frombuffer(data, "<f4", 3, 20), scales)
 
 
+def test_equal_rows_score_the_same_wherever_they_stand():
+    rng = np.random.default_rng(4563)
+    q = rng.normal(size=384).astype(np.float32)
+    row = rng.integers(-127, 128, 384, dtype=np.int8)
+    for n in (2, 3, 5, 17, 64):
+        hits = dense_search(q, np.tile(row, (n, 1)), np.full(n, 0.002, dtype=np.float32),
+                            k=n)
+        assert [i for i, _ in hits] == list(range(n))
+        assert len({s for _, s in hits}) == 1
+
+
+def test_read_dense():
+    codes = np.array([[1, -2, 3], [4, 5, -6], [7, 8, 9]], dtype=np.int8)
+    scales = np.array([0.5, 0.25, 0.125], dtype=np.float32)
+    data = dense_bytes(codes, scales)
+    got = read_dense(data)
+    assert np.array_equal(got[0], codes)
+    assert np.array_equal(got[1], scales)
+    for bad in (data[:-1], data + b"\0", data[:5], b""):
+        with pytest.raises(ValueError, match="bytes"):
+            read_dense(bad)
+
+
 # ------------------------------------------------------------------ shared cases
+
+
+DENSE = json.loads((SHARED / "dense_cases.json").read_text(encoding="utf-8"))["cases"]
+
+
+@pytest.mark.parametrize("case", DENSE, ids=[c["note"] for c in DENSE])
+def test_shared_dense_cases(case, tmp_path):
+    data = base64.b64decode(case["dense_bin_base64"])
+    query = base64.b64decode(case["query_f32_base64"])
+    want = [(i, s) for i, s in case["hits"]]
+    assert dense_search(np.frombuffer(query, "<f4"), *read_dense(data), k=case["k"]) == want
+    (tmp_path / "dense.bin").write_bytes(data)
+    (tmp_path / "query.f32").write_bytes(query)
+    script = SHARED.parent / "node" / "dense.mjs"
+    p = subprocess.run(["node", str(script), str(tmp_path), str(case["k"])],
+                       capture_output=True, text=True, check=False)
+    assert p.returncode == 0, p.stderr
+    assert [(i, s) for i, s in json.loads(p.stdout)] == want
+
+
+def test_shared_dense_cases_cover_what_can_go_wrong():
+    case = {c["note"]: c for c in DENSE}
+    hits = case["equal rows tie, and the lower index comes first"]["hits"]
+    codes, scales = read_dense(base64.b64decode(
+        case["equal rows tie, and the lower index comes first"]["dense_bin_base64"]))
+    place = {i: n for n, (i, _) in enumerate(hits)}
+    score = dict(hits)
+    twins = [(i, j) for i in range(len(codes)) for j in range(i + 1, len(codes))
+             if np.array_equal(codes[i], codes[j]) and scales[i] == scales[j]]
+    assert len(twins) >= 10
+    for i, j in twins:
+        assert score[i] == score[j]
+        assert place[i] < place[j]
+    # the sum runs from dimension 0 up: in any other order these would not give 0 and 1
+    assert case["the order of the sum decides the result"]["hits"] == [[1, 1.0], [0, 0.0]]
 
 
 def test_embed_cases_current(tmp_path):

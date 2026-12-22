@@ -130,9 +130,20 @@ def quantize_int8(v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def dense_search(
     q: np.ndarray, codes: np.ndarray, scales: np.ndarray, k: int = 50
 ) -> list[tuple[int, float]]:
-    """The best ``k`` passages as ``(index, dot product)`` in float32, ties to the lower index."""
-    s = (codes.astype(np.float32) @ np.asarray(q, dtype=np.float32)) * scales
-    return top_k(s, k)
+    """The best ``k`` passages as ``(index, score)``, ties to the lower index.
+
+        total[i] = ((q[0] * codes[i, 0]) + q[1] * codes[i, 1]) + ... up to dimension d - 1
+        score[i] = f32(total[i] * scale[i])
+
+    in float64, with ``q`` and ``scale`` float32, one dimension after another in that order, and
+    one rounding to float32 at the end. The order is binding: a matrix product adds in an order
+    that depends on the processor and on where the row stands, so equal rows would not tie.
+    """
+    total = np.zeros(len(codes), dtype=np.float64)
+    part = np.empty_like(total)
+    for column, x in zip(codes.T, np.asarray(q, dtype=np.float32).astype(np.float64), strict=True):
+        total += np.multiply(column, x, out=part)
+    return top_k((total * scales.astype(np.float64)).astype(np.float32), k)
 
 
 def dense_bytes(codes: np.ndarray, scales: np.ndarray) -> bytes:
@@ -145,3 +156,15 @@ def dense_bytes(codes: np.ndarray, scales: np.ndarray) -> bytes:
         b"\0" * (-n * dim % 4),
         scales.astype("<f4").tobytes(),
     ))
+
+
+def read_dense(data: bytes) -> tuple[np.ndarray, np.ndarray]:
+    """``(codes, scales)`` from ``dense.bin``. Raises ValueError if its length is not the one its
+    header gives."""
+    n, dim = struct.unpack_from("<II", data) if len(data) >= 8 else (0, 0)
+    pad = -n * dim % 4
+    size = 8 + n * dim + pad + 4 * n
+    if len(data) != size:
+        raise ValueError(f"dense.bin has {len(data)} bytes, not {size}")
+    codes = np.frombuffer(data, np.int8, n * dim, 8).reshape(n, dim)
+    return codes, np.frombuffer(data, "<f4", n, 8 + n * dim + pad).astype(np.float32)
