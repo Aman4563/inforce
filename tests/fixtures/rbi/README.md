@@ -35,3 +35,15 @@ Repeal-list fixtures, used by the supersession-graph tests: Directions whose rep
 - `md12896.html` (Master Direction on Regulation of Payment Aggregator): the header (refs, date, "Previous Versions", addressee, salutation, title), and the "Chapter VI" and "Repeal and Savings" headings, para 19 ("The following circulars are hereby repealed except for an existing PA - CB which had applied ..."), its lettered items a-c, each an A.P. (DIR Series) circular linked to its page, and para 20. Every other chapter, the annexures and the footnotes are left out.
 - `n12620.html` (Amendment to the Credit Card and Debit Card Directions, 2024): the header (refs, date, addressee, title), and the "III. Repeal of circular/paragraph" heading, its sentence ("The following circular/paragraph stands repealed ...") and the whole table after it: two circulars, then "Paragraph 60 and Annex XVII of the Master Direction ... Scale Based Regulation) Directions, 2023", which repeals part of that Direction only.
 - `md13761.html` (Cash Withdrawal Transactions Directions, 2026): the header (refs, date, addressee, title), and the "10. Repeal" heading, its sentence, the table's header row and rows 14 to 16. Row 15's subject is "Para 5 and 6 of Prepaid Payment Instruments ...". The other 14 rows are left out.
+
+Header-layout fixtures, used by the page-parser tests: one page per way a header states its date, and one per way a page cannot be read. Cut the same way: whole elements of the main region, kept text unchanged, the archive year tree removed. None is a golden.
+
+- `md10567.html` (Standalone Primary Dealers, 2016): the date is right-aligned and bold. The header (refs, date with its "Updated as on" lines, title), the enacting paragraph, the full contents table (its first row, "Subject", is a link target with no href) and paragraph 1.
+- `n7203.html` (Rating of Fixed Deposits by Brickwork, May 11, 2012): the ref lines are bold and the date is not. The header (refs, date, addressee, salutation, title) and paragraph 4.
+- `n7205.html` (Infrastructure Finance Companies, May 11, 2012): the date is written "May 11 , 2012". The header only.
+- `n480.html` (Ceiling on rate of interest, October 31, 2001): the date is a line of its own, not right-aligned. The header (ref, date, addressee, salutation, title) and paragraph 2.
+- `n882.html` (Notification 159, October 1, 2002): the date ends the "Notification No. ... dated ..." line. The letterhead, that line and the enacting paragraph.
+- `n2671.html` (Submission of returns by MNBCs): a title and an empty body, as the site serves it. The whole region.
+- `n5084.html` (Miscellaneous Non-Banking Companies, July 1, 2009): the whole document sits in one cell of a two-row table. The cell is cut to its header.
+- `n7.html` (Notification 130, December 18, 1998): no date in the header, only in the title. The whole notification.
+- `n7392.html` (Master Circular on NBFC-MFIs, July 2, 2012): a circular that reproduces the 2011 Directions. The header, and the Directions' "Short title and commencement" heading with its two clauses ("with effect from December 2, 2011").

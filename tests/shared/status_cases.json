@@ -457,6 +457,7 @@
           "doc_id": "rbi:md:12951",
           "first_seen": null,
           "page_id": 12951,
+          "page_state": null,
           "ref": null,
           "source": "link",
           "title": "rbi:md:12951"
@@ -490,6 +491,7 @@
           "doc_id": "rbi:wd:14a91faec472",
           "first_seen": "2026-12-22",
           "page_id": null,
+          "page_state": null,
           "ref": "DOR.STR.REC.272/21.04.177/2025-26",
           "source": "wd_dor",
           "title": "A row naming md12951 by ref"
@@ -557,6 +559,7 @@
           "doc_id": "rbi:wd:d64c30f3831f",
           "first_seen": "2026-12-22",
           "page_id": null,
+          "page_state": null,
           "ref": "A.P. (DIR Series) Circular No. 31",
           "source": "wd_rra",
           "title": "An older circular with the same number"

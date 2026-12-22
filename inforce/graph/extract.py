@@ -700,6 +700,10 @@ def extract(snap, rows: list[ListingRow]) -> Extraction:
         else:
             _withdrawn(lst, srows, ids[source], nodes, out, notice)
 
+    # 4. pages we fetched and could not read
+    for page in snap.unread:
+        nodes.unread(page)
+
     snap.stubs = nodes.stub_list()
     snap.lists = sorted(
         (

@@ -950,6 +950,7 @@
       "doc_id": "rbi:md:10564",
       "first_seen": "2026-12-22",
       "page_id": 10564,
+      "page_state": null,
       "ref": "DoR(NBFC).PD.003/03.10.119/2016-17",
       "source": "wd_dor",
       "title": "Master Direction - Core Investment Companies (Reserve Bank) Directions, 2016 (Updated as on 05-05-2025)"
@@ -962,6 +963,7 @@
       "doc_id": "rbi:md:12765",
       "first_seen": null,
       "page_id": 12765,
+      "page_state": null,
       "ref": null,
       "source": "link",
       "title": "Master Direction - Reserve Bank of India (Non-resident Investment in Debt Instruments) Directions, 2025 dated January 07, 2025"
@@ -974,6 +976,7 @@
       "doc_id": "rbi:nt:11564",
       "first_seen": "2026-12-22",
       "page_id": 11564,
+      "page_state": null,
       "ref": null,
       "source": "wd_rra",
       "title": "Real Time Gross Settlement (RTGS) System – Extension of Timings for Customer Transactions"
@@ -986,6 +989,7 @@
       "doc_id": "rbi:nt:11667",
       "first_seen": "2026-12-22",
       "page_id": 11667,
+      "page_state": null,
       "ref": null,
       "source": "wd_rra",
       "title": "Real Time Gross Settlement (RTGS) System – Increase in operating hours"
@@ -998,6 +1002,7 @@
       "doc_id": "rbi:nt:12030",
       "first_seen": "2026-12-22",
       "page_id": 12030,
+      "page_state": null,
       "ref": "DOR.FIN.HFC.CC.No.120/03.10.136/2020-21",
       "source": "wd_dor",
       "title": "Master Direction - Non-Banking Financial Company - Housing Finance Company (Reserve Bank) Directions, 2021 (Updated as on 05-05-2025)"
@@ -1010,6 +1015,7 @@
       "doc_id": "rbi:nt:12407",
       "first_seen": "2026-12-22",
       "page_id": 12407,
+      "page_state": null,
       "ref": "DoR.AUT.REC.81/24.01.001/2022-23",
       "source": "wd_dor",
       "title": "Eligibility Criteria for offering Internet Banking Facility by Regional Rural Banks, 2022"
@@ -1022,6 +1028,7 @@
       "doc_id": "rbi:nt:12550",
       "first_seen": "2026-12-22",
       "page_id": 12550,
+      "page_state": null,
       "ref": "DoR.FIN.REC.No.45/03.10.119/2023-24",
       "source": "wd_dor",
       "title": "Master Direction - Reserve Bank of India (Non-Banking Financial Company - Scale Based Regulation) Directions, 2023 (Updated as on 05-05-2025)"
@@ -1034,6 +1041,7 @@
       "doc_id": "rbi:nt:12669",
       "first_seen": "2026-12-22",
       "page_id": 12669,
+      "page_state": null,
       "ref": "DoR.FIN.REC.16/26.03.001/2024-25",
       "source": "wd_dor",
       "title": "Master Direction - Reserve Bank of India (Asset Reconstruction Companies) Directions, 2024 (Updated as on 23-04-2025)"
@@ -1046,6 +1054,7 @@
       "doc_id": "rbi:nt:12711",
       "first_seen": "2026-12-22",
       "page_id": 12711,
+      "page_state": null,
       "ref": "DOS.CO.PPG.SEC.No.8/11.01.005/2024-25",
       "source": "wd_dos",
       "title": "Prompt Corrective Action (PCA) Framework for Primary (Urban) Co-operative Banks (UCBs)"
@@ -1058,6 +1067,7 @@
       "doc_id": "rbi:nt:12735",
       "first_seen": "2026-12-22",
       "page_id": 12735,
+      "page_state": null,
       "ref": "DoS.CO.PPG.SEC.10/11.01.005/2024-25",
       "source": "wd_dos",
       "title": "Gold loans - Irregular practices observed in grant of loans against pledge of gold ornaments and jewellery"
@@ -1070,6 +1080,7 @@
       "doc_id": "rbi:nt:12750",
       "first_seen": "2026-12-22",
       "page_id": 12750,
+      "page_state": null,
       "ref": "DoS.CO.PPG.SEC.12/11.01.005/2024-25",
       "source": "wd_dos",
       "title": "Inoperative Accounts / Unclaimed Deposits in banks"
@@ -1082,6 +1093,7 @@
       "doc_id": "rbi:nt:12769",
       "first_seen": "2026-12-22",
       "page_id": 12769,
+      "page_state": null,
       "ref": "DoS.CO.PPG/SEC.13/11.01.005/2024-25",
       "source": "wd_dos",
       "title": "Coverage of customers under the nomination facility"
@@ -1094,6 +1106,7 @@
       "doc_id": "rbi:nt:12835",
       "first_seen": "2026-12-22",
       "page_id": 12835,
+      "page_state": null,
       "ref": "DOR.MCS.REC.17/01.01.003/2025-26",
       "source": "wd_dor",
       "title": "Opening of and Operation in Deposit Accounts of Minors"
@@ -1106,6 +1119,7 @@
       "doc_id": "rbi:nt:12836",
       "first_seen": "2026-12-22",
       "page_id": 12836,
+      "page_state": null,
       "ref": "DOR.LRG.REC.18/03.10.001/2025-26",
       "source": "wd_dor",
       "title": "Basel III Framework on Liquidity Standards - Liquidity Coverage Ratio (LCR) - Review of Haircuts on High Quality Liquid Assets (HQLA) and Review of Composition and Run-off Rates on Certain Categories of Deposits"
@@ -1118,6 +1132,7 @@
       "doc_id": "rbi:nt:12848",
       "first_seen": "2026-12-22",
       "page_id": 12848,
+      "page_state": null,
       "ref": "DOR.STR.REC.19/21.07.001/2025-26",
       "source": "wd_dor",
       "title": "Reserve Bank of India (Digital Lending) Directions, 2025"
@@ -1130,6 +1145,7 @@
       "doc_id": "rbi:nt:13295",
       "first_seen": "2026-12-22",
       "page_id": 13295,
+      "page_state": null,
       "ref": "DOR.CRE.REC.404/21-01-002/2025-26",
       "source": "wd_dor",
       "title": "Reserve Bank of India (Commercial Banks - Prudential Norms on Capital Adequacy) Second Amendment Directions, 2026"
@@ -1142,6 +1158,7 @@
       "doc_id": "rbi:nt:13296",
       "first_seen": "2026-12-22",
       "page_id": 13296,
+      "page_state": null,
       "ref": "DOR.CRE.REC.403/07-03-001/2025-26",
       "source": "wd_dor",
       "title": "Reserve Bank of India (Commercial Banks - Concentration Risk Management) Amendment Directions, 2026"
@@ -1154,6 +1171,7 @@
       "doc_id": "rbi:nt:13297",
       "first_seen": "2026-12-22",
       "page_id": 13297,
+      "page_state": null,
       "ref": "DOR.CRE.REC.402/07-01-001/2025-26",
       "source": "wd_dor",
       "title": "Reserve Bank of India (Commercial Banks – Credit Facilities) Amendment Directions, 2026"
@@ -1166,6 +1184,7 @@
       "doc_id": "rbi:nt:13298",
       "first_seen": "2026-12-22",
       "page_id": 13298,
+      "page_state": null,
       "ref": "DOR.CRE.REC.405/21.04.018/2025-26",
       "source": "wd_dor",
       "title": "Reserve Bank of India (Commercial Banks – Financial Statements: Presentation and Disclosures) – Third Amendment Directions, 2026"
@@ -1178,6 +1197,7 @@
       "doc_id": "rbi:nt:13299",
       "first_seen": "2026-12-22",
       "page_id": 13299,
+      "page_state": null,
       "ref": "DOR.CRE.REC.406/24-01-041/2025-26",
       "source": "wd_dor",
       "title": "Reserve Bank of India (Commercial Banks – Undertaking of Financial Services) – Amendment Directions, 2026"
@@ -1190,6 +1210,7 @@
       "doc_id": "rbi:ref:CO.FIDD.PCD.NO.S725/04.09.001/2022-23",
       "first_seen": null,
       "page_id": null,
+      "page_state": null,
       "ref": "CO.FIDD.PCD.No.S725/ 04.09.001/2022-23",
       "source": "ref",
       "title": "Priority Sector Lending (PSL)-Target for Non-Corporate Farmers FY2022-23"
@@ -1202,6 +1223,7 @@
       "doc_id": "rbi:ref:DOR.CRE.REC.18/07.10.002/2023-24",
       "first_seen": null,
       "page_id": null,
+      "page_state": null,
       "ref": "DOR.CRE.REC.18/07.10.002/2023-24",
       "source": "ref",
       "title": "Priority Sector Lending (PSL) targets/sub-targets and contribution against shortfall in achievement of PSL targets - Primary (Urban) Co-operative Banks (UCBs) - Extension of time"
@@ -1216,6 +1238,7 @@
       "doc_id": "rbi:ref:DOR.CRE.REC.69/07.10.002/2024-25",
       "first_seen": null,
       "page_id": null,
+      "page_state": null,
       "ref": "DOR.CRE.REC. 69/07.10.002/2024-25",
       "source": "ref",
       "title": "Review of Priority Sector Lending (PSL) Target - Urban Co-operative Banks (UCBs)"
@@ -1230,6 +1253,7 @@
       "doc_id": "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21",
       "first_seen": null,
       "page_id": null,
+      "page_state": null,
       "ref": "FIDD.CO.Plan.BC.5/04.09.01/2020-21",
       "source": "ref",
       "title": "Reserve Bank of India (Priority Sector Lending - Targets and Classification) Directions, 2020 (Ref. FIDD.CO.Plan.BC.5/04.09.01/2020-21) dated September 04, 2020"
@@ -1242,6 +1266,7 @@
       "doc_id": "rbi:ref:FIDD.CO.PLAN.BC.NO.15/04.09.01/2021-22",
       "first_seen": null,
       "page_id": null,
+      "page_state": null,
       "ref": "FIDD.CO.Plan.BC.No.15/04.09.01/2021-22",
       "source": "ref",
       "title": "Priority Sector Lending- Banks' lending to NBFCs for on-lending - Extension of facility"
@@ -1254,6 +1279,7 @@
       "doc_id": "rbi:ref:FIDD.CO.PLAN.BC.NO.5/04.09.001/2022-23",
       "first_seen": null,
       "page_id": null,
+      "page_state": null,
       "ref": "FIDD.CO.Plan.BC.No.5/04.09.001/2022-23",
       "source": "ref",
       "title": "Lending by Commercial Banks to NBFCs and Small Finance Banks (SFBs) to NBFC-MFIs, for the purpose of on-lending to priority sectors"
@@ -1268,6 +1294,7 @@
       "doc_id": "rbi:ref:FIDD.CO.PSD.BC.NO.08/04.09.001/2026-27",
       "first_seen": null,
       "page_id": null,
+      "page_state": null,
       "ref": "FIDD.CO.PSD.BC.No.08/04.09.001/2026-27",
       "source": "ref",
       "title": "Reserve Bank of India (Priority Sector Lending) Second Amendment Directions, 2026"
@@ -1282,6 +1309,7 @@
       "doc_id": "rbi:ref:FIDD.CO.PSD.BC.NO.10/04.09.001/2026-27",
       "first_seen": null,
       "page_id": null,
+      "page_state": null,
       "ref": "FIDD.CO.PSD.BC.No.10/04.09.001/2026-27",
       "source": "ref",
       "title": "Reserve Bank of India (Priority Sector Lending) Third Amendment Directions, 2026"
@@ -1296,6 +1324,7 @@
       "doc_id": "rbi:ref:FIDD.CO.PSD.BC.NO.11/04.09.001/2025-26",
       "first_seen": null,
       "page_id": null,
+      "page_state": null,
       "ref": "FIDD.CO.PSD.BC.No.11 /04.09.001/2025-26",
       "source": "ref",
       "title": "Reserve Bank of India (Priority Sector Lending) (Amendment) Directions, 2025"
@@ -1310,6 +1339,7 @@
       "doc_id": "rbi:ref:FIDD.CO.PSD.BC.NO.12/04.09.001/2024-25",
       "first_seen": null,
       "page_id": null,
+      "page_state": null,
       "ref": "FIDD.CO.PSD.BC.No.12/04.09.001/2024-25",
       "source": "ref",
       "title": "Priority Sector Lending Certificates"
@@ -1324,6 +1354,7 @@
       "doc_id": "rbi:ref:FIDD.CO.PSD.BC.NO.7/04.09.01/2024-25",
       "first_seen": null,
       "page_id": null,
+      "page_state": null,
       "ref": "FIDD.CO.PSD.BC.No.7 /04.09.01/2024-25",
       "source": "ref",
       "title": "Priority Sector Lending - Amendments to the Master Directions"
@@ -1336,6 +1367,7 @@
       "doc_id": "rbi:wd:722b709b8c41",
       "first_seen": "2026-12-22",
       "page_id": null,
+      "page_state": null,
       "ref": "DoS.CO.PPG.SEC.1/11.01.005/2026-27",
       "source": "wd_dos",
       "title": "Fair Practices Code for Lenders - Charging of Interest"
@@ -1348,6 +1380,7 @@
       "doc_id": "rbi:wd:8d9493fd7728",
       "first_seen": "2026-12-22",
       "page_id": null,
+      "page_state": null,
       "ref": null,
       "source": "wd_rra",
       "title": "Customer Protection – Limiting Liability of Customers in Unauthorised Electronic Payment Transactions in Prepaid Payment Instruments (PPIs) issued by Authorised Non-banks"
@@ -1360,6 +1393,7 @@
       "doc_id": "rbi:wd:b11806cb3c2c",
       "first_seen": "2026-12-22",
       "page_id": null,
+      "page_state": null,
       "ref": null,
       "source": "wd_rra",
       "title": "Introduction of a new type of semi-closed Prepaid Payment Instrument (PPI) – PPIs upto ₹10,000/- with loading only from bank account"
@@ -1372,6 +1406,7 @@
       "doc_id": "rbi:wd:e1539aee063e",
       "first_seen": "2026-12-22",
       "page_id": null,
+      "page_state": null,
       "ref": null,
       "source": "wd_rra",
       "title": "Amendment to Master Direction on Issuance and Operation of Prepaid Payment Instruments (PPIs)"

@@ -23,6 +23,9 @@ Dropped, counted in ``ParseResult.dropped`` and listed, in page order, in
   The RBI's own ``@rbi.org.in`` addresses are institutional and stay;
 - ``image``: every ``<img>`` in the body, since images carry no text. Each is also marked
   on its paragraph (``Paragraph.images``) unless it sits in a dropped block.
+
+A page with a title and no text, or whose header gives no issue date, raises UnreadPage; the
+date is never taken from a listing or guessed (see ``_header``).
 """
 
 from __future__ import annotations
@@ -39,7 +42,7 @@ from selectolax.lexbor import LexborHTMLParser, LexborNode
 
 from inforce.ingest.rbi_listings import page_ref
 from inforce.ingest.scope import PageTarget, Reason
-from inforce.models import Doc, FootnoteMark, Link, ListedStatus, Paragraph
+from inforce.models import Doc, FootnoteMark, Link, ListedStatus, PageState, Paragraph
 from inforce.textnorm import normalize, normalize_with_map
 
 BLOCK = frozenset(
@@ -65,10 +68,19 @@ _MONTHS = (
     "January|February|March|April|May|June|July|August|September|October|November|December"
     "|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec"
 )
-_MDY = rf"(?:{_MONTHS})\.? \d{{1,2}}(?:st|nd|rd|th)?,? \d{{4}}"
+_MDY = rf"(?:{_MONTHS})\.? \d{{1,2}}(?:st|nd|rd|th)?(?: ?,)? \d{{4}}"
 _DMY = rf"\d{{1,2}}(?:st|nd|rd|th)? (?:{_MONTHS})\.?,? \d{{4}}"
 DATE = rf"(?:{_MDY}|{_DMY})"
 _DATE_RE = re.compile(DATE, re.IGNORECASE)
+# A block that is only a date, and a header line that ends in one: "Notification No. DNBS.
+# 148 / CGM (RS) - 2001 dated June 27, 2001".
+_PLAIN_DATE = re.compile(rf"{DATE}\.?", re.IGNORECASE)
+_DATED_LINE = re.compile(
+    rf"((?:ref\b|notification\b|circular\b).*?),? dated (?:the )?({DATE})\.?", re.IGNORECASE
+)
+_REF_LINE = re.compile(r"\bNos?\b\.?|\d\s*/\s*[\w.]*\d", re.IGNORECASE)
+_LETTERHEAD = re.compile(r"\bCENTRAL OFFICE\b", re.IGNORECASE)
+_HEADER_BLOCKS = 6  # how far down the page a header date is looked for
 _COMES_INTO = re.compile(r"\bcomes? into (?:force|effect)\b", re.IGNORECASE)
 _EFFECTIVE_DATE = re.compile(rf" (?:on|from|with effect from) ({DATE})", re.IGNORECASE)
 _UPDATED = re.compile(rf"\(updated as on ({DATE})\)", re.IGNORECASE)
@@ -143,7 +155,8 @@ def parse_date(text: str) -> date:
     m = _DATE_RE.search(text)
     if m is None:
         raise ValueError(f"no date in {text!r}")
-    raw = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", m.group(0)).replace(",", "").replace(".", "")
+    raw = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", m.group(0)).replace(" ,", ",")
+    raw = raw.replace(",", "").replace(".", "")
     raw = re.sub(r"\bSept\b", "Sep", raw)
     for fmt in ("%B %d %Y", "%b %d %Y", "%d %B %Y", "%d %b %Y"):
         try:
@@ -498,8 +511,9 @@ def _in_page(href: str) -> bool:
 def _is_anchor_index(rows: list[_Block]) -> bool:
     """A contents table with no "Contents" header: most rows link to an anchor on the page,
     and no row links anywhere but an anchor or a PDF (the annexes). Footnote references
-    do not count: a table with footnoted rows is not a contents table."""
-    hrefs = [h.strip() for r in rows for h in r.hrefs]
+    do not count: a table with footnoted rows is not a contents table. Nor does an anchor
+    with no href, which is a target ("<a id="MD">" in md10567's "Subject" row)."""
+    hrefs = [h.strip() for r in rows for h in r.hrefs if h.strip()]
     if not hrefs or any(not (h.startswith("#") or h.lower().endswith(".pdf")) for h in hrefs):
         return False
     anchored = sum(any(_in_page(h) for h in r.hrefs) for r in rows)
@@ -585,15 +599,43 @@ def _title_key(text: str) -> str:
     return text.strip().lower()
 
 
-def _header(kept: list[_Block]) -> tuple[list[str], date]:
-    """refs (the lines above the date) and issued (the right-aligned header date)."""
+class UnreadPage(ValueError):
+    """A document page whose text cannot be used. ``state`` is "empty" (the page has a title
+    and no text) or "unparsed" (it has text, but its header states no issue date)."""
+
+    def __init__(self, state: PageState, title: str, reason: str) -> None:
+        super().__init__(reason)
+        self.state = state
+        self.title = title
+        self.reason = reason
+
+
+def _header(kept: list[_Block], title: str) -> tuple[list[str], date, int]:
+    """refs, issued, and the index of the block that gives the date.
+
+    The date is the first right-aligned paragraph that opens with one, bold or not; refs are
+    the lines above it. A page with no such paragraph (the notifications of 1998 to 2002) is
+    dated by one of its first _HEADER_BLOCKS paragraphs that is only a date, or that is a
+    "Notification No. ... dated <date>" line; refs are then the lines above that carry a
+    number, and that line's own. Nothing else dates a page: not the page title, and not
+    the date a listing gives, which can differ from the page's own."""
     for i, b in enumerate(kept):
-        if b.kind != "para" or b.heading:
+        if b.kind == "para" and b.align == "right" and _DATE_RE.match(b.text):
+            refs = [ln for x in kept[:i] if x.kind == "para" for ln in x.lines]
+            return refs, parse_date(b.text), i
+    for i, b in enumerate(kept[:_HEADER_BLOCKS]):
+        if b.kind != "para":
             continue
-        if b.align == "right" and _DATE_RE.match(b.text):
-            refs = [ln for x in kept[:i] if x.kind == "para" and not x.heading for ln in x.lines]
-            return refs, parse_date(b.text)
-    raise ValueError("no right-aligned issue date in the page header")
+        m = _DATED_LINE.fullmatch(b.text)
+        if m is None and not _PLAIN_DATE.fullmatch(b.text):
+            continue
+        refs = [ln for x in kept[:i] if x.kind == "para" and not _LETTERHEAD.search(x.text)
+                for ln in x.lines if _REF_LINE.search(ln)]
+        return refs + ([m.group(1)] if m else []), parse_date(m.group(2) if m else b.text), i
+    reason = "no issue date in the page header"
+    if kept and kept[0].kind == "row":
+        reason = "the whole page is one table, its header included, so no header can be read"
+    raise UnreadPage("unparsed", title, reason)
 
 
 def parse_page_full(html: str, target: PageTarget) -> ParseResult:
@@ -610,7 +652,9 @@ def parse_page_full(html: str, target: PageTarget) -> ParseResult:
     walker = _Walker()
     walker.walk(root)
     kept, dropped, drops = _drop(walker.blocks)
-    refs, issued = _header(kept)
+    if not kept and not walker.blocks:
+        raise UnreadPage("empty", title, "the page has a title and no text")
+    refs, issued, dated_at = _header(kept, title)
     m = _UPDATED.search(title)
     version_date = parse_date(m.group(1)) if m else issued
 
@@ -620,7 +664,7 @@ def parse_page_full(html: str, target: PageTarget) -> ParseResult:
     absorbed: set[int] = set()
     placed: list[tuple[_Block, str | None, str | None]] = []
     for i, b in enumerate(kept):
-        if b.heading and i not in absorbed:
+        if b.heading and i > dated_at and i not in absorbed:
             t = b.text
             if _CHAPTER.match(t) or _ANNEX.match(t):
                 chapter, section = t, None
@@ -643,6 +687,10 @@ def parse_page_full(html: str, target: PageTarget) -> ParseResult:
             placed.append((b, chapter, section))
 
     effective = effective_date([b.text for b in kept])
+    if effective is not None and effective < issued:
+        # a master circular of 2012 reproduces Directions that "come into force with effect
+        # from December 2, 2011": their commencement, not the circular's
+        effective = None
 
     parent_ids: list[str] = []
     for b in kept:

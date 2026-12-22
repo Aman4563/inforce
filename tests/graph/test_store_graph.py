@@ -24,7 +24,8 @@ def test_graph_files_round_trip_and_parse_leaves_them(tmp_path):
     snap.edges = edges
     write_snapshot(snap, tmp_path)
     store.write_graph(snap, tmp_path)
-    names = {"docs.jsonl", "paragraphs.jsonl", "stubs.jsonl", "lists.jsonl", "edges.jsonl"}
+    names = {"docs.jsonl", "paragraphs.jsonl", "unread.jsonl", "stubs.jsonl", "lists.jsonl",
+             "edges.jsonl"}
     assert set(files(tmp_path)) == names
     before = files(tmp_path)
     keys = {"stubs.jsonl": "doc_id", "lists.jsonl": "list_id", "edges.jsonl": "edge_id"}

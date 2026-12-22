@@ -112,6 +112,8 @@ class ListSnapshot:
 
 
 DocKind = Literal["md", "nt"]
+# Why a page we fetched is not a Doc: it has no text, or no issue date could be read.
+PageState = Literal["empty", "unparsed"]
 ParaKind = Literal["heading", "text", "table_row"]
 ListedStatus = Literal["current", "superseded", "withdrawn"]
 
@@ -271,9 +273,27 @@ class Doc:
         )
 
 
+@dataclass(frozen=True)
+class UnreadDoc:
+    """A page we hold that is not a Doc: ``state`` "empty" (a title and no text) or
+    "unparsed" (text, but no issue date could be read), with the page's title and why."""
+
+    doc_id: str
+    state: PageState
+    title: str
+    reason: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> UnreadDoc:
+        return cls(**data)
+
+
 # ------------------------------------------------------------------ graph
 
-StubSource = Literal["wd_dor", "wd_rra", "wd_dos", "link", "ref"]
+StubSource = Literal["wd_dor", "wd_rra", "wd_dos", "link", "ref", "page"]
 
 
 @dataclass(frozen=True)
@@ -285,7 +305,10 @@ class Stub:
     ``rbi:ref:<canonical_ref>`` for an explicit ref that resolves to nothing held.
 
     - ``source``: the withdrawn list it came from, ``link`` (a page linked from a held
-      document's evidence, or from a listing row, and not held itself) or ``ref``.
+      document's evidence, or from a listing row, and not held itself), ``ref``, or ``page``
+      (a page we fetched and could not read, named by nothing else).
+    - ``page_state``: why a page we fetched is a stub: "empty" or "unparsed" (UnreadDoc).
+      None when we did not fetch it.
     - ``aliases``: other ids that name the same document, such as the page a ref sits in a
       link to: ``rbi:md:11959`` is an alias of the PSL 2020 ref stub, so the 2020
       Directions are one node whether named by ref or by page. Readers of the graph resolve
@@ -307,6 +330,7 @@ class Stub:
     deferred: bool = False
     aliases: list[str] = field(default_factory=list)
     first_seen: date | None = None
+    page_state: PageState | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)

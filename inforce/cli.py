@@ -156,7 +156,9 @@ def parse(
 ) -> None:
     """Parse the held lens pages into the verbatim snapshot (no network).
 
-    Writes only sources with redistribute: true. Exit 1 if a listing is not held, a page
+    Writes only sources with redistribute: true. A page with a title and no text ("empty")
+    or with no issue date to read ("unparsed") is listed with the reason and kept as a graph
+    node, not a document. Exit 1 if a listing is not held, a page
     fails to parse or no lens page is held; exit 2 if the source is not redistributable.
     Nothing is written then.
     """

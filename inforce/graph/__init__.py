@@ -194,7 +194,10 @@ def build_graph(snap, rows: list[ListingRow], previous: list[Edge]) -> BuildResu
             "total": len(snap.stubs),
             "by_source": dict(sorted(Counter(s.source for s in snap.stubs).items())),
             "merged_rows": result.merged_rows,
+            "page_state": dict(sorted(Counter(s.page_state for s in snap.stubs
+                                              if s.page_state).items())),
         },
+        "unread": [u.to_dict() for u in snap.unread],
         "duplicate_edges": result.duplicate_edges,
         "conflicts": result.conflicts,
         "written": False,

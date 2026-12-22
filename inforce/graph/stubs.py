@@ -24,7 +24,7 @@ from collections.abc import Iterable
 from datetime import date
 
 from inforce.ingest.rbi_listings import ListingRow
-from inforce.models import Doc, Stub
+from inforce.models import Doc, Stub, UnreadDoc
 from inforce.refs import canonical_ref, find_refs
 
 
@@ -82,6 +82,24 @@ class Nodes:
         return sorted(self.stubs.values(), key=lambda s: s.doc_id)
 
     # ---- making stubs
+
+    def unread(self, page: UnreadDoc) -> str:
+        """Mark the node of a page we fetched and could not read, with why. It gets a
+        ``page`` stub if nothing else names it; that stub has no date, since the page
+        states none."""
+        nid = self.resolve(page.doc_id)
+        if nid in self.docs:
+            return nid
+        if nid is None:
+            nid = page.doc_id
+            self._add(
+                Stub(
+                    doc_id=nid, source="page", ref=None, title=page.title, date=None,
+                    department=None, page_id=int(nid.rsplit(":", 1)[1]),
+                )
+            )
+        self.stubs[nid] = dataclasses.replace(self.stubs[nid], page_state=page.state)
+        return nid
 
     def _add(self, stub: Stub) -> None:
         self.stubs[stub.doc_id] = stub

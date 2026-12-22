@@ -16,7 +16,7 @@ from inforce.graph import build_graph
 from inforce.graph.clauses import repeal_clauses
 from inforce.graph.edges import edge_id, make_edge
 from inforce.ingest.lock import Lock
-from inforce.models import Edge, Evidence, LockEntry
+from inforce.models import Edge, Evidence, LockEntry, UnreadDoc
 from inforce.store import Snapshot, write_snapshot
 
 LISTINGS = {"rbi:list:wd": "withdrawn.html", "rbi:list:md": "md_list.html"}
@@ -254,3 +254,21 @@ def test_graph_build_needs_a_snapshot(tmp_path):
     result = run(ws)
     assert result.exit_code == 1
     assert "inforce parse" in result.output
+
+
+def test_unread_pages_are_marked_stubs():
+    # one page a withdrawn list also names, and one nothing names
+    lists = fixture_lists()
+    listed = next(r for r in rows_of(lists) if r.source == "wd_dor" and r.page_id)
+    listed_id = f"rbi:{listed.page_kind}:{listed.page_id}"
+    empty = UnreadDoc(listed_id, "empty", listed.title, "the page has a title and no text")
+    alone = UnreadDoc("rbi:nt:7", "unparsed", "Notification No. DNBS. 130/CGM(VSNM)-98",
+                      "no issue date in the page header")
+    snap = Snapshot(docs=[], lists=lists, unread=[empty, alone])
+    result = build_graph(snap, rows_of(lists), previous=[])
+    stubs = {s.doc_id: s for s in snap.stubs}
+    assert (stubs[listed_id].source, stubs[listed_id].page_state) == ("wd_dor", "empty")
+    seven = stubs["rbi:nt:7"]
+    assert (seven.source, seven.page_state, seven.date) == ("page", "unparsed", None)
+    assert result.report["stubs"]["page_state"] == {"empty": 1, "unparsed": 1}
+    assert [u["doc_id"] for u in result.report["unread"]] == [listed_id, "rbi:nt:7"]

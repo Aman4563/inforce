@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -48,7 +49,7 @@ def test_snapshot_roundtrip(snap, tmp_path):
     again = read_snapshot(tmp_path / "a")
     write_snapshot(again, tmp_path / "b")
     assert files(tmp_path / "a") == files(tmp_path / "b")
-    assert set(files(tmp_path / "a")) == {"docs.jsonl", "paragraphs.jsonl"}
+    assert set(files(tmp_path / "a")) == {"docs.jsonl", "paragraphs.jsonl", "unread.jsonl"}
     assert sorted(again.docs, key=lambda d: d.doc_id) == sorted(snap.docs, key=lambda d: d.doc_id)
 
 
@@ -171,9 +172,11 @@ def test_write_snapshot_replaces_by_rename(snap, tmp_path, monkeypatch):
 
     monkeypatch.setattr(os, "replace", spy)
     write_snapshot(snap, tmp_path)
-    assert sorted(name for _, name in calls) == ["docs.jsonl", "paragraphs.jsonl"]
+    assert sorted(name for _, name in calls) == [
+        "docs.jsonl", "paragraphs.jsonl", "unread.jsonl",
+    ]
     assert all(parent == tmp_path for parent, _ in calls)  # same folder: an atomic rename
-    assert set(files(tmp_path)) == {"docs.jsonl", "paragraphs.jsonl"}
+    assert set(files(tmp_path)) == {"docs.jsonl", "paragraphs.jsonl", "unread.jsonl"}
 
 
 # ------------------------------------------------------------------ inforce parse
@@ -219,6 +222,30 @@ def test_parse_and_write_selects_lens_pages(tmp_path):
     assert [d.doc_id for d in snap.docs] == report.doc_ids
     assert report.dropped["rbi:md:12951"]["contents"] == 37
     assert report.missing  # lens pages with no raw file are listed, not invented
+
+
+def test_a_page_that_cannot_be_read_is_kept_with_the_reason(tmp_path):
+    # md12957's page swapped for one with a title and no text, md12951's for one with no
+    # date in its header: neither stops the parse, and neither becomes a document
+    lock = make_corpus(tmp_path)
+    for doc_id, name in (("rbi:md:12957", "n2671"), ("rbi:md:12951", "n7")):
+        body = (FIX / f"{name}.html").read_bytes()
+        lock.upsert(
+            dataclasses.replace(
+                lock.entries[doc_id], raw_sha256=hashlib.sha256(body).hexdigest(),
+                content_sha256=content_sha256(body),
+            ),
+            body,
+        )
+    report = parse_and_write(lock, tmp_path / "snap", tmp_path / "db.sqlite")
+    assert report.written and report.doc_ids == ["rbi:nt:13755"]
+    out = report.to_dict()
+    assert out["empty"] == {"rbi:md:12957": "the page has a title and no text"}
+    assert out["unparsed"] == {"rbi:md:12951": "no issue date in the page header"}
+    snap = read_snapshot(tmp_path / "snap")
+    assert [(u.doc_id, u.state) for u in snap.unread] == [
+        ("rbi:md:12951", "unparsed"), ("rbi:md:12957", "empty"),
+    ]
 
 
 def test_parse_writes_only_redistributable_sources(tmp_path):

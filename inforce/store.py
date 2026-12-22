@@ -1,7 +1,8 @@
 """The verbatim snapshot: what `inforce parse` writes and every later step reads.
 
 ``data/snapshot/rbi/`` holds ``docs.jsonl`` (documents without their paragraphs) and
-``paragraphs.jsonl``, written by ``inforce parse``, and the graph: ``stubs.jsonl``,
+``paragraphs.jsonl``, and ``unread.jsonl`` (pages we hold and could not read, with why),
+written by ``inforce parse``, and the graph: ``stubs.jsonl``,
 ``lists.jsonl`` and ``edges.jsonl``, written by ``inforce graph build`` (``edges.jsonl`` also
 by the owner's ``inforce edges`` commands). Every file has sorted keys, rows sorted by id, LF
 line ends and UTF-8. ``write_snapshot`` never touches the
@@ -20,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from inforce.models import Doc, Edge, ListSnapshot, Paragraph, Stub
+from inforce.models import Doc, Edge, ListSnapshot, Paragraph, Stub, UnreadDoc
 
 if TYPE_CHECKING:
     from inforce.config import Sources
@@ -36,6 +37,7 @@ class Snapshot:
     stubs: list[Stub] = field(default_factory=list)
     edges: list[Edge] = field(default_factory=list)
     lists: list[ListSnapshot] = field(default_factory=list)
+    unread: list[UnreadDoc] = field(default_factory=list)
 
     def doc(self, doc_id: str) -> Doc:
         for d in self.docs:
@@ -76,7 +78,8 @@ def _write_files(out: Path, data: dict[str, bytes]) -> None:
 
 
 def write_snapshot(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
-    """Write docs.jsonl and paragraphs.jsonl atomically (the graph files are left alone)."""
+    """Write docs.jsonl, paragraphs.jsonl and unread.jsonl atomically (the graph files are
+    left alone)."""
     docs = sorted(snap.docs, key=lambda d: d.doc_id)
     paras = sorted(
         (p for d in docs for p in d.paragraphs), key=lambda p: (p.doc_id, p.ordinal)
@@ -86,6 +89,9 @@ def write_snapshot(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
         {
             "docs.jsonl": _jsonl(d.to_dict(paragraphs=False) for d in docs),
             "paragraphs.jsonl": _jsonl(p.to_dict() for p in paras),
+            "unread.jsonl": _jsonl(
+                u.to_dict() for u in sorted(snap.unread, key=lambda u: u.doc_id)
+            ),
         },
     )
 
@@ -152,6 +158,7 @@ def read_snapshot(dir: str | Path = SNAPSHOT_DIR) -> Snapshot:
         stubs=[Stub.from_dict(r) for r in optional("stubs.jsonl")],
         edges=[Edge.from_dict(r) for r in optional("edges.jsonl")],
         lists=[ListSnapshot.from_dict(r) for r in optional("lists.jsonl")],
+        unread=[UnreadDoc.from_dict(r) for r in optional("unread.jsonl")],
     )
 
 
@@ -214,6 +221,7 @@ class ParseReport:
     dropped: dict[str, dict[str, int]] = field(default_factory=dict)
     missing: list[str] = field(default_factory=list)  # lens pages with no held raw file
     errors: dict[str, str] = field(default_factory=dict)
+    unread: list[UnreadDoc] = field(default_factory=list)  # held, but no Doc: kept as stubs
     written: bool = False
     # why nothing was written: "errors", "redistribute" (the source is closed) or "no_docs"
     withheld: str | None = None
@@ -229,6 +237,8 @@ class ParseReport:
             "dropped": self.dropped,
             "missing": self.missing,
             "errors": self.errors,
+            "empty": {u.doc_id: u.reason for u in self.unread if u.state == "empty"},
+            "unparsed": {u.doc_id: u.reason for u in self.unread if u.state == "unparsed"},
             "written": self.written,
             "withheld": self.withheld,
         }
@@ -249,13 +259,14 @@ def parse_and_write(
     """Parse every held lens page and write the snapshot and the SQLite copy.
 
     The lens is recomputed from the held listing pages (all four are required). A page
-    that fails to parse is reported and nothing is written; nor is anything written when
+    with no text, or with no issue date to read, is kept in ``unread`` with the reason. A page
+    that fails to parse in any other way is reported and nothing is written; nor is anything written when
     no lens page is held yet. Only sources whose
     ``redistribute`` flag is true are written; RBI is the only source in release 1.
     """
     from inforce.config import load_sources
     from inforce.ingest.fetch import HELD, LISTING_PARSERS
-    from inforce.ingest.rbi_pages import parse_page_full
+    from inforce.ingest.rbi_pages import UnreadPage, parse_page_full
     from inforce.ingest.scope import select_pages
 
     sources = sources or load_sources()
@@ -282,6 +293,11 @@ def parse_and_write(
             continue
         try:
             result = parse_page_full(path.read_bytes().decode("utf-8"), target)
+        except UnreadPage as exc:
+            report.unread.append(
+                UnreadDoc(target.doc_id, exc.state, exc.title, exc.reason)
+            )
+            continue
         except (ValueError, UnicodeDecodeError) as exc:
             report.errors[target.doc_id] = str(exc)
             continue
@@ -300,7 +316,8 @@ def parse_and_write(
         report.withheld = "no_docs"
     if report.withheld:
         return report
-    snap = Snapshot(docs=docs)
+    report.unread.sort(key=lambda u: u.doc_id)
+    snap = Snapshot(docs=docs, unread=report.unread)
     write_snapshot(snap, out_dir)
     to_sqlite(snap, sqlite_path)
     report.written = True
