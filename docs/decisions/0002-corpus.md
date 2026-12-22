@@ -142,18 +142,20 @@ Measured on 2026-12-22 with `inforce parse` and `inforce stats` over the held pa
 
 ## Index size
 
-Measured on 2026-12-22 with `inforce index sizes`, offline, on the same corpus. Bytes are gzip -9.
+Measured on 2026-12-23 with `inforce index sizes`, offline, on the same corpus. Bytes are gzip -9.
 
 **What is indexed: 4,807 chunks from 254 documents.** The rule above leaves out `rbi:nt:12030` and `rbi:nt:12550`, 2 chunks each. The pages listed with a reason under "Corpus size" are not documents, so they give no chunk.
 
 | File | Text only | With breadcrumb (the web app's variant) |
 |---|---|---|
-| `chunks.json` | 2,131,170 | 2,131,170 |
-| `bm25.bin` | 456,441 | 472,039 |
-| `bm25-vocab.json` | 48,552 | 48,792 |
-| `dense.bin` | 1,460,096 | 1,472,700 |
-| **Index, gzip** | **4,096,259** | **4,124,701** |
-| Index, raw | 12,807,785 | 13,036,628 |
+| `chunks.json` | 2,154,066 | 2,154,066 |
+| `bm25.bin` | 456,441 | 475,639 |
+| `bm25-vocab.json` | 48,552 | 48,795 |
+| `dense.bin` | 1,460,096 | 1,472,409 |
+| **Index, gzip** | **4,119,155** | **4,150,909** |
+| Index, raw | 12,965,025 | 13,193,809 |
+
+**A breadcrumb names every section its passage holds.** 2,380 of the 4,807 passages hold text of more than one (up to eight), and the breadcrumb used to name only the first, so a rule further down carried another section's name in both indexes. The names are listed in order, a new chapter before its own sections: "Chapter II › G Other adjustments; H Leverage Ratio; Chapter III › A Risk Weight Assets". None is left out. If the list is over 300 characters, each name over 80 is cut and ends in "…" (73 passages). That keeps breadcrumb and passage together within the 512 tokens the models read. Passages, their ids and their sizes did not change. It adds 26,208 bytes.
 
 The third variant adds model-written context. It is not measured, because no model has written any. It is for an offline comparison and is never downloaded.
 
@@ -170,9 +172,9 @@ The web app will also download files that are not built yet. Their size is an **
 
 | Cap | Limit | Index alone | With the other files (**estimate**) | Left (**estimate**) |
 |---|---|---|---|---|
-| Data files the web app downloads, gzip | 6,000,000 | 4,124,701 | 5,188,106 to 5,316,806 | 683,194 to 811,894 |
-| Everything per visit, WebGPU | 100,000,000 | 80,911,882 | about 82.0 to 82.1 MB | about 18 MB |
-| Everything per visit, WASM | 100,000,000 | 58,446,068 | about 59.5 to 59.6 MB | about 40 MB |
+| Data files the web app downloads, gzip | 6,000,000 | 4,150,909 | 5,214,314 to 5,343,014 | 656,986 to 785,686 |
+| Everything per visit, WebGPU | 100,000,000 | 80,938,090 | about 82.0 to 82.1 MB | about 18 MB |
+| Everything per visit, WASM | 100,000,000 | 58,472,276 | about 59.5 to 59.7 MB | about 40 MB |
 
 - The per-visit rows take the models, runtime and page JS from the browser spike (`0001-browser-spike.md`).
 - **Not in the estimate:** the thresholds, the manifest and the evaluation file, which are not built yet either.

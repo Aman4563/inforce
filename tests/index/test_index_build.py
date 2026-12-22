@@ -53,8 +53,8 @@ def test_every_part_covers_the_same_chunks(built):
 
 
 def test_doc_chunks_are_the_places_of_a_document(built):
-    at = built.doc_chunks["rbi:nt:13755"]
-    assert [built.chunks[i].chunk_id for i in at] == ["rbi:nt:13755#0001", "rbi:nt:13755#0002"]
+    at = built.doc_chunks["rbi:md:12957"]
+    assert [built.chunks[i].chunk_id for i in at] == ["rbi:md:12957#0001", "rbi:md:12957#0002"]
     assert "rbi:nt:12835" not in built.doc_chunks
 
 
