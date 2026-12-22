@@ -51,6 +51,9 @@ EXTRA = {
     # "Para 5 and 6 of Prepaid Payment Instruments ..." between two whole circulars (md13761)
     "n12620": PageTarget("rbi:nt:12620", NT_URL.format(id=12620), "amendment", ["nbfc"]),
     "md13761": PageTarget("rbi:md:13761", MD_URL.format(id=13761), "md_current", ["payments"]),
+    # a list that names one notification of a page holding several
+    "md10563": PageTarget("rbi:md:10563", MD_URL.format(id=10563), "md_current", ["nbfc"]),
+    "n224": PageTarget("rbi:nt:224", NT_URL.format(id=224), "repealed_direction", ["nbfc"]),
 }
 ALL = tuple(TARGETS)
 

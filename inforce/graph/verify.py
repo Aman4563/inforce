@@ -81,6 +81,7 @@ from inforce.graph.clauses import (
 )
 from inforce.graph.repeal_lists import (
     RepealList,
+    bundle_scope,
     partial_scope,
     repeal_exception,
     repeal_lists,
@@ -280,7 +281,7 @@ class Verifier:
                    for part in parts):
             reasons.append(f"the quote does not name dst {edge.dst}")
         if edge.type in ("REPEALS", "RESCINDS_FOR", "WITHDRAWN_BY", "SUPERSEDES"):
-            limits = [self._repeal_limit(p, sp) for p, sp in found]
+            limits = [self._repeal_limit(p, sp, dst) for p, sp in found]
             if all(limits):
                 reasons.append(limits[0])
         return reasons
@@ -355,13 +356,15 @@ class Verifier:
             }
         return rows
 
-    def _repeal_limit(self, p: Paragraph, span: Span) -> str | None:
+    def _repeal_limit(self, p: Paragraph, span: Span, dst: str) -> str | None:
         """Why the passage around a repeal's quote does not repeal a whole document for
         everyone, or None. It reads the whole row (with its list's sentence) or the whole
         sentences the quote touches, so a quote cannot leave the limit out."""
         rl = self._listed_items(p.doc_id).get(p.para_id)
         if rl is not None:
-            scope, sentence = rl.scope(p), rl.sentence
+            sentence = rl.sentence
+            scope = rl.scope(p) or bundle_scope(p.text, self.docs.get(dst),
+                                                self.stubs.get(dst))
         else:
             sentence = " ".join(p.text[a:b] for a, b in sentences(p.text)
                                 if a < span[1] and span[0] < b)

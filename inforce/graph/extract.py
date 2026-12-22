@@ -54,6 +54,7 @@ from inforce.graph.edges import make_edge
 from inforce.graph.repeal_lists import (
     FOLLOWING_REPEALED,
     RepealList,
+    bundle_scope,
     partial_scope,
     repeal_exception,
     repeal_lists,
@@ -371,6 +372,10 @@ class _DocPass:
                 node = self._listed(item, rl.header, cols)
                 if node is None:
                     self.unresolved("repeals_list", item, item.text)
+                    continue
+                if bundle_scope(item.text, self.nodes.docs.get(node),
+                                self.nodes.stubs.get(node)) is not None:
+                    self.unresolved("repeals_list_partial", item, item.text)
                     continue
                 self.edge("REPEALS", self.doc.doc_id, node, item.text, "repeals_list",
                           _effective(self.doc), anchor=rl.intro.para_id)

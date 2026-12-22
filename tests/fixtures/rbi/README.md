@@ -47,3 +47,8 @@ Header-layout fixtures, used by the page-parser tests: one page per way a header
 - `n5084.html` (Miscellaneous Non-Banking Companies, July 1, 2009): the whole document sits in one cell of a two-row table. The cell is cut to its header.
 - `n7.html` (Notification 130, December 18, 1998): no date in the header, only in the title. The whole notification.
 - `n7392.html` (Master Circular on NBFC-MFIs, July 2, 2012): a circular that reproduces the 2011 Directions. The header, and the Directions' "Short title and commencement" heading with its two clauses ("with effect from December 2, 2011").
+
+Bundled-page fixtures, used by the supersession-graph tests: a repeal list that names one notification on a page holding several. Cut the same way.
+
+- `n224.html` (Notification Nos. 134-140 on NBFCs, January 13, 2000): seven notifications on one page. The letterhead, and the heading and enacting paragraph of Nos. 134 and 135.
+- `md10563.html` (Acceptance of Public Deposits, 2016): the header (refs, date, title), paragraph 44 (the repeal clause) and its table's header row and rows 6, 7 and 14. Row 6 is a circular; row 7 is Notification 134, linked to page 224; row 14 is Notification 170, linked to page 1281, which RBI's own list knows by Notification 172.

@@ -30,7 +30,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from inforce.models import Doc, Paragraph
+from inforce.models import Doc, Paragraph, Stub
 from inforce.refs import find_ref_spans
 
 # "following" and the repeal verb in one clause: no sentence or clause end between them.
@@ -141,6 +141,33 @@ def repeal_exception(sentence: str) -> str | None:
     """The word that makes an exception to a repeal sentence, or None."""
     m = _EXCEPT.search(sentence)
     return m.group(0) if m else None
+
+
+# "Notification No. DNBS.134/CGM(VSNM)-2000", "Notification No.DNBS.(PD).219/CGM (US)-2011"
+_NOTIFICATION = re.compile(
+    r"\bNotification\s*(?:No\.?)?\s*[A-Z][A-Z.() ]*?(\d+)\s*/", re.IGNORECASE
+)
+_NOTIFICATION_HEADING = re.compile(rf"\W*{_NOTIFICATION.pattern}.{{0,40}}\bdated\b", re.IGNORECASE)
+_HEADING_MAX = 140  # characters; longer text only mentions a notification
+
+
+def bundle_scope(row: str, doc: Doc | None, stub: Stub | None) -> str | None:
+    """What a repeal-list row names, if that is one notification of a page holding several:
+    page 224 is "Notification Nos. 134-140", and a list repeals No. 134. The page is one
+    node, so the row says nothing about all of it. A page we do not hold shows this only
+    when RBI's lists know it by another notification. A row that names a circular repeals
+    the circular with the notifications enclosed in it."""
+    m = _NOTIFICATION.search(row)
+    if m is None:
+        return None
+    if doc is not None:
+        heads = (_NOTIFICATION_HEADING.match(p.text) for p in doc.paragraphs
+                 if len(p.text) <= _HEADING_MAX)
+        several = len({h.group(1) for h in heads if h}) > 1
+    else:
+        known = _NOTIFICATION.search(stub.ref) if stub is not None and stub.ref else None
+        several = known is not None and known.group(1) != m.group(1)
+    return f"Notification {m.group(1)} on a page of several" if several else None
 
 
 def _sentence_around(text: str, start: int, end: int) -> str:

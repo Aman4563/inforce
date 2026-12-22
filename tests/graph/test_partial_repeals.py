@@ -11,10 +11,16 @@ from graph_fixtures import build, by, parse
 
 from inforce.graph.edges import make_edge
 from inforce.graph.extract import extract
-from inforce.graph.repeal_lists import intro_scope, partial_scope, repeal_exception, repeal_lists
+from inforce.graph.repeal_lists import (
+    bundle_scope,
+    intro_scope,
+    partial_scope,
+    repeal_exception,
+    repeal_lists,
+)
 from inforce.graph.status import Graph
 from inforce.graph.verify import verify
-from inforce.models import Evidence
+from inforce.models import Evidence, Stub
 from inforce.store import Snapshot
 
 SBR_MD = "rbi:md:12550"
@@ -149,3 +155,41 @@ def test_exception_before_or_after_the_verb(sentence, excepted):
     doc = dataclasses.replace(doc, paragraphs=[
         dataclasses.replace(p, text=sentence) if p is intro else p for p in doc.paragraphs])
     assert repeal_lists(doc)[0].conditional == excepted
+
+
+def test_one_notification_of_a_page_does_not_repeal_the_page():
+    # page 224 holds Notifications 134 to 140; the list repeals No. 134
+    snap = Snapshot(docs=[parse("md10563"), parse("n224")])
+    x = extract(snap, [])
+    snap.edges = x.edges
+    (u,) = partials(x)
+    assert u["text"].startswith("7 | Notification No. DNBS.134/CGM(VSNM)-2000 |")
+    assert Graph(snap).status_on("rbi:nt:224", date(2026, 12, 22)).status == "in_force"
+    # the circular in row 6 is one page, and is repealed
+    assert "rbi:nt:227" in {e.dst for e in by(x.edges, type="REPEALS")}
+    # nor by hand
+    row = next(p for p in snap.doc("rbi:md:10563").paragraphs if p.text.startswith("7 |"))
+    e = make_edge("REPEALS", "rbi:md:10563", "rbi:nt:224", effective=date(2016, 8, 25),
+                  observed=date(2026, 12, 22), provenance="explicit",
+                  evidence=Evidence("rbi:md:10563", row.text), extractor="owner_added")
+    assert verify(e, snap).reasons == [
+        ("the passage repeals only part of a document (Notification 134 on a page of several), "
+        "not all of it")]
+
+
+def test_a_page_known_by_another_notification_holds_more_than_the_row_names():
+    # RBI's supervision list calls page 1281 Notification 172; the row repeals No. 170
+    row = next(p for p in parse("md10563").paragraphs if p.text.startswith("14 |"))
+    stub = Stub("rbi:nt:1281", "wd_dos", "Notification DNBS.172/CGM(OPA)-2003",
+                "RBI (NBFC) Returns Specifications, 1997", date(2003, 7, 31), None, 1281)
+    assert bundle_scope(row.text, None, stub) == "Notification 170 on a page of several"
+    same = dataclasses.replace(stub, ref="Notification DNBS.170/CGM(OPA)-2003")
+    assert bundle_scope(row.text, None, same) is None
+    # a page nothing else names is taken as the notification's own
+    assert bundle_scope(row.text, None, dataclasses.replace(stub, ref=None)) is None
+
+
+def test_a_circular_that_encloses_notifications_is_repealed_whole():
+    doc = parse("n224")
+    circular = "26 | DNBS(PD)CC.No.92/03.02.089/2006-07 | April 24, 2007 | Ceiling on interest"
+    assert bundle_scope(circular, doc, None) is None

@@ -108,7 +108,7 @@ Finding a quote in the right paragraph is not enough: the quote must say what th
 - **A repeal, withdrawal or supersession of part of a document**, or one with an exception. The whole row or sentence is read, so a quote cannot leave the scope out.
 - **An inferred edge that is not shaped as above:** not SUPERSEDES, list evidence, a src that is not one of the repeal clauses, a quote outside that clause or without its subject, or a date other than the Direction's. The word "repealed" on its own backs nothing.
 
-Over the 256 parsed pages and the frozen listings the extractors build 10,636 edges, and all of them verify.
+Over the 256 parsed pages and the frozen listings the extractors build 10,633 edges, and all of them verify.
 
 ## Lists of repealed circulars
 
@@ -120,10 +120,11 @@ Some Directions end their repeal chapter with "the following circulars ... stand
 
 A list in a table and a lettered list are both read, and day-first dates such as "14.06.2021" are understood.
 
-Three cases are reported for review rather than turned into edges:
+Four cases are reported for review rather than turned into edges:
 
 - a row that names no circular, such as a press release or a clarification sent to IBA;
 - a row that repeals only part of a document: "Paragraph 60 and Annex XVII of the Master Direction ... Scale Based Regulation) Directions, 2023" (12620) and "Para 5 and 6 of Prepaid Payment Instruments ..." (13761, row 15). The document itself stays in force. These are the only two such rows among 270 in the corpus;
+- a row that repeals one notification of a page holding several. Page 224 is "Notification Nos. 134-140", and 10563 repeals No. 134. The graph has one node per page, so an edge would repeal all seven. There are three such rows (10563 rows 7 and 14, 10564 row 2);
 - a list whose sentence makes an exception ("are hereby repealed except for an existing PA - CB ...").
 
 | Direction | Rows that became REPEALS | Reported | Fixture |
@@ -165,7 +166,7 @@ The build report lists every refreshed edge. It also lists each inferred edge th
 
 ## Cost
 
-On the held pages the rule gives 2,018 pairs: 27 clauses and 348 old documents, in 81 calls of 25 pairs. The first version gave over 20,000 pairs. 237 old documents are not asked about at all: RBI's lists give no withdrawal date for 112, and 125 share too few title words with every Direction of their date. `inforce edges propose --dry-run` prints these counts for the current snapshot without calling the model.
+On the held pages the rule gives 2,142 pairs: 27 clauses and 363 old documents, in 86 calls of 25 pairs. The first version gave over 20,000 pairs. 252 old documents are not asked about at all: RBI's lists give no withdrawal date for 120, and 132 share too few title words with every Direction of their date. `inforce edges propose --dry-run` prints these counts for the current snapshot without calling the model.
 
 ## Results
 
