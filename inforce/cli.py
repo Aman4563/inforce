@@ -728,3 +728,64 @@ def bundle_build(
         "files": {k: {"path": f["path"], "bytes": f["bytes"], "raw_bytes": f["raw_bytes"]}
                   for k, f in manifest["files"].items()},
     }, indent=2))
+
+
+gold_app = typer.Typer(help="The gold question set: its schema and CI validation.",
+                       no_args_is_help=True)
+app.add_typer(gold_app, name="gold")
+
+GOLD_ITEMS_OPT = typer.Option(
+    "eval/gold/items.jsonl", "--items", help="The gold items (JSONL); ships empty.")
+
+
+@gold_app.command("validate")
+def gold_validate(
+    items_path: str = GOLD_ITEMS_OPT,
+    snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+) -> None:
+    """Check the gold items against the schema, the quote rules and the in-force graph. Exit 1
+    on any error. An empty set needs no snapshot and passes."""
+    from pathlib import Path
+
+    from inforce.eval.gold import read_items, validate
+
+    try:
+        items = read_items(items_path)
+    except FileNotFoundError:
+        typer.echo(f"stopped: no gold items file at {items_path}", err=True)
+        raise typer.Exit(1) from None
+    if not items:
+        typer.echo("0 gold items: nothing to validate")
+        return
+    src = Path(snapshot)
+    if not (src / "docs.jsonl").exists() or not (src / "edges.jsonl").exists():
+        typer.echo(f"stopped: {len(items)} gold items but no snapshot with edges at {snapshot}; "
+                   "run `inforce parse` and `inforce graph build` first", err=True)
+        raise typer.Exit(1)
+
+    from inforce.graph.status import Graph
+    from inforce.store import read_snapshot
+
+    snap = read_snapshot(snapshot)
+    errors = validate(items, snap, Graph(snap))
+    for e in errors:
+        typer.echo(e, err=True)
+    typer.echo(f"{len(items)} gold items, {len(errors)} errors")
+    if errors:
+        raise typer.Exit(1)
+
+
+@gold_app.command("stats")
+def gold_stats(items_path: str = GOLD_ITEMS_OPT) -> None:
+    """Print gold-set counts by type, split and source, the owner's minutes and recheck
+    agreement, as JSON. No snapshot needed."""
+    import json
+
+    from inforce.eval.gold import read_items, stats
+
+    try:
+        items = read_items(items_path)
+    except FileNotFoundError:
+        typer.echo(f"stopped: no gold items file at {items_path}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(json.dumps(stats(items), indent=2, sort_keys=True))
