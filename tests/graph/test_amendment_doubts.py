@@ -22,6 +22,8 @@ amendment (tests/fixtures/rbi/amendments.json) and are not RBI text."""
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13672&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=224&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=421&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=7206&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=7564&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=8663&Mode=0
 
 import dataclasses

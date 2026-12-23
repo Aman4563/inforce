@@ -14,7 +14,26 @@ count, nor does the line's own number. The slots hold only: <title>, the name of
 limit; <powers>, sections of Acts; <when>, at once or from a date."""
 
 # Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=10286&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12620&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13187&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13236&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13312&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13314&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13315&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13317&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13407&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13493&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13494&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13501&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13507&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13537&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13539&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13542&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13567&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13672&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13673&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=421&Mode=0
 
 from __future__ import annotations
 
