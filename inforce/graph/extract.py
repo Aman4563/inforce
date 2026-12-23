@@ -469,7 +469,7 @@ class _DocPass:
                 # a clause of this document inside "quoted" text: a closing quote was lost
                 self._lost_quote(works.get(target.node or ""), opened)
             opened = None
-            if i in strange and i > st.at and not is_header(p) and not named_parts(p.text) and not (
+            if i in strange and i > st.at and not named_parts(p.text) and not (
                     limits_above(p, st.effective)):
                 if logged is None or logged < i - 1:
                     self._read(works.get(target.node or ""), Reading("unclear"), p.text, i)

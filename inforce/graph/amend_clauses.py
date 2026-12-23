@@ -127,12 +127,22 @@ _LONGEST_HEADING = 200  # characters; a real one with its number is far shorter.
 _AFTER_HEADING = re.compile(  # its new wording, quoted (and so blank here) or to follow
     r"(?:\s|[,;:.\-]|\b(?:as|by|with|to|read|the|following|under|below|follows|namely|and)\b)*",
     re.IGNORECASE)
-# "the Section I shall stand modified as 'Responsibilities of ...'": its title, and all of it. A
-# rule in the quotation, or "substituted by '...'", may be all that the section says.
+# 13493: "In Chapter III on '...', the Section I shall stand modified as 'Responsibilities of ...'":
+# its title, and all of it. In other words, or if what is quoted is not a title, it may be the rule.
 _RETITLED = re.compile(
-    r"^(?:\W*\(?\w{1,5}[.)]\s*)?(?:in\s+chapter[^,]*,\s*)?(?:the\s+)?(?:sub-?\s?)?section\s+"
-    r"[A-Z0-9.]+\s+shall\s+(?:stand\s+|be\s+)*(?:modified|renamed)\s+as\s*"
-    r"(['\"])(?:(?!\b(?:shall|must|may|will|is|are)\b).){3,160}\1[\s.;,]*(?:and)?\s*$", re.IGNORECASE)
+    r"\W*(?:\w{1,5}[.)]\s*)?in\s+chapter\s+\w+\s+on\s+'[^']*',\s*the\s+section\s+[A-Z0-9.]+\s+shall"
+    r"\s+stand\s+modified\s+as\s+'(?-i:[A-Z]\w*(?:\s(?:[A-Z]\w*|of|the|and|on|in|for|to))*)'[\s.;,]*(?:and)?\s*",
+    re.IGNORECASE)
+# How a clause that only adds text begins, and how it ends after "inserted"; each number list is
+# written as "#". Anything else ("in place of Section A") may take something away.
+_ADDS = re.compile(
+    r"\W*(?:(?:further,|insertion\s+of)\s+)?(?:(?:after|before|in)\s+(?:the\s+)?(?:existing\s+|said\s+)*(?:#|\(\w+\)"
+    r"|(?:sub-?\s?)?section|chapter|annex|part\b|under\s|directions|reserve\s+bank)|an?\s|new\s|(?:the\s+)?following\b|#)",
+    re.IGNORECASE)
+_ADDED = re.compile(
+    r"[\s,]*+(?:(?:after|before|to|in)\s+(?:the\s+)?(?:#(?:\s+of\s+the\s+directions)?"
+    r"|(?:(?:sub-?\s?)?section|chapter|annex|part)\s+[A-Z0-9.-]+(?:\s+-\s+Prudential Norms applicable to all NBFCs)?))?"
+    r"(?:[\s,:;.\-]|\bas\s+(?:under|below|given\s+below|follows|#)|\bnamely\b)*(?:\band\s*)?", re.IGNORECASE)
 _EXCEPT_NOTES = re.compile(r"\(\s*except\s+(?:the\s+)?notes?\s*\)", re.IGNORECASE)
 _DATE = re.compile(DATE, re.IGNORECASE)
 _LIMIT = re.compile(
@@ -163,7 +173,7 @@ _WHOLE = re.compile(
     r"\s*(?:\bin\b(?:\s+(?:the\s+)?chapter\s*-?\s*[IVX\d]*[A-Z]?)?)?\s*,?\s*"
     r"(?:the\s+following(?:\s+para(?:graph)?s?)?\s*)?", re.IGNORECASE)
 _CONTEXT = re.compile(
-    rf"(?:in\s+(?:the\s+)?para(?:graph)?\s+(?P<a>{_ITEM})(?:\s+of\s+the\b[^,.:]*)?\s*[,:-]?"
+    rf"(?:in\s+(?:the\s+)?para(?:graph)?\s+(?P<a>{_ITEM})(?:\s+of\s+the\s+(?:Master\s+)?Directions?)?\s*[,:-]?"
     rf"|amendments?\s+(?:of|to|in)\s+para(?:graph)?\s+(?P<b>{_ITEM})\s*[-:\u2013]?)\s*",
     re.IGNORECASE)
 
@@ -257,8 +267,8 @@ def read_clause(sentence: str, context: str | None = None) -> Reading | None:
          ).extend(parts)
 
     if re.search(r"insert|added|includ", what) and not (removes or renews):
-        # "... shall be inserted and Section B shall be deleted" is more than new text
-        new: Kind = "unclear" if _also_ends(text[verb.end():]) else "addition"
+        new: Kind = "addition" if _ADDS.match(_PARAS.sub("#", subject)) and _ADDED.fullmatch(
+            _PARAS.sub("#", text[verb.end():])) else "unclear"
         if within:
             return Reading("paragraphs", tuple(within))
         if any(p.sub for p in named):
@@ -274,7 +284,7 @@ def read_clause(sentence: str, context: str | None = None) -> Reading | None:
             return _in_context(context)
         return Reading(new)
 
-    if not removes and (_RETITLED.match(sentence) or (
+    if not removes and (_RETITLED.fullmatch(sentence) or (
             len(subject) <= _LONGEST_HEADING and _HEADING.fullmatch(subject.strip()) and _AFTER_HEADING.fullmatch(text[verb.end():]))):
         return Reading("heading")
     touched = tuple(within + named)
@@ -291,12 +301,6 @@ def read_clause(sentence: str, context: str | None = None) -> Reading | None:
         return Reading("paragraphs", tuple(Part(p.first, p.last, True) for p in touched))
     effect: Effect = "replaced" if renews else "deleted"
     return Reading("paragraphs", touched, effect, notes_stay)
-
-
-def _also_ends(text: str) -> bool:
-    """True if ``text``, after a clause's first verb, says that something else goes."""
-    return any(re.search(r"delet|omit|withdraw|substit|replac", m[0], re.IGNORECASE)
-               for m in _VERB.finditer(text))
 
 
 def _in_context(context: str | None) -> Reading:

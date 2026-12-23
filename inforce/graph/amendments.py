@@ -48,8 +48,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from itertools import combinations
 
-from inforce.graph.amend_clauses import context_of, named_parts, read_clause
-from inforce.graph.amend_lines import addressed, at_once, background, plain, signature
+from inforce.graph.amend_clauses import ACTIVE, context_of, named_parts, read_clause
+from inforce.graph.amend_lines import at_once, plain
 from inforce.graph.clauses import in_effect, page_parts, sentences
 from inforce.ingest.rbi_pages import DATE, parse_date
 from inforce.models import Doc, Paragraph, Stub
@@ -633,54 +633,30 @@ def limited(doc: Doc, at: int) -> bool:
 
 def unexplained(doc: Doc) -> Iterator[tuple[int, str]]:
     """The sentences of the page's own words that are not known to be harmless, each with the
-    place of its paragraph. Below the first amending statement, all are given but the clauses that
-    are read, plain lines (inforce.graph.amend_lines) and the signature. Above it no clause is
-    read; the head of the letter is left out, and the known kinds of sentence that say why the
-    amendment is made, up to the short title."""
+    place of its paragraph: all but the plain lines (inforce.graph.amend_lines) and, from the first
+    amending statement on, the clauses that are read."""
     found = statements(doc)
     if not found:
         return
-    named = False  # the short title was given: what follows is about these Directions
     for i, p in enumerate(own_words(doc)):
         if p is None:
             continue
-        below = i > found[0].at
         if p.kind == "table_row":
             yield i, p.text
             continue
-        if signature(p.text) or (i < found[0].at and heads_letter(doc, p)):
+        if i > found[0].at and (
+                context_of(p.text) or (list_header(doc, p) and direction_title(p.text))):
             continue
-        if below and (context_of(p.text) or list_header(doc, p)):
+        when = (governing(doc, i) or found[0]).effective
+        if plain(p.text, when):
             continue
-        st = governing(doc, i)
-        when = st.effective if st is not None else found[0].effective
         for a, b in sentences(p.text):
             text = p.text[a:b]
-            if re.search(r"[A-Za-z]", text) is None or plain(text, when):
-                named = named or _NAMES_ITSELF.search(text) is not None
-                continue
-            if i < found[0].at:
-                if named or not background(text):
-                    yield i, text
-                continue
-            if IN_THE_FOLLOWING.search(text) or (
-                    read_clause(text) is not None and not any(d > when for d in dates_in(text))):
+            if re.search(r"[A-Za-z]", text) is None or plain(text, when) or (
+                    i >= found[0].at and read_clause(text) is not None
+                    and (ACTIVE.search(text) or not STATEMENT.search(text)) and not any(d > when for d in dates_in(text))):
                 continue
             yield i, text
-
-
-def heads_letter(doc: Doc, p: Paragraph) -> bool:
-    """True for the lines RBI's letters begin with: number, title, whom it is to and a greeting."""
-    said = _letters(p.text)
-    return addressed(p.text) or said == _letters("".join(doc.refs)) or (
-        p.kind == "heading" and said == _letters(doc.title))
-
-
-def _letters(text: str) -> str:
-    return re.sub(r"[\W_]+", "", text).casefold()
-
-
-_NAMES_ITSELF = re.compile(r"\bshall\s+be\s+called\b|\bshort\s+title\b", re.IGNORECASE)
 
 
 def limits_above(p: Paragraph, effective: date) -> bool:

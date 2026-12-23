@@ -25,6 +25,7 @@ amendment (tests/fixtures/rbi/amendments.json) and are not RBI text."""
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=8663&Mode=0
 
 import dataclasses
+import re
 import time
 from datetime import date
 
@@ -32,7 +33,8 @@ import pytest
 
 from inforce.graph import amendment_report
 from inforce.graph.amend_clauses import clauses_of, read_clause
-from inforce.graph.amend_lines import at_once, plain
+from inforce.graph.amend_lines import KNOWN, TEMPLATES, at_once, plain
+from inforce.graph.amendments import unexplained
 from inforce.graph.clauses import wording_date
 from inforce.graph.status import Graph
 from inforce.graph.verify import verify
@@ -145,7 +147,8 @@ def test_a_line_that_names_another_direction_governs_the_clauses_under_it():
             "Business Conduct) Directions, 2025, the following changes shall be made:")
     doc = clauses("(1) Paragraph 150 shall be deleted.", line, "(1) Paragraph 26 shall be deleted.")
     snap, result = built(12942, docs=[with_numbers(HFC, "26"), doc])
-    assert effects(snap, HFC) == {"150": "deleted"}  # and never its own paragraph 26
+    # never its own paragraph 26; and no held page has this line, so nothing is certain
+    assert effects(snap, HFC) == {"150": "amended"} and warned(snap, HFC)
     # one sign names 12942, so it is left for a person, with the clause under it
     (entry,) = result.report["amendments"]["partly_resolved"]
     assert entry["unresolved"][0]["suggested"] == [RBC]
@@ -155,7 +158,7 @@ def test_a_line_that_names_another_direction_governs_the_clauses_under_it():
         doc.paragraphs[at], links=[Link(RBC, name, 10, 10 + len(name))])
     snap, result = built(12942, docs=[with_numbers(HFC, "26"), doc])
     assert not result.failed
-    assert effects(snap, HFC) == {"150": "deleted"} and effects(snap, RBC) == {"26": "deleted"}
+    assert effects(snap, HFC) == {"150": "amended"} and effects(snap, RBC) == {"26": "amended"}
 
 
 def test_the_clause_after_another_directions_list_is_not_guessed():
@@ -677,7 +680,7 @@ def test_a_clause_that_may_be_of_either_direction_warns_on_both():
     snap, _ = built(12942, 12939, docs=[clauses(
         "(1) Paragraph 151 shall be deleted.", line, "(1) Paragraph 26 shall be deleted.",
         "6. Paragraph 150 shall be deleted.")])
-    assert effects(snap, HFC) == {"151": "deleted"}
+    assert effects(snap, HFC) == {"151": "amended"}
     assert warned(snap, HFC) == [
         "amended by rbi:nt:13673 from 2027-01-01; paragraphs not identified"]
 
@@ -721,21 +724,25 @@ def test_a_page_that_takes_effect_at_once_leaves_no_doubt(words):
 
 
 @pytest.mark.parametrize("words", [
-    # 10347, 1109 and 885: the powers used, and "with immediate effect" in the same sentence
-    ("The Reserve Bank of India, (the Bank) having considered it necessary in public interest, in "
-     "exercise of the powers conferred by section 45-JA, hereby directs that the said Directions "
-     "shall be amended with immediate effect as follows, namely -"),
-    ("The Reserve Bank of India, having considered it necessary in the public interest, hereby, in "
-     "exercise of the powers conferred by Sections 45J and 45K and all the powers enabling it, "
-     "directs that the said Directions contained in Notification No.DFC.55/DG(O)-87 dated the May "
-     "15, 1987 shall stand amended with immediate effect as follows, namely :-"),
-    ("The said directions contained in Notification No.DFC.39/DG(H)- 77 dated June 20, 1977 be "
-     "amended forthwith, as follows, namely -"),
+    # 10347 and 1109: the powers used, and "with immediate effect" in the same sentence
+    ("The Reserve Bank of India, (the Bank) having considered it necessary in public interest, and "
+     "being satisfied that, for the purpose of enabling the Bank to regulate the credit system to the "
+     "advantage of the country, it is necessary to amend the Core Investment Companies (Reserve Bank) "
+     "Directions, 2011 (Notification DNBS.PD.No.234/CGM(US)-2011 dated December 02, 2011) ('the "
+     "Directions'), in exercise of the powers conferred by sections 45-JA and 45-L of the Reserve Bank "
+     "of India Act, 1934 (2 of 1934) and of all the powers enabling it in this behalf, hereby directs "
+     "that the said Directions shall be amended with immediate effect as follows, namely -"),
+    ("The Reserve Bank of India, having considered it necessary in the public interest and being "
+     "satisfied that, for the purpose of enabling the Bank to regulate the credit system to the "
+     "advantage of the country, it is necessary to amend the Residuary Non-Banking Companies (Reserve "
+     "Bank) Directions, 1987, hereby, in exercise of the powers conferred by Sections 45J, 45K, 45L "
+     "and 45JA of the Reserve Bank of India Act, 1934 (2 of 1934) and all the powers enabling it in "
+     "this behalf, directs that the said Directions contained in Notification No.DFC.55/DG(O)-87 dated "
+     "the May 15, 1987 shall stand amended with immediate effect as follows, namely :-"),
 ])
 def test_an_amending_sentence_that_says_immediate_is_plain(words):
     assert at_once(words)
-    assert not at_once(words.replace("with immediate effect", "from a date to be notified")
-                       .replace("forthwith", "if notified"))
+    assert not at_once(words.replace("with immediate effect", "from a date to be notified"))
 
 
 def test_a_wording_whose_endnotes_do_not_name_the_amendment_warns():
@@ -880,29 +887,131 @@ def test_a_table_above_the_clauses_leaves_no_certain_mark():
 @pytest.mark.parametrize("line", [
     "All Housing Finance Companies (HFCs)",
     "Dear Sir / Madam,",
+    "RBI/2026-27/231 DOR.MCS.REC.No.201/01-01-039/2026-27",
     ("RESERVE BANK OF INDIA DEPARTMENT OF NON-BANKING REGULATION CENTRAL OFFICE, "
      "CENTRE I, WORLD TRADE CENTRE CUFFE PARADE, COLABA, MUMBAI 400 005"),
     "Please refer to Reserve Bank of India (Housing Finance Companies) Directions, 2025.",
-    "Please refer to paragraphs 92 and 93 of the Directions, which inter alia specify the method.",
-    "It has been decided to issue comprehensive instructions on brochures to all HFCs.",
-    "Certain instructions on brochures have been issued to HFCs under Chapter X of the Directions.",
-    ("There is a need to amend the Directions based on a review of regulations applicable to "
-     "NBFCs in the Upper Layer."),
-    "Upon a review and to ensure greater alignment, there is a felt need to amend these instructions.",
     ("2. On a review, and in exercise of the powers conferred by Section 45L of the Reserve Bank of "
-     "India Act, 1934, the Reserve Bank being satisfied that it is necessary in the public interest "
-     "so to do, hereby issues the Amendment Directions hereinafter specified."),
+     "India Act, 1934, the Reserve Bank being satisfied that it is necessary and expedient in the public "
+     "interest so to do, hereby issues the Amendment Directions hereinafter specified."),
 ])
 def test_an_opening_line_of_a_known_kind_sets_no_limit(line):
     snap, _ = built(12939, docs=[opened_with(line)])
     assert effects(snap, HFC) == {"150": "deleted"} and warned(snap, HFC) == []
 
 
-def test_after_the_short_title_a_reason_is_no_longer_harmless():
-    """What follows "These Directions shall be called ..." is about the amendment itself."""
-    line = "It has been decided to issue comprehensive instructions on brochures to all HFCs."
-    snap, _ = built(12939, docs=[opened_with(line, after_title=True)])
-    assert effects(snap, HFC) == {"150": "amended"} and warned(snap, HFC)
+# None of these is a line of a held page. The first eleven are a reviewer's, and so are the ways of
+# the rest: each limits a deletion in words that once passed for harmless.
+LIMITS = (
+    "Please refer to paragraph 150, now struck off save as regards loans sanctioned in 2025.",
+    ("Certain instructions on removal of paragraph 150 for large HFCs alone have been issued to HFCs "
+     "under the Directions."),
+    ("The Reserve Bank had earlier issued instructions on brochures and paragraph 150 stays for small "
+     "HFCs."),
+    "It has been decided to issue instructions on brochures to all HFCs from April 1, 2028.",
+    "It has been decided to issue instructions on removal of rules to all HFCs in the top tier.",
+    "There is a need to amend the Directions for deposit-accepting HFCs.",
+    "There is a felt need to amend these instructions from April 1, 2028.",
+    ("In exercise of the powers conferred by Section 45L, and so that paragraph 150 continues for Base "
+     "Layer HFCs, the Reserve Bank hereby issues the Amendment Directions hereinafter specified."),
+    "All Housing Finance Companies (excluding Base Layer)",
+    "(Upper Layer and Middle Layer only)",
+    "(Applicable only to Upper Layer) Chief General Manager",
+    "All Housing Finance Companies (Upper Layer)",
+    "All Deposit Taking Companies (HFCs)",
+    "All Non-Banking Financial Companies (excluding RNBCs)",
+    "To All NBFCs (excluding PDs)",
+    "Dear Sir / Madam of the Upper Layer,",
+    "Yours faithfully, (Upper Layer HFCs) General Manager",
+    "RESERVE BANK OF INDIA CENTRAL OFFICE, FOR UPPER LAYER HFCS, MUMBAI 400 005",
+    "DEPARTMENT OF REGULATION, CENTRAL OFFICE, SMALL HFCS EXCEPTED",
+    "Please refer to paragraph 150 as it stands for small HFCs.",
+    "Please refer to the Directions as they stand for loans sanctioned in 2025.",
+    ("Please refer to Reserve Bank of India (Housing Finance Companies, other than Base Layer HFCs) "
+     "Directions, 2025."),
+    ("Please refer to Reserve Bank of India (Housing Finance Companies) Directions, 2025, whose "
+     "paragraph 150 small HFCs keep."),
+    "Certain instructions on brochures have been issued to small HFCs.",
+    "Certain instructions on brochures have been issued to HFCs under Chapter X of the Directions.",
+    "The Reserve Bank had earlier issued instructions on paragraph 150, in use at small HFCs.",
+    ("The Reserve Bank had issued Reserve Bank of India (Housing Finance Companies) Directions, 2025, "
+     "and small HFCs abide by paragraph 150."),
+    ("The Reserve Bank has issued Reserve Bank of India (Housing Finance Companies) Directions, 2025 "
+     "for HFCs of a certain size."),
+    "It has been decided to issue comprehensive instructions on brochures to all HFCs.",
+    "It has been decided to issue instructions on brochures to all HFCs, excluding small ones.",
+    "There is a need to amend the Directions as regards large HFCs.",
+    "There is a need to amend the Directions based on a review of regulations on large HFCs.",
+    ("Upon a review and to ensure that small HFCs keep paragraph 150, there is a felt need to amend "
+     "these instructions."),
+    ("In exercise of the powers conferred by Section 45L of the Reserve Bank of India Act, 1934 on "
+     "large HFCs, the Reserve Bank hereby issues the following Amendment Directions."),
+    ("The Reserve Bank, being satisfied that small HFCs need paragraph 150, hereby issues the "
+     "following Amendment Directions."),
+    "The extant regulations governing large HFCs have been reviewed and shall be amended.",
+    "5. Consequent to amendments in terms of paragraph 4 above, another modification is being issued.",
+)
+
+
+@pytest.mark.parametrize("line", LIMITS)
+def test_a_line_that_is_no_template_leaves_no_certain_mark(line):
+    """Above the clauses, after the short title, and below the clauses."""
+    for doc in (opened_with(line), opened_with(line, after_title=True),
+                clauses("(1) Paragraph 150 shall be deleted.", line)):
+        snap, result = built(12939, docs=[doc])
+        assert effects(snap, HFC) == {"150": "amended"} and not result.failed
+        assert any("rbi:nt:13673" in w for w in warned(snap, HFC))
+
+
+def filled(template: str, last: bool) -> str:
+    """A line of ``template``: with what it may leave out, and the first of each choice; or
+    without, and the last."""
+    pick = -1 if last else 0
+    before = None
+    while before != template:
+        before = template
+        template = re.sub(r"\[([^\[\]()]*)\]", lambda m: "" if last else m[1].split("|")[0], template)
+        template = re.sub(r"\(([^\[\]()]*)\)", lambda m: m[1].split("|")[pick], template)
+    for slot, words in {
+        "<title>": "Reserve Bank of India (Housing Finance Companies) Directions, 2025",
+        "<ref>": "Notification No. DNBS. 160/CGM(CSM)-2002",
+        "<group>": "NBFCs" if last else "Housing Finance Companies (HFCs)",
+        "<powers>": "Sections 45JA and 45L of the Reserve Bank of India Act, 1934 (2 of 1934)",
+        "<when>": "with immediate effect" if last else "with effect from <date>",
+        "<date>": "November 28, 2025",
+    }.items():
+        template = template.replace(slot, words)
+    return " ".join(template.split())
+
+
+@pytest.mark.parametrize("last", [False, True])
+@pytest.mark.parametrize(("page", "template"), KNOWN)
+def test_no_template_holds_a_limit(page, template, last):
+    """A limiting phrase at any place of any template, its slots too, makes it a line that nobody
+    has explained."""
+    line = filled(template, last)
+    assert plain(line, FROM)
+    words = line.split()
+    for phrase in ("save paragraph 150", "for HFCs in the Upper Layer", "excluding RNBCs", "only", "not",
+                   "except Base Layer HFCs", "from April 1, 2028"):
+        for at in range(len(words) + 1):
+            limited_ = " ".join([*words[:at], phrase, *words[at:]])
+            assert not plain(limited_, FROM), limited_
+    for at in {0, len(words) // 2, len(words)}:
+        limited_ = " ".join([*words[:at], "save as regards large HFCs", *words[at:]])
+        for doc in (opened_with(limited_), clauses("(1) Paragraph 150 shall be deleted.", limited_)):
+            assert any(True for _ in unexplained(doc)), limited_
+
+
+def test_each_template_names_a_held_page_once_and_all_are_read():
+    assert len(KNOWN) == sum(line[:1].isdigit() for line in TEMPLATES.splitlines())
+    assert len(set(KNOWN)) == len(KNOWN)
+
+
+def test_a_date_after_the_effective_one_is_not_plain():
+    line = "These Directions shall come into effect from January 1, 2027."
+    assert plain(line, date(2027, 1, 1)) and not plain(line, date(2026, 12, 31))
+    assert not plain(line.replace("January 1", "June 31"), date(2027, 12, 31))
 
 
 # ------------------------------------------------------------------ headings, and more than them
@@ -915,6 +1024,10 @@ def test_after_the_short_title_a_reason_is_no_longer_harmless():
     "(1) The heading of Section A shall be renamed as 'Agents' and Section B shall be deleted.",
     "(1) A new Section AA shall be inserted after Section A and Section B shall be deleted.",
     "(1) A new paragraph 158A shall be inserted and Section B shall be deleted.",
+    "(1) A new Section AA shall be inserted in place of Section A.",
+    "(1) In place of Section A, a new Section AA shall be inserted as under:",
+    "(1) Section B shall be modified as 'Duties of Agents'.",
+    "(1) In Chapter III on 'Conduct', the Section I shall stand modified as 'An HFC keeps a register'.",
 ])
 def test_more_than_a_heading_warns(clause):
     snap, result = built(12939, docs=[clauses(clause)])
@@ -932,12 +1045,6 @@ def test_more_than_a_heading_warns(clause):
 ])
 def test_a_heading_alone_changes_no_rule(clause):
     assert read_clause(clause).kind == "heading"
-
-
-def test_another_amendment_is_harmless_only_as_13493_names_it():
-    line = "5. Consequent to amendments in terms of paragraph 4 above, another {} is being issued."
-    assert plain(line.format("Amendment Direction, viz.,"))
-    assert not plain(line.format("modification"))
 
 
 # ------------------------------------------------------------------ long lines
@@ -969,6 +1076,20 @@ def test_a_long_end_of_a_clause_is_read_at_once(after):
     begun = time.perf_counter()
     assert read_clause(f"Paragraph 3 shall be deleted{after} !").effect_on("3") == "amended"
     assert time.perf_counter() - begun < 0.5
+
+
+@pytest.mark.parametrize("line", [
+    "In exercise of the powers conferred by " + "section 45 of the act and " * 4000 + "more",
+    "Non-Banking " + "Core Companies of " * 4000,
+    "Reserve Bank of India (" + "Core Companies, " * 4000,
+    "The Directions shall come into force " + "with effect from January 1, 2027 " * 4000,
+    "(1) A new section shall be inserted" + " ," * 4000 + "more",
+])
+def test_a_long_line_is_compared_with_the_templates_at_once(line):
+    start = time.perf_counter()
+    assert not plain(line)
+    read_clause(line)
+    assert time.perf_counter() - start < 2
 
 
 def test_a_long_quotation_between_two_verbs_is_passed_at_once():

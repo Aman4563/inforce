@@ -1,21 +1,20 @@
-"""The lines of an amendment that change nothing: its short title, when it commences, whose powers
-it uses, and the sentence that opens the clauses.
+"""The lines of an amendment that change nothing: the head of the letter, why RBI amends, whose
+powers it uses, the short title, when it commences, the sentence that opens the clauses.
 
 A deletion is certain only if every other line of the page is known, since any line may limit it
-("Clause (1) shall take effect on April 1, 2028", "This shall not apply to loans sanctioned
-before ..."). Such lines cannot be listed, so it is the harmless ones that are: ``plain`` says yes
-only to a sentence made up of the words below, once titles, notification numbers, dates and
-"paragraph 4 above" are taken out. A word that is not here ("except", "not", "for", "only",
-"notified", "months") or a number that is left makes it a line nobody has explained.
+("Clause (1) shall take effect on April 1, 2028", "All Housing Finance Companies (excluding Base
+Layer)"). The ways to say so cannot be listed, so the harmless lines are: ``plain`` says yes only
+to a line that is, from its first word to its last, one of the ``TEMPLATES`` below. Each is a line
+of the held page it stands with. Any other line, harmless or not, leaves the page's deletions and
+replacements "changed in part", with a warning, until a person has read it and added it here.
 
-Above the amending statement RBI also says why it amends. There ``background`` accepts the kinds of
-sentence listed at ``_KINDS``, and ``addressed`` the lines of a letter's head. Any other line may set
-a limit too ("The deletion of paragraph 160 is for Upper Layer HFCs."), so it is not explained.
-"""
+In a template ``[x]`` may be left out and ``(x|y)`` is one of the two. Case and punctuation do not
+count, nor does the line's own number. The slots hold only: <title>, the name of Directions;
+<date>; <ref>, the number of a letter or notification; <group>, a regulated group named without a
+limit; <powers>, sections of Acts; <when>, at once or from a date."""
 
 # Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13501&Mode=0
-# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13542&Mode=0
 
 from __future__ import annotations
 
@@ -24,152 +23,192 @@ from datetime import date
 
 from inforce.ingest.rbi_pages import DATE, parse_date
 
-_WORDS = frozenset("""
-a above accordingly aforesaid also amend amended amending amendment amendments amends an and are
-as at be been being below by called changes circular come comes commencement contained consequent consequential
-corresponding date dated direction directions directs effect effected effective follow following
-follows force forthwith framework from further given has have hereby herein hereinafter immediate
-immediately in instructions into is issuance issue issued issues known made makes manner master
-mentioned modification modifications modified modifies modify namely necessary notification
-notifications of on order provided provisions referred regulatory revised said separately shall
-short specified stand stands terms that the these this title to under various vide viz was will
-with would
-""".split())  # noqa: SIM905
-_MODERN = re.compile(
-    r"Reserve Bank of India\s*(?:of India\s*)?\((?:[^()]|\([^()]*\))+\)"
-    r"[^().;]{0,12}(?:\(?\w*\s*Amendment\)?)?[^().;]{0,14}?\s*(?:Directions|Guidelines)"
-    r"(?:,?\s*\d{4})?", re.IGNORECASE)
-_OLDER = re.compile(
-    r"(?<=the )(?:\"|')?(?:Non-Banking|Residuary|Miscellaneous|Infrastructure|Systemically|Core|"
-    r"Mortgage|Securiti[sz]ation)\b[^.;]{4,160}?\(\s*Reserve\s+Bank\s*\)\s*Directions?,?\s*\d{4}",
-    re.IGNORECASE)
-_NUMBER = re.compile(
-    r"\bNotification\s*(?:Nos?\b\s*\.?)?\s*D[A-Z]{2,4}\b(?:(?!dated)[^,;]){3,45}?\s*(?=dated|[,;]|$)",
-    re.IGNORECASE)
-_DEFINES = re.compile(
-    r"\(?\s*here(?:in)?after\s+(?:referred|called)\b[^)]{0,60}?directions?['\"]?\s*\)?", re.IGNORECASE)
-_CROSS = re.compile(r"\bin\s+terms\s+of\s+para(?:graph)?\s+\d{1,2}\s+above\b", re.IGNORECASE)
-_MARKER = re.compile(r"\s*(?:\d{1,2}\.?\s*)?(?:\(\w{1,5}\)|\d{1,2}[A-Z]?[.)]|[ivxl]{1,5}[.)])?\s*")
-_ANY_DATE = re.compile(DATE, re.IGNORECASE)
-# 13501: "The extant regulations governing agency business have been reviewed and, accordingly, the
-# Master Direction shall be amended"; it then sends some instructions to other Directions.
-_REVIEWED = re.compile(
-    r"The extant regulations governing [\w ]+ have been reviewed and,?"
-    r"|the regulatory instructions on [\w ]+ (?=shall be consolidated in\b)", re.IGNORECASE)
-# 13493: "another Amendment Direction, viz., <title>, is being issued separately"
-_SISTER = re.compile(r"\banother(?=\s+Amendment\s+Direction\b)", re.IGNORECASE)
-_CONSOLIDATED = re.compile(r"\bconsolidated in\b", re.IGNORECASE)
-_POWERS = re.compile(
-    r"(?:\b(?:the\s+)?Reserve\s+Bank\s+of\s+India\s*,?\s*(?:\([^()]{0,30}\)\s*)?,?\s*(?:having\s+)?)?"
-    r"\b(?:exercise\s+of\s+(?:the\s+|all\s+)?powers|considered\s+it\s+necessary|being\s+satisfied"
-    r"|having\s+satisfied)\b.*?\bhereby\b(?:\s*,?\s*in\s+exercise\s+of\b.*?\bdirects\b)?", re.IGNORECASE | re.DOTALL)
-# The kinds of sentence that tell how an amendment came about, each as RBI words it. A "?" group
-# holds what only that kind may say; the rest of the sentence must pass ``_MAY_LIMIT``.
-_TITLE = r"(?:the\s+)?(?:Master\s+Direction\s*-?\s*)?<title>"
-_KINDS = tuple(re.compile(r"(?:\d{1,2}\.\s*)?" + kind + r"[\s.]*", re.IGNORECASE) for kind in (
-    # "Please refer to <title>", "... to paragraphs 92 and 93 of <title>, which inter alia specify"
-    (r"Please\s+refer\s+to\s+(?P<rest>(?:(?!\b(?:which|that|who|whose|for|if|where|when|is|are|was"
-    r"|were|to)\b)[^;:])+(?:,\s*which\s+(?:inter\s+alia\s+)?specify\s+[^;:]+)?)"),
-    # "Certain instructions on <subject> have been issued to NBFCs under <title>"
-    r"Certain\s+instructions\s+on\s+(?P<rest>[^;:]+?\s+have\s+been\s+issued\s+to\s+[^;:,]+)",
-    r"(?:The\s+)?Reserve\s+Bank\s+had\s+earlier\s+issued\s+instructions\s+on\s+(?P<rest>[^;:]+)",
-    rf"(?:The\s+)?Reserve\s+Bank\s+ha[ds]\s+issued\s+{_TITLE}(?P<rest>[^;:]*)",
-    # "it has been decided to issue comprehensive instructions on <subject> to all NBFCs, excluding
-    # ...": whom the new text is for, not what a clause leaves alone
-    (r"(?:The\s+extant\s+instructions\s+have\s+since\s+been\s+reviewed\s+and\s+)?it\s+has\s+been"
-    r"\s+decided\s+to\s+issue\s+(?:comprehensive\s+)?instructions\s+on\s+(?P<rest>[^;:]+?\s+to"
-    r"\s+all\s+[^;:,]+)(?:,\s*(?:including\s+[\w ]+\s+but\s+)?excluding\s+(?P<whom>[^;:]+))?"),
-    # "there is a felt need to amend these instructions", "... to amend the Directions based on a
-    # review of regulations applicable to NBFCs in the Upper Layer": what was reviewed
-    (r"(?:Upon\s+a\s+review\s+and\s+to\s+ensure\s+(?P<why>[^;:]+?),\s*)?there\s+is\s+a\s+(?:felt\s+)?"
-    r"need\s+to\s+(?:further\s+)?amend\s+(?:the\s+same|these\s+instructions|the\s+Directions)\b"
-    r"(?:\s+based\s+on\s+a\s+review\s+of\s+(?P<reviewed>(?:instructions|regulations)\s[^;:]*))?"
-    r"(?P<rest>[^;:]*)"),
-))
-# "On a review, and in exercise of the powers ..., the Reserve Bank ... hereby issues ..."
-_ISSUES = re.compile(
-    r"(?:\d{1,2}\.\s*)?(?:Accordingly,\s*)?(?:on\s+a\s+review,?\s*(?:and\s+)?)?(?:in\s+)?,?\s*"
-    r"issues\s+(?:to\s+every\s+\w+\s+)?the\s+(?:following\s+)?Amendment\s+Directions"
-    r"(?:\s+hereinafter\s+specified)?[\s.]*", re.IGNORECASE)
-# What none of these kinds needs, and a limit may: whom, when, or what is done to a paragraph.
-_MAY_LIMIT = re.compile(
-    r"\b(?:shall|will|may|must|should|would|can|only|except|exclud\w+|unless|until|till|continu\w+"
-    r"|appl(?:y|ies|ying|icable|icability)|exempt\w*|effect\w*|forces?|limit\w*|govern(?:s|ed)?|retain\w*"
-    r"|keep\w*|not|need|more|earlier|later|before|after|delet\w+|omi(?:t|ssion)\w*|substitut\w+"
-    r"|replac\w+|withdr\w+|repeal\w*|insert\w*|modif\w+|changes?|clauses?|layers?|provided"
-    r"|deposit[- ]taking)\b", re.IGNORECASE)
-_NO_CUSTOMERS = re.compile(r"\bnot\s+having\s+any\s+customer\s+interface\b", re.IGNORECASE)
-_OF_WHOM = re.compile(r"\bapplicable\s+to\b|\blayers?\b", re.IGNORECASE)
-_PLACES = re.compile(r"\bparagraphs?\b", re.IGNORECASE)
-# "All Housing Finance Companies (HFCs)", "Dear Sir / Madam,"
-_ADDRESSED = re.compile(
-    r"(?:To,?\s*)?All\s+(?:(?!deletions?\b|amendments?\b)[\w-]+\s+){1,5}(?:Companies|Dealers)"
-    r"(?:\s*\([\w -]+\))?|(?:(?:dear|madam|sirs?)\b[\s/,]*)+", re.IGNORECASE)
-_SIGNED = re.compile(
-    r"\s*(?:Yours\s+(?:faithfully|sincerely),?|(?:Sd/-\s*)?\(?[A-Z][\w. ]{2,40}\)?\s*\(?(?:Principal\s+)?(?:(?:Chief\s+)?"
-    r"General\s+Manager|Executive\s+Director|Deputy\s+Governor)[\w -]*\)?)\s*")
-_AT_ONCE = re.compile(
-    r"\bimmediate\s+effect\b|\b(?:immediately|forthwith)\s*(?:[.,;:]|$)"
-    r"|\bdate\s+of\s+(?:their\s+|its\s+)?(?:issue|issuance)\s*(?:[.,;:]|$"
-    r"|of\s+(?:these|this|the\s+said)\s+(?:Amendment\s+)?Directions?\b)", re.IGNORECASE)
-_STARTS = re.compile(r"\binto\s+(?:effect|force)\b|\btakes?\s+effect\b|\beffective\b", re.IGNORECASE)
+TEMPLATES = """
+# the head of a letter, and who signs it
+13493  <ref>
+13493  <date>
+13493  <title>
+706    <ref> dated <date>
+13311  All <group>
+13311  Dear Sir / Madam
+706    [Reserve Bank of India] Department of Non-Banking (Supervision|Regulation) Central Office
+       Centre (I|1) World Trade Centre Cuffe Parade Colaba Mumbai 400 005
+882    Sd/- C. S. Murthy Chief General Manager - in - charge
+# what was issued before
+13293  Please refer to <title> [dated <date>] [hereinafter referred to as the Directions]
+13507  Please refer to circular Ref no. 0264/NCGTC/ECLGS5.0 dated <date>, issued by National Credit
+       Guarantee Trustee Company (NCGTC) in respect of Emergency Credit Line Guarantee Scheme
+       (ECLGS) 5.0, introduced by the Government of India
+13537  Please refer to Annex I of the FMRD Master Direction - Risk Management and Inter-Bank
+       Dealings (Master Direction No. 1/2016-17 dated <date>) and paragraphs 92 and 93 (section
+       E.1.4) of the <title> dated <date>, which inter alia specify the methodology for computation
+       of Net Open Position and calculation of capital charge for foreign exchange risk
+13493  Certain instructions on customer appropriateness and suitability and other related matters
+       have been issued to <group> under the <title>
+13672  Certain instructions on matters related to engagement of recovery agents by <group> have
+       been issued to <group> under (Chapter III on 'Responsible Lending Conduct'|Chapter-X on
+       'Fair Practices Code') of the <title>
+13494  Reserve Bank had earlier issued instructions on 'Advertising, Marketing and Sales' to
+       <group> under Chapter-X on 'Fair Practices Code' in <title>
+13187  The Reserve Bank had issued <title> for efficient functioning of credit information
+       reporting system in the country
+13236  Reserve Bank had issued <title> dated <date> (hereinafter referred to as the Directions) in
+       compliance of the provisions of the PML Act, 2002 and the Rules made thereunder
+13311  The Reserve Bank had issued the [Master Direction -] <title> ((hereinafter|hereafter)
+       referred as the (Master Direction|Master Directions)) on <date>, as amended from time to
+       time
+13539  The Reserve Bank has issued the <title> dated <date> (hereinafter referred to as Directions)
+       in exercise of the powers conferred to it under the provisions of the <powers> [and all
+       other provisions / laws]
+# why it amends
+13187  There is a need to further amend the same based on a review of the extant instructions
+13236  There is a need to amend the Directions to clarify the responsibility of entities uploading
+       customer records to and downloading the same from CKYCR, based on the office memorandum (OM)
+       titled CKYCR and the ultimate responsibility of REs - reg. issued by the Department of
+       Revenue, Govt of India, dated <date>
+13315  There is a need to further amend the same to provide clarification on the components
+       reckoned in the computation of (Owned Fund|Tier 1 capital) [as well as to review the
+       definition of Tier 1 capital being reckoned for complying with extant (credit / investment
+       concentration|exposure) norms]
+13312  There is a need to further amend the same to review the definition of Tier 1 capital being
+       reckoned for complying with extant credit / investment concentration norms for <group>
+13537  Upon a review and to ensure greater alignment with international standards and consistent
+       implementation across <group>, there is a felt need to amend these instructions
+13539  There is a need to amend the Directions based on a review of instructions pertaining to
+       methodology for identification of NBFCs in the Upper layer and placement of Government owned
+       NBFCs in various layers as envisaged under the Scale Based Regulatory Framework for NBFCs
+13542  There is a need to amend the Directions based on a review of regulations applicable to NBFCs
+       in the Upper Layer under the Scale Based Regulatory Framework for NBFCs
+# The groups these three leave out are those the new Directions are not for. The sentence is
+# taken as it stands: with any other group in it, or one less, it is no longer known.
+13493  The extant instructions have since been reviewed and it has been decided to issue
+       comprehensive instructions on advertising, marketing and sale of financial products /
+       services to all NBFCs, excluding Core Investment Companies, NBFC-Account Aggregators,
+       Non-Operative Financial Holding Companies, and NBFCs not having any customer interface,
+       (hereinafter referred to collectively as NBFCs and individually as an NBFC) under the
+       <title>
+13494  The extant instructions have since been reviewed and it has been decided to issue
+       comprehensive instructions on advertising, marketing and sale of financial products /
+       services to all Non-Banking Financial Companies (NBFCs), including HFCs but excluding Core
+       Investment Companies, NBFC-Account Aggregators, Non-Operative Financial Holding Companies,
+       and NBFCs not having any customer interface, under the <title>
+13672  The extant instructions have since been reviewed and it has been decided to issue
+       comprehensive instructions on conduct related matters in recovery of loan dues and
+       engagement of recovery agencies to all NBFCs, excluding Mortgage Guarantee Companies, Core
+       Investment Companies, NBFC-Account Aggregators, Standalone Primary Dealers, Non-Operating
+       Financial Holding Companies, and NBFCs not having any customer interface [under the <title>]
+# whose powers it uses
+13236  [Accordingly|On a review, and|(Consequential|Consequent) to the aforesaid Amendment
+       Directions|Consequent to the issuance of <title> and] in exercise of the powers conferred
+       (by|under|with the Reserve Bank under) [the] <powers> [and [of] all [the|other]
+       (powers|laws|provisions / laws|enabling laws) [enabling (it|the Reserve Bank [of India]
+       [RBI|hereinafter called the Reserve Bank])] [to issue instructions] in this (behalf|regard)]
+       (the Reserve Bank|RBI|the RBI) (being satisfied that it is necessary and expedient in [the]
+       public interest (so to do|to do so)|having considered (it necessary|that it is necessary and
+       expedient) in the public interest and being satisfied that for the purpose of enabling
+       (it|the Reserve Bank) to regulate the (financial|credit) system to the advantage of the
+       country so to do) hereby (issues the Amendment Directions hereinafter specified|issues [to
+       every HFC] the following Amendment Directions|amends the directions issued vide <title>
+       (Master Direction))
+# the short title, and when it commences
+13493  Short Title and Commencement
+13493  These [Amendment] (Directions|instructions) shall be called [the] <title>
+13493  (The|These) [Amendment] (Directions|provisions|instructions) [shall] come into
+       (effect|force) <when>
+13255  The above (amendment|amendments) (shall|would) come into force <when>
+12620  The amended provisions contained in this circular shall come into effect from <date>
+# the sentence that opens the clauses
+13493  (The|These) [Amendment] Directions [shall] (modify|modifies|amend) the
+       (<title>|Directions|Master Direction) [mentioned] [hereinafter referred to as (the
+       Directions|the said Directions|Master Direction)] (as under|as specified below|in the manner
+       as specified hereinafter)
+13537  The (<title>|Directions) are amended as provided below
+706    The Reserve Bank of India [the Bank] (having considered it necessary|having satisfied
+       that|being satisfied that) in [the] public interest and (being satisfied that for the
+       purpose of enabling|to enable) the Bank to regulate the (credit|financial) system (to the
+       advantage of the country|of the country to its advantage) [and to prevent the affairs of any
+       Non-Banking Financial Company - Factor (NBFC-Factor) from being conducted in a manner
+       detrimental to the interest of investors or in any manner prejudicial to the interest of
+       such NBFC - Factors] it is necessary to amend the <title> [contained in] [<ref> dated
+       <date>] [[hereinafter referred to as] the [said] Directions] [contained in <ref> dated
+       <date>] [hereby] in exercise of the powers conferred (by|under|upon it under) <powers> [and
+       [of] all the powers enabling it in this behalf] [hereby] directs that the [said|following]
+       Directions [contained in <ref> dated [the] <date>] [shall] [<when>] [be|stand] amended
+       [<when>] [as follows] [namely]
+# what other Directions were changed, or take up
+13493  Consequent to amendments in terms of paragraph 4 above, another Amendment Direction, viz.,
+       <title> is being issued separately
+13294  Consequential amendments have also been made vide <title> dated <date>
+13501  The extant regulations governing agency business have been reviewed and, accordingly, the
+       Master Direction shall be amended
+13501  The revised regulatory framework is provided below
+13501  Further, the regulatory instructions on customer service and conduct aspects shall be
+       consolidated in the <title>
+"""
+
+# Each word of a line, and each slot, is followed by one space.
+_ACTS = ("reserve bank of india act", "national housing bank act", "nhb act", "factoring regulation act",
+         "credit information companies regulation act", "banking regulation act",
+         "payment and settlement systems act", "foreign exchange management act fema",
+         "prevention of money laundering maintenance of records rules")
+_SLOTS = {
+    "<group>": "((Non-Banking Financial Companies|Housing Finance Companies|Core Investment Companies"
+               "|Mortgage Guarantee Companies|Standalone Primary Dealers) [NBFCs|HFCs|CICs|MGCs|SPDs]"
+               "|NBFCs|HFCs)",
+    "<when>": "((with|from) immediate effect|immediately|forthwith|[with effect] (from|on) <date>"
+              "|with effect from date of issuance)",
+}
+_POWERS = (r"(?:(?:" + "|".join(_ACTS) + r"|(?:sub )?sections?|chapter iii b|rule|read with|of|and|the|act"
+           r"|\d{1,4}[a-z]{0,2}|ja|l|ma|ib) )+")
+_NAME = r"[A-Z][A-Za-z]*(?:[\s,:&-]+(?:[A-Z][A-Za-z]*|of|and|on|or|(?<=Framework )for(?= Scale))){0,20}"
+_TITLE = re.compile(
+    rf"Reserve Bank of India\s*\((?:{_NAME})\)[\s-]*(?:(?:Second|Third|Fourth)\s+)?(?:\(?Amendment\)?\s+)?"
+    r"Directions(?:, Amendment Directions)?(?:,?\s*\d{4})?"
+    r"|\b(?:Non-Banking|Non-\s?Systemically|Residuary|Miscellaneous|Systemically|Core)\b"
+    rf"(?:[\s,:&-]+{_NAME})?(?:\s*\({_NAME}\)\s*{_NAME})?\s*\(\s*Reserve Bank\s*\)\s*Directions,?(?:\s*\d{{4}})?")
+_REF = re.compile(
+    r"(?:RBI/(?:DoR/)?\d{4}-\d{2,4}/\d+\s*)?\bDOR(?:\.[A-Z]{3,4})+\.(?:No\.)?\d+/[\d.-]+/\d{4}-\d{2,4}"
+    r"|RBI/(?:DoR/)?\d{4}-\d{2,4}/\d+"
+    r"|\bNotification\s*(?:No\b)?[.\s]*D[A-Z]{2,4}[.\s]*(?:\((?:PD|COC)\)|PD\b)?[.\s]*(?:No\b)?[.\s]*\d+"
+    r"[\s/.]*(?:P?CGM|GM|DG|ED)\s*\([A-Z]{1,4}\)[\s/-]*(?:\d{4}-)?\d{2,4}", re.IGNORECASE)
+_DAY = re.compile(DATE, re.IGNORECASE)
+_NUMBERED = re.compile(r"\s*(?:\d{1,2}\.?\s*)?(?:\((?:\d{1,2}|[a-z]|[ivx]{1,4})\)|\d{1,2}[.)]|[ivx]{1,4}[.)])?\s*")
+_AT_ONCE = re.compile(r"\b(?:immediate effect|immediately|forthwith|date of issuance)\b", re.IGNORECASE)
 
 
-def plain(sentence: str, effective: date | None = None) -> bool:
-    """True if ``sentence`` says nothing but what the module docstring lists. ``effective``: a
-    date after it is not plain, for part of the page may then start later. Nor is a line on the
-    commencement that says neither a date nor "immediate"."""
-    text = _POWERS.sub("", sentence, count=1)
-    text = _MARKER.sub("", text, count=1)
-    for known in (_MODERN, _OLDER, _NUMBER):
-        text = known.sub(" ", text)
-    text = _SISTER.sub(" ", _DEFINES.sub(" ", text))
-    if _REVIEWED.search(text):
-        text = _CONSOLIDATED.sub(" in ", _REVIEWED.sub(" ", text))
-    if _STARTS.search(text) and not (_ANY_DATE.search(text) or _AT_ONCE.search(text)):
-        return False  # it takes effect, and from when is not said
-    for m in _ANY_DATE.finditer(text):
-        try:
-            if effective is not None and parse_date(m[0]) > effective:
-                return False
-        except ValueError:
+def _words(text: str) -> str:
+    return "".join(w + " " for w in re.findall(r"<\w+>|[^\W_]+", text.lower()))
+
+
+def _compiled(template: str) -> str:
+    for slot, held in _SLOTS.items():
+        template = template.replace(slot, held)
+    out = "".join(
+        {"[": "(?:", "(": "(?:", "]": ")?", ")": ")", "|": "|"}.get(x) or f"{x} "
+        for x in re.findall(r"<\w+>|[^\W_]+|[\[\]()|]", template.lower()))
+    return out.replace("<powers> ", _POWERS)
+
+
+# (page, template)
+KNOWN = [(int(m[1]), " ".join(m[2].split()))
+         for m in re.finditer(r"^(\d+)((?:.*\n)(?:[ ].*\n)*)", TEMPLATES, re.MULTILINE)]
+_KNOWN = re.compile("|".join(_compiled(template) for _, template in KNOWN))
+
+
+def plain(line: str, effective: date | None = None) -> bool:
+    """True if the whole of ``line`` is one of the ``TEMPLATES``, and none of its dates is after
+    ``effective``: part of the page may then start later."""
+    try:
+        if effective is not None and any(parse_date(m[0]) > effective for m in _DAY.finditer(line)):
             return False
-    text = _CROSS.sub(" ", _ANY_DATE.sub(" ", text))
-    return re.search(r"\d", text) is None and set(re.findall(r"[a-z]+", text.lower())) <= _WORDS
+    except ValueError:  # "31st June"
+        return False
+    text = _NUMBERED.sub("", line, count=1)
+    for slot, found in (("<title>", _TITLE), ("<ref>", _REF), ("<date>", _DAY)):
+        text = found.sub(f" {slot} ", text)
+    return _KNOWN.fullmatch(_words(text)) is not None
 
 
-def background(sentence: str) -> bool:
-    """True if ``sentence``, above the amending statement, is of a kind known to set no limit: one
-    of ``_KINDS``, or the powers used."""
-    if _ISSUES.fullmatch(_POWERS.sub("", sentence, count=1)) and _POWERS.search(sentence):
-        return True
-    text = _DEFINES.sub(" ", _ANY_DATE.sub(" ", _MODERN.sub("<title>", sentence)))
-    for kind in _KINDS:
-        m = kind.fullmatch(text)
-        if m is not None:
-            said = " ".join(x or "" for x in m.groupdict().values())
-            for part, known in (("whom", _NO_CUSTOMERS), ("reviewed", _OF_WHOM)):
-                if m.groupdict().get(part):
-                    said = said.replace(m[part], known.sub(" ", m[part]))
-            return _MAY_LIMIT.search(said) is None and not (
-                "decided" in text and _PLACES.search(said))
-    return False
-
-
-def addressed(text: str) -> bool:
-    """True for whom a letter is to, and how it greets them."""
-    return _ADDRESSED.fullmatch(text.strip()) is not None
-
-
-_LETTERHEAD = re.compile(
-    r"\s*(?:RESERVE BANK OF INDIA|DEPARTMENT OF)[A-Z0-9 ,.&-]*\bCENTRAL OFFICE\b[A-Z0-9 ,.&-]*")
-
-
-def signature(text: str) -> bool:
-    """True for who signs, and for the address at the head of each notification of a page."""
-    return _SIGNED.fullmatch(text) is not None or _LETTERHEAD.fullmatch(text) is not None
-
-
-def at_once(sentence: str) -> bool:
-    """True if ``sentence`` plainly says that the page takes effect on the day it is issued."""
-    return _AT_ONCE.search(sentence) is not None and plain(sentence)
+def at_once(line: str) -> bool:
+    """True if ``line`` plainly says that the page takes effect on the day it is issued."""
+    return _AT_ONCE.search(line) is not None and plain(line)
