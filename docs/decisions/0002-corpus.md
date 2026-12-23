@@ -148,14 +148,14 @@ Measured on 2026-12-23 with `inforce index sizes`, offline, on the same corpus. 
 
 | File | Text only | With breadcrumb (the web app's variant) |
 |---|---|---|
-| `chunks.json` | 2,154,066 | 2,154,066 |
-| `bm25.bin` | 456,441 | 475,639 |
-| `bm25-vocab.json` | 48,552 | 48,795 |
-| `dense.bin` | 1,460,096 | 1,472,409 |
-| **Index, gzip** | **4,119,155** | **4,150,909** |
-| Index, raw | 12,965,025 | 13,193,809 |
+| `chunks.json` | 2,154,000 | 2,154,000 |
+| `bm25.bin` | 456,441 | 475,498 |
+| `bm25-vocab.json` | 48,552 | 48,808 |
+| `dense.bin` | 1,460,096 | 1,472,437 |
+| **Index, gzip** | **4,119,089** | **4,150,743** |
+| Index, raw | 12,959,047 | 13,187,616 |
 
-**A breadcrumb names every section its passage holds.** 2,380 of the 4,807 passages hold text of more than one (up to eight), and the breadcrumb used to name only the first, so a rule further down carried another section's name in both indexes. The names are listed in order, a new chapter before its own sections: "Chapter II › G Other adjustments; H Leverage Ratio; Chapter III › A Risk Weight Assets". None is left out. If the names take over 300 characters, each one over 50 is cut and ends in "…" (79 passages). Breadcrumb and passage together then leave room for a question of 40 tokens in the 512 that the models read, in every passage held. Passages, their ids and their sizes did not change. It adds 26,208 bytes.
+**A breadcrumb names every section its passage holds.** 2,380 of the 4,807 passages hold text of more than one (up to eight), and the breadcrumb used to name only the first, so a rule further down carried another section's name in both indexes. The names are listed in order, a new chapter before its own sections: "Chapter II › G Other adjustments; H Leverage Ratio; Chapter III › A Risk Weight Assets". None is left out. If the names take over 300 characters, each one over 50 is cut and ends in "…" (79 passages). Breadcrumb and passage together then leave room for a question of 40 tokens in the 512 that the models read, in every passage held. Passages, their ids and their sizes did not change. It adds 26,042 bytes.
 
 The third variant adds model-written context. It is not measured, because no model has written any. It is for an offline comparison and is never downloaded.
 
@@ -172,9 +172,9 @@ The web app will also download files that are not built yet. Their size is an **
 
 | Cap | Limit | Index alone | With the other files (**estimate**) | Left (**estimate**) |
 |---|---|---|---|---|
-| Data files the web app downloads, gzip | 6,000,000 | 4,150,909 | 5,214,314 to 5,343,014 | 656,986 to 785,686 |
-| Everything per visit, WebGPU | 100,000,000 | 80,938,090 | about 82.0 to 82.1 MB | about 18 MB |
-| Everything per visit, WASM | 100,000,000 | 58,472,276 | about 59.5 to 59.7 MB | about 40 MB |
+| Data files the web app downloads, gzip | 6,000,000 | 4,150,743 | 5,214,148 to 5,342,848 | 657,152 to 785,852 |
+| Everything per visit, WebGPU | 100,000,000 | 80,937,924 | about 82.0 to 82.1 MB | about 18 MB |
+| Everything per visit, WASM | 100,000,000 | 58,472,110 | about 59.5 to 59.7 MB | about 40 MB |
 
 - The per-visit rows take the models, runtime and page JS from the browser spike (`0001-browser-spike.md`).
 - **Not in the estimate:** the thresholds, the manifest and the evaluation file, which are not built yet either.
