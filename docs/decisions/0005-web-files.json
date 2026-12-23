@@ -1,0 +1,328 @@
+{
+ "example_questions": {
+  "what": "Whether the first passage in force answers each question of 0005-web-files.md.",
+  "judged_by": "The AI assistant that built the search. No person has judged them.",
+  "second_reviewer": {
+   "what": "A second AI reviewer judged the site's 20 passages separately. Only its totals are kept here.",
+   "yes": 10,
+   "partly": 3,
+   "no": 7
+  },
+  "totals": {
+   "site": {
+    "yes": 10,
+    "partly": 3,
+    "no": 7
+   },
+   "local": {
+    "yes": 11,
+    "partly": 2,
+    "no": 7
+   }
+  },
+  "rows": [
+   {
+    "question": 1,
+    "text": "What is the minimum ticket size for securitisation notes?",
+    "firm": "nbfc",
+    "on": "2026-12-22",
+    "site": {
+     "passage": "rbi:md:12951#0015",
+     "answers": "yes"
+    },
+    "local": {
+     "passage": "rbi:md:12951#0015",
+     "answers": "yes"
+    }
+   },
+   {
+    "question": 1,
+    "text": "What is the minimum ticket size for securitisation notes?",
+    "firm": "nbfc",
+    "on": "2027-04-01",
+    "site": {
+     "passage": "rbi:nt:13755#0002",
+     "answers": "yes"
+    },
+    "local": {
+     "passage": "rbi:nt:13755#0002",
+     "answers": "yes"
+    }
+   },
+   {
+    "question": 2,
+    "text": "What is the maximum loan-to-value ratio for loans against gold jewellery?",
+    "firm": "nbfc",
+    "on": "2026-12-22",
+    "site": {
+     "passage": "rbi:md:12957#0035",
+     "answers": "yes"
+    },
+    "local": {
+     "passage": "rbi:md:12957#0035",
+     "answers": "yes"
+    }
+   },
+   {
+    "question": 2,
+    "text": "What is the maximum loan-to-value ratio for loans against gold jewellery?",
+    "firm": "nbfc",
+    "on": "2025-06-01",
+    "site": {
+     "passage": "rbi:nt:8679#0002",
+     "answers": "yes"
+    },
+    "local": {
+     "passage": "rbi:nt:8679#0002",
+     "answers": "yes"
+    }
+   },
+   {
+    "question": 3,
+    "text": "How long can a borrower exit a digital loan without paying a penalty?",
+    "firm": "nbfc",
+    "on": "2026-12-22",
+    "site": {
+     "passage": "rbi:md:12957#0017",
+     "answers": "yes"
+    },
+    "local": {
+     "passage": "rbi:md:12957#0017",
+     "answers": "yes"
+    }
+   },
+   {
+    "question": 3,
+    "text": "How long can a borrower exit a digital loan without paying a penalty?",
+    "firm": "nbfc",
+    "on": "2025-06-01",
+    "site": {
+     "passage": "rbi:nt:12848#0009",
+     "answers": "yes"
+    },
+    "local": {
+     "passage": "rbi:nt:12848#0009",
+     "answers": "yes"
+    }
+   },
+   {
+    "question": 4,
+    "text": "What is the minimum net owned fund an NBFC needs for registration?",
+    "firm": "nbfc",
+    "on": "2026-12-22",
+    "site": {
+     "passage": "rbi:md:12965#0028",
+     "answers": "yes"
+    },
+    "local": {
+     "passage": "rbi:md:12965#0028",
+     "answers": "yes"
+    }
+   },
+   {
+    "question": 4,
+    "text": "What is the minimum net owned fund an NBFC needs for registration?",
+    "firm": "nbfc",
+    "on": "2025-06-01",
+    "site": {
+     "passage": "rbi:md:10567#0057",
+     "answers": "no"
+    },
+    "local": {
+     "passage": "rbi:nt:7462#0004",
+     "answers": "partly"
+    }
+   },
+   {
+    "question": 5,
+    "text": "Within how many days must property documents be released after a loan is repaid?",
+    "firm": "nbfc",
+    "on": "2026-12-22",
+    "site": {
+     "passage": "rbi:md:12942#0023",
+     "answers": "partly"
+    },
+    "local": {
+     "passage": "rbi:md:12942#0023",
+     "answers": "partly"
+    }
+   },
+   {
+    "question": 5,
+    "text": "Within how many days must property documents be released after a loan is repaid?",
+    "firm": "nbfc",
+    "on": "2025-06-01",
+    "site": {
+     "passage": "rbi:nt:5844#0010",
+     "answers": "no"
+    },
+    "local": {
+     "passage": "rbi:nt:9079#0017",
+     "answers": "no"
+    }
+   },
+   {
+    "question": 6,
+    "text": "What is the maximum balance allowed in a full-KYC prepaid payment instrument?",
+    "firm": "payments",
+    "on": "2026-12-22",
+    "site": {
+     "passage": "rbi:md:12156#0022",
+     "answers": "no"
+    },
+    "local": {
+     "passage": "rbi:md:12156#0022",
+     "answers": "no"
+    }
+   },
+   {
+    "question": 6,
+    "text": "What is the maximum balance allowed in a full-KYC prepaid payment instrument?",
+    "firm": "payments",
+    "on": "2025-06-01",
+    "site": {
+     "passage": "rbi:md:12156#0022",
+     "answers": "no"
+    },
+    "local": {
+     "passage": "rbi:md:12156#0022",
+     "answers": "no"
+    }
+   },
+   {
+    "question": 7,
+    "text": "Can an NBFC outsource its internal audit function?",
+    "firm": "nbfc",
+    "on": "2026-12-22",
+    "site": {
+     "passage": "rbi:md:13589#0009",
+     "answers": "yes"
+    },
+    "local": {
+     "passage": "rbi:md:13589#0009",
+     "answers": "yes"
+    }
+   },
+   {
+    "question": 7,
+    "text": "Can an NBFC outsource its internal audit function?",
+    "firm": "nbfc",
+    "on": "2025-06-01",
+    "site": {
+     "passage": "rbi:md:10564#0060",
+     "answers": "partly"
+    },
+    "local": {
+     "passage": "rbi:nt:12721#0009",
+     "answers": "yes"
+    }
+   },
+   {
+    "question": 8,
+    "text": "What is the minimum and maximum period for public deposits accepted by an NBFC?",
+    "firm": "nbfc",
+    "on": "2026-12-22",
+    "site": {
+     "passage": "rbi:md:12958#0014",
+     "answers": "yes"
+    },
+    "local": {
+     "passage": "rbi:md:12958#0014",
+     "answers": "yes"
+    }
+   },
+   {
+    "question": 8,
+    "text": "What is the minimum and maximum period for public deposits accepted by an NBFC?",
+    "firm": "nbfc",
+    "on": "2025-06-01",
+    "site": {
+     "passage": "rbi:md:10563#0047",
+     "answers": "no"
+    },
+    "local": {
+     "passage": "rbi:nt:9828#0009",
+     "answers": "no"
+    }
+   },
+   {
+    "question": 9,
+    "text": "What is the cap on default loss guarantee cover for a digital loan portfolio?",
+    "firm": "nbfc",
+    "on": "2026-12-22",
+    "site": {
+     "passage": "rbi:md:12959#0031",
+     "answers": "no"
+    },
+    "local": {
+     "passage": "rbi:md:12957#0005",
+     "answers": "no"
+    }
+   },
+   {
+    "question": 9,
+    "text": "What is the cap on default loss guarantee cover for a digital loan portfolio?",
+    "firm": "nbfc",
+    "on": "2025-06-01",
+    "site": {
+     "passage": "rbi:nt:12848#0022",
+     "answers": "partly"
+    },
+    "local": {
+     "passage": "rbi:nt:12848#0017",
+     "answers": "yes"
+    }
+   },
+   {
+    "question": 10,
+    "text": "What is the leverage ratio limit for base layer NBFCs?",
+    "firm": "nbfc",
+    "on": "2026-12-22",
+    "site": {
+     "passage": "rbi:md:12934#0011",
+     "answers": "no"
+    },
+    "local": {
+     "passage": "rbi:md:12953#0019",
+     "answers": "no"
+    }
+   },
+   {
+    "question": 10,
+    "text": "What is the leverage ratio limit for base layer NBFCs?",
+    "firm": "nbfc",
+    "on": "2025-06-01",
+    "site": {
+     "passage": "rbi:nt:9830#0035",
+     "answers": "yes"
+    },
+    "local": {
+     "passage": "rbi:md:10563#0047",
+     "answers": "no"
+    }
+   }
+  ]
+ },
+ "old_graph": {
+  "what": "Paragraphs that are replaced or deleted on the date and show as in force if the pages are read with links and lists from an older build.",
+  "on": "2027-04-02",
+  "old_files_sha256": {
+   "edges.jsonl": "e6e0821b079a0034c5596e924d806a53645465c749e0571f0a4eb2b1b5f3eb9d",
+   "lists.jsonl": "0e079ef973005ae9c19c42017d20861d41ec898b46fff77ce30bf0543718b064"
+  },
+  "right_files_sha256": {
+   "edges.jsonl": "b0025db128c6d4749eb005712dff043e58ed63d31c6ada4f64523ec579385b78",
+   "lists.jsonl": "d7fe8afc7d1aab6a545277b34dd7216dd28b142149ca4c35cf3783d2ad1237b2"
+  },
+  "shown_in_force": 254,
+  "without_a_warning": 214,
+  "paragraphs_without_a_warning": {
+   "rbi:md:12939": ["0612", "0613", "0614", "0615", "0616", "0618", "0619", "0620", "0621", "0622", "0623", "0624", "0625", "0626", "0627", "0628", "0629", "0630", "0631", "0632", "0633", "0634", "0635", "0636", "0637", "0638", "0639", "0640", "0641", "0642", "0643", "0644", "0645", "0646", "0647", "0648", "0649", "0650", "0651", "0652", "0653", "0654", "0655", "0656", "0657", "0658", "0659", "0660", "0661", "0662", "0663", "0664", "0665", "0666", "0667", "0668", "0669", "0670", "0671", "0672", "0673", "0674", "0675", "0676", "0677", "0678", "0679", "0680", "0681", "0682", "0683", "0684", "0685", "0686", "0687", "0688", "0689", "0690", "0691", "0692", "0693", "0694", "0695", "0696", "0697", "0698", "0699", "0700", "0701", "0702", "0703", "0704", "0705", "0706", "0707", "0708", "0709", "0710", "0711", "0712", "0713", "0714", "0715", "0716", "0717", "0718", "0719", "0720", "0721", "0722", "0764", "0765", "0766", "0767", "0768", "0769", "0770", "0771", "0772", "0773", "0774", "0775", "0776", "0777", "0778", "0779", "0780", "0781", "0782", "0783", "0784", "0785", "0786", "0787", "0788", "0789", "0790", "0791", "0792", "0793", "0794", "0795", "0796", "0797", "0798", "0799", "0800", "0801", "0802", "0803", "0804", "0805", "0806", "0807", "0808", "0809", "0810", "0811", "0812", "0813", "0814", "0815", "0816", "0817", "0818", "0819", "0820", "0821", "0822", "0823", "0824", "0825", "0826", "0827", "0828", "0829", "0830", "0831", "0832", "0833"],
+   "rbi:md:12942": ["0055", "0056", "0086", "0087", "0088", "0089", "0090", "0091", "0092", "0093", "0280", "0281", "0282", "0283", "0284", "0285", "0286", "0287", "0288", "0289", "0291", "0292", "0293", "0294", "0295", "0297", "0298", "0299", "0300", "0301", "0302", "0303"],
+   "rbi:nt:13493": ["0037", "0038"]
+  },
+  "paragraphs_with_a_warning": {
+   "rbi:md:12961": ["0059", "0173", "0174", "0175", "0176", "0177", "0178", "0195", "0196", "0197", "0198", "0199", "0200", "0201", "0223", "0224", "0225", "0226", "0227", "0228", "0229", "0230", "0231", "0232", "0233", "0234", "0235", "0236", "0237", "0243", "0245", "0246", "0247", "0248", "0249", "0250", "0252", "0253", "0259", "0261"]
+  }
+ }
+}

@@ -39,9 +39,13 @@ Measured on 2026-12-24 on the 256 held documents. MB is 1,000,000 bytes.
 
 A graph made before a change to the pages or the code can lack links. Nothing in it looks wrong, but
 rules that have been replaced show as in force. This was tried with older graph files: 254 paragraphs that
-are replaced or deleted showed as in force on 2 April 2027, 214 of them without a warning. So `inforce graph build` now
+are replaced or deleted showed as in force on 2 April 2027, 214 of them without a warning
+([0005-web-files.json](0005-web-files.json) lists their ids and the hashes of the old files). So `inforce graph build` now
 writes down what the graph was made from: the pages, the listings, the checklist of amendments and the code
 (`inforce/graph/stamp.py`). The bundle build stops if any of these has changed, and it verifies every link again.
+
+A new graph can also stand on old pages, read by a parser that has changed since. So `inforce parse` writes down
+the code that read the pages, and the bundle build stops if that has changed.
 
 ## The check for RBI's words
 
@@ -71,6 +75,8 @@ words it holds and how often, in alphabetical order and without 33 common words.
 order of the words was not in it. An independent reviewer then tried to rebuild passages from the counts. One
 passage of 57 words came back exactly, and four others with 50 to 86% of their words in the right order.
 So the counts and the list of keywords are out, and the build writes no other file about the words of a passage.
+A file with the results of an evaluation can be added, but only if the build is told to, and it may hold five named
+numbers and nothing else. Before that rule, a sorted list of the words of 50 passages went in as such a file.
 The local search keeps its keyword index.
 
 **From the vectors: not known yet.** A vector stands for the meaning of a passage and its headings.
@@ -93,8 +99,9 @@ The site has neither the text nor the counts. It searches by vector alone. It ma
 cannot say that a question is outside the rules it knows.
 
 **Development questions.** We also tried keyword search over what may be published, the titles and references of the held
-documents, joined by rank with the vectors. To choose, 32 passages in force were drawn at random, one from each document, and
-a question was written for each before any search was run. Documents that answer the example questions below were left out.
+documents, joined by rank with the vectors. To choose, 46 passages in force were drawn at random, one from each document. Documents that answer the example questions
+below were not in the draw. Then 14 passages were left out by hand: 13 are covering letters, and one is on the subject of an example question.
+A question was written for each of the other 32 before any search was run.
 The rule was fixed first: titles go in only if the mean of 1/rank rises by 0.02 or more and the first 8 hold no fewer answers.
 
 | Search | Answer first | In the first 3 | In the first 8 | Mean of 1/rank |
@@ -104,12 +111,12 @@ The rule was fixed first: titles go in only if the mean of 1/rank rises by 0.02 
 | **Vectors alone (the site)** | **13** | **20** | **26** | **0.535** |
 | Vectors and titles | 13 | 19 | 24 | 0.519 |
 
-- **Titles did not help, so they are not in the search.** On 30 section headings used as questions, they did worse too: the right document was in the first 8 for 19, against 23 with vectors alone.
+- **Titles did not help, so they are not in the search.** On 30 section headings used as questions, they did worse too: the right document was in the first 8 for 19, against 23 with vectors alone, as on the site. The local search found 27.
 - The site finds fewer answers than the local search: 26 of 32 in the first 8, against 29.
 - The questions were written by someone who had just read the passage, and only passages with its words count as right. So the figures compare the searches with each other; they do not say how often a visitor will find an answer.
 
 **Example questions.** Ten questions, each asked for two dates, written before any search was run. Nothing was tuned on them.
-The files were read back in Python.
+The files were read back in Python. No browser has loaded them yet.
 
 | First passage in force answers the question | Yes | Partly | No |
 |---|---|---|---|
@@ -117,7 +124,8 @@ The files were read back in Python.
 | The site's search, vectors alone | 10 | 3 | 7 |
 | Keywords and vectors (the form taken back) | 11 | 3 | 6 |
 
-- One person judged the passages. For 20 results, a difference of one says little.
+- No person has judged the passages. The AI assistant that built the search did. A second AI reviewer judged the site's 20 first passages separately, and also got 10 yes, 3 partly and 7 no. For 20 results, a difference of one says little.
+- Each judgement is in [0005-web-files.json](0005-web-files.json), by question, with the id of the passage.
 - The first passage is not the local one in 8 of the 20. Better: the leverage ratio in June 2025. Worse, all for June 2025: the net owned fund, where the site shows a rule on insurance; outsourcing internal audit, where it shows a rule for core investment companies only; and the cap on default loss guarantees, where it shows worked examples and not the rule.
 - The passage known to answer is among the 8 shown in 16 of 19, and in 17 with the reranker. The twentieth has no known answer.
 - On average 4.5 of the 8 passages shown are the same.
