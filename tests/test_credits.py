@@ -133,12 +133,15 @@ def rbi_words() -> dict[tuple[str, ...], frozenset[str]]:
     docs = [*golden_docs(), *(parse(n) for n in (*ALL, *EXTRA)), *excerpts().values()]
     if (ROOT / SNAPSHOT_DIR / "docs.jsonl").exists():
         docs += read_snapshot(ROOT / SNAPSHOT_DIR).docs
+    docs += read_snapshot(ROOT / "tests" / "fixtures" / "snapshot").docs
+    texts = [(doc.doc_id, p.text) for doc in docs for p in doc.paragraphs]
+    for case in json.loads(read("tests/fixtures/inserted_paragraphs.json"))["cases"]:
+        texts += [(case["doc"], p["text"]) for p in case["paragraphs"]]
     out: dict[tuple[str, ...], set[str]] = {}
-    for doc in docs:
-        for p in doc.paragraphs:
-            w = words(p.text)
-            for i in range(len(w) - RUN + 1):
-                out.setdefault(tuple(w[i : i + RUN]), set()).add(doc.doc_id)
+    for doc_id, text in texts:
+        w = words(text)
+        for i in range(len(w) - RUN + 1):
+            out.setdefault(tuple(w[i : i + RUN]), set()).add(doc_id)
     return {k: frozenset(v) for k, v in out.items()}
 
 
