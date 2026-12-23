@@ -479,8 +479,8 @@ def test_validate_respects_audience():
     # in force for everyone, but rescinded for nbfc
     nbfc = item(entity="nbfc", citations=[Citation("rbi:md:3", quote)])
     assert any("in force" in e for e in validate([nbfc], AUD_SNAP, AUD_GRAPH))
-    hfc = item(entity="hfc", citations=[Citation("rbi:md:3", quote)])
-    assert validate([hfc], AUD_SNAP, AUD_GRAPH) == []
+    payments = item(entity="payments", citations=[Citation("rbi:md:3", quote)])
+    assert validate([payments], AUD_SNAP, AUD_GRAPH) == []
     # an audience-specific trap: the source is not in force for nbfc, so it is a valid trap
     trap = item(entity="nbfc", type="trap", answer="No longer for nbfc.",
                 citations=[Citation("rbi:md:1", BASE_QUOTE)],
@@ -594,3 +594,94 @@ def test_unheld_document_single_error():
                       SNAP, GRAPH)
     assert len(errors) == 1, errors
     assert "not held" in errors[0]
+
+
+# ------------------------------------------------------------------ fix round 2: required fields
+
+
+def test_missing_question_is_error():
+    d = item().to_dict()
+    del d["question"]
+    assert any("question" in e for e in validate([GoldItem.from_dict(d)], SNAP, GRAPH))
+
+
+def test_missing_answer_is_error():
+    d = item().to_dict()
+    del d["answer"]
+    assert any("answer" in e for e in validate([GoldItem.from_dict(d)], SNAP, GRAPH))
+
+
+@pytest.mark.parametrize("field", ["question", "answer"])
+@pytest.mark.parametrize("bad", ["", "   ", ["list"], None])
+def test_empty_or_nonstring_question_answer_is_error(field, bad):
+    d = item().to_dict()
+    d[field] = bad
+    errors = validate([GoldItem.from_dict(d)], SNAP, GRAPH)
+    assert any(field in e for e in errors), errors
+
+
+def test_entity_is_required():
+    d = item().to_dict()
+    del d["entity"]
+    assert any("entity" in e for e in validate([GoldItem.from_dict(d)], SNAP, GRAPH))
+
+
+@pytest.mark.parametrize("bad", ["", "entiy", "NBFC", "hfc", "nbfcs", ["nbfc"]])
+def test_invalid_entity_is_reported(bad):
+    d = item().to_dict()
+    d["entity"] = bad
+    errors = validate([GoldItem.from_dict(d)], SNAP, GRAPH)
+    assert any("entity" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("good", ["nbfc", "payments"])
+def test_valid_entity_passes(good):
+    d = item(citations=[Citation("rbi:md:1", BASE_QUOTE)]).to_dict()
+    d["entity"] = good
+    assert validate([GoldItem.from_dict(d)], SNAP, GRAPH) == []
+
+
+def test_explicit_null_entity_is_allowed():
+    # an item with no audience: explicit null, not a missing key
+    d = item().to_dict()
+    d["entity"] = None
+    assert validate([GoldItem.from_dict(d)], SNAP, GRAPH) == []
+
+
+# ------------------------------------------------------------------ fix round 2: never raise
+
+
+def test_list_id_is_reported_not_crash():
+    a = item()
+    b = dataclasses.replace(item(question="other?"), id=["not", "text"])
+    errors = validate([a, b], SNAP, GRAPH)  # Counter must not choke on an unhashable id
+    assert any("id" in e for e in errors)
+
+
+def test_list_question_is_reported_not_crash():
+    bad = dataclasses.replace(item(), question=["list", "question"])
+    errors = validate([bad], SNAP, GRAPH)
+    assert any("question" in e for e in errors)
+
+
+def test_list_doc_id_is_reported_not_crash():
+    d = item().to_dict()
+    d["citations"] = [{"doc_id": ["rbi:md:1"], "quote": "x"}]
+    errors = validate([GoldItem.from_dict(d)], SNAP, GRAPH)
+    assert errors  # reported, and docs.get did not choke on an unhashable key
+
+
+def test_non_object_jsonl_line_is_reported_not_crash(tmp_path):
+    path = tmp_path / "items.jsonl"
+    path.write_text("[1, 2, 3]\n", encoding="utf-8")
+    items = read_items(path)  # must not raise
+    errors = validate(items, SNAP, GRAPH)
+    assert errors
+
+
+def test_stats_mixed_split_does_not_crash():
+    a = item(question="qa")
+    b = item(question="qb")
+    b = dataclasses.replace(b, split=None)  # one item without a split, one with
+    s = stats([a, b])  # sorting None against a str must not raise
+    assert s["total"] == 2

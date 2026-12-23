@@ -48,6 +48,13 @@ TYPES = frozenset(QUOTAS)
 MAX_QUOTE_CHARS = 400
 SPLITS = frozenset({"dev", "test"})
 SOURCES = frozenset({"rbi_faq", "llm", "owner"})
+# The audiences retrieval knows (pipeline.retrieve.Entity). A gold item names one, or an explicit
+# null for a question that is not audience-specific.
+ENTITIES = frozenset({"nbfc", "payments"})
+
+# Distinguishes a missing key from an explicit null: ``entity: null`` is allowed, a missing
+# ``entity`` is an error.
+_MISSING = object()
 PROVENANCE_KEYS = frozenset({
     "source", "source_ref", "generator", "prechecks", "checker", "checked_on", "minutes", "recheck",
 })
@@ -109,7 +116,9 @@ class GoldItem:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> GoldItem:
+    def from_dict(cls, data: Any) -> GoldItem:
+        if not isinstance(data, dict):  # a JSONL line that is not an object
+            data = {}
         trap = data.get("trap_source")
         cites = data.get("citations")
         return cls(
@@ -117,7 +126,7 @@ class GoldItem:
             question=data.get("question"),
             type=data.get("type"),
             as_of=_parse_date(data.get("as_of")),
-            entity=data.get("entity"),
+            entity=data.get("entity", _MISSING),  # type: ignore[arg-type]
             answer=data.get("answer"),
             citations=[Citation.from_dict(c) for c in cites] if isinstance(cites, list) else None,
             trap_source=Citation.from_dict(trap) if trap is not None else None,
@@ -197,6 +206,14 @@ def _finite_positive(x: Any) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 0
 
 
+def _hashable(x: Any) -> bool:
+    try:
+        hash(x)
+    except TypeError:
+        return False
+    return True
+
+
 def _check_quote(label: str, quote: Any, doc, errors: list[str]) -> None:
     """Append every problem with ``quote`` against a held document ``doc``: the quote, normalised,
     must occur once, within one paragraph, and be at most ``MAX_QUOTE_CHARS``."""
@@ -232,6 +249,9 @@ def _check_document(label: str, citation: Citation, docs: dict, graph: Graph, on
     """One citation (or trap_source): the document must be held; its quote is checked; and its
     status on ``on`` for ``audience`` must (or must not) be in force. A not-held document is one
     error, not two."""
+    if not isinstance(citation.doc_id, str):
+        errors.append(f"{label}: doc_id is not text")
+        return
     doc = docs.get(citation.doc_id)
     if doc is None:
         errors.append(f"{label}: {citation.doc_id} is not held")
@@ -284,17 +304,31 @@ def validate(items: list[GoldItem], snap: Snapshot, graph: Graph) -> list[str]:
     errors: list[str] = []
     docs = {d.doc_id: d for d in snap.docs}
 
-    ids = Counter(it.id for it in items)
+    # Count only hashable string ids/questions, so an unhashable (list) value cannot crash the
+    # Counter; a non-string id or question is reported per item below.
+    ids = Counter(it.id for it in items if isinstance(it.id, str))
     for dup in sorted(i for i, n in ids.items() if n > 1):
         errors.append(f"id {dup} is not unique ({ids[dup]} items)")
-    questions = Counter(it.question for it in items)
+    questions = Counter(it.question for it in items if isinstance(it.question, str))
     for dup in sorted(q for q, n in questions.items() if n > 1):
         errors.append(f"question is not unique ({questions[dup]} items): {dup!r}")
 
     for it in items:
-        if isinstance(it.question, str) and it.id != make_id(it.question):
+        if not isinstance(it.id, str):
+            errors.append(f"{it.id!r}: id is not text")
+        if not (isinstance(it.question, str) and it.question.strip()):
+            errors.append(f"{it.id}: question is missing or not text")
+        elif isinstance(it.id, str) and it.id != make_id(it.question):
             errors.append(f"{it.id}: id does not match its question (expected "
                           f"{make_id(it.question)})")
+        if not (isinstance(it.answer, str) and it.answer.strip()):
+            errors.append(f"{it.id}: answer is missing or not text")
+        if it.entity is _MISSING:
+            errors.append(f"{it.id}: entity is missing (use null for no audience, or one of "
+                          f"{', '.join(sorted(ENTITIES))})")
+        elif it.entity is not None and not (isinstance(it.entity, str) and it.entity in ENTITIES):
+            errors.append(f"{it.id}: entity {it.entity!r} is not one of "
+                          f"{', '.join(sorted(ENTITIES))} or null")
         if not (isinstance(it.type, str) and it.type in TYPES):
             errors.append(f"{it.id}: unknown type {it.type!r}")
         if not (isinstance(it.split, str) and it.split in SPLITS):
@@ -356,11 +390,17 @@ def stats(items: list[GoldItem]) -> dict[str, Any]:
         m = it.provenance.get("minutes") if isinstance(it.provenance, dict) else 0
         return float(m) if _finite_positive(m) else 0.0
 
+    def grouped(values: Any) -> dict:
+        # count by a hashable key (an unhashable value becomes its repr) and sort as text, so a
+        # mix of None and strings (e.g. a missing split) does not raise
+        counts = Counter(v if _hashable(v) else repr(v) for v in values)
+        return dict(sorted(counts.items(), key=lambda kv: str(kv[0])))
+
     return {
         "total": len(items),
-        "by_type": dict(sorted(Counter(it.type for it in items).items())),
-        "by_split": dict(sorted(Counter(it.split for it in items).items())),
-        "by_source": dict(sorted(Counter(source_of(it) for it in items).items())),
+        "by_type": grouped(it.type for it in items),
+        "by_split": grouped(it.split for it in items),
+        "by_source": grouped(source_of(it) for it in items),
         "owner_minutes": round(sum(minutes_of(it) for it in items), 2),
         "recheck": {
             "checked": len(done),

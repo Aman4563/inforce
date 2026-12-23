@@ -17,7 +17,10 @@ but no longer applies. The schema, the validator and the dev/test split live in
 Each item is a JSON object:
 
 - `id` — `"g-" + sha1(question)[:10]`.
-- `question`, `answer`, `entity` — the question, the owner's answer, and who it concerns.
+- `question`, `answer` — the question and the owner's answer (both required, non-empty text).
+- `entity` — who the question concerns: `nbfc` or `payments` (the audiences retrieval knows), or an
+  explicit `null` for a question that is not audience-specific. The in-force checks are made for
+  this audience.
 - `type` — one of `single_fact`, `table_lookup`, `multi_hop`, `in_force_temporal`, `trap`,
   `unanswerable`.
 - `as_of` — the date the question is asked about (`YYYY-MM-DD`).
