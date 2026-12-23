@@ -1246,6 +1246,8 @@ def test_a_long_end_of_a_clause_is_read_at_once(after):
     "Reserve Bank of India (" + "Core Companies, " * 4000,
     "The Directions shall come into force " + "with effect from January 1, 2027 " * 4000,
     "(1) A new section shall be inserted" + " ," * 4000 + "more",
+    "(1) Section A" + " " * 4000 + "shall be deleted.",
+    "(1) Section A" + ", Section B" * 4000 + " shall be deleted.",
 ])
 def test_a_long_line_is_compared_with_the_templates_at_once(line):
     start = time.perf_counter()

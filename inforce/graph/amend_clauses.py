@@ -321,6 +321,7 @@ def clauses_of(sentence: str) -> list[tuple[int, int]]:
 
 def read_clause(sentence: str, context: str | None = None) -> Reading | None:
     """See the module docstring. ``context`` is the paragraph an earlier line has set."""
+    sentence = " ".join(sentence.split())  # a long run of spaces is slow to match
     reading = _read(sentence, context)
     if reading is None or reading.known:
         return reading
@@ -412,6 +413,7 @@ def _strange_quote(body: str, renews: bool) -> bool:
 
 def known_clause(sentence: str) -> bool:
     """True if the whole of ``sentence`` is one of ``CLAUSES``, but for its own number."""
+    sentence = " ".join(sentence.split())
     m = _MARKER.match(sentence)
     text = re.sub(r"\s*,?\s+and\s*$", "", sentence[m.end():] if m else sentence)
     return _KNOWN.fullmatch(words(titled(_PARAS.sub(" <list> ", text)))) is not None
