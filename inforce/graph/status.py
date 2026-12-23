@@ -302,7 +302,7 @@ class Graph:
         self._by_id: dict[str, Edge] = {e.edge_id: e for e in snap.edges}
         self._twin: dict[str, str] = {}
         for md, nt in self.numbered_twice():
-            if same_title(self._title(md), self._title(nt)):
+            if self.same_page(md, nt):
                 self._twin[md], self._twin[nt] = nt, md
         self._into: dict[str, list[Edge]] = {}
         self._refers: dict[str, list[Edge]] = {}
@@ -323,6 +323,18 @@ class Graph:
 
     def _title(self, nid: str) -> str:
         return (self.docs.get(nid) or self.stubs[nid]).title
+
+    def same_page(self, md: str, nt: str) -> bool:
+        """True if the titles of two nodes with one page number agree."""
+        return same_title(self._title(md), self._title(nt))
+
+    def wording_date(self, doc_id: str) -> date:
+        """The date up to which the held wording of ``doc_id`` has its amendments."""
+        return wording_date(self.docs[doc_id])
+
+    def only_adds(self, e: Edge) -> bool:
+        """True if the amendment ``e`` leaves every paragraph held as it is."""
+        return only_adds(e.evidence.quote)
 
     def numbered_twice(self) -> list[tuple[str, str]]:
         """The distinct nodes that ``rbi:md:N`` and ``rbi:nt:N`` name, for each such N."""
@@ -414,7 +426,7 @@ class Graph:
     def _amending(self, para_id: str) -> list[Edge]:
         """The AMENDS edges that name the paragraph, except those the held wording already has
         and those that never took effect."""
-        version = wording_date(self.docs[self._para_doc[para_id]])
+        version = self.wording_date(self._para_doc[para_id])
         return [e for e in self._into.get(para_id, ()) if e.type == "AMENDS"
                 and edge_date(e) > version and not self._never_applied(e)]
 
@@ -584,24 +596,32 @@ class Graph:
             return []  # a paragraph
         out = [(e, edge_date(e), self._ended(e.src)) for e in self._into.get(nid, ())
                if e.type == "AMENDS" and qualifies(e) and e.audience is None
-               and (doc is None or edge_date(e) > wording_date(doc)) and not self._never_applied(e)
-               and not only_adds(e.evidence.quote)]
+               and (doc is None or edge_date(e) > self.wording_date(nid)) and not self._never_applied(e)
+               and not self.only_adds(e)]
         return sorted(out, key=lambda x: (x[1], x[0].edge_id))
 
     def document_amendments(self, doc_id: str, on: date) -> list[DocumentAmendment]:
         """``unread_amendments`` as they stand on ``on``: a warning for the whole document. For
         one whose text is not held, amendments that have ended by then are left out."""
+        held = self._node(doc_id) in self.docs
+        return [
+            replace(x, in_effect=x.effective <= on,
+                    ended=x.ended if x.ended is not None and x.ended <= on else None)
+            for x in self.every_document_amendment(doc_id)
+            if held or x.ended is None or x.ended > on]
+
+    def every_document_amendment(self, doc_id: str) -> list[DocumentAmendment]:
+        """``document_amendments`` for no date in particular: ``in_effect`` is True, and
+        ``ended`` is when the amendment ended, if it ever did."""
         nid = self._node(doc_id)
         held = nid in self.docs
         found = [(*x, "paragraphs", None if held else paragraphs_named(x[0].evidence.quote))
                  for x in self.unread_amendments(doc_id)]
         if held:
             found += self._doubtful(nid)
-        unseen = [replace(x, in_effect=x.effective <= on) for x in self._unseen.get(nid, ())]
-        return unseen + [DocumentAmendment(self.doc_of(e.src), when, when <= on, e.edge_id,
-                                  ended if ended is not None and ended <= on else None, why, names)
-                for e, when, ended, why, names in sorted(found, key=lambda x: (x[1], x[0].edge_id))
-                if held or ended is None or ended > on]
+        return self._unseen.get(nid, []) + [
+            DocumentAmendment(self.doc_of(e.src), when, True, e.edge_id, ended, why, names)
+            for e, when, ended, why, names in sorted(found, key=lambda x: (x[1], x[0].edge_id))]
 
     @cached_property
     def _unseen(self) -> dict[str, list[DocumentAmendment]]:
@@ -621,7 +641,7 @@ class Graph:
         """The amendments of a held document whose date is in doubt or that its endnotes leave out
         (one edge of each), and those of an annex that is not on its page."""
         out: list[tuple[Edge, date, date | None, str, str | None]] = []
-        doc, wording = self.docs[doc_id], wording_date(self.docs[doc_id])
+        doc, wording = self.docs[doc_id], self.wording_date(doc_id)
         seen: set[tuple[str, date]] = set()
         for nid in (doc_id, *(p.para_id for p in doc.paragraphs)):
             for e in self._into.get(nid, ()):

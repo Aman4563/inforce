@@ -71,15 +71,17 @@ class IndexBundle:
     chunks: list[Chunk]
     texts: list[str]  # what was indexed: never shown
     reads: list[str]  # what the cross-encoder reads: never shown either
-    bm25: Bm25Index
+    bm25: Bm25Index | None  # None in an index read from the web app's files, like the reranker
     idf: dict[str, float]  # float32 values
     codes: np.ndarray
     scales: np.ndarray
     embedder: Embedder
-    reranker: Reranker
+    reranker: Reranker | None  # None in an index read from the web app's files
     colbert: ColbertScorer | None
     refs: dict[str, list[str]]  # canonical reference to the ids of documents and stubs
     cache_hit: bool = False
+    # for an index without texts: the chunk that holds the quote of each AMENDS edge, by edge id
+    stated_at: dict[str, int] | None = None
 
     @cached_property
     def doc_chunks(self) -> dict[str, list[int]]:

@@ -3,7 +3,8 @@
     "redistribute": true,
     "deepLinks": false,
     "homeLink": false,
-    "attribution": "Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI."
+    "attribution": "Based on information from the Reserve Bank of India. Not endorsed by RBI.",
+    "quote_attribution": "Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI."
   },
   "sebi": {
     "redistribute": false,

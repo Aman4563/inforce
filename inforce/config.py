@@ -12,7 +12,8 @@ class SourceFlags:
     redistribute: bool
     deepLinks: bool
     homeLink: bool
-    attribution: str
+    attribution: str  # where facts we worked out are shown
+    quote_attribution: str = ""  # beside a quote, which is the source's own words
 
 
 @dataclass(frozen=True)

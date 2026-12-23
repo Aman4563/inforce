@@ -243,6 +243,16 @@ def test_build_is_deterministic(tmp_path):
     assert json.loads(again.stdout)["carried"] == 0
 
 
+def test_graph_build_says_what_the_graph_was_made_from(tmp_path):
+    from inforce.graph.stamp import stamp
+    ws = workspace(tmp_path)
+    assert run(ws).exit_code == 0
+    snap = read_snapshot(ws["snapshot"])
+    entries = Lock.load(ws["lock"], raw_dir=ws["raw"]).entries
+    assert snap.stamp == stamp(snap, entries)
+    assert snap.stamp["listings"] != stamp(snap)["listings"]  # the lock it was given, not ours
+
+
 def test_graph_build_needs_the_listings(tmp_path):
     ws = workspace(tmp_path, listings={"rbi:list:md": "md_list.html"})
     result = run(ws)

@@ -159,6 +159,8 @@ Measured on 2026-12-23 with `inforce index sizes`, offline, on the same corpus. 
 
 The third variant adds model-written context. It is not measured, because no model has written any. It is for an offline comparison and is never downloaded.
 
+**Since then:** the web app's files are built, and hold no passage text. Their sizes are in [0005-web-files.md](0005-web-files.md); the table above and the estimates below were made for an app that has the text.
+
 The web app will also download files that are not built yet. Their size is an **estimate**, from gzipping the same records of the snapshot; the range is with and without fields that can be left out:
 
 | Part | Bytes, gzip (**estimate**) |

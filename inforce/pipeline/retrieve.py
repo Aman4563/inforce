@@ -5,7 +5,8 @@
 1. **References.** Each document or stub whose reference the question names is *pinned*: it comes
    first in its list, in the order named, whatever its scores, and whatever ``q.entity`` is,
    since it was asked for by number. A pinned document shows its best passage by keyword for the
-   rest of the question, else its first; one no longer in force only if it has no other. A stub has no text, so its hit has no passage.
+   rest of the question (by vector if keyword search is off), else its first; one no longer in
+   force only if it has no other. A stub has no text, so its hit has no passage.
 2. **Status**, if ``graph`` is on. Each document's status on ``q.as_of``, for ``q.entity`` as the
    audience, puts its passages in one of three lists: ``in_force``, ``upcoming``
    (``not_yet_effective``), or ``superseded`` for anything else. With ``graph`` off, everything
@@ -42,7 +43,7 @@
      an edge to the whole document. It is not attached to a passage: every hit of the document
      carries it in ``Hit.amendments``, before its date too;
    - ``replaced_by``: for a hit in ``superseded``, each document that replaced it and is in force
-     on ``q.as_of``, with its best passage by keyword for the question;
+     on ``q.as_of``, with its best passage for the question, as in step 1;
    - ``refers_to``: the first reference made in the top hit of the in-force list, and in that of
      the upcoming one, to one document. That document may be one no longer in force.
 
@@ -73,7 +74,7 @@ from inforce.index.bm25 import bm25_search
 from inforce.index.dense import dense_search
 from inforce.index.passages import Variant
 from inforce.index.tokenize import query_terms
-from inforce.models import Paragraph
+from inforce.models import Edge, Paragraph
 from inforce.pipeline.highlight import highlight
 from inforce.pipeline.router import Route, query_refs, route
 from inforce.pipeline.trace import Trace
@@ -106,10 +107,22 @@ class RetrievalConfig:
 
 
 def browser_retrieval_config(cfg: BrowserConfig) -> RetrievalConfig:
-    """What the web app runs (config/browser.json)."""
+    """The search the browser spike chose (config/browser.json). Its cross-encoder reads the
+    passages, which the web app does not have: see ``web_retrieval_config``."""
     return RetrievalConfig(
         bm25=True, dense=True, fusion=True, late_interaction=cfg.late_interaction != "offline",
         rerank_depth=cfg.reranker_depth, variant="breadcrumb", graph=True,
+    )
+
+
+def web_retrieval_config() -> RetrievalConfig:
+    """What the web app runs. Its data files hold no text (inforce.index.bundle), so nothing
+    there can read a passage, and no counts of a passage's words, from which it could be put
+    together again. So the search is by vector alone, with no cross-encoder, late interaction,
+    highlight or out-of-scope mark."""
+    return RetrievalConfig(
+        bm25=False, dense=True, fusion=False, late_interaction=False, rerank_depth=None,
+        variant="breadcrumb", graph=True,
     )
 
 
@@ -252,6 +265,8 @@ def _check(cfg: RetrievalConfig, idx: IndexBundle) -> None:
     if cfg.fusion != (cfg.bm25 and cfg.dense) or not (cfg.bm25 or cfg.dense):
         raise ValueError("fusion joins two rankings: turn it on with both bm25 and dense, and "
                          "off with exactly one of them")
+    if cfg.bm25 and idx.bm25 is None:
+        raise ValueError("the configuration asks for keyword search, and this index has no counts")
     if cfg.variant != idx.variant:
         raise ValueError(f"this is the {idx.variant} index, and the configuration asks for "
                          f"{cfg.variant}")
@@ -263,13 +278,14 @@ def _check(cfg: RetrievalConfig, idx: IndexBundle) -> None:
 class _Search:
     """One question against one index and graph."""
 
-    def __init__(self, q: Query, idx: IndexBundle, graph: Graph) -> None:
-        self.q, self.idx, self.graph = q, idx, graph
+    def __init__(self, q: Query, cfg: RetrievalConfig, idx: IndexBundle, graph: Graph) -> None:
+        self.q, self.cfg, self.idx, self.graph = q, cfg, idx, graph
         self.text = normalize(q.text)
         self.terms = query_terms(self.text)
         self.refs = query_refs(self.text)
         self._status: dict[str, StatusResult] = {}
-        self._keyword: dict[int, float] | None = None
+        self._best: dict[int, float] | None = None
+        self._dense: dict[str, list[tuple[int, float]]] = {}
         # the few passages with a paragraph that changes, and of them those that no longer hold
         self.changes: dict[int, list[ParagraphChange]] = {}
         for doc_id in dict.fromkeys(graph.doc_of(p) for p in graph.paragraph_changes):
@@ -317,16 +333,28 @@ class _Search:
         return min(scored, key=lambda x: (x[0] in self.gone, -x[1], x[0]), default=(None, 0.0))[0]
 
     def best_chunk(self, doc_id: str) -> int | None:
-        """The document's best passage by keyword for the question without its references (one no
-        longer in force only if there is no other), or None if none holds a word of it."""
-        if self._keyword is None:
+        """The document's best passage for the question without its references (one no longer in
+        force only if there is no other). By keyword if that search is on, and then None if none
+        holds a word of it; else by vector, and None if nothing is left of the question."""
+        if self._best is None:
             rest, end = "", 0
             for a, b, _ in self.refs:
                 rest, end = f"{rest}{self.text[end:a]} ", b
-            terms = query_terms(rest + self.text[end:])
-            self._keyword = dict(bm25_search(self.idx.bm25, terms, k=len(self.idx.chunks)))
-        return self.first_choice((i, self._keyword[i]) for i in self.idx.doc_chunks.get(doc_id, ())
-                                 if i in self._keyword)
+            rest = rest + self.text[end:]
+            terms = query_terms(rest)
+            if self.cfg.bm25:
+                self._best = dict(bm25_search(self.idx.bm25, terms, k=len(self.idx.chunks)))
+            else:
+                self._best = dict(self.by_vector(normalize(rest))) if terms else {}
+        return self.first_choice((i, self._best[i]) for i in self.idx.doc_chunks.get(doc_id, ())
+                                 if i in self._best)
+
+    def by_vector(self, text: str) -> list[tuple[int, float]]:
+        """Every passage, by its vector against that of ``text``."""
+        if text not in self._dense:
+            self._dense[text] = dense_search(self.idx.embedder.embed_query(text), self.idx.codes,
+                                             self.idx.scales, len(self.idx.chunks))
+        return self._dense[text]
 
     def chunk_at(self, doc_id: str, offset: int) -> int | None:
         """The chunk of ``doc_id`` that holds the character at ``offset`` of its text."""
@@ -379,15 +407,21 @@ class _Search:
 
     # ---- links
 
+    def stated_at(self, e: Edge) -> int | None:
+        """The chunk that holds the start of the quote of ``e``."""
+        if self.idx.stated_at is not None:
+            return self.idx.stated_at.get(e.edge_id)
+        doc = self.graph.docs.get(e.evidence.doc_id)
+        start = doc.text.find(e.evidence.quote) if doc is not None else -1
+        return self.chunk_at(doc.doc_id, start) if start >= 0 else None
+
     def amended_by(self, at: int) -> list[Attachment]:
         out: dict[str, Attachment] = {}
         for named in dict.fromkeys(c.named for c in self.changes.get(at, ())):
             for e in self.graph.successor_edges(named, self.q.as_of):
                 if e.type != "AMENDS":
                     continue
-                doc = self.graph.docs.get(e.evidence.doc_id)
-                start = doc.text.find(e.evidence.quote) if doc is not None else -1
-                where = self.chunk_at(doc.doc_id, start) if start >= 0 else None
+                where = self.stated_at(e)
                 new = self.graph.doc_of(e.src)
                 out.setdefault(e.edge_id, Attachment(
                     "amended_by", new, self.chunk_id(where), e.edge_id, self.status(new)))
@@ -471,7 +505,7 @@ def retrieve(
     lock = models_lock.load_lock()
 
     with trace.span("route") as span:
-        s = _Search(q, idx, graph)
+        s = _Search(q, cfg, idx, graph)
         kind = route(s.text)
         pins = s.pins()
         span.counts.update(refs=len(s.refs), matched=len(pins))
@@ -483,8 +517,7 @@ def retrieve(
             whole.append((bm25_search(idx.bm25, s.terms, every), cfg.bm25_k))
             span.counts["bm25"] = len(whole[-1][0])
         if cfg.dense:
-            vector = idx.embedder.embed_query(s.text)
-            whole.append((dense_search(vector, idx.codes, idx.scales, every), cfg.dense_k))
+            whole.append((s.by_vector(s.text), cfg.dense_k))
             span.counts["dense"] = len(whole[-1][0])
         span.cache_hit = idx.cache_hit
 

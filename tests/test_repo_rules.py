@@ -28,6 +28,9 @@ def test_sources_defaults():
     assert s.rbi.redistribute is True
     assert s.sebi.redistribute is False
     assert s.rbi.attribution == (
+        "Based on information from the Reserve Bank of India. Not endorsed by RBI."
+    )
+    assert s.rbi.quote_attribution == (
         "Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI."
     )
     assert s.sebi.attribution == "Source: Securities and Exchange Board of India."
@@ -35,7 +38,8 @@ def test_sources_defaults():
 
 def test_gitignore_covers_private_paths():
     for p in ["data/raw/x.html", "data/cache/x", "data/snapshot/rbi/docs.jsonl",
-              "data/snapshot/rbi/llm_context.jsonl", "web/spike/data/x", ".vercel/project.json"]:
+              "data/snapshot/rbi/llm_context.jsonl", "web/spike/data/x",
+                  "web/public/bundle/manifest.json", ".vercel/project.json"]:
         r = git("check-ignore", "-q", p, check=False)
         assert r.returncode == 0, f"{p} is not ignored"
 

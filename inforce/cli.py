@@ -156,6 +156,7 @@ def parse(
 ) -> None:
     """Parse the held lens pages into the verbatim snapshot (no network).
 
+    parsed.json, written beside the pages, says which code read them.
     Writes only sources with redistribute: true. A page with a title and no text ("empty")
     or with no issue date to read ("unparsed") is listed with the reason and kept as a graph
     node, not a document. Exit 1 if a listing is not held, a page
@@ -234,8 +235,9 @@ def graph_build(
         help="A person's checklist of what an amendment amends; only ticked lines count."),
 ) -> None:
     """Build stubs.jsonl, lists.jsonl and edges.jsonl from the snapshot and the held listing
-    pages (no network), and print a JSON report: edges by type and provenance, edges whose
-    dst is a ref or link stub, and the DoR rows assigned to notice 13170 against its count.
+    pages (no network), with graph.json, which says what they were made from, and print a JSON
+    report: edges by type and provenance, edges whose dst is a ref or link stub, and the DoR rows
+    assigned to notice 13170 against its count.
 
     Edges that are inferred or reviewed are kept as they are. Exit 1, writing nothing, if
     any explicit or withdrawn edge fails verification, if the two ids of one RBI page
@@ -249,6 +251,7 @@ def graph_build(
 
     from inforce.graph import MissingListings, build_graph, load_amendment_list, load_lists
     from inforce.graph.amendment_list import read_decisions
+    from inforce.graph.stamp import stamp
     from inforce.ingest.lock import Lock
     from inforce.store import read_snapshot, write_graph
 
@@ -274,6 +277,7 @@ def graph_build(
     unlike = [x for x in result.report["page_pairs"] if x["disagree_on"]]
     if not result.failed and not unlike and not unaccounted:
         snap.edges = result.edges
+        snap.stamp = stamp(snap, lock.entries, decisions)
         write_graph(snap, snapshot)
         result.report["written"] = True
     typer.echo(json.dumps(result.report, indent=2, sort_keys=True, ensure_ascii=False))
@@ -677,3 +681,50 @@ def index_sizes_cmd(
 
     _docs_or_exit(snapshot)
     typer.echo(json.dumps(index_sizes(snapshot, cache_dir=cache_dir), indent=2))
+
+
+bundle_app = typer.Typer(help="The data files the web app loads.", no_args_is_help=True)
+app.add_typer(bundle_app, name="bundle")
+
+
+@bundle_app.command("build")
+def bundle_build(
+    snapshot: str = SNAPSHOT_OPT,
+    out: str = typer.Option("web/public/bundle", "--out", help="Folder to write (gitignored)."),
+    quotes: str = typer.Option(
+        "config/quotes.json", "--quotes", help="The sentences of RBI's that may be quoted."),
+    evaluation: str | None = typer.Option(
+        None, "--eval", help="Figures of an evaluation to include (JSON; named numbers only)."),
+    cache_dir: str = typer.Option("data/cache/index", "--cache-dir", help="Index folder."),
+) -> None:
+    """Write the web app's data files and print their sizes as JSON. They hold dates, statuses,
+    references, links between rules and vectors, and no RBI text but the quotes. Exit 1, writing
+    nothing, if the graph is not of these pages and this code, if a link does not verify, if a
+    file would hold 8 words in a row from a held page, if a quote breaks a limit, if the evaluation
+    file holds more than the named figures, if the files are too large, or if the folder holds
+    something else."""
+    import json
+
+    from inforce.config import load_sources
+    from inforce.graph.status import Graph
+    from inforce.index.build import build_index
+    from inforce.index.bundle import build_bundle, check_graph
+    from inforce.index.bundle_check import BundleError, read_quotes
+    from inforce.index.passages import UnreviewedPage
+
+    snap = _snapshot_or_exit(snapshot)
+    try:
+        chosen = read_quotes(quotes)
+        check_graph(snap)  # takes seconds, and an index can take minutes
+        idx = build_index(snap, "breadcrumb", snapshot_dir=snapshot, cache_dir=cache_dir)
+        manifest = build_bundle(
+            snap, Graph(snap), idx, load_sources(), out, quotes=chosen,
+            eval_json=evaluation)
+    except (BundleError, UnreviewedPage) as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(json.dumps({
+        "out": out, "index_hash": manifest["index_hash"], "counts": manifest["counts"],
+        "files": {k: {"path": f["path"], "bytes": f["bytes"], "raw_bytes": f["raw_bytes"]}
+                  for k, f in manifest["files"].items()},
+    }, indent=2))

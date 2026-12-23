@@ -26,6 +26,7 @@ from inforce.pipeline.retrieve import (
     browser_retrieval_config,
     retrieve,
     rrf,
+    web_retrieval_config,
 )
 
 NOW = date(2026, 12, 21)
@@ -465,6 +466,29 @@ def test_a_pinned_document_shows_its_best_passage():
     assert ask(ref, g=coming).ranked_upcoming[0] == "rbi:md:12957#0001"
 
 
+def test_without_keywords_a_pinned_passage_is_chosen_by_the_rest_of_the_question():
+    """The vector of the whole question is near one passage, and that of the rest near another."""
+    ids = [c.chunk_id for c in index().chunks]
+    first, second = ids.index("rbi:md:12938#0001"), ids.index("rbi:md:12938#0002")
+    ref, rest = "RBI/DOR/2025-26/366", "haircut for different holding periods"
+
+    @dataclasses.dataclass
+    class Told:
+        at_rest: int
+        at_whole: int
+        role = index().embedder.role
+
+        def embed_query(self, text):
+            at = self.at_rest if text == rest else self.at_whole
+            v = index().codes[at] * index().scales[at]
+            return (v / np.linalg.norm(v)).astype(np.float32)
+
+    for whole, chosen in ((first, second), (second, first)):
+        idx = dataclasses.replace(index(), embedder=Told(chosen, whole))
+        res = ask(f"{ref} {rest}", cfg=web_retrieval_config(), idx=idx)
+        assert res.ranked[0] == ids[chosen]
+
+
 def test_a_pinned_document_is_kept_for_any_kind_of_firm():
     assert ask("RBI/2026-27/306", entity="payments").upcoming[0].doc_id == "rbi:nt:13755"
 
@@ -674,7 +698,7 @@ def test_a_passage_does_not_refer_to_itself():
 
 
 def test_a_passage_holds_its_first_character_and_not_the_one_after_its_last():
-    s = _Search(Query(TICKET, NOW), index(), graph())
+    s = _Search(Query(TICKET, NOW), CFG, index(), graph())
     a, b = (chunk(f"rbi:md:12938#000{n}") for n in (1, 2))
     at = {n: index().chunks.index(c) for n, c in ((1, a), (2, b))}
     assert s.chunk_at("rbi:md:12938", a.start) == s.chunk_at("rbi:md:12938", a.end - 1) == at[1]
