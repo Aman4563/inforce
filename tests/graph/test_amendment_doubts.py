@@ -15,11 +15,12 @@ amendment (tests/fixtures/rbi/amendments.json) and are not RBI text."""
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13370&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13379&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13407&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13493&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13494&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13501&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13539&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13540&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13567&Mode=0
-# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13494&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13672&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13673&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=224&Mode=0
