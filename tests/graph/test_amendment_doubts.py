@@ -906,8 +906,8 @@ def test_an_opening_line_of_a_known_kind_sets_no_limit(line):
     assert effects(snap, HFC) == {"150": "deleted"} and warned(snap, HFC) == []
 
 
-# None of these is a line of a held page. The first eleven are a reviewer's, and so are the ways of
-# the rest: each limits a deletion in words that once passed for harmless.
+# None of these is a line of a held page. The first eleven were written by a reviewer, and the rest
+# vary them: most limit a deletion in words that once passed for harmless.
 LIMITS = (
     "Please refer to paragraph 150, now struck off save as regards loans sanctioned in 2025.",
     ("Certain instructions on removal of paragraph 150 for large HFCs alone have been issued to HFCs "

@@ -652,7 +652,7 @@ def unexplained(doc: Doc) -> Iterator[tuple[int, str]]:
                     d > when for d in dates_in(text)) and (
                     ACTIVE.search(text) or not STATEMENT.search(text)):
                 readings = [read_clause(text[x:y]) for x, y in clauses_of(text)]
-                if any(readings) and not any(r and r.left_over for r in readings):
+                if all(r is not None and not r.left_over for r in readings):
                     continue
             yield i, text
 

@@ -58,7 +58,7 @@ class Reading:
     parts: tuple[Part, ...] = ()
     effect: Effect = "amended"
     notes_stay: bool = False  # "(except Notes)": the notes after the paragraphs still hold
-    left_over: bool = False  # it deletes or replaces paragraphs, and has words of no known form
+    left_over: bool = False  # it has words that no known form of such a clause has
 
     def effect_on(self, number: str) -> Effect | None:
         """What it does to the paragraph ``number``, or None if it does not name it."""
@@ -144,6 +144,7 @@ _ADDED = re.compile(
     r"|(?:(?:sub-?\s?)?section|chapter|annex|part)\s+[A-Z0-9.-]+(?:\s+-\s+Prudential Norms applicable to all NBFCs)?))?"
     r"(?:[\s,:;.\-]|\bas\s+(?:under|below|given\s+below|follows|#)|\bnamely\b)*(?:\band\s*)?", re.IGNORECASE)
 _EXCEPT_NOTES = re.compile(r"\(\s*except\s+(?:the\s+)?notes?\s*\)", re.IGNORECASE)
+
 # The subject of a clause that takes whole paragraphs, each number list written as "#".
 # Only words known here may stand before a list: a chapter by its number, and sections by
 # letter ("B", "A.10 Advertising, Marketing and Sales"), joined to the paragraphs by "and",
@@ -152,7 +153,10 @@ _CHAPTER = r"chapter\s*-?\s*(?:[IVXLC]+|\d+)[A-Z]?"
 _SUB = r"(?:sub-?\s?)?sections?\s+(?-i:[A-Z]{1,2}(?:\.?\d+(?:\.\d+)*[A-Z]?)?)"
 _DOTTED = r"(?-i:[A-Z]\.\d+(?:\.\d+)*[A-Z]?)"
 # from a section to the list: its title, then "(" next to the list, or else a word that joins them
-_TO_LIST = (r"(?![\w.])(?-i:[\s,/]|(?:on|and|of|(?:sub-?)?sections?|engaging|(?<=Guidelines )for|(?<=Conduct )for|(?!Annex|Appendi|Schedule)[A-Z][\w.-]*)(?![\w.-]))*?(?:\(\s*(?:the\s+)?|(?:,|\band\b|\bincluding\b)\s*(?:the\s+)?)#\)?")
+_TO_LIST = (
+    r"(?![\w.])(?-i:[\s,/]|(?:on|and|of|(?:sub-?)?sections?|engaging|(?<=Guidelines )for|(?<=Conduct )for"
+    r"|(?!Annex|Appendi|Schedule)[A-Z][\w.-]*)(?![\w.-]))*?"
+    r"(?:\(\s*(?:the\s+)?|(?:,|\band\b|\bincluding\b)\s*(?:the\s+)?)#\)?")
 _PIECES = (rf"(?:(?:(?:the\s+)?(?:existing\s+)?{_SUB}|{_DOTTED}){_TO_LIST}|\(?#\)?)")
 _MORE_PIECES = (rf"(?:(?:the\s+){{0,2}}(?:existing\s+)?{_SUB}{_TO_LIST}"
                 rf"|(?:the\s+)?(?:{_DOTTED}{_TO_LIST}|\(?#\)?))")
