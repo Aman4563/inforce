@@ -749,7 +749,11 @@ def gold_validate(
 
     from inforce.eval.gold import read_items, validate
 
-    items = read_items(items_path)
+    try:
+        items = read_items(items_path)
+    except FileNotFoundError:
+        typer.echo(f"stopped: no gold items file at {items_path}", err=True)
+        raise typer.Exit(1) from None
     if not items:
         typer.echo("0 gold items: nothing to validate")
         return
@@ -779,4 +783,9 @@ def gold_stats(items_path: str = GOLD_ITEMS_OPT) -> None:
 
     from inforce.eval.gold import read_items, stats
 
-    typer.echo(json.dumps(stats(read_items(items_path)), indent=2, sort_keys=True))
+    try:
+        items = read_items(items_path)
+    except FileNotFoundError:
+        typer.echo(f"stopped: no gold items file at {items_path}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(json.dumps(stats(items), indent=2, sort_keys=True))

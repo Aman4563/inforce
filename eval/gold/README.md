@@ -41,10 +41,16 @@ Each item is a JSON object:
 
 ## What the validator checks
 
-Ids and questions are unique; the citation rules above; every cited document is in force on
-`as_of`; a `trap`'s `trap_source` is not in force on `as_of`; `checker` is `owner` and `minutes`
-is positive. Quotes are checked through the same normaliser the web app uses for its published
-quotes, so a gold quote and a published quote are held to the same standard.
+Ids and questions are each unique and `id` equals `"g-" + sha1(question)[:10]`; the citation rules
+above; every cited document is in force on `as_of` **for the item's `entity`** (the same audience
+retrieval uses), and a `trap`'s `trap_source` is not in force for that audience; `checker` is
+`owner` and `minutes` is a finite number above zero.
+
+Gold quotes reuse the one shared text normaliser (`inforce.textnorm`) — there is no second copy of
+it — to find a quote exactly once within one paragraph. This is **not** the same check the web
+app's published bundle uses: that one (`inforce/index/bundle_check.py`) matches raw text on
+whole-sentence boundaries with cut marks and does not normalise. The two share the repository's
+notion of a quote, not the checking rule.
 
 ## Limitations
 

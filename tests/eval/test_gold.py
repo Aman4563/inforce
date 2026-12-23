@@ -27,6 +27,7 @@ from inforce.eval.gold import (
     quote_span,
     read_items,
     relevant,
+    stats,
     validate,
 )
 from inforce.graph.edges import edge_id
@@ -34,6 +35,7 @@ from inforce.graph.status import Graph
 from inforce.index.chunker import chunk_doc, load_tokenizer
 from inforce.models import Chunk, Doc, Edge, Evidence, Paragraph
 from inforce.store import Snapshot, read_snapshot, write_edges, write_snapshot
+from inforce.textnorm import normalize as normalize_text
 
 AS_OF = date(2025, 1, 1)
 runner = CliRunner()
@@ -95,6 +97,29 @@ SNAP = Snapshot(docs=[DOC1, DOC2], edges=[WD])
 GRAPH = Graph(SNAP)
 
 BASE_QUOTE = "shall maintain a leverage ratio of not more than seven"
+
+# A document in force for everyone but rescinded for one audience ("nbfc").
+AUD_DOC = build_doc(
+    "rbi:md:3",
+    [("text", "This directive governs covered entities and remains operative unless rescinded.")],
+    date(2024, 1, 1),
+)
+RESCIND = Edge(
+    edge_id=edge_id("RESCINDS_FOR", "rbi:md:1", "rbi:md:3", "nbfc"),
+    type="RESCINDS_FOR", src="rbi:md:1", dst="rbi:md:3", effective=date(2024, 6, 1),
+    observed=date(2024, 6, 1), audience="nbfc", provenance="explicit",
+    evidence=Evidence("rbi:md:1", "this older framework"), extractor="test",
+    verified=True, review="none")
+AUD_SNAP = Snapshot(docs=[DOC1, DOC2, AUD_DOC], edges=[WD, RESCIND])
+AUD_GRAPH = Graph(AUD_SNAP)
+
+# A held, in-force document whose single paragraph is over 400 characters.
+LONG_PARA = ("This clause sets out a very long standing requirement that keeps repeating "
+             "itself ") * 6
+LONG_PARA = LONG_PARA.strip()
+LONG_DOC = build_doc("rbi:md:4", [("text", LONG_PARA)], date(2024, 1, 1))
+LONG_SNAP = Snapshot(docs=[LONG_DOC])
+LONG_GRAPH = Graph(LONG_SNAP)
 
 
 def provenance(checker: str = "owner", minutes: float = 5.0) -> dict:
@@ -176,10 +201,23 @@ def test_validate_catches_zero_minutes():
                                                  SNAP, GRAPH))
 
 
-def test_duplicate_ids_and_questions():
-    one = item()
-    errors = validate([one, one], SNAP, GRAPH)
-    assert any("unique" in e or "duplicate" in e for e in errors)
+def test_duplicate_ids():
+    # same id, different questions: only the id-uniqueness rule should fire
+    a = item(question="How much capital?")
+    b = item(question="A different question entirely?")
+    b = dataclasses.replace(b, id=a.id)
+    errors = validate([a, b], SNAP, GRAPH)
+    assert any("id" in e and "unique" in e for e in errors)
+    assert not any("question" in e and "unique" in e for e in errors)
+
+
+def test_duplicate_questions():
+    # same question, different ids: only the question-uniqueness rule should fire
+    a = item(question="Shared question?")
+    b = dataclasses.replace(a, id="g-0000000000")
+    errors = validate([a, b], SNAP, GRAPH)
+    assert any("question" in e and "unique" in e for e in errors)
+    assert not any("id" in e and "unique" in e for e in errors)
 
 
 def test_answerable_needs_a_citation():
@@ -386,3 +424,173 @@ def test_cli_validate_nonempty_without_snapshot_exits_one(tmp_path):
                               "--snapshot", str(tmp_path / "no-snapshot")])
     assert res.exit_code == 1
     assert "snapshot" in res.output
+
+
+# ------------------------------------------------------------------ fix round: harder checks
+
+
+def test_quote_over_400_chars_is_rejected():
+    long_quote = LONG_PARA
+    assert len(normalize_text(long_quote)) > 400
+    errors = validate([item(citations=[Citation("rbi:md:4", long_quote)])], LONG_SNAP, LONG_GRAPH)
+    assert len(errors) == 1, errors
+    assert "over 400" in errors[0] or "400" in errors[0]
+
+
+def test_trap_source_must_not_be_in_force():
+    # trap_source cites an in-force document: that is the whole point of a trap being wrong
+    bad = item(type="trap", trap_source=Citation("rbi:md:1", BASE_QUOTE))
+    errors = validate([bad], SNAP, GRAPH)
+    assert any("in force" in e for e in errors)
+
+
+@pytest.mark.parametrize("quote,needle", [
+    ("a phrase not in the older framework page", "not found"),
+    ("This older framework governed the conduct of covered entities before it went.",
+     None),  # valid (control)
+])
+def test_trap_source_quote_is_checked(quote, needle):
+    trap = item(type="trap", answer="No.", trap_source=Citation("rbi:md:2", quote))
+    errors = validate([trap], SNAP, GRAPH)
+    if needle is None:
+        assert errors == []
+    else:
+        assert any(needle in e for e in errors)
+
+
+def test_quote_span_rejects_multiple_matches():
+    with pytest.raises(ValueError):
+        quote_span(Citation("rbi:md:1", "The rate of interest"), SNAP)
+
+
+def test_relevant_uses_normalised_length_not_raw():
+    # 62 raw characters of overlap, but only 3 once normalised; a raw check would say relevant
+    span = [("d", 0, 500)]  # long span, so the partial-overlap branch is used, not containment
+    text = "a" + " " * 60 + "b"
+    chunk = Chunk(chunk_id="d#1", doc_id="d", n=1, para_ids=[], text=text, start=0,
+                  end=len(text), tokens=0, breadcrumb="")
+    assert len(text) >= 40  # a raw-length check would pass the threshold
+    assert len(normalize_text(text)) < 40  # the normalised length does not
+    assert not relevant(chunk, span)
+
+
+def test_validate_respects_audience():
+    quote = "This directive governs covered entities"
+    # in force for everyone, but rescinded for nbfc
+    nbfc = item(entity="nbfc", citations=[Citation("rbi:md:3", quote)])
+    assert any("in force" in e for e in validate([nbfc], AUD_SNAP, AUD_GRAPH))
+    hfc = item(entity="hfc", citations=[Citation("rbi:md:3", quote)])
+    assert validate([hfc], AUD_SNAP, AUD_GRAPH) == []
+    # an audience-specific trap: the source is not in force for nbfc, so it is a valid trap
+    trap = item(entity="nbfc", type="trap", answer="No longer for nbfc.",
+                citations=[Citation("rbi:md:1", BASE_QUOTE)],
+                trap_source=Citation("rbi:md:3", quote))
+    assert validate([trap], AUD_SNAP, AUD_GRAPH) == []
+
+
+def test_stats_by_source_and_recheck_agreement():
+    def made(source, agrees):
+        p = provenance()
+        p["source"] = source
+        p["minutes"] = 2.0
+        p["recheck"] = None if agrees is None else {"checked_on": AS_OF.isoformat(),
+                                                    "agrees": agrees}
+        return item(question=f"q-{source}-{agrees}", provenance=p)
+
+    items = [made("rbi_faq", True), made("rbi_faq", False), made("llm", True), made("owner", None)]
+    s = stats(items)
+    assert s["by_source"] == {"llm": 1, "owner": 1, "rbi_faq": 2}
+    assert s["owner_minutes"] == 8.0
+    assert s["recheck"] == {"checked": 3, "agree": 2, "agreement": round(2 / 3, 4)}
+
+
+# ------------------------------------------------------------------ fix round: robustness / schema
+
+
+def test_cli_validate_missing_items_file_exits_one(tmp_path):
+    res = runner.invoke(app, ["gold", "validate", "--items", str(tmp_path / "nope.jsonl"),
+                              "--snapshot", str(tmp_path / "no-snapshot")])
+    assert res.exit_code == 1
+    assert "items" in res.output
+
+
+def test_cli_stats_missing_items_file_exits_one(tmp_path):
+    res = runner.invoke(app, ["gold", "stats", "--items", str(tmp_path / "nope.jsonl")])
+    assert res.exit_code == 1
+
+
+def test_missing_split_is_error():
+    d = item().to_dict()
+    del d["split"]
+    assert any("split" in e for e in validate([GoldItem.from_dict(d)], SNAP, GRAPH))
+
+
+def test_missing_citations_is_error():
+    d = item().to_dict()
+    del d["citations"]
+    assert any("citation" in e for e in validate([GoldItem.from_dict(d)], SNAP, GRAPH))
+
+
+def test_non_finite_minutes_is_error():
+    for bad in (float("nan"), float("inf")):
+        assert any("minutes" in e for e in validate([item(provenance=provenance(minutes=bad))],
+                                                     SNAP, GRAPH))
+
+
+def test_null_provenance_is_reported_not_crash():
+    d = item().to_dict()
+    d["provenance"] = None
+    errors = validate([GoldItem.from_dict(d)], SNAP, GRAPH)
+    assert any("provenance" in e for e in errors)
+
+
+def test_null_quote_is_reported_not_crash():
+    d = item().to_dict()
+    d["citations"] = [{"doc_id": "rbi:md:1", "quote": None}]
+    errors = validate([GoldItem.from_dict(d)], SNAP, GRAPH)
+    assert errors  # reported, and no exception was raised
+
+
+def test_type_as_list_is_reported_not_crash():
+    d = item().to_dict()
+    d["type"] = ["single_fact"]
+    errors = validate([GoldItem.from_dict(d)], SNAP, GRAPH)
+    assert any("type" in e for e in errors)
+
+
+def test_id_must_match_question():
+    assert any("id" in e for e in validate([item(id="g-wrongwrong")], SNAP, GRAPH))
+
+
+def test_split_must_be_dev_or_test():
+    assert any("split" in e for e in validate([item(split="maybe")], SNAP, GRAPH))
+
+
+def test_source_must_be_known():
+    p = provenance()
+    p["source"] = "guesswork"
+    assert any("source" in e for e in validate([item(provenance=p)], SNAP, GRAPH))
+
+
+def test_provenance_missing_key_is_error():
+    p = provenance()
+    del p["source_ref"]
+    assert any("provenance" in e for e in validate([item(provenance=p)], SNAP, GRAPH))
+
+
+def test_non_trap_carrying_trap_source_is_error():
+    bad = item(trap_source=Citation("rbi:md:2", "older framework"))
+    assert any("trap_source" in e for e in validate([bad], SNAP, GRAPH))
+
+
+def test_recheck_agrees_must_be_bool():
+    p = provenance()
+    p["recheck"] = {"checked_on": AS_OF.isoformat(), "agrees": "false"}
+    assert any("agrees" in e for e in validate([item(provenance=p)], SNAP, GRAPH))
+
+
+def test_unheld_document_single_error():
+    errors = validate([item(citations=[Citation("rbi:md:404", "whatever text goes here")])],
+                      SNAP, GRAPH)
+    assert len(errors) == 1, errors
+    assert "not held" in errors[0]

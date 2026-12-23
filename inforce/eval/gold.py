@@ -1,21 +1,26 @@
 """The gold question set: its schema, its validator, relevance spans and the dev/test split.
 
 A gold item is one question with the owner's answer, the passages that answer it, and, for a
-trap, the passage that looks like an answer but no longer applies. Quotes are checked the same
-way the web app's published quotes are, through the one normaliser in ``inforce.textnorm``
-(``find_normalized``, ``normalize``): a quote must occur exactly once in its document, lie
-within one paragraph, and be at most 400 characters once normalised. The documents a gold item
-cites must be in force on its ``as_of`` date; a trap's ``trap_source`` must not be.
+trap, the passage that looks like an answer but no longer applies. Quotes reuse the one shared
+normaliser in ``inforce.textnorm`` (``find_normalized``, ``normalize``) — there is no second copy
+of it — so a quote must occur exactly once in its document, lie within one paragraph, and be at
+most 400 characters once normalised. This is *not* the published-bundle quote check
+(``inforce.index.bundle_check._verbatim``), which matches raw text on whole-sentence bounds with
+cut marks: the two share only the repository's notion of a quote, not the check.
 
-``validate`` never raises: it returns a list of human-readable errors, empty when the set is
-clean, so the CLI and CI can report them all at once. The real 100 items are confirmed by the
-owner in a later task; ``eval/gold/items.jsonl`` ships empty.
+Each cited document must be in force on the item's ``as_of`` **for the item's audience**
+(``entity``), the same way retrieval asks (``pipeline.retrieve``); a trap's ``trap_source`` must
+not be in force for that audience. ``validate`` never raises: it returns a list of
+human-readable errors, empty when the set is clean, so the CLI and CI can report them all at once.
+The real 100 items are confirmed by the owner in a later task; ``eval/gold/items.jsonl`` ships
+empty.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
@@ -41,6 +46,11 @@ QUOTAS: dict[str, int] = {
 }
 TYPES = frozenset(QUOTAS)
 MAX_QUOTE_CHARS = 400
+SPLITS = frozenset({"dev", "test"})
+SOURCES = frozenset({"rbi_faq", "llm", "owner"})
+PROVENANCE_KEYS = frozenset({
+    "source", "source_ref", "generator", "prechecks", "checker", "checked_on", "minutes", "recheck",
+})
 
 
 # ------------------------------------------------------------------ schema
@@ -57,8 +67,10 @@ class Citation:
         return {"doc_id": self.doc_id, "quote": self.quote}
 
     @classmethod
-    def from_dict(cls, data: dict[str, str]) -> Citation:
-        return cls(doc_id=data["doc_id"], quote=data["quote"])
+    def from_dict(cls, data: Any) -> Citation:
+        if not isinstance(data, dict):
+            return cls(doc_id=None, quote=None)  # type: ignore[arg-type]
+        return cls(doc_id=data.get("doc_id"), quote=data.get("quote"))  # type: ignore[arg-type]
 
 
 @dataclass(frozen=True)
@@ -66,30 +78,31 @@ class GoldItem:
     """One gold question and the owner's answer (see the module docstring).
 
     ``id`` is ``make_id(question)``. ``type`` is one of ``TYPES``. ``provenance`` records how the
-    item was produced and checked: ``checker`` is always ``"owner"`` and ``minutes`` is the time
-    the owner spent, which must be positive.
+    item was produced and checked: ``checker`` is always ``"owner"`` and ``minutes`` is positive.
+    A value read from disk may be malformed (``None`` provenance, a missing ``split``); the fields
+    hold whatever was there and ``validate`` reports the problem rather than the loader raising.
     """
 
     id: str
     question: str
     type: str
-    as_of: date
+    as_of: date | None
     entity: str
     answer: str
-    citations: list[Citation] = field(default_factory=list)
+    citations: list[Citation] | None = field(default_factory=list)
     trap_source: Citation | None = None
-    split: str = "test"
-    provenance: dict[str, Any] = field(default_factory=dict)
+    split: str | None = "test"
+    provenance: dict[str, Any] | None = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "question": self.question,
             "type": self.type,
-            "as_of": self.as_of.isoformat(),
+            "as_of": self.as_of.isoformat() if isinstance(self.as_of, date) else self.as_of,
             "entity": self.entity,
             "answer": self.answer,
-            "citations": [c.to_dict() for c in self.citations],
+            "citations": [c.to_dict() for c in (self.citations or [])],
             "trap_source": self.trap_source.to_dict() if self.trap_source is not None else None,
             "split": self.split,
             "provenance": self.provenance,
@@ -98,18 +111,28 @@ class GoldItem:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> GoldItem:
         trap = data.get("trap_source")
+        cites = data.get("citations")
         return cls(
-            id=data["id"],
-            question=data["question"],
-            type=data["type"],
-            as_of=date.fromisoformat(data["as_of"]),
-            entity=data["entity"],
-            answer=data["answer"],
-            citations=[Citation.from_dict(c) for c in data.get("citations", [])],
+            id=data.get("id"),
+            question=data.get("question"),
+            type=data.get("type"),
+            as_of=_parse_date(data.get("as_of")),
+            entity=data.get("entity"),
+            answer=data.get("answer"),
+            citations=[Citation.from_dict(c) for c in cites] if isinstance(cites, list) else None,
             trap_source=Citation.from_dict(trap) if trap is not None else None,
-            split=data.get("split", "test"),
+            split=data.get("split"),
             provenance=data.get("provenance", {}),
         )
+
+
+def _parse_date(value: Any) -> date | None:
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            return None
+    return value if isinstance(value, date) else None
 
 
 def make_id(question: str) -> str:
@@ -170,44 +193,93 @@ def relevant(chunk: Chunk, spans: list[tuple[str, int, int]]) -> bool:
 # ------------------------------------------------------------------ validate
 
 
-def _check_quote(label: str, citation: Citation, docs: dict, errors: list[str]) -> None:
-    """Append every problem with ``citation``'s quote: the document must be held, and the quote,
-    normalised, must occur once, within one paragraph, and be at most ``MAX_QUOTE_CHARS``."""
-    doc = docs.get(citation.doc_id)
-    if doc is None:
-        errors.append(f"{label}: {citation.doc_id} is not held, so its quote cannot be checked")
+def _finite_positive(x: Any) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 0
+
+
+def _check_quote(label: str, quote: Any, doc, errors: list[str]) -> None:
+    """Append every problem with ``quote`` against a held document ``doc``: the quote, normalised,
+    must occur once, within one paragraph, and be at most ``MAX_QUOTE_CHARS``."""
+    if not isinstance(quote, str):
+        errors.append(f"{label}: quote is not text")
         return
-    spans = find_normalized(citation.quote, doc.text)
+    spans = find_normalized(quote, doc.text)
     if not spans:
-        errors.append(f"{label}: quote not found in {citation.doc_id}")
+        errors.append(f"{label}: quote not found in {doc.doc_id}")
     elif len(spans) > 1:
-        errors.append(f"{label}: quote occurs {len(spans)} times in {citation.doc_id}, not once")
+        errors.append(f"{label}: quote occurs {len(spans)} times in {doc.doc_id}, not once")
     else:
         start, end = spans[0]
         if not any(p.start <= start and end <= p.end for p in doc.paragraphs):
-            errors.append(f"{label}: quote is not within one paragraph of {citation.doc_id}")
-    n = len(normalize(citation.quote))
+            errors.append(f"{label}: quote is not within one paragraph of {doc.doc_id}")
+    n = len(normalize(quote))
     if n > MAX_QUOTE_CHARS:
         errors.append(f"{label}: quote is {n} characters, over {MAX_QUOTE_CHARS}")
 
 
-def _in_force(graph: Graph, doc_id: str, on: date, errors: list[str], label: str) -> str | None:
-    try:
-        return graph.status_on(doc_id, on).status
-    except KeyError:
-        errors.append(f"{label}: {doc_id} names no held document, paragraph or stub")
+def _status(graph: Graph, doc_id: str, on: date | None, audience: Any) -> str | None:
+    if not isinstance(on, date):
         return None
+    aud = audience if isinstance(audience, str) else None
+    try:
+        return graph.status_on(doc_id, on, aud).status
+    except KeyError:
+        return None
+
+
+def _check_document(label: str, citation: Citation, docs: dict, graph: Graph, on: date | None,
+                    audience: Any, errors: list[str], *, must_be_in_force: bool) -> None:
+    """One citation (or trap_source): the document must be held; its quote is checked; and its
+    status on ``on`` for ``audience`` must (or must not) be in force. A not-held document is one
+    error, not two."""
+    doc = docs.get(citation.doc_id)
+    if doc is None:
+        errors.append(f"{label}: {citation.doc_id} is not held")
+        return
+    _check_quote(label, citation.quote, doc, errors)
+    status = _status(graph, citation.doc_id, on, audience)
+    if status is None:
+        return  # as_of is missing/invalid (reported once per item) — no status to judge
+    if must_be_in_force and status != "in_force":
+        errors.append(f"{label}: {citation.doc_id} is not in force on {on.isoformat()} "
+                      f"for {audience!r} ({status})")
+    if not must_be_in_force and status == "in_force":
+        errors.append(f"{label}: trap_source {citation.doc_id} is still in force on "
+                      f"{on.isoformat()} for {audience!r}")
+
+
+def _check_provenance(item_id: str, prov: Any, errors: list[str]) -> None:
+    if not isinstance(prov, dict):
+        errors.append(f"{item_id}: provenance is not an object")
+        return
+    missing = PROVENANCE_KEYS - prov.keys()
+    if missing:
+        errors.append(f"{item_id}: provenance is missing {', '.join(sorted(missing))}")
+    source = prov.get("source")
+    if not (isinstance(source, str) and source in SOURCES):
+        errors.append(f"{item_id}: provenance source is {source!r}, "
+                      f"must be one of {', '.join(sorted(SOURCES))}")
+    if prov.get("checker") != "owner":
+        errors.append(f"{item_id}: checker is {prov.get('checker')!r}, must be 'owner'")
+    if not _finite_positive(prov.get("minutes")):
+        errors.append(f"{item_id}: minutes is {prov.get('minutes')!r}, must be a number above 0")
+    recheck = prov.get("recheck")
+    if recheck is not None and (
+            not isinstance(recheck, dict) or not isinstance(recheck.get("agrees"), bool)):
+        errors.append(f"{item_id}: recheck.agrees must be true or false")
 
 
 def validate(items: list[GoldItem], snap: Snapshot, graph: Graph) -> list[str]:
     """Every problem with ``items``, as error strings; an empty list when the set is clean.
 
-    The checks (the brief): ids and questions are unique; an ``unanswerable`` item has no
-    citations and every other item has at least one; each quote, normalised, occurs exactly once
-    in its document, within one paragraph, and is at most 400 characters; every cited document is
-    in force on the item's ``as_of``; a ``trap`` has a ``trap_source`` whose status on ``as_of``
-    is not in force; ``checker`` is ``"owner"`` and ``minutes`` is positive. The ``trap_source``
-    quote is checked the same way a citation's is.
+    The checks (the brief, plus the fix round): ids and questions are each unique; ``id`` equals
+    ``make_id(question)``; ``type`` and ``split`` are from their fixed sets; an ``unanswerable``
+    item has no citations and every other item has at least one; only a ``trap`` carries a
+    ``trap_source``; each quote (citations **and** ``trap_source``), normalised, occurs exactly
+    once within one paragraph and is at most 400 characters; every cited document is in force on
+    ``as_of`` for the item's ``entity``; a ``trap``'s ``trap_source`` is not in force for it;
+    provenance is well-formed with ``source`` known, ``checker == "owner"`` and ``minutes`` a
+    finite number above 0. ``validate`` never raises: malformed input is reported.
     """
     errors: list[str] = []
     docs = {d.doc_id: d for d in snap.docs}
@@ -220,41 +292,39 @@ def validate(items: list[GoldItem], snap: Snapshot, graph: Graph) -> list[str]:
         errors.append(f"question is not unique ({questions[dup]} items): {dup!r}")
 
     for it in items:
-        if it.type not in TYPES:
+        if isinstance(it.question, str) and it.id != make_id(it.question):
+            errors.append(f"{it.id}: id does not match its question (expected "
+                          f"{make_id(it.question)})")
+        if not (isinstance(it.type, str) and it.type in TYPES):
             errors.append(f"{it.id}: unknown type {it.type!r}")
-        if it.type == "unanswerable":
-            if it.citations:
-                errors.append(f"{it.id}: unanswerable item has {len(it.citations)} citations")
-        elif not it.citations:
-            errors.append(f"{it.id}: {it.type} item has no citation")
+        if not (isinstance(it.split, str) and it.split in SPLITS):
+            errors.append(f"{it.id}: split is {it.split!r}, must be 'dev' or 'test'")
+        if it.as_of is None:
+            errors.append(f"{it.id}: as_of is missing or not a date")
 
-        for c in it.citations:
-            _check_quote(f"{it.id} citation {c.doc_id}", c, docs, errors)
-            status = _in_force(graph, c.doc_id, it.as_of, errors, f"{it.id} citation")
-            if status is not None and status != "in_force":
-                errors.append(
-                    f"{it.id}: cited {c.doc_id} is not in force on {it.as_of.isoformat()} "
-                    f"({status})")
+        if it.citations is None:
+            errors.append(f"{it.id}: citations field is missing")
+            cites: list[Citation] = []
+        else:
+            cites = it.citations
+            if it.type == "unanswerable" and cites:
+                errors.append(f"{it.id}: unanswerable item has {len(cites)} citations")
+            elif it.type != "unanswerable" and not cites:
+                errors.append(f"{it.id}: {it.type} item has no citation")
+        for c in cites:
+            _check_document(f"{it.id} citation {c.doc_id}", c, docs, graph, it.as_of, it.entity,
+                            errors, must_be_in_force=True)
 
         if it.type == "trap":
             if it.trap_source is None:
                 errors.append(f"{it.id}: trap item has no trap_source")
             else:
-                _check_quote(f"{it.id} trap_source {it.trap_source.doc_id}",
-                             it.trap_source, docs, errors)
-                status = _in_force(graph, it.trap_source.doc_id, it.as_of, errors,
-                                   f"{it.id} trap_source")
-                if status == "in_force":
-                    errors.append(
-                        f"{it.id}: trap_source {it.trap_source.doc_id} is still in force on "
-                        f"{it.as_of.isoformat()}")
+                _check_document(f"{it.id} trap_source", it.trap_source, docs, graph, it.as_of,
+                                it.entity, errors, must_be_in_force=False)
+        elif it.trap_source is not None:
+            errors.append(f"{it.id}: only a trap item may carry a trap_source")
 
-        checker = it.provenance.get("checker")
-        if checker != "owner":
-            errors.append(f"{it.id}: checker is {checker!r}, must be 'owner'")
-        minutes = it.provenance.get("minutes")
-        if not isinstance(minutes, (int, float)) or isinstance(minutes, bool) or minutes <= 0:
-            errors.append(f"{it.id}: minutes is {minutes!r}, must be greater than 0")
+        _check_provenance(it.id, it.provenance, errors)
 
     return errors
 
@@ -263,27 +333,35 @@ def validate(items: list[GoldItem], snap: Snapshot, graph: Graph) -> list[str]:
 
 
 def read_items(path: str | Path) -> list[GoldItem]:
-    """The gold items in a JSONL file; an empty or missing file gives an empty list."""
+    """The gold items in a JSONL file (an empty file gives an empty list). Raises
+    ``FileNotFoundError`` if the file is missing, so a mistyped path is an error, not silence."""
     p = Path(path)
     if not p.exists():
-        return []
+        raise FileNotFoundError(p)
     return [GoldItem.from_dict(json.loads(line))
             for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def stats(items: list[GoldItem]) -> dict[str, Any]:
     """Counts by type, split and source, the owner's total minutes, and recheck agreement."""
-    rechecks = [it.provenance.get("recheck") for it in items]
-    done = [r for r in rechecks if r is not None]
-    agree = sum(1 for r in done if r.get("agrees"))
+    rechecks = [it.provenance.get("recheck") if isinstance(it.provenance, dict) else None
+                for it in items]
+    done = [r for r in rechecks if isinstance(r, dict)]
+    agree = sum(1 for r in done if r.get("agrees") is True)
+
+    def source_of(it: GoldItem) -> str:
+        return str(it.provenance.get("source")) if isinstance(it.provenance, dict) else "None"
+
+    def minutes_of(it: GoldItem) -> float:
+        m = it.provenance.get("minutes") if isinstance(it.provenance, dict) else 0
+        return float(m) if _finite_positive(m) else 0.0
+
     return {
         "total": len(items),
         "by_type": dict(sorted(Counter(it.type for it in items).items())),
         "by_split": dict(sorted(Counter(it.split for it in items).items())),
-        "by_source": dict(sorted(Counter(
-            str(it.provenance.get("source")) for it in items).items())),
-        "owner_minutes": round(sum(
-            float(it.provenance.get("minutes", 0) or 0) for it in items), 2),
+        "by_source": dict(sorted(Counter(source_of(it) for it in items).items())),
+        "owner_minutes": round(sum(minutes_of(it) for it in items), 2),
         "recheck": {
             "checked": len(done),
             "agree": agree,
