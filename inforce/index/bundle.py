@@ -153,6 +153,8 @@ class _Facts:
                          if i in graph.docs or i in reached
                          for a in graph.every_document_amendment(i)]
         self.stubs = [s for i, s in sorted(graph.stubs.items()) if i in reached]
+        # one that names another node is not left out: that node stands for it
+        self.left_out = sum(graph.resolve(i) == i for i in graph.stubs) - len(self.stubs)
         nodes = graph.docs.keys() | reached
         self.edges = [e for e in edges if graph.doc_of(e.dst) in nodes]
 
@@ -259,8 +261,6 @@ def build_bundle(
     }
     if eval_json is not None:
         raw["eval.json"] = _json(json.loads(Path(eval_json).read_text(encoding="utf-8")))
-    check_words(raw, snap)
-
     files: dict[str, Any] = {}
     served: dict[str, bytes] = {}
     download = 0
@@ -284,7 +284,7 @@ def build_bundle(
         "snapshot_hash": _snapshot_hash(snap),
         "counts": {
             "documents": len(graph.docs), "chunks": len(idx.chunks), "stubs": len(facts.stubs),
-            "stubs_left_out": len(graph.stubs) - len(facts.stubs), "references": len(facts.refs),
+            "stubs_left_out": facts.left_out, "references": len(facts.refs),
             "edges": len(facts.edges), "terms": len(idx.bm25.vocab),
             "postings": len(idx.bm25.doc_ids), "quotes": len(quotes),
         },
@@ -295,8 +295,9 @@ def build_bundle(
         "sources": {"rbi": {"deepLinks": sources.rbi.deepLinks, "homeLink": sources.rbi.homeLink,
                             "attribution": sources.rbi.attribution}},
     }
-    _replace(Path(out), {**served, MANIFEST: json.dumps(
-        manifest, ensure_ascii=False, indent=1).encode("utf-8") + b"\n"})
+    listed = json.dumps(manifest, ensure_ascii=False, indent=1).encode("utf-8") + b"\n"
+    check_words({**raw, MANIFEST: listed}, snap)
+    _replace(Path(out), {**served, MANIFEST: listed})
     return manifest
 
 

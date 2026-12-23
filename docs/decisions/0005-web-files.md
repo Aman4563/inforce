@@ -23,7 +23,8 @@ Measured on 2026-12-23 on the 256 held documents. MB is 1,000,000 bytes.
 
 - The `.bin` files are gzip already and the app unpacks them, because a host may not compress them. If the host compresses nothing, the whole is 5.4 MB, still under the cap of 6,000,000 bytes.
 - The manifest has a hash of each file as served and of what it unpacks to. Two builds on one machine are byte for byte the same.
-- 6,326 documents known only from RBI's withdrawn lists are left out: no reference with a year names them, so nothing in the app could reach them. The other 3,549 are listed by reference and date, without their titles. With titles the file would have been most of RBI's lists of withdrawn circulars.
+- 6,323 documents known only from RBI's withdrawn lists are left out: no reference with a year names them, so nothing in the app could reach them. The other 3,549 are listed by reference and date, without their titles. With titles the file would have been most of RBI's lists of withdrawn circulars.
+- A visit downloads about 32.7 MB in all (**estimate**): these files, and the model that reads the question, the runtime and the page's code as the browser spike measured them. The reranker is not needed, which saves 46.3 MB with WebGPU and 23.9 MB without.
 - `quotes.json` is the one place for RBI's own words. It is empty so far. The limits are in `inforce/index/bundle_check.py`.
 
 ## The check for RBI's words
@@ -36,13 +37,17 @@ measured, as the longest run that each kind of field shares with a page:
 | Titles of held documents | 48: they are names, printed whole on the page |
 | References and paragraph numbers, every code and digit group counted | 17 |
 | The same, only words of three letters or more | 7 |
-| Parts of addresses, and ids of documents | 6 |
+| Parts of addresses | 6 |
+| Ids of documents | 5 |
 | Keywords, in alphabetical order | 5 (section numbers, "901 902 903 904 905") |
 
 So 8 is the shortest length that nothing needs, once titles and numbers are set apart. A title is let
 through only in the title field, and only if it is the title of that very document. In fields for
-references and numbers, only words of three letters or more count. Shorter copies, up to 7
-words, are not caught.
+references and numbers, only words of three letters or more count.
+
+Two things can pass. Copies of up to 7 words are not caught. And in a field for references, a sentence
+of about a dozen words could pass, if fewer than 8 of them have three letters. The longest entries in
+those fields were read, and all are references; none is over 56 characters.
 
 ## What a determined reader could learn
 

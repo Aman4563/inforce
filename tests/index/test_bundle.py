@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "tests" / "pipeline"))
 import pipeline_fixtures as px
 from excerpts import excerpts
 
+from inforce import browser_config
 from inforce.cli import app
 from inforce.config import load_sources
 from inforce.graph import build_graph
@@ -35,8 +36,10 @@ from inforce.index.bm25 import build_bm25, postings_bytes, read_bm25, vocab_byte
 from inforce.index.build import IndexBundle, build_index, ref_map
 from inforce.index.bundle import CAP_BYTES, build_bundle, read_bundle, read_files
 from inforce.index.bundle_check import BundleError, Quote, copied, sha256
+from inforce.index.chunker import embedder_role
 from inforce.index.dense import read_dense
 from inforce.index.passages import index_text
+from inforce.index.sizes import RECORD_PATH
 from inforce.index.tokenize import tokenize
 from inforce.models import Chunk, Stub
 from inforce.pipeline.retrieve import Query, retrieve, web_retrieval_config
@@ -169,6 +172,10 @@ def raw_files(folder: Path) -> dict[str, bytes]:
     return {f"{k}.{manifest['files'][k]['path'].rsplit('.', 1)[1]}": v for k, v in raw.items()}
 
 
+def every_file(folder: Path) -> dict[str, bytes]:
+    return {**raw_files(folder), "manifest.json": (folder / "manifest.json").read_bytes()}
+
+
 # ------------------------------------------------------------------ the files
 
 
@@ -229,6 +236,14 @@ def test_size(source, built):
     assert total <= CAP_BYTES
     if source.name == "corpus":
         assert total > 1_000_000  # it is the whole corpus
+    # with the embedder, the runtime and the page's code as the browser spike measured them
+    record = json.loads(RECORD_PATH.read_text(encoding="utf-8"))
+    for backend in browser_config.BACKENDS:
+        parts = browser_config.download_parts(record, backend, embedder_role())
+        (_, embedder), (reranker, _) = parts["models"]
+        assert reranker.startswith("reranker")
+        visit = embedder + parts["runtime"] + parts["page_js"] + total
+        assert visit <= browser_config.CAP_BYTES
 
 
 def test_too_large_a_bundle_is_refused(tmp_path, monkeypatch):
@@ -285,7 +300,7 @@ def test_only_a_bundle_is_replaced(small, tmp_path):
 
 
 def test_no_words_of_rbi(source, built):
-    assert copied(raw_files(built), source.snap()) == []
+    assert copied(every_file(built), source.snap()) == []
 
 
 def test_only_known_fields_hold_text(built):
@@ -418,7 +433,7 @@ def test_the_graph_says_the_same(source, read):
 
 def test_stubs_left_out_are_only_those_nothing_leads_to(source, read, built):
     here, web = source.graph(), read[1]
-    out = set(here.stubs) - set(web.stubs)
+    out = {i for i in here.stubs if here.resolve(i) == i} - set(web.stubs)
     assert json.loads((built / "manifest.json").read_bytes())["counts"]["stubs_left_out"] == len(out)
     named = {here.doc_of(i) for ids in source.index().refs.values() for i in ids}
     assert not out & named

@@ -28,7 +28,8 @@ the shortest length that lets every field through, with two kinds of name set ap
 - **References and paragraph numbers** (``NUMBERS``) are long runs of digits and codes, such as "DNBS
   (PD) CC No. 144/ 03.02.001/ 2009-10". In those fields only words of three letters or more, with no
   digit, are counted, here and on the page. The longest run is then 7: "RBI/DoR(NBFC)/2016-17/45
-  Master Direction DoR(NBFC)", two references on two lines.
+  Master Direction DoR(NBFC)", two references on two lines. A sentence put there by mistake is
+  found once it has 8 such words in a row, so up to a dozen or so words of any kind could pass.
 
 In all other fields the longest is 6, part of a page's address.
 """
@@ -44,6 +45,7 @@ from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from inforce.graph.amendments import UNSETTLED_LIST
 from inforce.graph.clauses import sentences
 
 if TYPE_CHECKING:
@@ -211,10 +213,13 @@ def text_fields(files: Mapping[str, bytes], titles: Mapping[str, str]) -> dict[s
 
 
 def held_pages(snap: Snapshot) -> Iterator[tuple[str, list[str]]]:
-    """The words of every page and list of RBI's in the snapshot."""
+    """The words of every page and list of RBI's in the snapshot. The list of amendments left for
+    a person to settle is ours, and holds ids."""
     for d in snap.docs:
         yield d.doc_id, words(f"{d.title}\n{d.text}")
     for x in snap.lists:
+        if x.list_id == UNSETTLED_LIST:
+            continue
         yield x.list_id, words("\n".join([x.heading or "", *x.row_titles, *x.footnotes]))
     for u in snap.unread:
         yield u.doc_id, words(u.title)
