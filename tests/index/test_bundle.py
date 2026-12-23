@@ -395,6 +395,7 @@ def test_the_graph_says_the_same(source, read):
     if source.name == "corpus":  # all that change, and some of the rest
         paragraphs = [*here.paragraph_changes, *paragraphs[::25]]
     assert web.paragraph_changes == here.paragraph_changes
+    assert {i: web.wording_date(i) for i in web.docs} == {i: here.wording_date(i) for i in web.docs}
     adds = {e.edge_id: here.only_adds(e) for e in source.snap().edges if e.type == "AMENDS"}
     assert {i: a for i, a in web.adds.items() if i in adds} == adds
     if source.name == "amended":  # the made-up cases are there
