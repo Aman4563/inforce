@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import subprocess
@@ -165,6 +166,26 @@ def test_rbi_text_in_code_and_documents_is_credited():
         if missing := uncredited(f, read(f)):
             found[f] = missing
     assert not found, "\n".join(f"{f}: {m}" for f, m in found.items())
+
+
+@cache
+def names() -> str:
+    """The titles and numbers of the documents here, and the rows of RBI's lists. To name a
+    document is not to quote it."""
+    docs = [*golden_docs(), *(parse(n) for n in (*ALL, *EXTRA)), *excerpts().values()]
+    rows = [html.unescape(re.sub(r"<[^>]+>", " ", read(f"tests/fixtures/rbi/{f}"))) for f in LISTINGS]
+    stubs = json.loads(read("tests/shared/graph_fixture.json"))["stubs"]
+    return " | ".join(" ".join(words(x)) for x in [
+        *(d.title for d in docs), *(" ".join(d.refs) for d in docs), *rows, *(s["title"] for s in stubs)])
+
+
+@pytest.mark.parametrize("f", [
+    f for f in tracked() if f.startswith(HELD) and f not in NO_RBI_TEXT and not f.endswith(("html", "xml"))])
+def test_each_excerpt_here_gives_the_address_of_a_page_that_has_it(f):
+    """The cut pages give one address, their own: ``test_a_cut_page_gives_its_own_address``."""
+    beside = Path(f).parent / "README.md"
+    given = read(str(beside)) if f.startswith(BESIDE) and f != str(beside) else ""
+    assert not [run for run in uncredited(f, f"{read(f)}\n{given}") if run[0] not in names()]
 
 
 def test_an_excerpt_without_its_credit_is_found():
