@@ -1,0 +1,48 @@
+# Gold question set
+
+Questions about RBI regulation with the owner's answers, used to measure retrieval and answering.
+Each item names the passages that answer it and, for a trap, the passage that looks like an answer
+but no longer applies. The schema, the validator and the dev/test split live in
+`inforce/eval/gold.py`; `inforce gold validate` checks this set and runs in CI.
+
+## Files
+
+- `items.jsonl` — one gold item per line. **It ships empty.** The real 100 items are confirmed by
+  the owner in a later task; no answer or RBI passage text is invented or committed before then.
+- `rejected.jsonl` — candidate items the owner looked at and rejected, with the reason. Also empty
+  until then.
+
+## Schema
+
+Each item is a JSON object:
+
+- `id` — `"g-" + sha1(question)[:10]`.
+- `question`, `answer`, `entity` — the question, the owner's answer, and who it concerns.
+- `type` — one of `single_fact`, `table_lookup`, `multi_hop`, `in_force_temporal`, `trap`,
+  `unanswerable`.
+- `as_of` — the date the question is asked about (`YYYY-MM-DD`).
+- `citations` — a list of `{doc_id, quote}`. An `unanswerable` item has none; every other item has
+  at least one. Each quote, normalised, occurs exactly once in its document, lies within one
+  paragraph, and is at most 400 characters.
+- `trap_source` — `{doc_id, quote}` for a `trap`, otherwise null. Its document's status on `as_of`
+  is not in force.
+- `split` — `dev` or `test`, assigned deterministically so the full set is 33 dev / 67 test.
+- `provenance` — how the item was produced and checked, including `checker` (always `owner`),
+  `checked_on`, `minutes` (the owner's time, greater than zero) and an optional `recheck`.
+
+## What the validator checks
+
+Ids and questions are unique; the citation rules above; every cited document is in force on
+`as_of`; a `trap`'s `trap_source` is not in force on `as_of`; `checker` is `owner` and `minutes`
+is positive. Quotes are checked through the same normaliser the web app uses for its published
+quotes, so a gold quote and a published quote are held to the same standard.
+
+## Limitations
+
+- **Single annotator.** The owner writes and checks every item; there is no second annotator.
+- **Owner is the sole checker.** `checker` is always `owner`. An optional `recheck` records the
+  owner looking again, not an independent reviewer.
+- **100 items planned.** The set is small by design, with fixed per-type quotas; it samples the
+  corpus rather than covering it.
+- **RBI only.** Every item is about Reserve Bank of India material held in the snapshot. No other
+  regulator is covered.
