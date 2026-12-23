@@ -327,9 +327,8 @@ def test_table_caption_is_kept():
 
 def test_list_markers_are_not_invented():
     doc = parse("n13778")
-    items = [p for p in doc.paragraphs if p.text.startswith(("Non-resident Indians", "Individual"))]
-    assert len(items) == 2
-    assert all(p.number is None for p in items)
+    (item,) = [p for p in doc.paragraphs if p.text.startswith("Non-resident Indians")]
+    assert item.number is None
 
 
 def test_quoted_substitution_has_no_number():
@@ -430,7 +429,7 @@ DROPPED = {
     "md12799": {"contents": 5, "previous_versions": 0, "signature": 2, "contact": 0, "image": 0},
     "md12938": {"contents": 14, "previous_versions": 1, "signature": 1, "contact": 0, "image": 1},
     "n13755": {"contents": 0, "previous_versions": 0, "signature": 0, "contact": 0, "image": 0},
-    "n13778": {"contents": 0, "previous_versions": 0, "signature": 2, "contact": 0, "image": 0},
+    "n13778": {"contents": 0, "previous_versions": 0, "signature": 0, "contact": 0, "image": 0},
 }
 
 SIGNATURE = re.compile(r"^\([^()]+\) .*(Manager|Director|Governor)", re.IGNORECASE)

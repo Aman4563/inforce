@@ -52,17 +52,27 @@ text is taken for a line nobody has explained, so this can warn too often: 12 of
 amendments of 2025 and 2026 would have warned before their text was in the wording. If the change is to an annex that is not on RBI's page, the note names the annex.
 
 **A line that nobody has explained.** Any other line of the page may limit its clauses ("Clause (1)
-shall take effect on April 1, 2028", "This shall not apply to loans sanctioned before ..."). Such
-lines cannot be listed, so the harmless ones are (`inforce/graph/amend_lines.py`): the short title,
-a plain commencement line and the powers used. Above the first clause a page also has the head of a
-letter (its number, date, title, address and greeting) and its reasons. Those may hold a limit too
-("The deletion of paragraph 160 is for Upper Layer HFCs."), so only the kinds of sentence that the
-held pages open with are harmless there: "Please refer to ...", "Certain instructions on ... have
-been issued to ...", "The Reserve Bank had issued ...", "it has been decided to issue instructions
-on ... to all ...", "there is a need to amend ...", and none of them if it also says whom, when or
-what a change is limited to. If a page
-has one line of its own that is neither that nor a clause that is read, none of its deletions and
-replacements is certain: each becomes a change in part, and the document warns too. A line that
+shall take effect on April 1, 2028", "All Housing Finance Companies (excluding Base Layer)"). The ways
+to say so cannot be listed, so the harmless lines are. A line outside the clauses is harmless only if
+the whole of it, from the first word to the last, is one of the templates in
+`inforce/graph/amend_lines.py`. Each template is a line of a held page, whose number stands beside
+it. Its slots hold only the name of Directions, a date, a reference number, a regulated group named
+without a limit, sections of Acts, and "at once" or "from" a date. This is so for the head of the
+letter, its reasons, the powers used, the short title, the commencement, and all that stands below
+the clauses. Any other line makes each deletion and replacement of the page a change in part, and the
+document warns. That includes harmless wording not seen before: a person reads it and adds it.
+
+Four held pages (13493, 13494, 13672 and 13673) say that new instructions are for "all NBFCs, excluding
+...". Those sentences are templates as they stand, with no slot for the groups, because they say whom
+the new Directions are for. A
+letter addressed to a limited group ("All NBFCs (excluding RNBCs)") is not a template.
+
+**A clause with words left over.** A deletion or replacement is certain only if the whole clause has a
+form that is known, with nothing left over: "Paragraphs 26, 27 and 89 to 97 shall be deleted". "...
+shall be deleted, save where the borrower is an individual" has words left over. They may limit more
+than that clause, so the page is treated as one with an unexplained line.
+
+**Other Directions on the page.** A line that
 names another Direction, and does not just cite it, is taken to open a list of changes to it.
 
 **Where a rule ends.** A deleted paragraph takes with it what follows, up to the next number with

@@ -277,8 +277,9 @@ def _day(d: date) -> str:
 
 # A passage may hold up to 8 sections, some with names of 250 characters. The models read 512
 # tokens, breadcrumb and passage (up to 350) together, and drop what is past that: the passage's
-# end. So in a list of names over LONG_LIST characters, each name over LONG_NAME is cut.
-LONG_LIST, LONG_NAME = 300, 80
+# end. So if the names take over LONG_LIST characters, each one over LONG_NAME is cut. With these
+# limits no passage held loses its end to a question of 40 tokens.
+LONG_LIST, LONG_NAME = 300, 50
 
 
 def _cut(name: str) -> str:
@@ -309,7 +310,7 @@ def _sections(paras: Sequence[Paragraph], spaced: Mapping[str, str]) -> str | No
         return _joined([x for x in parts if x])
 
     whole = text(str)
-    return (text(_cut) if len(places) > 1 and len(whole) > LONG_LIST else whole) or None
+    return (text(_cut) if len(whole) > LONG_LIST else whole) or None
 
 
 def breadcrumb(doc: Doc, chunk: Chunk) -> str:

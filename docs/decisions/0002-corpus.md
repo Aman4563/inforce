@@ -155,7 +155,7 @@ Measured on 2026-12-23 with `inforce index sizes`, offline, on the same corpus. 
 | **Index, gzip** | **4,119,155** | **4,150,909** |
 | Index, raw | 12,965,025 | 13,193,809 |
 
-**A breadcrumb names every section its passage holds.** 2,380 of the 4,807 passages hold text of more than one (up to eight), and the breadcrumb used to name only the first, so a rule further down carried another section's name in both indexes. The names are listed in order, a new chapter before its own sections: "Chapter II › G Other adjustments; H Leverage Ratio; Chapter III › A Risk Weight Assets". None is left out. If the list is over 300 characters, each name over 80 is cut and ends in "…" (73 passages). That keeps breadcrumb and passage together within the 512 tokens the models read. Passages, their ids and their sizes did not change. It adds 26,208 bytes.
+**A breadcrumb names every section its passage holds.** 2,380 of the 4,807 passages hold text of more than one (up to eight), and the breadcrumb used to name only the first, so a rule further down carried another section's name in both indexes. The names are listed in order, a new chapter before its own sections: "Chapter II › G Other adjustments; H Leverage Ratio; Chapter III › A Risk Weight Assets". None is left out. If the names take over 300 characters, each one over 50 is cut and ends in "…" (79 passages). Breadcrumb and passage together then leave room for a question of 40 tokens in the 512 that the models read, in every passage held. Passages, their ids and their sizes did not change. It adds 26,208 bytes.
 
 The third variant adds model-written context. It is not measured, because no model has written any. It is for an offline comparison and is never downloaded.
 

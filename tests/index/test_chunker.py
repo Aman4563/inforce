@@ -435,13 +435,21 @@ def test_long_names_are_cut_when_there_are_many_but_none_is_left_out():
     names = [f"{x}. " + f"Duties of the {x} auditor in each branch, " * 4 for x in "ABCD"]
     got = _named(*[("Chapter I", n) for n in names])
     cut = got.removeprefix("T › Chapter I › ").split("; ")
-    assert len(cut) == 4 and len(got) < 4 * 82 + 20
+    assert len(cut) == 4 and len(got) < 4 * 52 + 20
     for name, short in zip(names, cut, strict=True):
-        assert short.endswith("…") and len(short) <= 81
+        assert short.endswith("…") and len(short) <= 51
         assert name.startswith(short[:-1]) and name[len(short) - 1] in " ,"  # at a word
     # one long name, or two short ones, stay whole
     assert _named(("I", names[0])) == f"T › I › {names[0]}"
     assert _named(("I", "A" * 100), ("I", "B")) == f"T › I › {'A' * 100}; B"
+
+
+def test_the_long_name_of_a_single_section_is_cut_only_past_the_limit():
+    name = "A. " + "Duties of the auditor in each branch, " * 7 + "always"  # 275
+    assert _named(("I", name)) == f"T › I › {name}"
+    longer = _named(("I", name + ", and at the head office too"))
+    assert longer == "T › I › A. Duties of the auditor in each branch, Duties of…"
+    assert _named((None, "A" * 301)) == f"T › {'A' * 50}…"  # no word to end at
 
 
 @pytest.mark.parametrize("name", NAMES)
