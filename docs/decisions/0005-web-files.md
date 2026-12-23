@@ -79,15 +79,24 @@ A file with the results of an evaluation can be added, but only if the build is 
 numbers and nothing else. Before that rule, a sorted list of the words of 50 passages went in as such a file.
 The local search keeps its keyword index.
 
-**From the vectors: not known yet.** A vector stands for the meaning of a passage and its headings.
+**From the vectors: some, with help.** A vector stands for the meaning of a passage and its headings.
 Published work has rebuilt much of a short text from its vector, and less of a long one. A vector can also
-confirm a guess: whoever has a text can check that it is the one. The vectors stay only if an independent attempt to
-rebuild passages from them alone fails. The limit was set before the attempt: over 10 passages drawn at random, no run of
-more than 8 exact words in a row that is not a stock phrase.
+confirm a guess: whoever has a text can check that it is the one. An independent attempt to rebuild 10
+passages from the vectors alone was run. The limit was set before it: no run of more than 8 exact words in
+a row that is not a stock phrase. The numbers below are in [0005-web-files.json](0005-web-files.json); the
+reconstructions hash to `6a8ce830…f23c66`.
 
 | Attempt on the vectors alone | Result |
 |---|---|
-| 10 passages drawn at random | **Not done yet.** Until it is, nothing is claimed, and the files are not to be published |
+| Automatic, memory-free search, and the reviewer's own control passages | 7 words in a row at most: within the limit |
+| An LLM that already knows RBI's wording, guided by the vectors | over the limit on 3 of the 10, with runs of 14 to 62 words |
+| Confirm an exact guess against a vector | works: 0.9999 for the true text, 0.9992 if one number, date or "not" is changed |
+| Pick the true passage out of 19 others | near perfect |
+
+So a reader with no prior text and no model of RBI's wording cannot pull the passages out. A reader who
+already has candidate text, or an LLM that knows the source, can: the vectors tell an exact guess from a
+near one, and with such a model three of ten passages came back in long runs. **The files are not safe to
+publish against that reader.** What follows from this is in "Residual risk and what we publish" below.
 
 **From the rest.** Titles of the held documents, dates, references, links between rules, paragraph numbers, and which
 paragraphs are headings. No heading's words are given.
@@ -130,3 +139,26 @@ The files were read back in Python. No browser has loaded them yet.
 - The passage known to answer is among the 8 shown in 16 of 19, and in 17 with the reranker. The twentieth has no known answer.
 - On average 4.5 of the 8 passages shown are the same.
 - The files lose nothing: all 20 results are the same as those of the local index searched by vector alone, in every hit, status, warning and link.
+
+## Residual risk and what we publish
+
+The rebuild attempt (above) leaves two ways a reader could still reach RBI's words through these files.
+
+**Titles.** The held documents' titles go into `docs.json` as they are, because a title is a citation: it
+says which document a rule is in, not what the rule says. Many are long: 202 of 228 run to more than 8
+words, the longest to 35. The word check lets a title through only in the title field and only as the
+title of that very document, so none can hide a sentence. Titles stay, as citations.
+
+**Vectors.** A vector tells an exact guess from a near one (0.9999 against 0.9992), so a reader who already
+has candidate text can confirm it, and an LLM that knows RBI's wording pushed 3 of 10 passages into long
+runs. Coarser vectors, or vectors kept on a server and never shipped, would close this; both cost the
+in-browser, offline search that Release 1 is built around, so neither is done now.
+
+**What this means for publishing.**
+
+- The built files (`inforce bundle build`) may be published **only with the owner's explicit go-ahead.**
+  Until then they are not to be put on the web.
+- Release 1 ships this project on GitHub, with the live search **not deployed.** The bundle stays
+  git-ignored; nothing in the committed repository carries RBI passage text. Every number here is backed by
+  [0005-web-files.json](0005-web-files.json), and the reconstructions hash to `6a8ce830…f23c66`.
+- Whether to deploy the live search is a separate decision for the owner. Merging the code publishes no text.
