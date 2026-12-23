@@ -88,8 +88,14 @@ the page is certain, and the document warns.
 
 **Two amending statements.** What each governs changes from the date that statement gives.
 
-Known limit: a limited deletion of only a part of a paragraph ("clause (i) of paragraph 150 shall be
-deleted for small HFCs") marks the paragraph as changed in part, but gives no document warning.
+Known limits:
+
+- A limited deletion of only a part of a paragraph ("clause (i) of paragraph 150 shall be deleted for
+  small HFCs") marks the paragraph as changed in part, but gives no document warning.
+- Quoted text after a dash ("replaced by the following - '...'") counts as new text.
+- Quoted new text is not checked for limits, or for sentences about a deleted paragraph.
+- A part deleted beside the whole ("Paragraph 150 shall be deleted." and "Sub-paragraph 150(1) shall be
+  deleted.") leaves the deletion of the whole certain.
 
 **Other Directions on the page.** A line that
 names another Direction, and does not just cite it, is taken to open a list of changes to it.
