@@ -78,7 +78,8 @@ than that clause, so the page is treated as one with an unexplained line.
 So do a section's name that no held page has ("Section B Upper Layer Companies Only"), and words in
 quotation marks after the verb.
 
-**Other clauses beside a deletion.** If a page takes a whole paragraph or item away, each of its other
+**Other clauses beside a deletion or replacement.** If a page deletes or replaces a whole paragraph or
+item, each of its other
 clauses must be, from the first word to the last, one of the forms in `CLAUSES`
 (`inforce/graph/amend_clauses.py`), each from a held page. Otherwise it may say for whom the paragraph
 goes: "Paragraph 150 shall be amended only for HFCs in the Upper Layer". And no other clause may change

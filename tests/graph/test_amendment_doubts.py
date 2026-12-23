@@ -1332,7 +1332,10 @@ def test_a_title_of_a_held_page_is_not_left_over(clause):
     "(2) In paragraph 150,",
 ])
 def test_nothing_is_certain_beside_a_clause_of_no_known_form_or_on_the_same_paragraph(other):
-    for words in ((GONE, other), (other, GONE)):
+    new = "(1) Paragraph 150 shall be substituted by the following, namely:"
+    assert beside(new) == ({"150": "replaced"}, [])
+    firsts = [GONE] if new[4:] == other[4:] else [GONE, new]  # the same clause twice is no conflict
+    for words in [w for first in firsts for w in ((first, other), (other, first))]:
         marks, warnings = beside(*words)
         assert marks["150"] == "amended" and warnings, words
 
@@ -1360,7 +1363,7 @@ def test_the_items_of_one_paragraph_are_told_apart():
     assert conflict("Paragraphs 5 to 9 shall be deleted.", "Paragraph 6A shall be amended.")
 
 
-@pytest.mark.parametrize("clause", [c for _, _, c in entries(CLAUSES) if "<title>" not in c])
+@pytest.mark.parametrize("clause", [c for _, _, c in entries(CLAUSES)])
 def test_no_clause_form_holds_a_limit(clause):
     """A limiting phrase at any place of any clause form leaves nothing certain beside it."""
     from inforce.graph.amend_clauses import known_clause
