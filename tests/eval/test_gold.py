@@ -9,6 +9,7 @@ chunker tests do; CI fetches it before pytest, so this fails rather than skips i
 from __future__ import annotations
 
 import dataclasses
+import json
 from collections import Counter
 from datetime import date
 from pathlib import Path
@@ -24,14 +25,15 @@ from inforce.eval.gold import (
     assign_split,
     make_id,
     quote_span,
+    read_items,
     relevant,
     validate,
 )
 from inforce.graph.edges import edge_id
 from inforce.graph.status import Graph
 from inforce.index.chunker import chunk_doc, load_tokenizer
-from inforce.models import Doc, Edge, Evidence, Paragraph
-from inforce.store import Snapshot
+from inforce.models import Chunk, Doc, Edge, Evidence, Paragraph
+from inforce.store import Snapshot, read_snapshot, write_edges, write_snapshot
 
 AS_OF = date(2025, 1, 1)
 runner = CliRunner()
@@ -165,8 +167,8 @@ CASES = {
 @pytest.mark.parametrize("over,needle", list(CASES.values()), ids=list(CASES))
 def test_validate_catches(over, needle):
     errors = validate([item(**over)], SNAP, GRAPH)
-    assert errors, "expected at least one error"
-    assert any(needle in e for e in errors), (needle, errors)
+    assert len(errors) == 1, errors  # each case breaks exactly one rule
+    assert needle in errors[0], (needle, errors)
 
 
 def test_validate_catches_zero_minutes():
@@ -209,15 +211,18 @@ def _sentence(i: int) -> str:
             f"requirement numbered {i} without any avoidable delay or exception whatsoever.")
 
 
+def _overlapping(chunks, start, end):
+    return [c for c in chunks if c.start < end and c.end > start]
+
+
 def test_relevance_survives_rechunk(tok):
-    # a long synthetic document, so 200- and 350-token chunkings genuinely differ
+    # a long synthetic document, so the 200- and 350-token chunkings genuinely differ
     blocks = [("heading", "Chapter I Requirements")]
     blocks += [("text", _sentence(i)) for i in range(1, 40)]
     doc = build_doc("rbi:md:7", blocks, date(2024, 1, 1))
     snap = Snapshot(docs=[doc])
     quote = _sentence(20)  # one whole paragraph; lies within one paragraph
-    cite = Citation("rbi:md:7", quote)
-    spans = [quote_span(cite, snap)]
+    spans = [quote_span(Citation("rbi:md:7", quote), snap)]
     doc_id, start, end = spans[0]
     assert doc_id == "rbi:md:7"
     assert doc.text[start:end] == quote
@@ -225,22 +230,57 @@ def test_relevance_survives_rechunk(tok):
     chunked = {}
     for budget in (200, 350):
         chunks = chunk_doc(doc, tok, max_tokens=budget)
+        assert len(chunks) > 1, budget
         chunked[budget] = [(c.start, c.end) for c in chunks]
-        assert any(relevant(c, spans) for c in chunks), budget
-        # and nothing in a different document is ever relevant
-        other = dataclasses.replace(chunks[0], doc_id="rbi:md:999")
-        assert not relevant(other, spans)
+        rel = [c for c in chunks if relevant(c, spans)]
+        assert rel, budget  # the quote's span is covered
+        # offsets matter: only chunks that actually overlap the span are relevant
+        assert rel == _overlapping(chunks, start, end), budget
+        # a chunk from another document is never relevant, whatever its offsets
+        assert not relevant(dataclasses.replace(chunks[0], doc_id="rbi:md:999"), spans)
     assert chunked[200] != chunked[350], "the two chunkings should differ"
 
 
-def test_relevant_needs_same_document(tok):
-    doc = build_doc("rbi:md:8", [("text", _sentence(1)), ("text", _sentence(2))], date(2024, 1, 1))
-    spans = [quote_span(Citation("rbi:md:8", _sentence(1)), Snapshot(docs=[doc]))]
-    chunks = chunk_doc(doc, tok, max_tokens=350)
-    assert any(relevant(c, spans) for c in chunks)
-    spans_other = [("rbi:md:8", spans[0][1], spans[0][2])]  # same coords, wrong when doc differs
-    assert all(not relevant(dataclasses.replace(c, doc_id="rbi:md:x"), spans_other)
-               for c in chunks)
+def test_relevance_across_a_split_paragraph(tok):
+    # one paragraph longer than 200 tokens, so it is cut at 200 but whole at 350
+    long_para = " ".join(_sentence(i) for i in range(1, 13))
+    doc = build_doc("rbi:md:9", [("heading", "Chapter I"), ("text", long_para)], date(2024, 1, 1))
+    snap = Snapshot(docs=[doc])
+
+    small = chunk_doc(doc, tok, max_tokens=200)
+    assert len(small) >= 2  # the long paragraph is split across chunks
+    cut = small[0].end  # the first cut, inside the long paragraph
+    para = doc.paragraphs[1]
+    assert para.start < cut < para.end
+    quote = doc.text[cut - 60 : cut + 60]  # straddles the cut, within one paragraph
+    spans = [quote_span(Citation("rbi:md:9", quote), snap)]
+    _, start, end = spans[0]
+
+    rel_small = [c for c in small if relevant(c, spans)]
+    assert len(rel_small) == 2, [c.chunk_id for c in rel_small]  # both sides, via the overlap rule
+    assert rel_small == _overlapping(small, start, end)
+
+    large = chunk_doc(doc, tok, max_tokens=350)
+    whole = [c for c in large if c.start <= start and end <= c.end]
+    assert whole, "at 350 one chunk holds the quote whole"
+    assert all(relevant(c, spans) for c in whole)
+
+
+def _chunk(doc_id: str, start: int, end: int) -> Chunk:
+    return Chunk(chunk_id=f"{doc_id}#x", doc_id=doc_id, n=1, para_ids=[],
+                 text="x" * end, start=start, end=end, tokens=0, breadcrumb="")
+
+
+def test_relevant_threshold_is_forty_normalised_chars():
+    span = [("d", 10, 60)]  # a 50-char quote: threshold is min(40, 50) = 40
+    assert relevant(_chunk("d", 0, 50), span)  # overlap [10, 50) = 40 chars
+    assert not relevant(_chunk("d", 0, 49), span)  # overlap [10, 49) = 39 chars
+    assert not relevant(_chunk("x", 0, 50), span)  # right offsets, wrong document
+
+    short = [("d", 10, 40)]  # a 30-char quote: threshold is min(40, 30) = 30, so it must fit whole
+    assert not relevant(_chunk("d", 0, 25), short)  # overlaps 15 chars
+    assert not relevant(_chunk("d", 25, 100), short)  # overlaps 15 chars
+    assert relevant(_chunk("d", 0, 100), short)  # contains the whole quote
 
 
 # ------------------------------------------------------------------ split assignment
@@ -300,3 +340,49 @@ def test_shipped_items_file_is_empty():
     path = Path(__file__).resolve().parents[2] / "eval" / "gold" / "items.jsonl"
     assert path.exists()
     assert path.read_text(encoding="utf-8").strip() == ""
+
+
+def _write_snap(folder: Path) -> None:
+    write_snapshot(SNAP, folder)
+    write_edges(SNAP.edges, folder)
+
+
+def test_cli_validate_and_stats_on_real_items(tmp_path):
+    snap_dir = tmp_path / "snap"
+    _write_snap(snap_dir)
+    # read_snapshot accepts a folder with no stubs or lists
+    rs = read_snapshot(snap_dir)
+    assert {d.doc_id for d in rs.docs} == {"rbi:md:1", "rbi:md:2"}
+    assert rs.stubs == [] and rs.lists == [] and len(rs.edges) == 1
+
+    good = tmp_path / "good.jsonl"
+    good.write_text(json.dumps(item().to_dict()) + "\n", encoding="utf-8")
+    # from_dict round-trips the on-disk form
+    assert read_items(good) == [item()]
+    res = runner.invoke(app, ["gold", "validate", "--items", str(good),
+                              "--snapshot", str(snap_dir)])
+    assert res.exit_code == 0, res.output
+
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text(json.dumps(item(provenance=provenance(checker="model")).to_dict()) + "\n",
+                   encoding="utf-8")
+    res = runner.invoke(app, ["gold", "validate", "--items", str(bad), "--snapshot", str(snap_dir)])
+    assert res.exit_code == 1
+    assert "checker" in res.output
+
+    res = runner.invoke(app, ["gold", "stats", "--items", str(good)])
+    assert res.exit_code == 0, res.output
+    data = json.loads(res.output)
+    assert data["total"] == 1
+    assert data["by_type"] == {"single_fact": 1}
+    assert data["by_split"] == {"dev": 1}
+    assert data["owner_minutes"] == 5.0
+
+
+def test_cli_validate_nonempty_without_snapshot_exits_one(tmp_path):
+    good = tmp_path / "good.jsonl"
+    good.write_text(json.dumps(item().to_dict()) + "\n", encoding="utf-8")
+    res = runner.invoke(app, ["gold", "validate", "--items", str(good),
+                              "--snapshot", str(tmp_path / "no-snapshot")])
+    assert res.exit_code == 1
+    assert "snapshot" in res.output

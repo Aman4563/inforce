@@ -27,8 +27,17 @@ Each item is a JSON object:
 - `trap_source` — `{doc_id, quote}` for a `trap`, otherwise null. Its document's status on `as_of`
   is not in force.
 - `split` — `dev` or `test`, assigned deterministically so the full set is 33 dev / 67 test.
-- `provenance` — how the item was produced and checked, including `checker` (always `owner`),
-  `checked_on`, `minutes` (the owner's time, greater than zero) and an optional `recheck`.
+- `provenance` — how the item was produced and checked:
+  - `source` — where the question came from: `rbi_faq`, `llm` or `owner`.
+  - `source_ref` — a reference into that source.
+  - `generator` — `{backend, model, cli_version, date}` when a model drafted the item, otherwise
+    null.
+  - `prechecks` — the automatic checks before the owner saw it: `code` (`{ok, reasons}`) and two
+    model reads `model_a` / `model_b` (`{model, verdict, reason}`).
+  - `checker` — always `owner`.
+  - `checked_on` — the date the owner checked it.
+  - `minutes` — the owner's time on it, greater than zero.
+  - `recheck` — `{checked_on, agrees}` if the owner looked again, otherwise null.
 
 ## What the validator checks
 
