@@ -36,6 +36,7 @@ from __future__ import annotations
 import dataclasses
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import pairwise
 from typing import Literal
 
@@ -319,6 +320,8 @@ def clauses_of(sentence: str) -> list[tuple[int, int]]:
     return list(zip(cuts, [*cuts[1:], len(sentence)], strict=True))
 
 
+# Every clause of a page is compared with every other, so what each says is kept. A Reading is frozen.
+@lru_cache(maxsize=4096)
 def read_clause(sentence: str, context: str | None = None) -> Reading | None:
     """See the module docstring. ``context`` is the paragraph an earlier line has set."""
     sentence = " ".join(sentence.split())  # a long run of spaces is slow to match
@@ -411,6 +414,7 @@ def _strange_quote(body: str, renews: bool) -> bool:
     return False
 
 
+@lru_cache(maxsize=4096)
 def known_clause(sentence: str) -> bool:
     """True if the whole of ``sentence`` is one of ``CLAUSES``, but for its own number."""
     sentence = " ".join(sentence.split())

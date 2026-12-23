@@ -1546,3 +1546,29 @@ def test_a_line_that_sets_a_paragraph_counts_only_under_the_statement():
     line = "(i) In paragraph 151 of the Master Direction,"
     assert not any(unexplained(clauses(GONE, line)))
     assert [t for _, t in unexplained(opened_with(line))] == [line]
+
+
+def test_each_clause_of_a_page_is_read_once(monkeypatch):
+    """However many clauses are compared with one another: 40 that delete beside 40 that do not."""
+    from inforce.graph import amend_clauses
+
+    doc = clauses(*(f"({n}) Paragraph {n + 700} shall be deleted." for n in range(1, 41)),
+                  *(f"({n}) In paragraph {n + 700}, sub-paragraph (4) shall be deleted."
+                    for n in range(41, 81)))
+    reads: list[tuple] = []
+    forms: list[str] = []
+    read, titled = amend_clauses._read, amend_clauses.titled
+    monkeypatch.setattr(amend_clauses, "_read", lambda *a: (reads.append(a), read(*a))[1])
+    monkeypatch.setattr(amend_clauses, "titled", lambda x: (forms.append(x), titled(x))[1])
+    assert not any(unexplained(doc))
+    assert len([r for r in reads if "shall be deleted" in r[0]]) == 80
+    assert len([f for f in forms if "shall be deleted" in f]) <= 80
+
+
+def test_a_reading_that_is_kept_cannot_be_changed():
+    one = read_clause("Paragraph 150 shall be deleted.")
+    assert one is read_clause("Paragraph 150 shall be deleted.")
+    for thing, name in ((one, "effect"), (one.parts[0], "first")):
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            setattr(thing, name, "x")
+    assert isinstance(one.parts, tuple) and isinstance(one.parts[0].path, tuple)
