@@ -14,7 +14,7 @@ CASES = json.loads(
 
 def test_cases_file_describes_itself():
     assert CASES["description"]
-    assert set(CASES) == {"description", "canonical", "equal", "differ", "find_refs"}
+    assert set(CASES) == {"description", "source", "canonical", "equal", "differ", "find_refs"}
 
 
 @pytest.mark.parametrize("case", CASES["canonical"], ids=lambda c: c["input"])

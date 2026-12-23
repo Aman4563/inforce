@@ -16,6 +16,9 @@ differs from its expected one.
     uv run python scripts/export_shared_fixtures.py --check  # exit 1 if one is stale
 """
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13755&Mode=0
+
 from __future__ import annotations
 
 import dataclasses
@@ -26,9 +29,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests" / "graph")]
+sys.path[:0] = [str(ROOT / p) for p in ("scripts", "tests", "tests/graph")]
 
 import export_pipeline_fixtures as pipeline
+from credits import credit
 from graph_fixtures import (
     ALL,
     DL,
@@ -592,6 +596,11 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
 # ------------------------------------------------------------------ output
 
 
+def _quoted(edges: list[dict[str, Any]]) -> str:
+    """The credit for the texts these edges quote."""
+    return credit(*sorted({e["evidence"]["doc_id"] for e in edges} - {"rbi:nt:1"}))  # made up
+
+
 def _dump(obj: Any) -> bytes:
     return (json.dumps(obj, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode()
 
@@ -615,8 +624,10 @@ def render(record: bool = False) -> dict[Path, bytes]:
         if got != case["expected"]:
             raise AssertionError(f"{case['name']}: got {got}, expected {case['expected']}")
     return {
-        GRAPH_PATH: _dump(graph),
-        CASES_PATH: _dump({"description": CASES_DESCRIPTION, "cases": all_cases}),
+        GRAPH_PATH: _dump({**graph, "source": _quoted(graph["edges"])}),
+        CASES_PATH: _dump({
+            "description": CASES_DESCRIPTION, "cases": all_cases,
+            "source": _quoted([e for c in all_cases for e in c["extra_edges"]])}),
         **pipeline.render(record),
     }
 

@@ -1,6 +1,11 @@
 """What a list of old circulars covers, and from when: partial consolidations, rows added by
 an amendment, circulars deemed in force, and circulars whose start is not known."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12156
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13751
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=10622&Mode=0
+
 from __future__ import annotations
 
 import dataclasses

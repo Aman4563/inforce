@@ -26,7 +26,7 @@ def _doc(data: dict) -> Doc:
             f"{data['doc_id']}/{ordinal:04d}", data["doc_id"], ordinal, number, chapter, section,
             kind, text, at, at + len(text), [Link(*ln) for ln in (links[0] if links else ())]))
         at += len(text) + 1
-    return Doc.from_dict(data, paras)
+    return Doc.from_dict({k: v for k, v in data.items() if k != "source"}, paras)
 
 
 @cache

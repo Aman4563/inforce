@@ -1,6 +1,9 @@
 """Inferred SUPERSEDES proposals (inforce.graph.infer): candidates, the model's answers, and
 what verification keeps. Every model call here is a fake runner."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12957
+
 from __future__ import annotations
 
 import dataclasses

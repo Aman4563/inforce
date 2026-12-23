@@ -1,5 +1,8 @@
 """Shared record types."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=10622&Mode=0
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field

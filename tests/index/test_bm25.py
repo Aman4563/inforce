@@ -81,7 +81,7 @@ def reference(texts):
 
 def test_enough_queries_and_chunks(texts):
     assert len(set(QUERIES)) == 20
-    assert len(texts) >= 40
+    assert len(texts) >= 35
 
 
 def assert_matches_bm25s(index, reference, q, k=10):

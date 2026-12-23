@@ -1,3 +1,14 @@
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=10567
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12945
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12951
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12952
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12957
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13751
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13755&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13778&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=7203&Mode=0
+
 from __future__ import annotations
 
 import dataclasses
@@ -316,14 +327,13 @@ def test_table_caption_is_kept():
 
 def test_list_markers_are_not_invented():
     doc = parse("n13778")
-    items = [p for p in doc.paragraphs if p.text.startswith(("Non-resident Indians", "Individual"))]
-    assert len(items) == 2
-    assert all(p.number is None for p in items)
+    (item,) = [p for p in doc.paragraphs if p.text.startswith("Non-resident Indians")]
+    assert item.number is None
 
 
 def test_quoted_substitution_has_no_number():
     doc = parse("n13755")
-    quoted = [p for p in doc.paragraphs if p.text.startswith('"26.')]
+    quoted = [p for p in doc.paragraphs if p.text.startswith('"27.')]
     assert len(quoted) == 1 and quoted[0].number is None
 
 
@@ -418,8 +428,8 @@ DROPPED = {
     "md12957": {"contents": 53, "previous_versions": 1, "signature": 1, "contact": 0, "image": 0},
     "md12799": {"contents": 5, "previous_versions": 0, "signature": 2, "contact": 0, "image": 0},
     "md12938": {"contents": 14, "previous_versions": 1, "signature": 1, "contact": 0, "image": 1},
-    "n13755": {"contents": 0, "previous_versions": 0, "signature": 1, "contact": 0, "image": 0},
-    "n13778": {"contents": 0, "previous_versions": 0, "signature": 2, "contact": 0, "image": 0},
+    "n13755": {"contents": 0, "previous_versions": 0, "signature": 0, "contact": 0, "image": 0},
+    "n13778": {"contents": 0, "previous_versions": 0, "signature": 0, "contact": 0, "image": 0},
 }
 
 SIGNATURE = re.compile(r"^\([^()]+\) .*(Manager|Director|Governor)", re.IGNORECASE)
@@ -916,7 +926,7 @@ MUTATIONS = {
     "cells swapped": ("md12799", _row(1, lambda c: [c[1], c[0], *c[2:]])),
     "empty cell dropped": ("md12938", _row(4, lambda c: c[1:])),
     "contents row kept": ("md12951", _keep_contents_row),
-    "drop not recorded": ("n13755", _forget_drop),
+    "drop not recorded": ("md12951", _forget_drop),
 }
 
 

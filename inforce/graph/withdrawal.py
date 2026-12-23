@@ -8,6 +8,9 @@ be repealed with effect from January 01, 2026". Rows of other lists, and later r
 withdrawn by the list itself, on a date the list does not give.
 """
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13170&Mode=0
+
 from __future__ import annotations
 
 import re

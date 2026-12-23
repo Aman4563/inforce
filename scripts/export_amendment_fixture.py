@@ -14,7 +14,13 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+
+from credits import credit
 
 from inforce.graph.amend_clauses import context_of, read_clause
 from inforce.graph.amendments import (
@@ -28,7 +34,7 @@ from inforce.graph.clauses import sentences
 from inforce.models import Doc, Paragraph
 from inforce.store import read_snapshot
 
-OUT = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "rbi" / "amendments.json"
+OUT = ROOT / "tests" / "fixtures" / "rbi" / "amendments.json"
 AMENDMENTS = (421, 709, 1173, 8663, 13294, 13379, 13388, 13407, 13424, 13428, 13431, 13435,
               13493, 13494, 13501, 13567, 13575, 13672, 13673)
 DIRECTIONS = {
@@ -90,7 +96,7 @@ def compact(doc: Doc) -> dict:
         if p.links:
             row.append([[ln.target, ln.text, ln.start, ln.end] for ln in p.links])
         rows.append(row)
-    return {**doc.to_dict(paragraphs=False), "paragraphs": rows}
+    return {**doc.to_dict(paragraphs=False), "source": credit(doc.doc_id), "paragraphs": rows}
 
 
 def main() -> None:

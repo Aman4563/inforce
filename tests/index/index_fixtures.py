@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sys
 from functools import cache
@@ -25,6 +26,22 @@ def golden_docs() -> tuple[Doc, ...]:
 
 def golden(doc_id: str) -> Doc:
     return next(d for d in golden_docs() if d.doc_id == doc_id)
+
+
+@cache
+def issuing_notice() -> Doc:
+    """The golden notice with the paragraph that issues its Directions back in its place, after
+    "Please refer to". The golden is an excerpt without it; these words are made up."""
+    doc = golden("rbi:nt:13755")
+    words = ("2. In exercise of its powers the Bank hereby issues the Amendment Directions "
+             "hereinafter specified.")
+    issues = dataclasses.replace(doc.paragraphs[4], number="2", text=words, links=[])
+    paras, at = [], 0
+    for n, p in enumerate([*doc.paragraphs[:4], issues, *doc.paragraphs[4:]], 1):
+        paras.append(dataclasses.replace(
+            p, para_id=f"{doc.doc_id}/{n:04d}", ordinal=n, start=at, end=at + len(p.text)))
+        at += len(p.text) + 1
+    return dataclasses.replace(doc, paragraphs=paras)
 
 
 @cache

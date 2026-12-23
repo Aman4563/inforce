@@ -1,5 +1,8 @@
 """From a question to ranked, dated passages, on the small committed snapshot."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12951
+
 from __future__ import annotations
 
 import dataclasses
@@ -28,6 +31,8 @@ from inforce.pipeline.retrieve import (
 NOW = date(2026, 12, 21)
 LATER = date(2027, 4, 1)
 TICKET = "minimum ticket size for securitisation notes"
+# the amendment to come answers this one best of all
+CHANGE = "which paragraphs on securitisation notes are substituted from April 2027"
 APPS = "What must a digital lending app disclose to borrowers?"
 CFG = browser_retrieval_config(browser_config.load())
 
@@ -99,8 +104,8 @@ def test_rrf_adds_one_over_k_plus_rank():
 def test_one_ranking_alone_keeps_its_own_order(on):
     cfg = dataclasses.replace(CFG, **{"bm25": False, "dense": False, on: True},
                               fusion=False, rerank_depth=None, graph=False)
-    res = ask(TICKET, cfg=cfg)
-    assert res.ranked[0] == "rbi:nt:13755#0002"
+    res = ask(CHANGE, cfg=cfg)
+    assert res.ranked[0] == "rbi:nt:13755#0001"
     scores = [h.score for h in res.in_force]
     assert scores == sorted(scores, reverse=True)
     assert scores[0] > 0.1  # the ranking's own score, not 1/61
@@ -450,10 +455,14 @@ def test_a_pinned_document_comes_first_whatever_the_reranker_says():
 
 
 def test_a_pinned_document_shows_its_best_passage():
-    ref = "DOR.STR.REC.258/21.04.177/2026-27"
-    assert ask(f"{ref} dematerialised form").ranked_upcoming[0] == "rbi:nt:13755#0002"
-    assert ask(f"{ref} national housing bank act").ranked_upcoming[0] == "rbi:nt:13755#0001"
-    assert ask(ref).ranked_upcoming[0] == "rbi:nt:13755#0001"  # nothing else asked: its first
+    ref = "RBI/DOR/2025-26/366"
+    assert ask(f"{ref} haircut for different holding periods").ranked[0] == "rbi:md:12938#0002"
+    assert ask(f"{ref} computation of general market risk").ranked[0] == "rbi:md:12938#0001"
+    assert ask(ref).ranked[0] == "rbi:md:12938#0001"  # nothing else asked: its first
+    ref, coming = "RBI/DOR/2025-26/347", more_to_come()  # the same where it is not in force yet
+    notes = ask(f"{ref} footnotes inserted vide amendment directions with effect from", g=coming)
+    assert notes.ranked_upcoming[0] == "rbi:md:12957#0002"
+    assert ask(ref, g=coming).ranked_upcoming[0] == "rbi:md:12957#0001"
 
 
 def test_a_pinned_document_is_kept_for_any_kind_of_firm():
@@ -541,10 +550,10 @@ def test_late_interaction_narrows_each_list():
     fake = Fake(None)
     idx = dataclasses.replace(index(), colbert=fake)
     cfg = dataclasses.replace(CFG, late_interaction=True, li_k=1, rerank_depth=None)
-    res = ask(TICKET, cfg=cfg, idx=idx)
+    res = ask(TICKET, cfg=cfg, idx=idx, g=more_to_come())
     now, later = fake.asked
     assert res.trace.spans[3].counts["late_interaction"] == len(now) + len(later)
-    assert len(now) > 1 and len(later) == 2
+    assert len(now) > 1 and len(later) > 1
     ids = [c.chunk_id for c in index().chunks]
     assert res.ranked == [ids[max(now)]]
     assert res.ranked_upcoming == [ids[max(later)]]
@@ -563,7 +572,7 @@ def test_late_interaction_reads_the_first_fifty(monkeypatch):
 # ------------------------------------------------------------------ in force and upcoming apart
 
 
-UPCOMING = {"rbi:nt:13755#0001", "rbi:nt:13755#0002"}
+UPCOMING = {"rbi:nt:13755#0001"}
 
 
 def test_rules_in_force_and_upcoming_are_ranked_apart():
@@ -576,17 +585,21 @@ def test_rules_in_force_and_upcoming_are_ranked_apart():
     assert res.to_dict()["ranked_upcoming"] == res.ranked_upcoming
 
 
-def test_each_list_has_its_own_cuts():
-    """A rule not yet in force never takes the place of one that is, at any cut."""
+def more_to_come() -> Graph:
+    """The graph with two more documents that are not in force yet."""
     snap = snapshot()
-    alone = Graph(dataclasses.replace(snap, docs=[
+    return Graph(dataclasses.replace(snap, docs=[
         dataclasses.replace(d, issued=date(2030, 1, 1), effective=date(2030, 1, 1),
                             version_date=date(2030, 1, 1))
         if d.doc_id in ("rbi:md:12957", "rbi:md:12799") else d for d in snap.docs]))
+
+
+def test_each_list_has_its_own_cuts():
+    """A rule not yet in force never takes the place of one that is, at any cut."""
     cfg = dataclasses.replace(CFG, rerank_depth=2, final_k=3, eval_k=4)
     fake = Fake(lambda t: 1.0)
     idx = dataclasses.replace(index(), reranker=fake)
-    res = ask(TICKET, cfg=cfg, idx=idx, g=alone)
+    res = ask(TICKET, cfg=cfg, idx=idx, g=more_to_come())
     assert [len(x) for x in fake.asked] == [2, 2]
     assert (len(res.ranked), len(res.ranked_upcoming)) == (4, 4)
     assert (len(res.in_force), len(res.upcoming)) == (3, 3)
@@ -623,7 +636,7 @@ def test_ranked_is_the_list_before_the_display_cut():
 
 def test_the_top_hit_of_each_list_shows_one_document_it_refers_to():
     ref = constructed_edge("REFERS_TO", "rbi:nt:13755/0009", "rbi:md:12957/0012", None)
-    other = constructed_edge("REFERS_TO", "rbi:nt:13755/0013", "rbi:nt:12835", None)
+    other = constructed_edge("REFERS_TO", "rbi:nt:13755/0011", "rbi:nt:12835", None)
     now = constructed_edge("REFERS_TO", "rbi:md:12951/0010", "rbi:nt:13755", None)
     g = Graph(dataclasses.replace(snapshot(), edges=[*snapshot().edges, other, ref, now]))
     res = ask(TICKET, g=g)
@@ -632,11 +645,20 @@ def test_the_top_hit_of_each_list_shows_one_document_it_refers_to():
              for a in h.attached if a.kind == "refers_to"]
     # the first reference in the passage, at the passage that holds the paragraph named
     assert links == [
-        ("rbi:md:12951#0001", "rbi:nt:13755", "rbi:nt:13755#0002", now.edge_id),
-        ("rbi:nt:13755#0002", "rbi:md:12957", "rbi:md:12957#0001", ref.edge_id)]
+        ("rbi:md:12951#0001", "rbi:nt:13755", "rbi:nt:13755#0001", now.edge_id),
+        ("rbi:nt:13755#0001", "rbi:md:12957", "rbi:md:12957#0001", ref.edge_id)]
     alone = Graph(dataclasses.replace(snapshot(), edges=[*snapshot().edges, other]))
     (link,) = [a for a in ask(TICKET, g=alone).upcoming[0].attached if a.kind == "refers_to"]
     assert (link.doc_id, link.chunk_id) == ("rbi:nt:12835", None)  # we hold no text of it
+
+
+def test_a_link_to_a_whole_document_shows_its_best_passage():
+    g = with_edges(constructed_edge("REFERS_TO", "rbi:md:12951/0010", "rbi:md:12938", None))
+    for more, best in (("", "rbi:md:12938#0001"),
+                       (" and haircut for different holding periods", "rbi:md:12938#0002")):
+        top = ask(TICKET + more, g=g).in_force[0]
+        assert top.chunk_id == "rbi:md:12951#0001"
+        assert [a.chunk_id for a in top.attached if a.kind == "refers_to"] == [best]
 
 
 def test_a_passage_does_not_refer_to_itself():
@@ -653,12 +675,12 @@ def test_a_passage_does_not_refer_to_itself():
 
 def test_a_passage_holds_its_first_character_and_not_the_one_after_its_last():
     s = _Search(Query(TICKET, NOW), index(), graph())
-    a, b = (chunk(f"rbi:nt:13755#000{n}") for n in (1, 2))
+    a, b = (chunk(f"rbi:md:12938#000{n}") for n in (1, 2))
     at = {n: index().chunks.index(c) for n, c in ((1, a), (2, b))}
-    assert s.chunk_at("rbi:nt:13755", a.start) == s.chunk_at("rbi:nt:13755", a.end - 1) == at[1]
-    assert s.chunk_at("rbi:nt:13755", b.start) == s.chunk_at("rbi:nt:13755", b.end - 1) == at[2]
-    assert s.chunk_at("rbi:nt:13755", a.end) == (at[2] if a.end == b.start else None)
-    assert s.chunk_at("rbi:nt:13755", b.end) is None
+    assert s.chunk_at("rbi:md:12938", a.start) == s.chunk_at("rbi:md:12938", a.end - 1) == at[1]
+    assert s.chunk_at("rbi:md:12938", b.start) == s.chunk_at("rbi:md:12938", b.end - 1) == at[2]
+    assert s.chunk_at("rbi:md:12938", a.end) == (at[2] if a.end == b.start else None)
+    assert s.chunk_at("rbi:md:12938", b.end) is None
 
 
 def test_every_highlight_is_a_slice_of_the_passage():
@@ -693,9 +715,9 @@ def test_out_of_scope_is_strictly_below():
 
 def test_no_other_rule_uses_up_the_search_places_of_those_in_force():
     cfg = dataclasses.replace(CFG, bm25_k=1, dense_k=1, rerank_depth=None)
-    res = ask(TICKET, cfg=cfg)
+    res = ask(CHANGE, cfg=cfg)
     assert res.ranked == ["rbi:md:12951#0001"]
-    assert res.ranked_upcoming == ["rbi:nt:13755#0002"]
+    assert res.ranked_upcoming == ["rbi:nt:13755#0001"]
     res = ask(APPS, cfg=cfg)  # the best passages of all are the withdrawn page's
     assert res.ranked[0] == "rbi:md:12957#0001"
     assert docs(res.superseded)[0] == "rbi:nt:12848"

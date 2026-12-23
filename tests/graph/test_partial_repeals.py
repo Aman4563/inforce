@@ -1,6 +1,14 @@
 """A repeal of part of a document ("Paragraph 60 and Annex XVII of the Master Direction ...")
 must never become a repeal of the whole document, from the extractor or by hand."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=10563
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12156
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12896
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13761
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12620&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12848&Mode=0
+
 from __future__ import annotations
 
 import dataclasses

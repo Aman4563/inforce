@@ -90,9 +90,9 @@ def test_amends_quote_says_it_amends_the_parent():
     assert reasons(whole, snap) == []
     assert f"rbi:nt:13755 does not say that it amends {DL}" in reasons(
         dataclasses.replace(whole, dst=DL), snap)
-    # "Explanation: Ticket size ..." says nothing is amended
+    # "27A. Transactions in ..." says nothing is amended
     doc = snap.doc("rbi:nt:13755")
-    plain = next(p.text for p in doc.paragraphs if p.text.startswith("Explanation: Ticket"))
+    plain = next(p.text for p in doc.paragraphs if p.text.startswith('"27A. Transactions'))
     assert reasons(with_quote(whole, plain), snap) == [
         "the quote does not say anything is amended"]
 

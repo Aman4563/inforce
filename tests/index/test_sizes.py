@@ -7,7 +7,7 @@ import gzip
 import json
 
 import pytest
-from index_fixtures import golden_chunks, golden_docs
+from index_fixtures import golden_chunks, golden_docs, issuing_notice
 from typer.testing import CliRunner
 
 from inforce.browser_config import CAP_BYTES
@@ -38,7 +38,7 @@ def test_caps_are_the_recorded_ones(sizes):
 
 
 def test_each_file_is_measured(sizes):
-    assert sizes["chunks"] == 12
+    assert sizes["chunks"] == 11
     assert list(sizes["variants"]) == ["text", "breadcrumb"]
     n = len(golden_chunks())
     for name, row in sizes["variants"].items():
@@ -65,8 +65,7 @@ def test_visit_totals_replace_only_the_data_files_of_the_browser_record(sizes):
 
 
 def test_pages_left_out_are_named(tmp_path):
-    doc = golden_docs()[4]
-    assert doc.doc_id == "rbi:nt:13755"
+    doc = issuing_notice()
     paras = [doc.paragraphs[i] for i in (0, 1, 2, 4)]
     page = dataclasses.replace(doc, doc_id="rbi:nt:12550", paragraphs=[
         dataclasses.replace(p, doc_id="rbi:nt:12550", para_id=f"rbi:nt:12550/{n:04d}", ordinal=n)
@@ -74,7 +73,7 @@ def test_pages_left_out_are_named(tmp_path):
     write_snapshot(Snapshot(docs=[page, doc]), tmp_path)
     got = index_sizes(tmp_path, tok=load_tokenizer())
     assert got["left_out"] == ["rbi:nt:12550"]
-    assert (got["documents"], got["chunks"]) == (1, 2)
+    assert (got["documents"], got["chunks"]) == (1, 1)
 
 
 def test_chunks_json_holds_the_verbatim_text():
@@ -99,5 +98,5 @@ def test_the_context_variant_is_measured_only_with_real_contexts(tmp_path):
 def test_cli(snap_dir, tmp_path):
     r = CliRunner().invoke(app, ["index", "sizes", "--snapshot", str(snap_dir)])
     assert r.exit_code == 0, r.output
-    assert json.loads(r.stdout)["chunks"] == 12
+    assert json.loads(r.stdout)["chunks"] == 11
     assert CliRunner().invoke(app, ["index", "sizes", "--snapshot", str(tmp_path)]).exit_code == 1

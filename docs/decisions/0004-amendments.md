@@ -52,11 +52,52 @@ text is taken for a line nobody has explained, so this can warn too often: 12 of
 amendments of 2025 and 2026 would have warned before their text was in the wording. If the change is to an annex that is not on RBI's page, the note names the annex.
 
 **A line that nobody has explained.** Any other line of the page may limit its clauses ("Clause (1)
-shall take effect on April 1, 2028", "This shall not apply to loans sanctioned before ..."). Such
-lines cannot be listed, so the harmless ones are (`inforce/graph/amend_lines.py`): the short title,
-a plain commencement line, the powers used, the reasons given above the first clause. If a page
-has one line of its own that is neither that nor a clause that is read, none of its deletions and
-replacements is certain: each becomes a change in part, and the document warns too. A line that
+shall take effect on April 1, 2028", "All Housing Finance Companies (excluding Base Layer)"). The ways
+to say so cannot be listed, so the harmless lines are. A line outside the clauses is harmless only if
+the whole of it, from the first word to the last, is one of the templates in
+`inforce/graph/amend_lines.py`. Each template is a line of a held page, whose number stands beside
+it. A slot takes known values only: the title of Directions on RBI's list or on a held page
+(`DIRECTIONS` in that file), a date, a reference number, sections of Acts, and "at once" or "from" a
+date. A line that names a group of companies ("All Housing Finance Companies (HFCs)") is harmless only
+on a page that amends the Directions it was read with, since elsewhere it may set a limit. This is so for the head of the
+letter, its reasons, the powers used, the short title, the commencement, and all that stands below
+the clauses. Any other line makes each deletion and replacement of the page a change in part, and the
+document warns. That includes harmless wording not seen before: a person reads it and adds it.
+
+Four held pages (13493, 13494, 13672 and 13673) say that new instructions are for "all NBFCs, excluding
+..." some kinds of company. That says whom the new instructions are for. It does not limit the clauses
+below, which have no condition ("shall be deleted and substituted"). These sentences are tied too:
+12942 for 13493 and 13672, 12939 for 13494 and 13673. A page amends one document for certain only if
+every amending statement of it links that document, and nothing further down names or links another. A
+letter addressed to a limited group ("All NBFCs (excluding RNBCs)") is not a template.
+
+**A clause with words left over.** A deletion or replacement is certain only if the whole clause has a
+form that is known, with nothing left over: "Paragraphs 26, 27 and 89 to 97 shall be deleted". "...
+shall be deleted, save where the borrower is an individual" has words left over. They may limit more
+than that clause, so the page is treated as one with an unexplained line.
+So do a section's name that no held page has ("Section B Upper Layer Companies Only"), and words in
+quotation marks after the verb.
+
+**Other clauses beside a deletion or replacement.** If a page deletes or replaces a whole paragraph or
+item, each of its other
+clauses must be, from the first word to the last, one of the forms in `CLAUSES`
+(`inforce/graph/amend_clauses.py`), each from a held page. Otherwise it may say for whom the paragraph
+goes: "Paragraph 150 shall be amended only for HFCs in the Upper Layer". And no other clause may change
+the same paragraph, whatever its form; new text put after it is no change. In any other case nothing on
+the page is certain, and the document warns.
+
+**Two amending statements.** What each governs changes from the date that statement gives.
+
+Known limits:
+
+- A limited deletion of only a part of a paragraph ("clause (i) of paragraph 150 shall be deleted for
+  small HFCs") marks the paragraph as changed in part, but gives no document warning.
+- Quoted text after a dash ("replaced by the following - '...'") counts as new text.
+- Quoted new text is not checked for limits, or for sentences about a deleted paragraph.
+- A part deleted beside the whole ("Paragraph 150 shall be deleted." and "Sub-paragraph 150(1) shall be
+  deleted.") leaves the deletion of the whole certain.
+
+**Other Directions on the page.** A line that
 names another Direction, and does not just cite it, is taken to open a list of changes to it.
 
 **Where a rule ends.** A deleted paragraph takes with it what follows, up to the next number with

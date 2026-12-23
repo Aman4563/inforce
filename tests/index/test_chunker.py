@@ -5,6 +5,9 @@ models.lock.json). CI fetches the pinned model files before pytest (ci.yml), so 
 against the real file and fail, rather than skip, if it is missing.
 """
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12951
+
 from __future__ import annotations
 
 import dataclasses
@@ -28,7 +31,7 @@ from inforce.index.chunker import (
 )
 from inforce.ingest.rbi_pages import parse_page
 from inforce.ingest.scope import MD_URL, PageTarget
-from inforce.models import Chunk, Doc
+from inforce.models import Chunk, Doc, Paragraph
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 GOLDEN = ROOT / "tests" / "golden"
@@ -374,10 +377,90 @@ def test_breadcrumb_format():
     assert n13755.version_date == n13755.issued
     assert breadcrumb(n13755, _chunk(n13755, [1, 2])) == f"{n13755.title} | issued 23 Nov 2026"
     # numbers mix styles (and repeat across a document): the first and last numbered
-    # paragraphs of 2, 3, 4, (1) and an unnumbered one are 2 and (1)
+    # paragraphs of 3, 4, (1), (2) and an unnumbered one are 3 and (2)
     assert breadcrumb(n13755, _chunk(n13755, [5, 6, 7, 8, 9])) == (
-        f"{n13755.title} › para 2–(1) | issued 23 Nov 2026"
+        f"{n13755.title} › para 3–(2) | issued 23 Nov 2026"
     )
+
+
+def _placed(*places: tuple[str | None, str | None], heads: bool = False) -> tuple[Doc, Chunk]:
+    """A made-up document with one line of text in each (chapter, section), and all of it as a
+    chunk. ``heads``: a heading that names no section of the text stands before the last line."""
+    paras, at = [], 0
+    for i, (chapter, section) in enumerate(places, 1):
+        last = heads and i == len(places)
+        for kind, words in ([("heading", "A parent")] if last else []) + [("text", f"{i}. It is.")]:
+            paras.append(Paragraph(
+                f"rbi:md:1/{len(paras) + 1:04d}", "rbi:md:1", len(paras) + 1,
+                f"{i}" if kind == "text" else None, chapter,
+                section if kind == "text" else "A parent", kind, words, at, at + len(words)))
+            at += len(words) + 1
+    doc = dataclasses.replace(golden("md12951"), doc_id="rbi:md:1", title="T", paragraphs=paras)
+    return doc, _chunk(doc, [p.ordinal for p in paras])
+
+
+def _named(*places, **kw) -> str:
+    return breadcrumb(*_placed(*places, **kw)).split(" › para ")[0]
+
+
+def test_breadcrumb_names_every_section_of_the_passage():
+    assert _named(("I", "A"), ("I", "B"), ("I", "B"), ("I", "C")) == "T › I › A; B; C"
+    assert _named(("I", "C"), ("II", "A"), ("II", "B")) == "T › I › C; II › A; B"
+    assert _named((None, "1"), (None, "2")) == "T › 1; 2"
+    # a section of the same name in another chapter is another section
+    assert _named(("I", "A"), ("II", "A")) == "T › I › A; II › A"
+    # each once, where it first stands
+    assert _named(("I", "A"), ("I", "B"), ("I", "A")) == "T › I › A; B"
+
+
+def test_a_colon_at_the_end_of_a_name_is_dropped_before_the_next():
+    assert _named((None, "10. Demand deposit:"), (None, "11. Period -"), (None, "12. Ceiling:")) == (
+        "T › 10. Demand deposit; 11. Period; 12. Ceiling:")
+
+
+def test_breadcrumb_of_text_that_is_under_no_section():
+    assert _named((None, None), ("I", "A")) == "T › I › A"
+    assert _named(("I", None), ("I", "A")) == "T › I › A"
+    assert _named(("I", "A"), ("II", None)) == "T › I › A; II"
+    assert _named((None, "Acronyms"), (None, None)) == "T › Acronyms"
+    assert _named((None, None), (None, None)) == "T"
+
+
+def test_a_heading_with_no_text_of_its_own_is_not_a_section_of_the_passage():
+    """It stands in the text of the passage already."""
+    assert _named(("I", "A"), ("I", "B"), heads=True) == "T › I › A; B"
+
+
+def test_long_names_are_cut_when_there_are_many_but_none_is_left_out():
+    names = [f"{x}. " + f"Duties of the {x} auditor in each branch, " * 4 for x in "ABCD"]
+    got = _named(*[("Chapter I", n) for n in names])
+    cut = got.removeprefix("T › Chapter I › ").split("; ")
+    assert len(cut) == 4 and len(got) < 4 * 52 + 20
+    for name, short in zip(names, cut, strict=True):
+        assert short.endswith("…") and len(short) <= 51
+        assert name.startswith(short[:-1]) and name[len(short) - 1] in " ,"  # at a word
+    # one long name, or two short ones, stay whole
+    assert _named(("I", names[0])) == f"T › I › {names[0]}"
+    assert _named(("I", "A" * 100), ("I", "B")) == f"T › I › {'A' * 100}; B"
+
+
+def test_the_long_name_of_a_single_section_is_cut_only_past_the_limit():
+    name = "A. " + "Duties of the auditor in each branch, " * 7 + "always"  # 275
+    assert _named(("I", name)) == f"T › I › {name}"
+    longer = _named(("I", name + ", and at the head office too"))
+    assert longer == "T › I › A. Duties of the auditor in each branch, Duties of…"
+    assert _named((None, "A" * 301)) == f"T › {'A' * 50}…"  # no word to end at
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("budget", BUDGETS)
+def test_no_section_with_text_is_missing(name, budget, tok):
+    doc = golden(name)
+    for c in chunk_doc(doc, tok, max_tokens=budget):
+        for p in paras_of(doc, c):
+            if p.kind != "heading":
+                for x in (p.chapter, p.section):
+                    assert x is None or x in c.breadcrumb or "…" in c.breadcrumb
 
 
 def test_breadcrumb_dates_are_not_zero_padded():

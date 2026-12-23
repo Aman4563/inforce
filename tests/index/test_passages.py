@@ -1,12 +1,16 @@
 """What is indexed, and the text each index variant holds for it."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12896
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12704&Mode=0
+
 from __future__ import annotations
 
 import dataclasses
 from datetime import date
 
 import pytest
-from index_fixtures import ROOT, golden, golden_chunks, golden_docs
+from index_fixtures import ROOT, golden, golden_chunks, golden_docs, issuing_notice
 
 from inforce.graph.status import Graph
 from inforce.index.chunker import breadcrumb, chunk_doc, load_tokenizer
@@ -121,12 +125,12 @@ def test_index_chunks_are_every_document_in_id_order(tok):
     assert {c.chunk_id for c in chunks} == {c.chunk_id for c in golden_chunks()}
 
 
-TITLE, ENACTING = 2, 4  # paragraphs of the golden notice: its title, and "... hereby issues ..."
+TITLE, ENACTING = 2, 4  # paragraphs of the notice: its title, and "... hereby issues ..."
 
 
 def cut(*keep: int):
-    """The golden notice with its reference and date, and only the paragraphs in ``keep``."""
-    doc = golden("rbi:nt:13755")
+    """The notice with its reference and date, and only the paragraphs in ``keep``."""
+    doc = issuing_notice()
     return dataclasses.replace(doc, paragraphs=[doc.paragraphs[i] for i in (0, 1, *keep)])
 
 
@@ -234,8 +238,9 @@ def test_a_first_heading_that_is_not_the_title_keeps_the_page():
     assert not opening_only(with_text(page, 2, "No NBFC shall lend above 1 crore", "heading"))
 
 
-@pytest.mark.parametrize("extra", range(5, 15))
+@pytest.mark.parametrize("extra", range(5, 12))
 def test_one_paragraph_more_is_enough_to_quote(extra):
+    assert len(issuing_notice().paragraphs) == 12
     assert not opening_only(cut(TITLE, ENACTING, extra))
 
 

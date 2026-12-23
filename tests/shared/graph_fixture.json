@@ -196,10 +196,7 @@
         "rbi:nt:13170/0001",
         "rbi:nt:13170/0002",
         "rbi:nt:13170/0003",
-        "rbi:nt:13170/0004",
-        "rbi:nt:13170/0005",
-        "rbi:nt:13170/0006",
-        "rbi:nt:13170/0007"
+        "rbi:nt:13170/0004"
       ],
       "parent_ids": [],
       "rbi_id": 13170,
@@ -230,11 +227,7 @@
         "rbi:nt:13755/0008",
         "rbi:nt:13755/0009",
         "rbi:nt:13755/0010",
-        "rbi:nt:13755/0011",
-        "rbi:nt:13755/0012",
-        "rbi:nt:13755/0013",
-        "rbi:nt:13755/0014",
-        "rbi:nt:13755/0015"
+        "rbi:nt:13755/0011"
       ],
       "parent_ids": [
         "rbi:md:12951"
@@ -263,8 +256,7 @@
         "rbi:nt:13778/0006",
         "rbi:nt:13778/0007",
         "rbi:nt:13778/0008",
-        "rbi:nt:13778/0009",
-        "rbi:nt:13778/0010"
+        "rbi:nt:13778/0009"
       ],
       "parent_ids": [],
       "rbi_id": 13778,
@@ -950,6 +942,7 @@
       "rbi:md:12951/0012": "replaced"
     }
   },
+  "source": "Source: Reserve Bank of India. Excerpt, text unchanged; not endorsed by RBI. https://www.rbi.org.in/Scripts/NotificationUserWithdrawnCircular.aspx, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12799, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12965, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13170&Mode=0, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13755&Mode=0, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13778&Mode=0",
   "stubs": [
     {
       "aliases": [],

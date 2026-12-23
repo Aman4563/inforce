@@ -1,5 +1,10 @@
 """What an amendment does to one paragraph: replaces it, deletes it, or changes a part."""
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13187&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13501&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=3625&Mode=0
+
 from __future__ import annotations
 
 import dataclasses

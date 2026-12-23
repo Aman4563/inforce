@@ -37,6 +37,9 @@ reason, when
   may not vouch for it. The verifier (inforce.graph.verify) asks for a second sign of its own.
 """
 
+# Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=224&Mode=0
+
 from __future__ import annotations
 
 import re
@@ -45,8 +48,16 @@ from dataclasses import dataclass, field
 from datetime import date
 from itertools import combinations
 
-from inforce.graph.amend_clauses import context_of, named_parts, read_clause
-from inforce.graph.amend_lines import at_once, background, plain, signature
+from inforce.graph.amend_clauses import (
+    ACTIVE,
+    clauses_of,
+    conflict,
+    context_of,
+    known_clause,
+    named_parts,
+    read_clause,
+)
+from inforce.graph.amend_lines import at_once, plain
 from inforce.graph.clauses import in_effect, page_parts, sentences
 from inforce.ingest.rbi_pages import DATE, parse_date
 from inforce.models import Doc, Paragraph, Stub
@@ -272,7 +283,8 @@ def undated(doc: Doc, st: Statement) -> bool:
     """True if no plain line of the page says when the changes of ``st`` take effect: neither a
     date, nor "immediate", nor its date of issue."""
     return st.assumed and not any(
-        at_once(p.text[a:b]) for p in own_words(doc) if p is not None and p.kind != "table_row"
+        at_once(p.text[a:b], linked_page(st) if p is doc.paragraphs[st.at] else None)
+        for p in own_words(doc) if p is not None and p.kind != "table_row"
         for a, b in sentences(p.text))
 
 
@@ -610,65 +622,102 @@ _ABOVE = re.compile(
     r"\babove\b|\bafore(?:said|mentioned)\b|\bthese\s+(?:amendment\s+)?directions\b"
     r"|\b(?:these|said)\s+(?:amendment|change|deletion|substitution|modification)s?\b",
     re.IGNORECASE)
-_ONLY_SOME = re.compile(
-    r"\bnot\s+(?:be\s+)?appl|\bappl\w+\s+(?:only|exclusively)\b|\bonly\s+(?:to|for|in|from|after)\b"
-    r"|\bexcept\b|\bexempt|\bunless\b|\buntil\b|\bother\s+than\b|\bcease\b", re.IGNORECASE)
 _BINDS = re.compile(r"\b(?:force|effect|effective|appl\w+)\b", re.IGNORECASE)
 
 
 def limited(doc: Doc, at: int) -> bool:
-    """True if what the clause at ``at`` does is not certain: a later line of the page limits it
-    ("The above shall not apply to HFCs in the Base Layer") or gives it a later date, a line of the
-    page is not explained (``unexplained``), or nothing says when it takes effect."""
+    """True if what the clause at ``at`` does is not certain: a line of the page is not explained
+    (``unexplained``), or nothing says when it takes effect."""
     st = governing(doc, at)
     if st is None:
         return True  # no sentence of the page says what this clause is of
-    return (any(p is not None and limits_above(p, st.effective)
-                for p in own_words(doc)[at + 1 : st.end])
-            or undated(doc, st) or next(unexplained(doc), None) is not None)
+    return undated(doc, st) or next(unexplained(doc), None) is not None
 
 
 def unexplained(doc: Doc) -> Iterator[tuple[int, str]]:
     """The sentences of the page's own words that are not known to be harmless, each with the
-    place of its paragraph. Below the first amending statement, all are given but the clauses that
-    are read, plain lines (inforce.graph.amend_lines) and the signature. Above it, the
-    reasons for the amendment are left out too."""
+    place of its paragraph: all but the plain lines (inforce.graph.amend_lines) and, from the first
+    amending statement on, the clauses that are read. If one clause takes a paragraph away, every
+    other must be of a known form, and none may say anything else of that paragraph."""
     found = statements(doc)
     if not found:
         return
-    named = False  # the short title was given: what follows is about these Directions
+    page = only_page(doc)
+    own = {st.at: linked_page(st) for st in found}
+    read: list[tuple[int, str, list[str]]] = []  # each sentence that is read, with its clauses
+    strange: list[tuple[int, str]] = []
     for i, p in enumerate(own_words(doc)):
         if p is None:
             continue
-        below = i > found[0].at
         if p.kind == "table_row":
-            if below:
-                yield i, p.text
+            strange.append((i, p.text))
             continue
-        if below and (context_of(p.text) or signature(p.text) or list_header(doc, p)):
+        if i > found[0].at:
+            if context_of(p.text):
+                read.append((i, p.text, []))
+                continue
+            if list_header(doc, p) and direction_title(p.text):
+                if not known_clause(p.text):
+                    strange.append((i, p.text))
+                continue
+        when = (governing(doc, i) or found[0]).effective
+        amends = page or own.get(i)
+        if plain(p.text, when, amends):
             continue
-        st = governing(doc, i)
-        when = st.effective if st is not None else found[0].effective
         for a, b in sentences(p.text):
             text = p.text[a:b]
-            if re.search(r"[A-Za-z]", text) is None or plain(text, when):
-                named = named or _NAMES_ITSELF.search(text) is not None
+            if not text.strip() or plain(text, when, amends):
                 continue
-            if not below and not named and i != found[0].at and background(text):
-                continue
-            if IN_THE_FOLLOWING.search(text) or (
-                    read_clause(text) is not None and not any(d > when for d in dates_in(text))):
-                continue
-            yield i, text
+            if i >= found[0].at and not _ABOVE.search(text) and not any(
+                    d > when for d in dates_in(text)) and (
+                    ACTIVE.search(text) or not STATEMENT.search(text)):
+                clauses = [text[x:y] for x, y in clauses_of(text)]
+                if all(r is not None and not r.left_over for r in map(read_clause, clauses)):
+                    read.append((i, text, clauses))
+                    continue
+            strange.append((i, text))
+    every = [c for _, text, clauses in read for c in clauses or [text]]
+    gone = [c for c in every if (r := read_clause(c)) is not None and r.effect != "amended"]
+    for i, text, clauses in read:
+        if gone and (not all(known_clause(c) or c in gone for c in clauses) or any(
+                conflict(g, c) for c in clauses or [text] for g in gone)):
+            strange.append((i, text))
+    yield from sorted(strange)
 
 
-_NAMES_ITSELF = re.compile(r"\bshall\s+be\s+called\b|\bshort\s+title\b", re.IGNORECASE)
+def linked_page(st: Statement) -> int | None:
+    """The number of the one RBI page that the statement links."""
+    linked = {parts[1] for p, lo, hi in st.said for ln in p.links
+              if lo <= ln.start and ln.end <= hi and (parts := page_parts(ln.target))}
+    return linked.pop() if len(linked) == 1 else None
 
 
-def limits_above(p: Paragraph, effective: date) -> bool:
-    return p.kind != "table_row" and _ABOVE.search(p.text) is not None and (
-        _ONLY_SOME.search(p.text) is not None or (
-            _BINDS.search(p.text) is not None and any(d > effective for d in dates_in(p.text))))
+def only_page(doc: Doc) -> int | None:
+    """The number of the RBI page that ``doc`` amends, if each of its statements links that page and
+    nothing from the first statement on names or links other Directions. None in any doubt."""
+    found = statements(doc)
+    pages: set[int] = set()
+    for st in found:
+        page = linked_page(st)
+        if page is None:
+            return None
+        pages.add(page)
+    if len(pages) != 1:
+        return None
+    for p in own_words(doc)[found[0].at:]:
+        if p is None:
+            continue
+        rest = p.text
+        for ln in p.links:
+            parts, title = page_parts(ln.target), direction_title(ln.text)
+            if parts is not None and (parts[1] in pages or (title is not None and title[2])):
+                rest = rest.replace(ln.text, " ", 1)
+            elif parts is not None:
+                return None
+        title = direction_title(rest)
+        if (title is not None and not title[2]) or _numbers(rest):
+            return None
+    return pages.pop()
 
 
 def own_words(doc: Doc) -> list[Paragraph | None]:

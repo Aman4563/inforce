@@ -17,8 +17,9 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tests" / "index"))
+sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "tests" / "index")]
 
+from credits import credit
 from index_fixtures import golden, golden_chunks
 
 from inforce import models_lock
@@ -31,9 +32,10 @@ DESCRIPTION = (
     "Texts and their vectors from the pinned embedder. A 'query' gets the role's query_prefix "
     "from models.lock.json before it is embedded; a 'passage' is embedded as it is. Vectors are "
     "the [CLS] output, L2-normalised, one text per call. Compare by cosine: processors differ "
-    "in how they run the quantised file. RBI text: Source: Reserve Bank of India. Reproduced "
-    "without modification; not endorsed by RBI."
+    "in how they run the quantised file. 'source' credits RBI's text."
 )
+
+PAGES = ("rbi:md:12938", "rbi:md:12951", "rbi:md:12957", "rbi:nt:13755")
 
 
 def texts() -> list[tuple[str, str, str]]:
@@ -47,9 +49,8 @@ def texts() -> list[tuple[str, str, str]]:
         ("a reference line", "passage", para("rbi:nt:13755", "RBI/2026-27/306")),
         ("a heading", "passage", golden("rbi:md:12957").title),
         ("a short rule", "passage", para("rbi:nt:13755", "3. The Amendment")),
-        ("curly or straight quotes and a rupee sign", "passage",
-         para("rbi:nt:13755", '"26. The issuance')),
-        ("a whole chunk", "passage", chunk["rbi:nt:13755#0002"].text),
+        ("straight quotes", "passage", para("rbi:nt:13755", '"27A. Transactions')),
+        ("a whole chunk, with a rupee sign", "passage", chunk["rbi:md:12951#0001"].text),
         ("table rows", "passage", chunk["rbi:md:12938#0002"].text),
         ("a chunk with its breadcrumb", "passage",
          index_text(chunk["rbi:md:12951#0001"], "breadcrumb")),
@@ -73,7 +74,8 @@ def main() -> None:
                 "vector": [round(float(x), 6) for x in v],
             })
     model = {"role": role, **{k: entry[k] for k in ("repo", "revision", "onnx")}}
-    head = json.dumps({"description": DESCRIPTION, "model": model}, ensure_ascii=False, indent=2)
+    head = json.dumps({
+        "description": DESCRIPTION, "source": credit(*PAGES), "model": model}, ensure_ascii=False, indent=2)
     rows = ",\n    ".join(json.dumps(c, ensure_ascii=False) for c in cases)
     OUT.write_text(f'{head[:-2]},\n  "cases": [\n    {rows}\n  ]\n}}\n', encoding="utf-8")
     print(f"{len(cases)} cases")
