@@ -1265,9 +1265,9 @@ def test_a_long_quotation_between_two_verbs_is_passed_at_once():
 
 
 def test_a_heading_longer_than_any_of_rbis_is_not_taken_for_one():
-    name = "(1) Heading of Section A of Chapter II{} shall be renamed as 'Agents'."
+    name = "(1) Heading of Section A1{} of Chapter II shall be renamed as 'Agents'."
     assert read_clause(name.format("")).kind == "heading"
-    snap, _ = built(12939, docs=[clauses(name.format(" " * 300))])
+    snap, _ = built(12939, docs=[clauses(name.format(".1" * 150))])
     assert warned(snap, HFC)
 
 
