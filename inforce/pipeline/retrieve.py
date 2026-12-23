@@ -73,7 +73,7 @@ from inforce.index.bm25 import bm25_search
 from inforce.index.dense import dense_search
 from inforce.index.passages import Variant
 from inforce.index.tokenize import query_terms
-from inforce.models import Paragraph
+from inforce.models import Edge, Paragraph
 from inforce.pipeline.highlight import highlight
 from inforce.pipeline.router import Route, query_refs, route
 from inforce.pipeline.trace import Trace
@@ -106,10 +106,21 @@ class RetrievalConfig:
 
 
 def browser_retrieval_config(cfg: BrowserConfig) -> RetrievalConfig:
-    """What the web app runs (config/browser.json)."""
+    """The search the browser spike chose (config/browser.json). Its cross-encoder reads the
+    passages, which the web app does not have: see ``web_retrieval_config``."""
     return RetrievalConfig(
         bm25=True, dense=True, fusion=True, late_interaction=cfg.late_interaction != "offline",
         rerank_depth=cfg.reranker_depth, variant="breadcrumb", graph=True,
+    )
+
+
+def web_retrieval_config() -> RetrievalConfig:
+    """What the web app runs. Its data files hold no text (inforce.index.bundle), so nothing
+    there can read a passage: the keyword and the vector ranking are joined by rank, and there
+    is no cross-encoder, late interaction, highlight or out-of-scope mark."""
+    return RetrievalConfig(
+        bm25=True, dense=True, fusion=True, late_interaction=False, rerank_depth=None,
+        variant="breadcrumb", graph=True,
     )
 
 
@@ -379,15 +390,21 @@ class _Search:
 
     # ---- links
 
+    def stated_at(self, e: Edge) -> int | None:
+        """The chunk that holds the start of the quote of ``e``."""
+        if self.idx.stated_at is not None:
+            return self.idx.stated_at.get(e.edge_id)
+        doc = self.graph.docs.get(e.evidence.doc_id)
+        start = doc.text.find(e.evidence.quote) if doc is not None else -1
+        return self.chunk_at(doc.doc_id, start) if start >= 0 else None
+
     def amended_by(self, at: int) -> list[Attachment]:
         out: dict[str, Attachment] = {}
         for named in dict.fromkeys(c.named for c in self.changes.get(at, ())):
             for e in self.graph.successor_edges(named, self.q.as_of):
                 if e.type != "AMENDS":
                     continue
-                doc = self.graph.docs.get(e.evidence.doc_id)
-                start = doc.text.find(e.evidence.quote) if doc is not None else -1
-                where = self.chunk_at(doc.doc_id, start) if start >= 0 else None
+                where = self.stated_at(e)
                 new = self.graph.doc_of(e.src)
                 out.setdefault(e.edge_id, Attachment(
                     "amended_by", new, self.chunk_id(where), e.edge_id, self.status(new)))
