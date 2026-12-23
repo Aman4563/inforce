@@ -11,6 +11,7 @@ import subprocess
 import sys
 from datetime import date
 from functools import cache
+from itertools import batched
 from pathlib import Path
 
 import jsonschema
@@ -22,24 +23,29 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "pipeline"))
 
 import pipeline_fixtures as px
+from excerpts import excerpts
 
 from inforce.cli import app
 from inforce.config import load_sources
+from inforce.graph import build_graph
+from inforce.graph.clauses import sentences
 from inforce.graph.status import Graph
 from inforce.index import bundle
 from inforce.index.bm25 import build_bm25, postings_bytes, read_bm25, vocab_bytes
-from inforce.index.build import build_index
+from inforce.index.build import IndexBundle, build_index, ref_map
 from inforce.index.bundle import CAP_BYTES, build_bundle, read_bundle, read_files
-from inforce.index.bundle_check import BundleError, copied
+from inforce.index.bundle_check import BundleError, Quote, copied, sha256
 from inforce.index.dense import read_dense
+from inforce.index.passages import index_text
 from inforce.index.tokenize import tokenize
+from inforce.models import Chunk, Stub
 from inforce.pipeline.retrieve import Query, retrieve, web_retrieval_config
-from inforce.store import SNAPSHOT_DIR, read_snapshot
+from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot
 
 SCHEMA = json.loads((ROOT / "web/src/shared/bundle-schema.json").read_text(encoding="utf-8"))
 CORPUS = ROOT / SNAPSHOT_DIR
-DATES = (date(2025, 6, 1), date(2026, 1, 15), date(2026, 12, 22), date(2027, 1, 1),
-         date(2027, 4, 1), date.max)
+DATES = (date(2003, 1, 1), date(2025, 6, 1), date(2026, 1, 15), date(2026, 12, 22), date(2027, 1, 1),
+         date(2027, 3, 1), date(2027, 4, 1), date.max)
 QUESTIONS = (
     "minimum ticket size for securitisation notes",
     "which paragraphs on securitisation notes are substituted from April 2027",
@@ -71,10 +77,67 @@ class Source:
         return build_bundle(self.snap(), self.graph(), self.index(), sources, out, **kw)
 
 
+class Amended(Source):
+    """The committed excerpts of amendments and of what they amend, with made-up links and stubs,
+    so that every fact the files carry decides something. Passages are five paragraphs each, and
+    the vectors are random."""
+
+    @cache  # noqa: B019
+    def snap(self):
+        docs = []
+        for d in excerpts().values():  # numbered on from 1, as a whole page is
+            paras = [dataclasses.replace(p, ordinal=n, para_id=f"{d.doc_id}/{n:04d}")
+                     for n, p in enumerate(d.paragraphs, 1)]
+            docs.append(dataclasses.replace(d, paragraphs=paras))
+        snap = Snapshot(docs=docs)
+        snap.edges = build_graph(snap, [], previous=[]).edges
+        md = snap.doc("rbi:md:12942")
+
+        def stub(i, **kw):
+            return Stub(i, **{"source": "ref", "ref": None, "title": "", "date": None,
+                              "department": None, "page_id": None, **kw})
+        snap.stubs += [
+            stub("rbi:nt:12942", source="wd_dor", title=md.title, date=date(2024, 5, 1)),
+            stub("rbi:ref:RBI/2010-11/901", ref="RBI/2010-11/901", date=date(2010, 7, 1),
+                 dates_differ=True),
+            stub("rbi:md:99901", source="link", date=date(2026, 5, 1), updated=True,
+                 listed_on=date(2026, 6, 1)),
+            stub("rbi:ref:RBI/2010-11/902", ref="RBI/2010-11/902", date=date(2010, 7, 2)),
+            stub("rbi:nt:99903", source="wd_dor", date=date(2010, 7, 3)),
+        ]
+        snap.edges += [
+            px.constructed_edge("REFERS_TO", "rbi:md:12939", "rbi:md:99901", None),
+            dataclasses.replace(
+                px.constructed_edge("REPEALS", "rbi:md:12939", "rbi:ref:RBI/2010-11/902",
+                                    date(2026, 6, 1)), deemed_until=date(2026, 6, 1)),
+            # amendments that end after they have taken effect
+            *(px.constructed_edge("REPEALS", "rbi:md:12939", f"rbi:nt:{n}", date(2027, 3, 1))
+              for n in (1173, 13379, 13493, 13494, 13567, 13575)),
+        ]
+        return snap
+
+    @cache  # noqa: B019
+    def index(self):
+        snap = self.snap()
+        chunks = [
+            Chunk(f"{d.doc_id}#{n:04d}", d.doc_id, n, [p.para_id for p in own],
+                  d.text[own[0].start : own[-1].end], own[0].start, own[-1].end, 0, d.title)
+            for d in sorted(snap.docs, key=lambda d: d.doc_id)
+            for n, own in enumerate(batched(d.paragraphs, 5), 1)]
+        texts = [index_text(c, "breadcrumb") for c in chunks]
+        bm25 = build_bm25(texts)
+        codes = np.random.default_rng(0).integers(-127, 128, (len(chunks), 384)).astype(np.int8)
+        return IndexBundle(
+            variant="breadcrumb", chunks=chunks, texts=texts, reads=[], bm25=bm25,
+            idf={}, codes=codes, scales=np.full(len(chunks), 0.01, np.float32),
+            embedder=px.index().embedder, reranker=None, colbert=None, refs=ref_map(snap))
+
+
 FIXTURE = Source("fixture", px.SNAPSHOT)
+SOURCES = [FIXTURE, Amended("amended", px.SNAPSHOT), Source("corpus", CORPUS)]
 
 
-@pytest.fixture(scope="module", params=[FIXTURE, Source("corpus", CORPUS)], ids=lambda s: s.name)
+@pytest.fixture(scope="module", params=SOURCES, ids=lambda s: s.name)
 def source(request):
     if not (request.param.folder / "edges.jsonl").exists():
         pytest.skip("the parsed corpus is not in the repo: `inforce parse` writes it locally")
@@ -147,6 +210,11 @@ def test_the_arrays_come_back(source, built):
     codes, scales = read_dense(raw["dense.bin"])
     assert np.array_equal(codes, idx.codes)
     assert np.array_equal(scales, idx.scales)
+
+
+def test_packing_leaves_no_time(small):
+    for p in small.glob("*.bin"):
+        assert p.read_bytes()[4:8] == bytes(4), p.name  # the header's time
 
 
 def test_a_browser_can_unpack_them(built):
@@ -272,6 +340,30 @@ def test_a_source_that_may_not_be_shown_is_refused(tmp_path):
         FIXTURE.write(tmp_path / "off", sources=off)
 
 
+def test_quotes_are_checked_and_written(tmp_path):
+    """One that breaks no limit is written; one that does stops the build."""
+    source = SOURCES[1]
+    doc = max(source.snap().docs, key=lambda d: len(d.text))
+    p, text = next((p, p.text[a:b]) for p in doc.paragraphs for a, b in sentences(p.text)
+                   if 8 <= len(p.text[a:b].split()) <= 20)
+    good = Quote("q1", doc.doc_id, p.para_id, sha256(p.text.encode("utf-8")), text)
+    got = source.write(tmp_path / "out", quotes=[good])
+    assert got["counts"]["quotes"] == 1
+    assert json.loads(raw_files(tmp_path / "out")["quotes.json"]) == [good.to_dict()]
+    with pytest.raises(BundleError, match="quotes: q1"):
+        source.write(tmp_path / "bad", quotes=[dataclasses.replace(good, text=text[:-3])])
+
+
+def test_a_document_with_paragraphs_left_out_is_refused(tmp_path):
+    """Their ids would be read wrongly: the files give numbers by place."""
+    snap = FIXTURE.snap()
+    doc = snap.docs[0]
+    cut = dataclasses.replace(snap, docs=[
+        dataclasses.replace(doc, paragraphs=doc.paragraphs[1:]), *snap.docs[1:]])
+    with pytest.raises(BundleError, match="not numbered from 1"):
+        build_bundle(cut, Graph(cut), FIXTURE.index(), load_sources(), tmp_path / "out")
+
+
 def test_no_sebi(built):
     assert not any(b"sebi:" in data for data in raw_files(built).values())
 
@@ -303,6 +395,12 @@ def test_the_graph_says_the_same(source, read):
     if source.name == "corpus":  # all that change, and some of the rest
         paragraphs = [*here.paragraph_changes, *paragraphs[::25]]
     assert web.paragraph_changes == here.paragraph_changes
+    adds = {e.edge_id: here.only_adds(e) for e in source.snap().edges if e.type == "AMENDS"}
+    assert {i: a for i, a in web.adds.items() if i in adds} == adds
+    if source.name == "amended":  # the made-up cases are there
+        assert any(adds.values()) and web.numbered_twice()
+        assert any(c.by_ended for cs in web.paragraph_changes.values() for c in cs)
+        assert any(a.ended for i in web.docs for a in web.document_amendments(i, date.max))
     for on in DATES:
         for audience in (None, "nbfc"):
             for n in (*nodes, *paragraphs):
@@ -323,6 +421,7 @@ def test_stubs_left_out_are_only_those_nothing_leads_to(source, read, built):
     assert json.loads((built / "manifest.json").read_bytes())["counts"]["stubs_left_out"] == len(out)
     named = {here.doc_of(i) for ids in source.index().refs.values() for i in ids}
     assert not out & named
+    assert not out & {i for pair in web.numbered_twice() for i in pair}
     for e in source.snap().edges:
         if e.type != "WITHDRAWN_BY" and here.resolve(e.dst) is not None:
             assert here.doc_of(e.dst) not in out, e.edge_id

@@ -134,6 +134,9 @@ class _Facts:
 
     def __init__(self, snap: Snapshot, graph: Graph, idx: IndexBundle) -> None:
         self.graph, self.idx = graph, idx
+        for d in graph.docs.values():
+            if [p.ordinal for p in d.paragraphs] != list(range(1, len(d.paragraphs) + 1)):
+                raise BundleError(f"{d.doc_id}: its paragraphs are not numbered from 1, in order")
         self.refs = {k: list(dict.fromkeys(graph.doc_of(i) for i in v))
                      for k, v in sorted(idx.refs.items())}
         edges = [e for e in sorted(snap.edges, key=lambda e: e.edge_id)
@@ -322,7 +325,7 @@ class BundleGraph(Graph):
     def __init__(self, snap: Snapshot, data: dict[str, Any], wording: dict[str, date]) -> None:
         self._twin_ids = [(md, nt) for md, nt in data["twins"]]
         self._wording = wording
-        self._adds = {e["id"]: e.get("only_adds", False) for e in data["edges"]}
+        self.adds = {e["id"]: e.get("only_adds", False) for e in data["edges"]}
         self._warnings: dict[str, list[DocumentAmendment]] = {}
         for x in data["document_amendments"]:
             self._warnings.setdefault(x["doc_id"], []).append(DocumentAmendment(
@@ -346,7 +349,7 @@ class BundleGraph(Graph):
         return self._wording[doc_id]
 
     def only_adds(self, e: Edge) -> bool:
-        return self._adds[e.edge_id]
+        return self.adds[e.edge_id]
 
     def every_document_amendment(self, doc_id: str) -> list[DocumentAmendment]:
         return self._warnings.get(self._node(doc_id), [])
