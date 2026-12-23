@@ -96,6 +96,34 @@ def fetch_rbi(
         raise typer.Exit(code)
 
 
+@fetch_app.command("faq")
+def fetch_faq_cmd(
+    url: str = typer.Option(None, "--url", help="FAQ page URL; default the NBFC FAQ constant."),
+    raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
+) -> None:
+    """Fetch the "All you wanted to know about NBFCs" FAQ page once and save it to data/raw/.
+
+    One polite GET with the challenge check (Task 4). This spends the capped, owner-approved
+    download budget: run it only with the owner's go-ahead. Exit 3 if RBI blocks, 1 otherwise.
+    """
+    from inforce.eval.candidates import FAQ_URL, fetch_faq
+    from inforce.ingest import fetch
+    from inforce.ingest.http import Blocked
+
+    client = fetch.make_client()
+    try:
+        path = fetch_faq(client, raw_dir, url=url or FAQ_URL)
+    except Blocked as exc:
+        typer.echo(f"stopped: blocked by RBI at {exc.url}", err=True)
+        raise typer.Exit(EXIT_BLOCKED) from None
+    except (ValueError, OSError) as exc:
+        typer.echo(f"refused: {exc}", err=True)
+        raise typer.Exit(1) from None
+    finally:
+        client.close()
+    typer.echo(f"saved {path}")
+
+
 @fetch_app.command("import")
 def fetch_import(
     file: str = typer.Argument(..., help="A page saved from a browser."),
@@ -789,3 +817,151 @@ def gold_stats(items_path: str = GOLD_ITEMS_OPT) -> None:
         typer.echo(f"stopped: no gold items file at {items_path}", err=True)
         raise typer.Exit(1) from None
     typer.echo(json.dumps(stats(items), indent=2, sort_keys=True))
+
+
+CAND_OPT = typer.Option(
+    "data/cache/gold/candidates.jsonl", "--candidates", help="Candidate file (gitignored).")
+
+
+def _snap_and_graph(snapshot: str):
+    from pathlib import Path
+
+    from inforce.graph.status import Graph
+    from inforce.store import read_snapshot
+
+    src = Path(snapshot)
+    if not (src / "docs.jsonl").exists() or not (src / "edges.jsonl").exists():
+        typer.echo(f"stopped: no snapshot with edges at {snapshot}; run `inforce parse` and "
+                   "`inforce graph build` first", err=True)
+        raise typer.Exit(1)
+    snap = read_snapshot(snapshot)
+    return snap, Graph(snap)
+
+
+@gold_app.command("add")
+def gold_add(
+    candidates_path: str = CAND_OPT,
+) -> None:
+    """Add one of the owner's own questions as a candidate, by interactive prompt. The question is
+    the owner's; the answer, citation and date are entered by hand. No model call."""
+    from datetime import date as _date
+
+    from inforce.eval.candidates import Candidate, cand_id, read_candidates, write_candidates
+    from inforce.eval.gold import Citation, make_id
+
+    q = typer.prompt("Question").strip()
+    typ = typer.prompt("Type", default="single_fact").strip()
+    entity = typer.prompt("Entity (nbfc, payments or blank)", default="").strip() or None
+    answer = typer.prompt("Answer").strip()
+    try:
+        as_of = _date.fromisoformat(typer.prompt("As of (YYYY-MM-DD)").strip())
+    except ValueError:
+        typer.echo("not a date", err=True)
+        raise typer.Exit(1) from None
+    cites: list[Citation] = []
+    if typ != "unanswerable":
+        doc_id = typer.prompt("Citation doc_id").strip()
+        quote = typer.prompt("Citation quote").strip()
+        cites = [Citation(doc_id, quote)]
+    trap = None
+    if typ == "trap":
+        trap = Citation(typer.prompt("trap_source doc_id").strip(),
+                        typer.prompt("trap_source quote").strip())
+    prov = {"source": "owner", "source_ref": "owner notes", "generator": None,
+            "prechecks": {}, "recheck": None}
+    cand = Candidate(cand_id=cand_id("owner", q, as_of), id=make_id(q), question=q, type=typ,
+                     as_of=as_of, entity=entity, answer=answer, citations=cites, trap_source=trap,
+                     provenance=prov)
+    cands = read_candidates(candidates_path)
+    cands.append(cand)
+    write_candidates(cands, candidates_path)
+    typer.echo(f"added {cand.cand_id}; {len(cands)} candidates")
+
+
+@gold_app.command("propose")
+def gold_propose(
+    type: str = typer.Option("single_fact", "--type", help="single_fact, table_lookup, multi_hop, "
+                             "trap, in_force_temporal or unanswerable."),
+    n: int = typer.Option(5, "--n", help="How many candidates to draft (paragraphs source)."),
+    backend: str = typer.Option("claude", "--backend", help="claude or ollama."),
+    source: str = typer.Option("paragraphs", "--source", help="faq or paragraphs."),
+    snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+    raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (for the FAQ)."),
+    cache_dir: str = typer.Option("data/cache/llm", "--cache-dir", help="LLM answer cache."),
+    candidates_path: str = CAND_OPT,
+) -> None:
+    """Draft candidates with a model and append them to the candidate file. Exit 1 if the backend
+    is not configured, the snapshot is missing, or the FAQ page has not been fetched."""
+    from pathlib import Path
+
+    from inforce.eval.candidates import (
+        FAQ_RAW_NAME,
+        from_faq,
+        from_paragraphs,
+        read_candidates,
+        write_candidates,
+    )
+    from inforce.index.chunker import load_tokenizer
+    from inforce.index.passages import index_chunks
+    from inforce.llm import LLMConfigError
+
+    if backend not in ("claude", "ollama"):
+        typer.echo("--backend must be claude or ollama", err=True)
+        raise typer.Exit(1)
+    if source not in ("faq", "paragraphs"):
+        typer.echo("--source must be faq or paragraphs", err=True)
+        raise typer.Exit(1)
+    snap, graph = _snap_and_graph(snapshot)
+    try:
+        if source == "faq":
+            faq = Path(raw_dir) / FAQ_RAW_NAME
+            if not faq.exists():
+                typer.echo(f"stopped: no FAQ page at {faq}; run `inforce fetch faq` first", err=True)
+                raise typer.Exit(1)
+            new = from_faq(faq.read_text(encoding="utf-8"), snap, backend,  # type: ignore[arg-type]
+                           cache_dir=cache_dir)
+        else:
+            chunks = index_chunks(snap, load_tokenizer())
+            new = from_paragraphs(chunks, type, n, backend, snap=snap, graph=graph,  # type: ignore[arg-type]
+                                  cache_dir=cache_dir)
+    except LLMConfigError as exc:
+        typer.echo(f"{exc}; nothing written", err=True)
+        raise typer.Exit(1) from None
+    except ValueError as exc:
+        typer.echo(f"refused: {exc}", err=True)
+        raise typer.Exit(1) from None
+    existing = read_candidates(candidates_path)
+    seen = {c.cand_id for c in existing}
+    added = [c for c in new if c.cand_id not in seen]
+    cands = existing + added
+    write_candidates(cands, candidates_path)
+    typer.echo(f"drafted {len(new)} candidates ({len(added)} new); {len(cands)} in "
+               f"{candidates_path}")
+
+
+@gold_app.command("precheck")
+def gold_precheck_cmd(
+    backend_a: str = typer.Option("claude", "--backend-a", help="First checker backend."),
+    backend_b: str = typer.Option("ollama", "--backend-b", help="Second checker backend."),
+    snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+    cache_dir: str = typer.Option("data/cache/llm", "--cache-dir", help="LLM answer cache."),
+    candidates_path: str = CAND_OPT,
+) -> None:
+    """Pre-check every candidate by code and two models, writing the verdicts back into the
+    candidate file. Exit 1 if a checker backend is not configured or the snapshot is missing."""
+    from inforce.eval.candidates import precheck, read_candidates, write_candidates
+    from inforce.llm import LLMConfigError
+
+    cands = read_candidates(candidates_path)
+    if not cands:
+        typer.echo(f"0 candidates in {candidates_path}: nothing to pre-check")
+        return
+    snap, graph = _snap_and_graph(snapshot)
+    try:
+        out = precheck(cands, snap, graph, backends=(backend_a, backend_b), cache_dir=cache_dir)
+    except LLMConfigError as exc:
+        typer.echo(f"{exc}; nothing written", err=True)
+        raise typer.Exit(1) from None
+    write_candidates(out, candidates_path)
+    passed = sum(1 for c in out if c.provenance["prechecks"]["code"]["ok"])
+    typer.echo(f"pre-checked {len(out)} candidates; {passed} pass the code check")
