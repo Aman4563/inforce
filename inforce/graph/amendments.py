@@ -48,7 +48,15 @@ from dataclasses import dataclass, field
 from datetime import date
 from itertools import combinations
 
-from inforce.graph.amend_clauses import ACTIVE, clauses_of, context_of, named_parts, read_clause
+from inforce.graph.amend_clauses import (
+    ACTIVE,
+    clauses_of,
+    conflict,
+    context_of,
+    known_clause,
+    named_parts,
+    read_clause,
+)
 from inforce.graph.amend_lines import at_once, plain
 from inforce.graph.clauses import in_effect, page_parts, sentences
 from inforce.ingest.rbi_pages import DATE, parse_date
@@ -275,7 +283,8 @@ def undated(doc: Doc, st: Statement) -> bool:
     """True if no plain line of the page says when the changes of ``st`` take effect: neither a
     date, nor "immediate", nor its date of issue."""
     return st.assumed and not any(
-        at_once(p.text[a:b]) for p in own_words(doc) if p is not None and p.kind != "table_row"
+        at_once(p.text[a:b], linked_page(st) if p is doc.paragraphs[st.at] else None)
+        for p in own_words(doc) if p is not None and p.kind != "table_row"
         for a, b in sentences(p.text))
 
 
@@ -628,34 +637,59 @@ def limited(doc: Doc, at: int) -> bool:
 def unexplained(doc: Doc) -> Iterator[tuple[int, str]]:
     """The sentences of the page's own words that are not known to be harmless, each with the
     place of its paragraph: all but the plain lines (inforce.graph.amend_lines) and, from the first
-    amending statement on, the clauses that are read."""
+    amending statement on, the clauses that are read. If one clause takes a paragraph away, every
+    other must be of a known form, and none may say anything else of that paragraph."""
     found = statements(doc)
     if not found:
         return
-    amends = only_page(doc)
+    page = only_page(doc)
+    own = {st.at: linked_page(st) for st in found}
+    read: list[tuple[int, str, list[str]]] = []  # each sentence that is read, with its clauses
+    strange: list[tuple[int, str]] = []
     for i, p in enumerate(own_words(doc)):
         if p is None:
             continue
         if p.kind == "table_row":
-            yield i, p.text
+            strange.append((i, p.text))
             continue
-        if i > found[0].at and (
-                context_of(p.text) or (list_header(doc, p) and direction_title(p.text))):
-            continue
+        if i > found[0].at:
+            if context_of(p.text):
+                read.append((i, p.text, []))
+                continue
+            if list_header(doc, p) and direction_title(p.text):
+                if not known_clause(p.text):
+                    strange.append((i, p.text))
+                continue
         when = (governing(doc, i) or found[0]).effective
+        amends = page or own.get(i)
         if plain(p.text, when, amends):
             continue
         for a, b in sentences(p.text):
             text = p.text[a:b]
-            if re.search(r"[A-Za-z]", text) is None or plain(text, when, amends):
+            if not text.strip() or plain(text, when, amends):
                 continue
             if i >= found[0].at and not _ABOVE.search(text) and not any(
                     d > when for d in dates_in(text)) and (
                     ACTIVE.search(text) or not STATEMENT.search(text)):
-                readings = [read_clause(text[x:y]) for x, y in clauses_of(text)]
-                if all(r is not None and not r.left_over for r in readings):
+                clauses = [text[x:y] for x, y in clauses_of(text)]
+                if all(r is not None and not r.left_over for r in map(read_clause, clauses)):
+                    read.append((i, text, clauses))
                     continue
-            yield i, text
+            strange.append((i, text))
+    every = [c for _, text, clauses in read for c in clauses or [text]]
+    gone = [c for c in every if (r := read_clause(c)) is not None and r.effect != "amended"]
+    for i, text, clauses in read:
+        if gone and (not all(known_clause(c) or c in gone for c in clauses) or any(
+                conflict(g, c) for c in clauses or [text] for g in gone)):
+            strange.append((i, text))
+    yield from sorted(strange)
+
+
+def linked_page(st: Statement) -> int | None:
+    """The number of the one RBI page that the statement links."""
+    linked = {parts[1] for p, lo, hi in st.said for ln in p.links
+              if lo <= ln.start and ln.end <= hi and (parts := page_parts(ln.target))}
+    return linked.pop() if len(linked) == 1 else None
 
 
 def only_page(doc: Doc) -> int | None:
@@ -664,11 +698,10 @@ def only_page(doc: Doc) -> int | None:
     found = statements(doc)
     pages: set[int] = set()
     for st in found:
-        linked = {parts[1] for p, lo, hi in st.said for ln in p.links
-                  if lo <= ln.start and ln.end <= hi and (parts := page_parts(ln.target))}
-        if len(linked) != 1:
+        page = linked_page(st)
+        if page is None:
             return None
-        pages |= linked
+        pages.add(page)
     if len(pages) != 1:
         return None
     for p in own_words(doc)[found[0].at:]:
