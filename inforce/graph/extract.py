@@ -77,7 +77,6 @@ from inforce.graph.amendments import (
     is_header,
     later_dates,
     limited,
-    limits_above,
     listed_titles,
     looks_like_one,
     mentioned,
@@ -469,16 +468,13 @@ class _DocPass:
                 # a clause of this document inside "quoted" text: a closing quote was lost
                 self._lost_quote(works.get(target.node or ""), opened)
             opened = None
-            if i in strange and i > st.at and not named_parts(p.text) and not (
-                    limits_above(p, st.effective)):
+            if i in strange and i > st.at and not named_parts(p.text):
                 if logged is None or logged < i - 1:
                     self._read(works.get(target.node or ""), Reading("unclear"), p.text, i)
                 logged = i
             if p.kind == "table_row" or (
                     _ABOUT_ABOVE.match(p.text) and i not in strange and not is_header(p)):
                 continue
-            if i > st.at and limits_above(p, st.effective) and not _changes_something(p.text):
-                continue  # read with the clauses above it: ``limited``
             own = named_in(doc, p, self.out.known)
             node = target.node
             if own is None and i > st.at:

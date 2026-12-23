@@ -613,22 +613,16 @@ _ABOVE = re.compile(
     r"\babove\b|\bafore(?:said|mentioned)\b|\bthese\s+(?:amendment\s+)?directions\b"
     r"|\b(?:these|said)\s+(?:amendment|change|deletion|substitution|modification)s?\b",
     re.IGNORECASE)
-_ONLY_SOME = re.compile(
-    r"\bnot\s+(?:be\s+)?appl|\bappl\w+\s+(?:only|exclusively)\b|\bonly\s+(?:to|for|in|from|after)\b"
-    r"|\bexcept\b|\bexempt|\bunless\b|\buntil\b|\bother\s+than\b|\bcease\b", re.IGNORECASE)
 _BINDS = re.compile(r"\b(?:force|effect|effective|appl\w+)\b", re.IGNORECASE)
 
 
 def limited(doc: Doc, at: int) -> bool:
-    """True if what the clause at ``at`` does is not certain: a later line of the page limits it
-    ("The above shall not apply to HFCs in the Base Layer") or gives it a later date, a line of the
-    page is not explained (``unexplained``), or nothing says when it takes effect."""
+    """True if what the clause at ``at`` does is not certain: a line of the page is not explained
+    (``unexplained``), or nothing says when it takes effect."""
     st = governing(doc, at)
     if st is None:
         return True  # no sentence of the page says what this clause is of
-    return (any(p is not None and limits_above(p, st.effective)
-                for p in own_words(doc)[at + 1 : st.end])
-            or undated(doc, st) or next(unexplained(doc), None) is not None)
+    return undated(doc, st) or next(unexplained(doc), None) is not None
 
 
 def unexplained(doc: Doc) -> Iterator[tuple[int, str]]:
@@ -654,15 +648,10 @@ def unexplained(doc: Doc) -> Iterator[tuple[int, str]]:
             text = p.text[a:b]
             if re.search(r"[A-Za-z]", text) is None or plain(text, when) or (
                     i >= found[0].at and read_clause(text) is not None
-                    and (ACTIVE.search(text) or not STATEMENT.search(text)) and not any(d > when for d in dates_in(text))):
+                    and (ACTIVE.search(text) or not STATEMENT.search(text))
+                    and not _ABOVE.search(text) and not any(d > when for d in dates_in(text))):
                 continue
             yield i, text
-
-
-def limits_above(p: Paragraph, effective: date) -> bool:
-    return p.kind != "table_row" and _ABOVE.search(p.text) is not None and (
-        _ONLY_SOME.search(p.text) is not None or (
-            _BINDS.search(p.text) is not None and any(d > effective for d in dates_in(p.text))))
 
 
 def own_words(doc: Doc) -> list[Paragraph | None]:
