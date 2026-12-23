@@ -1,0 +1,264 @@
+"""What the web app's files may say in RBI's words: nothing, but for a few short quotes.
+
+**Quotes** (``check_quotes``). ``config/quotes.json`` is a list of
+
+    {"id": "...", "doc_id": "...", "para_id": "...", "para_sha256": "...", "text": "..."}
+
+and each must be whole sentences of that paragraph, character for character. A cut is marked
+``[…]``: "An NBFC shall […] disclose the rate." The hash is of the paragraph's whole text (UTF-8),
+so a quote chosen from older wording is refused even if its own words are still there. The limits:
+
+- at most 500 quotes in all, and at most 40 words in each;
+- of one RBI page, at most 3 quotes, and at most 5% of its words in them together.
+
+``rbi:md:N`` and ``rbi:nt:N`` are one page. A word is what stands between spaces.
+
+**Everything else** (``check_words``). No file may have 8 or more words in a row that a held page
+has too. A word here is a run of letters or digits, whatever its case, so other punctuation or
+spacing hides nothing. The words of one field are read on from row to row, so a text cut into
+pieces is found as well. The keys of a table count as a field. Files packed with gzip are read
+unpacked.
+
+Why 8 (measured on the 256 held documents and RBI's lists, docs/decisions/0005-web-files.md): it is
+the shortest length that lets every field through, with two kinds of name set apart:
+
+- **Titles** run to 35 words and more, and no length would let them through and still stop a
+  sentence. So a title is passed over by what it is: a string in the title field of ``docs.json``
+  that is the title of that very document.
+- **References and paragraph numbers** (``NUMBERS``) are long runs of digits and codes, such as "DNBS
+  (PD) CC No. 144/ 03.02.001/ 2009-10". In those fields only words of three letters or more, with no
+  digit, are counted, here and on the page. The longest run is then 7: "RBI/DoR(NBFC)/2016-17/45
+  Master Direction DoR(NBFC)", two references on two lines.
+
+In all other fields the longest is 6, part of a page's address.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections import defaultdict
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from inforce.graph.clauses import sentences
+
+if TYPE_CHECKING:
+    from inforce.models import Doc
+    from inforce.store import Snapshot
+
+QUOTES_PATH = Path(__file__).resolve().parents[2] / "config" / "quotes.json"
+CUT = "[…]"
+MAX_QUOTES = 500
+MAX_WORDS = 40
+MAX_PER_PAGE = 3
+MAX_SHARE = 0.05  # of the words of the page
+MIN_PIECE = 12  # characters: less would not say which words are meant
+RUN = 8
+NUMBERS = frozenset({
+    "docs.json[].refs[]", "refs.json{}", "refs.json.*[]", "stubs.json[].id", "stubs.json[].ref",
+    "graph.json.edges[].src", "graph.json.edges[].dst", "graph.json.paragraphs.*.numbers[]",
+})
+
+
+class BundleError(ValueError):
+    """The files must not be written, or cannot be read."""
+
+
+# ------------------------------------------------------------------ quotes
+
+
+@dataclass(frozen=True)
+class Quote:
+    id: str
+    doc_id: str
+    para_id: str
+    para_sha256: str
+    text: str
+
+    def to_dict(self) -> dict[str, str]:
+        return asdict(self)
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_quotes(path: str | Path = QUOTES_PATH) -> list[Quote]:
+    rows = json.loads(Path(path).read_text(encoding="utf-8"))
+    names = {f.name for f in fields(Quote)}
+    if not isinstance(rows, list) or not all(
+            isinstance(r, dict) and set(r) == names and all(isinstance(v, str) for v in r.values())
+            for r in rows):
+        raise BundleError(f"{path}: every quote needs exactly {', '.join(sorted(names))}, as text")
+    return [Quote(**r) for r in rows]
+
+
+def _verbatim(quote: str, text: str) -> str | None:
+    """What is wrong with ``quote`` as a quote of ``text``, or None."""
+    pieces = [p.strip() for p in quote.split(CUT)]
+    inner = [p for i, p in enumerate(pieces) if p or 0 < i < len(pieces) - 1]
+    if not inner or any(len(p) < MIN_PIECE for p in inner):
+        return f"a piece of it is shorter than {MIN_PIECE} characters"
+    spans = sentences(text)
+    starts = {a for a, _ in spans}
+    ends = {b for _, b in spans}
+    # an unmarked end must be the end of a sentence; between pieces the mark says there is a cut
+    open_start, open_end = not pieces[0], not pieces[-1]
+    at = 0
+    for n, piece in enumerate(inner):
+        found = -1
+        places = [m.start() for m in re.finditer(f"(?={re.escape(piece)})", text) if m.start() >= at]
+        for a in places:
+            b = a + len(piece)
+            whole = (a == 0 or not (text[a - 1].isalnum() and text[a].isalnum())) and (
+                b == len(text) or not (text[b - 1].isalnum() and text[b].isalnum()))
+            if whole and (n > 0 or open_start or a in starts) and (
+                    n < len(inner) - 1 or open_end or b in ends):
+                found = b
+                break
+        if found < 0:
+            return ("it is not in the paragraph as whole sentences" if places
+                    else "its words are not in the paragraph, in that order")
+        at = found
+    return None
+
+
+def check_quotes(quotes: Iterable[Quote], docs: Mapping[str, Doc]) -> None:
+    """Raise BundleError, with every reason, unless ``quotes`` keep all the rules above."""
+    quotes = list(quotes)
+    bad: list[str] = []
+    if len(quotes) > MAX_QUOTES:
+        bad.append(f"{len(quotes)} quotes, over {MAX_QUOTES}")
+    if len({q.id for q in quotes}) < len(quotes):
+        bad.append("two quotes have one id")
+    if len({(q.para_id, q.text) for q in quotes}) < len(quotes):
+        bad.append("a quote is there twice")
+    pages: dict[int, list[Quote]] = defaultdict(list)
+    for q in quotes:
+        if len(q.text.split()) > MAX_WORDS:
+            bad.append(f"{q.id}: {len(q.text.split())} words, over {MAX_WORDS}")
+        doc = docs.get(q.doc_id)
+        para = next((p for p in doc.paragraphs if p.para_id == q.para_id), None) if doc else None
+        if para is None:
+            bad.append(f"{q.id}: no paragraph {q.para_id} is held in {q.doc_id}")
+            continue
+        pages[doc.rbi_id].append(q)
+        if sha256(para.text.encode("utf-8")) != q.para_sha256:
+            bad.append(f"{q.id}: {q.para_id} no longer reads as it did when this was chosen")
+        wrong = _verbatim(q.text, para.text)
+        if wrong:
+            bad.append(f"{q.id}: {wrong}")
+    for page, own in sorted(pages.items()):
+        # of two copies of one page, the shorter sets the limit
+        words = min(len(docs[q.doc_id].text.split()) for q in own)
+        used = sum(len(q.text.split()) for q in own)
+        if len(own) > MAX_PER_PAGE:
+            bad.append(f"page {page}: {len(own)} quotes, over {MAX_PER_PAGE}")
+        if used > MAX_SHARE * words:
+            bad.append(f"page {page}: {used} of its {words} words are quoted, over "
+                       f"{MAX_SHARE:.0%}")
+    if bad:
+        raise BundleError("quotes: " + "; ".join(bad))
+
+
+# ------------------------------------------------------------------ runs of RBI's words
+
+_WORD = re.compile(r"[^\W_]+")
+_PLAIN = re.compile(r"[^\W\d_]{3,}")
+
+
+def words(text: str) -> list[str]:
+    return _WORD.findall(text.casefold())
+
+
+def _leaves(value: Any, path: str) -> Iterator[tuple[str, str]]:
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, list):
+        for x in value:
+            yield from _leaves(x, f"{path}[]")
+    elif isinstance(value, dict):
+        # a table's keys are data ("rbi:md:12957"); a row's are the names of its fields
+        table = not all(re.fullmatch(r"[a-z][a-z0-9_]*", k) for k in value)
+        for k, x in value.items():
+            if table:
+                yield f"{path}{{}}", k
+            yield from _leaves(x, f"{path}.*" if table else f"{path}.{k}")
+
+
+def text_fields(files: Mapping[str, bytes], titles: Mapping[str, str]) -> dict[str, list[str]]:
+    """The words of each field of ``files`` (stem and extension to unpacked bytes), rows joined.
+    ``quotes.json`` is not read, nor a title in ``docs.json`` that is the document's own
+    (``titles``: by document id)."""
+    out: dict[str, list[str]] = defaultdict(list)
+    for name, data in files.items():
+        if name == "quotes.json":
+            continue
+        if not name.endswith(".json"):
+            out[name] += words(data.decode("latin-1"))
+            continue
+        value = json.loads(data)
+        if name == "docs.json":
+            value = [{k: x for k, x in d.items() if k != "title" or titles.get(d["id"]) != x}
+                     for d in value]
+        for path, text in _leaves(value, name):
+            out[path] += words(text)
+    return out
+
+
+def held_pages(snap: Snapshot) -> Iterator[tuple[str, list[str]]]:
+    """The words of every page and list of RBI's in the snapshot."""
+    for d in snap.docs:
+        yield d.doc_id, words(f"{d.title}\n{d.text}")
+    for x in snap.lists:
+        yield x.list_id, words("\n".join([x.heading or "", *x.row_titles, *x.footnotes]))
+    for u in snap.unread:
+        yield u.doc_id, words(u.title)
+
+
+def shared_runs(
+    found: Mapping[str, list[str]], pages: Iterable[tuple[str, list[str]]], n: int = RUN
+) -> list[tuple[str, str, str]]:
+    """Each run of ``n`` words that a field and a page share: the field, the words, the page (the
+    first that has them)."""
+    where: dict[tuple[str, ...], str] = {}
+    pages = list(pages)
+    known = {w for _, page in pages for w in page}
+    for name, own in found.items():
+        run = 0  # words in a row that some page has
+        for i, w in enumerate(own):
+            run = run + 1 if w in known else 0
+            if run >= n:
+                where.setdefault(tuple(own[i - n + 1 : i + 1]), name)
+    out = []
+    for page, own in pages:
+        for gram in zip(*(own[i:] for i in range(n)), strict=False):
+            name = where.pop(gram, None)
+            if name is not None:
+                out.append((name, " ".join(gram), page))
+    return sorted(out)
+
+
+def _plain(own: list[str]) -> list[str]:
+    return [w for w in own if _PLAIN.fullmatch(w)]
+
+
+def copied(files: Mapping[str, bytes], snap: Snapshot, n: int = RUN) -> list[tuple[str, str, str]]:
+    """``shared_runs`` of ``files`` (unpacked) and all held pages, by the rules above."""
+    found = text_fields(files, {d.doc_id: d.title for d in snap.docs})
+    pages = list(held_pages(snap))
+    numbers = {k: _plain(found.pop(k)) for k in NUMBERS & found.keys()}
+    return sorted(shared_runs(found, pages, n)
+                  + shared_runs(numbers, [(page, _plain(own)) for page, own in pages], n))
+
+
+def check_words(files: Mapping[str, bytes], snap: Snapshot) -> None:
+    """Raise BundleError if a file has a run of RBI's words that is not a quote."""
+    found = copied(files, snap)
+    if found:
+        shown = "; ".join(f"{name}: {run!r} ({page})" for name, run, page in found[:5])
+        raise BundleError(f"{len(found)} runs of {RUN} words from RBI's pages: {shown}")
