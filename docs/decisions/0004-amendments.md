@@ -63,17 +63,21 @@ the clauses. Any other line makes each deletion and replacement of the page a ch
 document warns. That includes harmless wording not seen before: a person reads it and adds it.
 
 Four held pages (13493, 13494, 13672 and 13673) say that new instructions are for "all NBFCs, excluding
-..." some kinds of company. 13493 and 13672 amend the Directions on responsible business conduct
-(12942), whose own paragraph 5 leaves out every one of those kinds, so nothing is limited there and
-the two sentences are templates. 13494 and 13673 amend the Directions for housing finance companies
-(12939), which leave out none, and "NBFCs not having any customer interface" may cover one. So
-paragraphs 150 to 157 and 170 of 12939 read "changed in part" from 1 January 2027, and it warns. A
+..." some kinds of company. That says whom the new instructions are for. It does not limit the clauses
+below, which have no condition ("shall be deleted and substituted"). A person read each sentence with
+the Directions its page amends: 12942 for 13493 and 13672, 12939 for 13494 and 13673. So each is a
+template tied to that document, and is harmless only on a page that amends it and no other. That is
+certain only if every amending statement of the page links the document, and nothing further down
+names or links another. A
 letter addressed to a limited group ("All NBFCs (excluding RNBCs)") is not a template.
 
 **A clause with words left over.** A deletion or replacement is certain only if the whole clause has a
 form that is known, with nothing left over: "Paragraphs 26, 27 and 89 to 97 shall be deleted". "...
 shall be deleted, save where the borrower is an individual" has words left over. They may limit more
 than that clause, so the page is treated as one with an unexplained line.
+
+Known limit: a limited deletion of only a part of a paragraph ("clause (i) of paragraph 150 shall be
+deleted for small HFCs") marks the paragraph as changed in part, but gives no document warning.
 
 **Other Directions on the page.** A line that
 names another Direction, and does not just cite it, is taken to open a list of changes to it.

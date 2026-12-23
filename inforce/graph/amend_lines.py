@@ -11,7 +11,10 @@ replacements "changed in part", with a warning, until a person has read it and a
 In a template ``[x]`` may be left out and ``(x|y)`` is one of the two. Case and punctuation do not
 count, nor does the line's own number. The slots hold only: <title>, the name of Directions;
 <date>; <ref>, the number of a letter or notification; <group>, a regulated group named without a
-limit; <powers>, sections of Acts; <when>, at once or from a date."""
+limit; <powers>, sections of Acts; <when>, at once or from a date.
+
+A page number is followed by "(12942)" if the line is harmless only on a page that amends the
+Directions of that page and no others: the four that say which companies are left out."""
 
 # Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=10286&Mode=0
@@ -98,20 +101,30 @@ TEMPLATES = """
        NBFCs in various layers as envisaged under the Scale Based Regulatory Framework for NBFCs
 13542  There is a need to amend the Directions based on a review of regulations applicable to NBFCs
        in the Upper Layer under the Scale Based Regulatory Framework for NBFCs
-# 13493 and 13672 amend 12942, whose own paragraph 5 leaves out every group these two leave out,
-# so they limit nothing in it. 13494 and 13673 say the same while amending the Directions for
-# housing finance companies, which leave out nobody: those two have no template.
-13493  The extant instructions have since been reviewed and it has been decided to issue
+# These four say whom RBI's new instructions are for, not which paragraphs go for whom: the clauses
+# under them have no condition ("shall be deleted and substituted"). A person read each with the
+# Directions its page amends, so it is known only there.
+13493 (12942)  The extant instructions have since been reviewed and it has been decided to issue
        comprehensive instructions on advertising, marketing and sale of financial products /
        services to all NBFCs, excluding Core Investment Companies, NBFC-Account Aggregators,
        Non-Operative Financial Holding Companies, and NBFCs not having any customer interface,
        (hereinafter referred to collectively as NBFCs and individually as an NBFC) under the
        <title>
-13672  The extant instructions have since been reviewed and it has been decided to issue
+13494 (12939)  The extant instructions have since been reviewed and it has been decided to issue
+       comprehensive instructions on advertising, marketing and sale of financial products /
+       services to all Non-Banking Financial Companies (NBFCs), including HFCs but excluding Core
+       Investment Companies, NBFC-Account Aggregators, Non-Operative Financial Holding Companies,
+       and NBFCs not having any customer interface, under the <title>
+13672 (12942)  The extant instructions have since been reviewed and it has been decided to issue
        comprehensive instructions on conduct related matters in recovery of loan dues and
        engagement of recovery agencies to all NBFCs, excluding Mortgage Guarantee Companies, Core
        Investment Companies, NBFC-Account Aggregators, Standalone Primary Dealers, Non-Operating
        Financial Holding Companies, and NBFCs not having any customer interface
+13673 (12939)  The extant instructions have since been reviewed and it has been decided to issue
+       comprehensive instructions on conduct related matters in recovery of loan dues and
+       engagement of recovery agencies to all NBFCs, excluding Mortgage Guarantee Companies, Core
+       Investment Companies, NBFC-Account Aggregators, Standalone Primary Dealers, Non-Operating
+       Financial Holding Companies, and NBFCs not having any customer interface, under the <title>
 # whose powers it uses
 13236  [Accordingly|On a review, and|(Consequential|Consequent) to the aforesaid Amendment
        Directions|Consequent to the issuance of <title> and] in exercise of the powers conferred
@@ -204,15 +217,17 @@ def _compiled(template: str) -> str:
     return out.replace("<powers> ", _POWERS)
 
 
-# (page, template)
-KNOWN = [(int(m[1]), " ".join(m[2].split()))
-         for m in re.finditer(r"^(\d+)((?:.*\n)(?:[ ].*\n)*)", TEMPLATES, re.MULTILINE)]
-_KNOWN = re.compile("|".join(_compiled(template) for _, template in KNOWN))
+# (page, the page it must amend, template)
+KNOWN = [(int(m[1]), int(m[2]) if m[2] else None, " ".join(m[3].split()))
+         for m in re.finditer(r"^(\d+)(?: \((\d+)\))?((?:.*\n)(?:[ ].*\n)*)", TEMPLATES, re.MULTILINE)]
+_KNOWN = {amends: re.compile("|".join(_compiled(x) for _, tied, x in KNOWN if tied == amends))
+          for amends in {tied for _, tied, _ in KNOWN}}
 
 
-def plain(line: str, effective: date | None = None) -> bool:
+def plain(line: str, effective: date | None = None, amends: int | None = None) -> bool:
     """True if the whole of ``line`` is one of the ``TEMPLATES``, and none of its dates is after
-    ``effective``: part of the page may then start later."""
+    ``effective``: part of the page may then start later. ``amends`` is the number of the one RBI
+    page that this page amends, if that is certain."""
     try:
         if effective is not None and any(parse_date(m[0]) > effective for m in _DAY.finditer(line)):
             return False
@@ -221,7 +236,8 @@ def plain(line: str, effective: date | None = None) -> bool:
     text = _NUMBERED.sub("", line, count=1)
     for slot, found in (("<title>", _TITLE), ("<ref>", _REF), ("<date>", _DAY)):
         text = found.sub(f" {slot} ", text)
-    return _KNOWN.fullmatch(_words(text)) is not None
+    words = _words(text)
+    return any(_KNOWN[x].fullmatch(words) for x in {None, amends} if x in _KNOWN)
 
 
 def at_once(line: str) -> bool:

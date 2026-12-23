@@ -887,42 +887,106 @@ def test_an_opening_line_of_no_known_kind_leaves_no_certain_mark(line):
     assert log["clauses"] == [line] and not result.failed
 
 
-# what 13494 and 13673 say before their clauses, and 13672 with fewer words
-LEFT_OUT = (
-    ("The extant instructions have since been reviewed and it has been decided to issue comprehensive "
-     "instructions on advertising, marketing and sale of financial products / services to all "
-     "Non-Banking Financial Companies (NBFCs), including HFCs but excluding Core Investment Companies, "
-     "NBFC-Account Aggregators, Non-Operative Financial Holding Companies, and NBFCs not having any "
-     "customer interface, under the Reserve Bank of India (Non-Banking Financial Companies - "
-     "Responsible Business Conduct) Directions, 2025."),
-    ("The extant instructions have since been reviewed and it has been decided to issue comprehensive "
-     "instructions on conduct related matters in recovery of loan dues and engagement of recovery "
-     "agencies to all NBFCs, excluding Mortgage Guarantee Companies, Core Investment Companies, "
-     "NBFC-Account Aggregators, Standalone Primary Dealers, Non-Operating Financial Holding Companies, "
-     "and NBFCs not having any customer interface, under the Reserve Bank of India (Non-Banking "
-     "Financial Companies - Responsible Business Conduct) Directions, 2025."),
-)
+# which companies the new instructions are for, as each page says it, and what the page amends
+_SALES = ("The extant instructions have since been reviewed and it has been decided to issue comprehensive "
+          "instructions on advertising, marketing and sale of financial products / services to all ")
+_RECOVERY = (
+    "The extant instructions have since been reviewed and it has been decided to issue comprehensive "
+    "instructions on conduct related matters in recovery of loan dues and engagement of recovery "
+    "agencies to all NBFCs, excluding Mortgage Guarantee Companies, Core Investment Companies, "
+    "NBFC-Account Aggregators, Standalone Primary Dealers, Non-Operating Financial Holding Companies, "
+    "and NBFCs not having any customer interface")
+_KINDS = ("excluding Core Investment Companies, NBFC-Account Aggregators, Non-Operative Financial "
+          "Holding Companies, and NBFCs not having any customer interface, ")
+_UNDER = ("under the Reserve Bank of India (Non-Banking Financial Companies - Responsible Business "
+          "Conduct) Directions, 2025.")
+LEFT_OUT = {
+    "13493": (RBC, (f"{_SALES}NBFCs, {_KINDS}(hereinafter referred to collectively as \"NBFCs\" and "
+                    f"individually as an \"NBFC\") {_UNDER}")),
+    "13494": (HFC, f"{_SALES}Non-Banking Financial Companies (NBFCs), including HFCs but {_KINDS}{_UNDER}"),
+    "13672": (RBC, f"{_RECOVERY}."),
+    "13673": (HFC, f"{_RECOVERY}, {_UNDER}"),
+}
+SAMPLE = {HFC: ("13673", "150"), RBC: ("13672", "7")}  # a page that amends it, a paragraph of it
 
 
-@pytest.mark.parametrize("line", LEFT_OUT)
-def test_companies_left_out_limit_directions_that_do_not_leave_them_out(line):
-    """12939 applies to every housing finance company, so one with no customer interface may be
-    meant to keep the old paragraphs."""
-    snap, _ = built(12939, docs=[opened_with(line)])
-    assert effects(snap, HFC) == {"150": "amended"}
-    assert warned(snap, HFC) == [
-        "amended by rbi:nt:13673 from 2027-01-01; paragraphs not identified"]
-
-
-def test_companies_the_directions_already_leave_out_limit_nothing():
-    """12942 does not apply to any company that 13672 leaves out: its own paragraph 5 says so."""
-    line = LEFT_OUT[1].split(", under the")[0] + "."
-    doc = clauses("(1) Paragraph 7 shall be deleted.", src="13672")
+def says_whom(md: str, line: str, *more: str) -> tuple[dict[str, str], list[str]]:
+    """The marks and warnings on ``md`` of a page that amends it, has ``line`` among its opening
+    paragraphs, and deletes one paragraph; ``more`` are further clauses."""
+    src, number = SAMPLE[md]
+    doc = clauses(f"(1) Paragraph {number} shall be deleted.", *more, src=src)
     at = next(i for i, p in enumerate(doc.paragraphs) if p.text.startswith("(1) These Directions"))
-    doc = dataclasses.replace(doc, paragraphs=[
-        *doc.paragraphs[:at], text(doc.doc_id, 700, line), *doc.paragraphs[at:]])
-    snap, _ = built(12942, docs=[doc])
-    assert effects(snap, RBC, "rbi:nt:13672") == {"7": "deleted"} and warned(snap, RBC) == []
+    snap, _ = built(12939, 12942, docs=[dataclasses.replace(doc, paragraphs=[
+        *doc.paragraphs[:at], text(doc.doc_id, 700, line), *doc.paragraphs[at:]])])
+    return effects(snap, md, f"rbi:nt:{src}"), warned(snap, md)
+
+
+@pytest.mark.parametrize("page", LEFT_OUT)
+def test_whom_new_instructions_are_for_limits_nothing_in_the_directions_the_page_amends(page):
+    md, line = LEFT_OUT[page]
+    assert says_whom(md, line) == ({SAMPLE[md][1]: "deleted"}, [])
+
+
+@pytest.mark.parametrize("page", LEFT_OUT)
+def test_the_same_sentence_on_a_page_that_amends_other_directions_warns(page):
+    md, line = LEFT_OUT[page]
+    other = HFC if md == RBC else RBC
+    marks, warnings = says_whom(other, line)
+    assert marks == {SAMPLE[other][1]: "amended"} and warnings
+
+
+@pytest.mark.parametrize("more", [
+    "(2) In paragraph 7 of the {title}, the words 'a' shall be replaced by 'b'.",
+    "4. These Amendment Directions shall modify the {title} as under:",
+])
+@pytest.mark.parametrize("page", LEFT_OUT)
+def test_the_same_sentence_on_a_page_that_amends_others_too_warns(page, more):
+    md, line = LEFT_OUT[page]
+    title = {HFC: "Reserve Bank of India (Non-Banking Financial Companies - Responsible Business Conduct) "
+                  "Directions, 2025",
+             RBC: "Reserve Bank of India (Housing Finance Companies) Directions, 2025"}[md]
+    marks, warnings = says_whom(md, line, more.format(title=title))
+    assert marks[SAMPLE[md][1]] == "amended" and warnings
+
+
+def test_a_statement_without_a_link_does_not_settle_whose_sentence_it_is():
+    line = LEFT_OUT["13673"][1]
+    doc = opened_with(line)
+    bare = dataclasses.replace(doc, paragraphs=[
+        dataclasses.replace(p, links=[]) for p in doc.paragraphs])
+    snap, _ = built(12939, docs=[bare])
+    assert effects(snap, HFC) == {"150": "amended"} and warned(snap, HFC)
+
+
+def test_only_the_page_that_every_part_of_an_amendment_is_about_is_its_page():
+    """A second document in the statement, or a link or a number further down, leaves a doubt."""
+    from inforce.graph.amendments import only_page
+
+    def said(words: str, *more: str, target: str = "rbi:md:12959") -> int | None:
+        doc = clauses("(1) Paragraph 150 shall be deleted.", *more)
+        st = next(p for p in doc.paragraphs if p.text.startswith("4. These"))
+        changed = dataclasses.replace(st, text=st.text.replace(" as under", words + " as under"))
+        doc = dataclasses.replace(doc, paragraphs=[changed if p is st else p for p in doc.paragraphs])
+        if more:
+            last = doc.paragraphs[-1]
+            doc.paragraphs[-1] = dataclasses.replace(last, links=[Link(target, last.text, 0, len(last.text))])
+        return only_page(doc)
+
+    assert said("") == 12939
+    assert said(" and the Reserve Bank of India (Mortgage Guarantee Companies) Directions, 2025") is None
+    assert said("", "See the Master Direction.") is None
+    assert said("", "See the Master Direction.", target="rbi:nt:12939") == 12939
+    assert said("", "The changes to Notification No. DNBS. 160/CGM(CSM)-2002 follow.", target="x") is None
+    assert only_page(dataclasses.replace(clauses(), paragraphs=[])) is None
+
+
+@pytest.mark.parametrize("number", LEFT_OUT)
+def test_the_four_sentences_are_those_of_the_held_pages(number):
+    """Each is a template of its own page, tied to the page it amends."""
+    md, line = LEFT_OUT[number]
+    amends = int(md.rsplit(":", 1)[1])
+    assert plain(line, FROM, amends) and not plain(line, FROM)
+    assert (int(number), amends) in {(page, tied) for page, tied, _ in KNOWN}
 
 
 def test_a_table_above_the_clauses_leaves_no_certain_mark():
@@ -1079,18 +1143,18 @@ def filled(template: str, last: bool) -> str:
 
 
 @pytest.mark.parametrize("last", [False, True])
-@pytest.mark.parametrize(("page", "template"), KNOWN)
-def test_no_template_holds_a_limit(page, template, last):
+@pytest.mark.parametrize(("page", "amends", "template"), KNOWN)
+def test_no_template_holds_a_limit(page, amends, template, last):
     """A limiting phrase at any place of any template, its slots too, makes it a line that nobody
     has explained."""
     line = filled(template, last)
-    assert plain(line, FROM)
+    assert plain(line, FROM, amends)
     words = line.split()
     for phrase in ("save paragraph 150", "for HFCs in the Upper Layer", "excluding RNBCs", "only", "not",
                    "except Base Layer HFCs", "from April 1, 2028"):
         for at in range(len(words) + 1):
             limited_ = " ".join([*words[:at], phrase, *words[at:]])
-            assert not plain(limited_, FROM), limited_
+            assert not plain(limited_, FROM, amends), limited_
     for at in {0, len(words) // 2, len(words)}:
         limited_ = " ".join([*words[:at], "save as regards large HFCs", *words[at:]])
         for doc in (opened_with(limited_), clauses("(1) Paragraph 150 shall be deleted.", limited_)):

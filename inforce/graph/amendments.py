@@ -632,6 +632,7 @@ def unexplained(doc: Doc) -> Iterator[tuple[int, str]]:
     found = statements(doc)
     if not found:
         return
+    amends = only_page(doc)
     for i, p in enumerate(own_words(doc)):
         if p is None:
             continue
@@ -642,11 +643,11 @@ def unexplained(doc: Doc) -> Iterator[tuple[int, str]]:
                 context_of(p.text) or (list_header(doc, p) and direction_title(p.text))):
             continue
         when = (governing(doc, i) or found[0]).effective
-        if plain(p.text, when):
+        if plain(p.text, when, amends):
             continue
         for a, b in sentences(p.text):
             text = p.text[a:b]
-            if re.search(r"[A-Za-z]", text) is None or plain(text, when):
+            if re.search(r"[A-Za-z]", text) is None or plain(text, when, amends):
                 continue
             if i >= found[0].at and not _ABOVE.search(text) and not any(
                     d > when for d in dates_in(text)) and (
@@ -655,6 +656,35 @@ def unexplained(doc: Doc) -> Iterator[tuple[int, str]]:
                 if all(r is not None and not r.left_over for r in readings):
                     continue
             yield i, text
+
+
+def only_page(doc: Doc) -> int | None:
+    """The number of the RBI page that ``doc`` amends, if each of its statements links that page and
+    nothing from the first statement on names or links other Directions. None in any doubt."""
+    found = statements(doc)
+    pages: set[int] = set()
+    for st in found:
+        linked = {parts[1] for p, lo, hi in st.said for ln in p.links
+                  if lo <= ln.start and ln.end <= hi and (parts := page_parts(ln.target))}
+        if len(linked) != 1:
+            return None
+        pages |= linked
+    if len(pages) != 1:
+        return None
+    for p in own_words(doc)[found[0].at:]:
+        if p is None:
+            continue
+        rest = p.text
+        for ln in p.links:
+            parts, title = page_parts(ln.target), direction_title(ln.text)
+            if parts is not None and (parts[1] in pages or (title is not None and title[2])):
+                rest = rest.replace(ln.text, " ", 1)
+            elif parts is not None:
+                return None
+        title = direction_title(rest)
+        if (title is not None and not title[2]) or _numbers(rest):
+            return None
+    return pages.pop()
 
 
 def own_words(doc: Doc) -> list[Paragraph | None]:
