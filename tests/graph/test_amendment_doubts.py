@@ -245,11 +245,14 @@ def test_one_sentence_that_inserts_and_deletes_is_two_clauses():
     snap, result = built(12939, docs=[clauses(
         ("(1) A new paragraph 149A shall be inserted after paragraph 149 and paragraph 151 "
          "shall be deleted."),
-        "(2) Paragraph 152 shall be deleted, and in paragraph 153, a proviso shall be inserted.",
-        ("(3) Paragraph 154 shall be deleted and paragraph 155A shall be inserted, except for "
-         "HFCs in the Base Layer."))])
-    assert effects(snap, HFC) == {"151": "deleted", "152": "deleted", "153": "amended",
-                                  "154": "amended"}
+        "(2) Paragraph 152 shall be deleted, and in paragraph 153, a proviso shall be inserted.")])
+    assert effects(snap, HFC) == {"151": "deleted", "152": "deleted", "153": "amended"}
+    assert not result.failed
+    # what is left over in one clause may be of the whole sentence
+    snap, result = built(12939, docs=[clauses(
+        "(3) Paragraph 154 shall be deleted and paragraph 155A shall be inserted, except for "
+         "HFCs in the Base Layer.")])
+    assert effects(snap, HFC) == {"154": "amended"} and warned(snap, HFC)
     assert not result.failed
 
 
@@ -965,6 +968,54 @@ def test_a_line_that_is_no_template_leaves_no_certain_mark(line):
         assert any("rbi:nt:13673" in w for w in warned(snap, HFC))
 
 
+@pytest.mark.parametrize("clause", [
+    "Paragraph 150 shall be deleted for HFCs in the Upper Layer only.",
+    "Paragraph 150 shall stand deleted, except for loans already sanctioned.",
+    "Paragraph 150 shall be deleted in respect of deposit-taking HFCs.",
+    "Paragraph 150 shall be deleted, save where the borrower is an individual.",
+    "The deletion of paragraph 150 shall not apply to existing loans.",
+    "Paragraph 150 shall continue to apply until March 31, 2028.",
+    "The above deletion shall not apply until March 31, 2028.",
+    "For small HFCs, paragraph 150 shall be deleted.",
+    "Section B for small HFCs, and paragraph 150 shall be deleted.",
+    "Paragraph 150 shall be replaced at small HFCs by the following:",
+])
+def test_a_clause_with_words_left_over_leaves_no_certain_mark(clause):
+    """Alone, and beside a clause that says no more than that the paragraph goes."""
+    whole = "(1) Paragraph 150 shall be deleted."
+    for words in ((clause,), (whole, clause), (clause, whole), (whole, f"(2) {clause}"),
+                  (f"{whole} {clause}",)):
+        snap, result = built(12939, docs=[clauses(*words)])
+        assert set(effects(snap, HFC).values()) == ({"amended"} if whole in words[0] or len(
+            words) > 1 or read_clause(clause) else set())
+        assert warned(snap, HFC) and not result.failed
+
+
+@pytest.mark.parametrize("clause", [
+    # the forms that end a paragraph on the held pages
+    "(1) Paragraphs 150 and 151 shall be deleted.",
+    "(1) The existing Section B, sub-sections A.1 and A.2, and paragraphs 150 to 152 shall be deleted.",
+    "(1) Subsections A2 and A3 including paragraphs 150 to 152 shall stand deleted.",
+    "(1) Paragraph 150 of the Master Direction shall be omitted.",
+    "(1) Paragraph 150 shall be substituted by the following, namely:",
+    "(1) For paragraph 150 of the said Directions, the following shall be substituted, namely:-",
+    ("(1) In Chapter-X on 'Fair Practices Code', the sub-section A.15 Guidelines for engaging Recovery "
+     "Agents and paragraphs 150 to 152 thereunder shall be deleted and substituted with a new "
+     "sub-section and paragraph as under:"),
+])
+def test_no_full_form_of_a_clause_holds_a_limit(clause):
+    """A limiting phrase at any place of it, but inside what it quotes, leaves nothing certain."""
+    assert not any(unexplained(clauses(clause)))
+    words = clause.split()
+    for phrase in ("for small HFCs", "save old loans", "from April 1, 2028", "excluding RNBCs", "only", "not"):
+        for at in range(1, len(words) + 1):
+            limited_ = " ".join([*words[:at], phrase, *words[at:]])
+            if " ".join(words[:at]).count("'") % 2:
+                continue
+            snap, _ = built(12939, docs=[clauses(limited_)])
+            assert set(effects(snap, HFC).values()) <= {"amended"} and warned(snap, HFC), limited_
+
+
 def filled(template: str, last: bool) -> str:
     """A line of ``template``: with what it may leave out, and the first of each choice; or
     without, and the last."""
@@ -1002,7 +1053,7 @@ def test_no_template_holds_a_limit(page, template, last):
     for at in {0, len(words) // 2, len(words)}:
         limited_ = " ".join([*words[:at], "save as regards large HFCs", *words[at:]])
         for doc in (opened_with(limited_), clauses("(1) Paragraph 150 shall be deleted.", limited_)):
-            assert any(True for _ in unexplained(doc)), limited_
+            assert any(unexplained(doc)), limited_
 
 
 def test_each_template_names_a_held_page_once_and_all_are_read():

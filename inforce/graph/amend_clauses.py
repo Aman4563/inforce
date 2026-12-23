@@ -28,7 +28,6 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Literal
 
-from inforce.ingest.rbi_pages import DATE
 from inforce.models import Paragraph
 
 Effect = Literal["replaced", "deleted", "amended"]
@@ -59,6 +58,7 @@ class Reading:
     parts: tuple[Part, ...] = ()
     effect: Effect = "amended"
     notes_stay: bool = False  # "(except Notes)": the notes after the paragraphs still hold
+    left_over: bool = False  # it deletes or replaces paragraphs, and has words of no known form
 
     def effect_on(self, number: str) -> Effect | None:
         """What it does to the paragraph ``number``, or None if it does not name it."""
@@ -144,13 +144,6 @@ _ADDED = re.compile(
     r"|(?:(?:sub-?\s?)?section|chapter|annex|part)\s+[A-Z0-9.-]+(?:\s+-\s+Prudential Norms applicable to all NBFCs)?))?"
     r"(?:[\s,:;.\-]|\bas\s+(?:under|below|given\s+below|follows|#)|\bnamely\b)*(?:\band\s*)?", re.IGNORECASE)
 _EXCEPT_NOTES = re.compile(r"\(\s*except\s+(?:the\s+)?notes?\s*\)", re.IGNORECASE)
-_DATE = re.compile(DATE, re.IGNORECASE)
-_LIMIT = re.compile(
-    r"\b(?:except|only|extent|other\s+than|unless|if|where|when|respect|applicable|insofar)\b"
-    r"|\bfor\s+(?:(?:an?|the|all|any|other|such)\s+)*(?:NBFC|HFC|CIC|IDF|IFC|MFI|SPD|AA|P2P"
-    r"|(?:primary\s+)?dealer|(?:non-?)?banking|bank|compan|entit|firm|deposit|housing"
-    r"|(?:base|middle|upper|top)\s+layer)", re.IGNORECASE)
-
 # The subject of a clause that takes whole paragraphs, each number list written as "#".
 # Only words known here may stand before a list: a chapter by its number, and sections by
 # letter ("B", "A.10 Advertising, Marketing and Sales"), joined to the paragraphs by "and",
@@ -158,13 +151,11 @@ _LIMIT = re.compile(
 _CHAPTER = r"chapter\s*-?\s*(?:[IVXLC]+|\d+)[A-Z]?"
 _SUB = r"(?:sub-?\s?)?sections?\s+(?-i:[A-Z]{1,2}(?:\.?\d+(?:\.\d+)*[A-Z]?)?)"
 _DOTTED = r"(?-i:[A-Z]\.\d+(?:\.\d+)*[A-Z]?)"
-# from a section to the list: "(" next to the list, or else a word that joins them
-_TO_LIST = (r"(?![\w.])[^#]*?(?:\(\s*(?:the\s+)?|(?:,|\band\b|\bincluding\b)\s*(?:the\s+)?)#\)?")
+# from a section to the list: its title, then "(" next to the list, or else a word that joins them
+_TO_LIST = (r"(?![\w.])(?-i:[\s,/]|(?:on|and|of|(?:sub-?)?sections?|engaging|(?<=Guidelines )for|(?<=Conduct )for|(?!Annex|Appendi|Schedule)[A-Z][\w.-]*)(?![\w.-]))*?(?:\(\s*(?:the\s+)?|(?:,|\band\b|\bincluding\b)\s*(?:the\s+)?)#\)?")
 _PIECES = (rf"(?:(?:(?:the\s+)?(?:existing\s+)?{_SUB}|{_DOTTED}){_TO_LIST}|\(?#\)?)")
 _MORE_PIECES = (rf"(?:(?:the\s+){{0,2}}(?:existing\s+)?{_SUB}{_TO_LIST}"
                 rf"|(?:the\s+)?(?:{_DOTTED}{_TO_LIST}|\(?#\)?))")
-_ELSEWHERE = re.compile(r"\b(?:annex\w*|append\w+|schedules?|under|parts?\s+[A-Z\d])\b",
-                        re.IGNORECASE)
 _WHOLE = re.compile(
     rf"(?:further,?\s+)?(?:in\s+(?:the\s+)?{_CHAPTER}\s*(?:on)?\s*,?\s*)?(?:for\s+)?(?:the\s+)?"
     rf"(?:existing\s+)?"
@@ -172,6 +163,9 @@ _WHOLE = re.compile(
     r"\s*(?:thereunder)?\s*(?:of\s+(?:the|these)\s+(?:said\s+)?(?:master\s+)?directions?)?"
     r"\s*(?:\bin\b(?:\s+(?:the\s+)?chapter\s*-?\s*[IVX\d]*[A-Z]?)?)?\s*,?\s*"
     r"(?:the\s+following(?:\s+para(?:graph)?s?)?\s*)?", re.IGNORECASE)
+# 10422, 13255 and 13493, where less than a paragraph of the Directions goes
+_OTHER_SUBJECTS = re.compile(
+    r"#\s+of\s+(?:annex\s+\w+\s+to|chapter\s+\w+\s+of)\s+the\s+directions|in\s+#,\s*the\s+#", re.IGNORECASE)
 _CONTEXT = re.compile(
     rf"(?:in\s+(?:the\s+)?para(?:graph)?\s+(?P<a>{_ITEM})(?:\s+of\s+the\s+(?:Master\s+)?Directions?)?\s*[,:-]?"
     rf"|amendments?\s+(?:of|to|in)\s+para(?:graph)?\s+(?P<b>{_ITEM})\s*[-:\u2013]?)\s*",
@@ -225,11 +219,10 @@ def _hidden(text: str) -> str:
 
 def clauses_of(sentence: str) -> list[tuple[int, int]]:
     """``[start, end)`` of each clause of ``sentence``: a new one begins at an "and" after a verb if
-    a paragraph and a verb of its own follow. A sentence with a limit or a date stays whole, for
-    the limit may be of all of it."""
+    a paragraph and a verb of its own follow. If words are left over in one, none is certain."""
     text = _hidden(sentence)
     verbs = list(_VERB.finditer(text))
-    if len(verbs) < 2 or _LIMIT.search(text) or _DATE.search(text):
+    if len(verbs) < 2:
         return [(0, len(sentence))]
     cuts = [0]
     for one, two in pairwise(verbs):
@@ -267,22 +260,23 @@ def read_clause(sentence: str, context: str | None = None) -> Reading | None:
          ).extend(parts)
 
     if re.search(r"insert|added|includ", what) and not (removes or renews):
-        new: Kind = "addition" if _ADDS.match(_PARAS.sub("#", subject)) and _ADDED.fullmatch(
-            _PARAS.sub("#", text[verb.end():])) else "unclear"
+        adds = _ADDS.match(_PARAS.sub("#", subject)) and _ADDED.fullmatch(
+            _PARAS.sub("#", text[verb.end():]))
+        new = Reading("addition", tuple(named)) if adds else Reading("unclear", left_over=True)
         if within:
             return Reading("paragraphs", tuple(within))
         if any(p.sub for p in named):
             return Reading("paragraphs", tuple(p for p in named if p.sub))
         if named:
-            return Reading(new, tuple(named) if new == "addition" else ())
+            return new
         piece = _PIECE.search(text) is not None
         if placed:
             if piece or any(p.sub for p in placed):
                 return Reading("paragraphs", tuple(Part(p.first, p.last, True) for p in placed))
-            return Reading(new)
+            return new
         if piece:
             return _in_context(context)
-        return Reading(new)
+        return new
 
     if not removes and (_RETITLED.fullmatch(sentence) or (
             len(subject) <= _LONGEST_HEADING and _HEADING.fullmatch(subject.strip()) and _AFTER_HEADING.fullmatch(text[verb.end():]))):
@@ -295,10 +289,13 @@ def read_clause(sentence: str, context: str | None = None) -> Reading | None:
     cut = removes and not after.strip()  # no full stop: more may be lost
     whole = (_WHOLE.fullmatch(bare.strip()) and _WHOLE_AFTER.fullmatch(after) and not cut
              and not _PIECE.search(bare)
-             and not _LIMIT.search(text) and not _DATE.search(text)
-             and not _ELSEWHERE.search(bare) and (removes or renews))
+             and (removes or renews))
     if not whole:
-        return Reading("paragraphs", tuple(Part(p.first, p.last, True) for p in touched))
+        known = _PIECE.search(bare) or "read" in what or not (removes or renews) or (
+            (_WHOLE.fullmatch(bare.strip()) or _OTHER_SUBJECTS.fullmatch(bare.strip()))
+            and (_WHOLE_AFTER.fullmatch(after) or re.fullmatch(r"\s*by\s*:\s*", after)))
+        return Reading("paragraphs", tuple(Part(p.first, p.last, True) for p in touched),
+                       left_over=not known)
     effect: Effect = "replaced" if renews else "deleted"
     return Reading("paragraphs", touched, effect, notes_stay)
 

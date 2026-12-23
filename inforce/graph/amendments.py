@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from itertools import combinations
 
-from inforce.graph.amend_clauses import ACTIVE, context_of, named_parts, read_clause
+from inforce.graph.amend_clauses import ACTIVE, clauses_of, context_of, named_parts, read_clause
 from inforce.graph.amend_lines import at_once, plain
 from inforce.graph.clauses import in_effect, page_parts, sentences
 from inforce.ingest.rbi_pages import DATE, parse_date
@@ -646,11 +646,14 @@ def unexplained(doc: Doc) -> Iterator[tuple[int, str]]:
             continue
         for a, b in sentences(p.text):
             text = p.text[a:b]
-            if re.search(r"[A-Za-z]", text) is None or plain(text, when) or (
-                    i >= found[0].at and read_clause(text) is not None
-                    and (ACTIVE.search(text) or not STATEMENT.search(text))
-                    and not _ABOVE.search(text) and not any(d > when for d in dates_in(text))):
+            if re.search(r"[A-Za-z]", text) is None or plain(text, when):
                 continue
+            if i >= found[0].at and not _ABOVE.search(text) and not any(
+                    d > when for d in dates_in(text)) and (
+                    ACTIVE.search(text) or not STATEMENT.search(text)):
+                readings = [read_clause(text[x:y]) for x, y in clauses_of(text)]
+                if any(readings) and not any(r and r.left_over for r in readings):
+                    continue
             yield i, text
 
 
