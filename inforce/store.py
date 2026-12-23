@@ -4,7 +4,8 @@
 ``paragraphs.jsonl``, and ``unread.jsonl`` (pages we hold and could not read, with why),
 written by ``inforce parse``, and the graph: ``stubs.jsonl``,
 ``lists.jsonl`` and ``edges.jsonl``, written by ``inforce graph build`` (``edges.jsonl`` also
-by the owner's ``inforce edges`` commands). Every file has sorted keys, rows sorted by id, LF
+by the owner's ``inforce edges`` commands), and ``graph.json``, which says what that graph was made
+from (inforce.graph.stamp). Every file has sorted keys, rows sorted by id, LF
 line ends and UTF-8. ``write_snapshot`` never touches the
 graph files, so a re-parse keeps the edges the owner has reviewed.
 ``to_sqlite`` builds a rebuildable query copy (gitignored).
@@ -12,6 +13,7 @@ graph files, so a re-parse keeps the edges the owner has reviewed.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -38,6 +40,7 @@ class Snapshot:
     edges: list[Edge] = field(default_factory=list)
     lists: list[ListSnapshot] = field(default_factory=list)
     unread: list[UnreadDoc] = field(default_factory=list)
+    stamp: dict[str, str] | None = None  # what the graph was made from (inforce.graph.stamp)
 
     def doc(self, doc_id: str) -> Doc:
         for d in self.docs:
@@ -77,31 +80,48 @@ def _write_files(out: Path, data: dict[str, bytes]) -> None:
             Path(tmp).unlink(missing_ok=True)
 
 
-def write_snapshot(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
-    """Write docs.jsonl, paragraphs.jsonl and unread.jsonl atomically (the graph files are
-    left alone)."""
+def page_files(snap: Snapshot) -> dict[str, bytes]:
+    """The files of the parsed pages, by name, as ``write_snapshot`` writes them."""
     docs = sorted(snap.docs, key=lambda d: d.doc_id)
     paras = sorted(
         (p for d in docs for p in d.paragraphs), key=lambda p: (p.doc_id, p.ordinal)
     )
-    _write_files(
-        Path(dir),
-        {
-            "docs.jsonl": _jsonl(d.to_dict(paragraphs=False) for d in docs),
-            "paragraphs.jsonl": _jsonl(p.to_dict() for p in paras),
-            "unread.jsonl": _jsonl(
-                u.to_dict() for u in sorted(snap.unread, key=lambda u: u.doc_id)
-            ),
-        },
-    )
+    return {
+        "docs.jsonl": _jsonl(d.to_dict(paragraphs=False) for d in docs),
+        "paragraphs.jsonl": _jsonl(p.to_dict() for p in paras),
+        "unread.jsonl": _jsonl(
+            u.to_dict() for u in sorted(snap.unread, key=lambda u: u.doc_id)
+        ),
+    }
+
+
+def write_snapshot(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
+    """Write docs.jsonl, paragraphs.jsonl and unread.jsonl atomically (the graph files are
+    left alone)."""
+    _write_files(Path(dir), page_files(snap))
 
 
 GRAPH_FILES = ("stubs.jsonl", "lists.jsonl", "edges.jsonl")
+STAMP_FILE = "graph.json"
+
+
+def graph_files(snap: Snapshot) -> dict[str, bytes]:
+    """The files of the graph, by name, as ``write_graph`` writes them."""
+    return {
+        "stubs.jsonl": _jsonl(s.to_dict() for s in sorted(snap.stubs, key=lambda s: s.doc_id)),
+        "lists.jsonl": _jsonl(x.to_dict() for x in sorted(snap.lists, key=lambda x: x.list_id)),
+        "edges.jsonl": _jsonl(e.to_dict() for e in sorted(snap.edges, key=lambda e: e.edge_id)),
+    }
+
+
+def _stamp_bytes(stamp: dict[str, str]) -> bytes:
+    return json.dumps(stamp, sort_keys=True, indent=1).encode("utf-8") + b"\n"
 
 
 def write_graph(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
-    """Write stubs.jsonl, lists.jsonl and edges.jsonl atomically. Lists must be in their
-    evidence form (no parsed ``rows``; see ``ListSnapshot``)."""
+    """Write stubs.jsonl, lists.jsonl and edges.jsonl atomically, and ``snap.stamp`` as
+    graph.json; without a stamp, an old one is removed. Lists must be in their evidence form (no
+    parsed ``rows``; see ``ListSnapshot``)."""
     for name, items, key in (
         ("stubs", snap.stubs, "doc_id"),
         ("lists", snap.lists, "list_id"),
@@ -110,26 +130,39 @@ def write_graph(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
         ids = [getattr(x, key) for x in items]
         if len(ids) != len(set(ids)):
             raise ValueError(f"{name}: duplicate {key}")
-    stubs = sorted(snap.stubs, key=lambda s: s.doc_id)
-    lists = sorted(snap.lists, key=lambda x: x.list_id)
-    edges = sorted(snap.edges, key=lambda e: e.edge_id)
-    _write_files(
-        Path(dir),
-        {
-            "stubs.jsonl": _jsonl(s.to_dict() for s in stubs),
-            "lists.jsonl": _jsonl(x.to_dict() for x in lists),
-            "edges.jsonl": _jsonl(e.to_dict() for e in edges),
-        },
-    )
+    files = graph_files(snap)
+    if snap.stamp is not None:
+        files[STAMP_FILE] = _stamp_bytes(snap.stamp)
+    else:
+        (Path(dir) / STAMP_FILE).unlink(missing_ok=True)
+    _write_files(Path(dir), files)
 
 
 def write_edges(edges: Iterable[Edge], dir: str | Path = SNAPSHOT_DIR) -> None:
-    """Write edges.jsonl alone, atomically: an owner's edit changes no stub or list."""
+    """Write edges.jsonl atomically: an owner's edit changes no stub or list. The hash of it in
+    graph.json is renewed if the file was as that says; if not, the stamp stays wrong."""
     edges = sorted(edges, key=lambda e: e.edge_id)
     ids = [e.edge_id for e in edges]
     if len(ids) != len(set(ids)):
         raise ValueError("edges: duplicate edge_id")
-    _write_files(Path(dir), {"edges.jsonl": _jsonl(e.to_dict() for e in edges)})
+    files = {"edges.jsonl": _jsonl(e.to_dict() for e in edges)}
+    old, stamp = Path(dir) / "edges.jsonl", _read_stamp(Path(dir))
+    if stamp is not None and old.exists() and stamp.get("edges") == _sha256(old.read_bytes()):
+        files[STAMP_FILE] = _stamp_bytes({**stamp, "edges": _sha256(files["edges.jsonl"])})
+    _write_files(Path(dir), files)
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _read_stamp(dir: Path) -> dict[str, str] | None:
+    """What graph.json holds, or None if it is missing or cannot be read."""
+    try:
+        value = json.loads((dir / STAMP_FILE).read_bytes())
+    except (FileNotFoundError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -159,6 +192,7 @@ def read_snapshot(dir: str | Path = SNAPSHOT_DIR) -> Snapshot:
         edges=[Edge.from_dict(r) for r in optional("edges.jsonl")],
         lists=[ListSnapshot.from_dict(r) for r in optional("lists.jsonl")],
         unread=[UnreadDoc.from_dict(r) for r in optional("unread.jsonl")],
+        stamp=_read_stamp(src),
     )
 
 

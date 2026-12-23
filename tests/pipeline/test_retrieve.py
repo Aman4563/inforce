@@ -674,7 +674,7 @@ def test_a_passage_does_not_refer_to_itself():
 
 
 def test_a_passage_holds_its_first_character_and_not_the_one_after_its_last():
-    s = _Search(Query(TICKET, NOW), index(), graph())
+    s = _Search(Query(TICKET, NOW), CFG, index(), graph())
     a, b = (chunk(f"rbi:md:12938#000{n}") for n in (1, 2))
     at = {n: index().chunks.index(c) for n, c in ((1, a), (2, b))}
     assert s.chunk_at("rbi:md:12938", a.start) == s.chunk_at("rbi:md:12938", a.end - 1) == at[1]

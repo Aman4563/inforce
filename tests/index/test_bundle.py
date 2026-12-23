@@ -5,14 +5,15 @@ from __future__ import annotations
 import dataclasses
 import gzip
 import json
-import random
 import re
+import shutil
 import subprocess
 import sys
 from datetime import date
 from functools import cache
 from itertools import batched
 from pathlib import Path
+from unittest import mock
 
 import jsonschema
 import numpy as np
@@ -30,20 +31,25 @@ from inforce.cli import app
 from inforce.config import load_sources
 from inforce.graph import build_graph
 from inforce.graph.clauses import sentences
+from inforce.graph.stamp import stamp
 from inforce.graph.status import Graph
 from inforce.index import bundle
-from inforce.index.bm25 import build_bm25, postings_bytes, read_bm25, vocab_bytes
 from inforce.index.build import IndexBundle, build_index, ref_map
 from inforce.index.bundle import CAP_BYTES, build_bundle, read_bundle, read_files
 from inforce.index.bundle_check import BundleError, Quote, copied, sha256
 from inforce.index.chunker import embedder_role
 from inforce.index.dense import read_dense
-from inforce.index.passages import index_text
 from inforce.index.sizes import RECORD_PATH
-from inforce.index.tokenize import tokenize
-from inforce.models import Chunk, Stub
+from inforce.models import Chunk, Stub, UnreadDoc
 from inforce.pipeline.retrieve import Query, retrieve, web_retrieval_config
-from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot
+from inforce.store import (
+    SNAPSHOT_DIR,
+    Snapshot,
+    read_snapshot,
+    write_edges,
+    write_graph,
+    write_snapshot,
+)
 
 SCHEMA = json.loads((ROOT / "web/src/shared/bundle-schema.json").read_text(encoding="utf-8"))
 CORPUS = ROOT / SNAPSHOT_DIR
@@ -57,6 +63,8 @@ QUESTIONS = (
     "RBI/2025-26/36", "DOR.CRE.REC.69/07.10.002/2024-25 gold loans", "zzzz",
 )
 
+REFUSED, WAITING = "0" * 16, "f" * 16  # ids of two made-up links
+
 
 @dataclasses.dataclass(frozen=True)
 class Source:
@@ -65,7 +73,10 @@ class Source:
 
     @cache  # noqa: B019  (two of them, for the whole run)
     def snap(self):
-        return read_snapshot(self.folder)
+        snap = read_snapshot(self.folder)
+        if self.name == "fixture":  # the committed one was cut by hand, not made by a graph build
+            snap.stamp = stamp(snap)
+        return snap
 
     @cache  # noqa: B019
     def graph(self):
@@ -83,7 +94,11 @@ class Source:
 class Amended(Source):
     """The committed excerpts of amendments and of what they amend, with made-up links and stubs,
     so that every fact the files carry decides something. Passages are five paragraphs each, and
-    the vectors are random."""
+    the vectors are random. Made-up links do not verify, so this one goes without that check."""
+
+    def write(self, out, **kw):
+        with mock.patch.object(bundle, "check_graph"):
+            return super().write(out, **kw)
 
     @cache  # noqa: B019
     def snap(self):
@@ -106,6 +121,7 @@ class Amended(Source):
             stub("rbi:md:99901", source="link", date=date(2026, 5, 1), updated=True,
                  listed_on=date(2026, 6, 1)),
             stub("rbi:ref:RBI/2010-11/902", ref="RBI/2010-11/902", date=date(2010, 7, 2)),
+            stub("rbi:ref:RBI/2010-11/904", ref="RBI/2010-11/904", date=date(2010, 7, 4)),
             stub("rbi:nt:99903", source="wd_dor", date=date(2010, 7, 3)),
         ]
         snap.edges += [
@@ -113,6 +129,13 @@ class Amended(Source):
             dataclasses.replace(
                 px.constructed_edge("REPEALS", "rbi:md:12939", "rbi:ref:RBI/2010-11/902",
                                     date(2026, 6, 1)), deemed_until=date(2026, 6, 1)),
+            # one a person refused, and one still to be looked at
+            dataclasses.replace(px.constructed_edge(
+                "SUPERSEDES", "rbi:md:12939", "rbi:ref:RBI/2010-11/901", date(2025, 11, 28)),
+                edge_id=REFUSED, provenance="inferred", review="rejected"),
+            dataclasses.replace(px.constructed_edge(
+                "SUPERSEDES", "rbi:md:12939", "rbi:ref:RBI/2010-11/904", date(2025, 11, 28)),
+                edge_id=WAITING, provenance="inferred", review="none"),
             # amendments that end after they have taken effect
             *(px.constructed_edge("REPEALS", "rbi:md:12939", f"rbi:nt:{n}", date(2027, 3, 1))
               for n in (1173, 13379, 13493, 13494, 13567, 13575)),
@@ -127,11 +150,9 @@ class Amended(Source):
                   d.text[own[0].start : own[-1].end], own[0].start, own[-1].end, 0, d.title)
             for d in sorted(snap.docs, key=lambda d: d.doc_id)
             for n, own in enumerate(batched(d.paragraphs, 5), 1)]
-        texts = [index_text(c, "breadcrumb") for c in chunks]
-        bm25 = build_bm25(texts)
         codes = np.random.default_rng(0).integers(-127, 128, (len(chunks), 384)).astype(np.int8)
         return IndexBundle(
-            variant="breadcrumb", chunks=chunks, texts=texts, reads=[], bm25=bm25,
+            variant="breadcrumb", chunks=chunks, texts=[], reads=[], bm25=None,
             idf={}, codes=codes, scales=np.full(len(chunks), 0.01, np.float32),
             embedder=px.index().embedder, reranker=None, colbert=None, refs=ref_map(snap))
 
@@ -207,16 +228,10 @@ def test_names_hashes_and_nothing_else_in_the_folder(built):
         assert ((built / f["path"]).read_bytes()[:2] == b"\x1f\x8b") == f["path"].endswith(".bin")
 
 
-def test_the_arrays_come_back(source, built):
-    raw = raw_files(built)
-    idx = source.index()
-    got = read_bm25(raw["bm25.bin"], raw["bm25-vocab.json"])
-    assert got.vocab == idx.bm25.vocab
-    for name in ("idf", "offsets", "doc_ids", "counts", "lengths", "scores"):
-        assert np.array_equal(getattr(got, name), getattr(idx.bm25, name)), name
-    codes, scales = read_dense(raw["dense.bin"])
-    assert np.array_equal(codes, idx.codes)
-    assert np.array_equal(scales, idx.scales)
+def test_the_vectors_come_back(source, built):
+    codes, scales = read_dense(raw_files(built)["dense.bin"])
+    assert np.array_equal(codes, source.index().codes)
+    assert np.array_equal(scales, source.index().scales)
 
 
 def test_packing_leaves_no_time(small):
@@ -253,13 +268,22 @@ def test_too_large_a_bundle_is_refused(tmp_path, monkeypatch):
     assert not (tmp_path / "out").exists()
 
 
+def test_the_cap_is_on_all_files_packed(small, tmp_path, monkeypatch):
+    total = sum(len(gzip.compress(data, 9, mtime=0)) for data in raw_files(small).values())
+    monkeypatch.setattr(bundle, "CAP_BYTES", total)
+    FIXTURE.write(tmp_path / "at")
+    monkeypatch.setattr(bundle, "CAP_BYTES", total - 1)
+    with pytest.raises(BundleError, match=f"are {total} bytes with gzip"):
+        FIXTURE.write(tmp_path / "over")
+
+
 def test_the_manifest_says_what_the_search_is(built):
     got = json.loads((built / "manifest.json").read_bytes())
     cfg = web_retrieval_config()
-    assert cfg.rerank_depth is None and not cfg.late_interaction
+    assert cfg.rerank_depth is None and not (cfg.late_interaction or cfg.bm25)
     assert got["retrieval"] == {
-        "method": "keyword search and vector search, joined by rank", "variant": "breadcrumb",
-        "bm25_k": 50, "dense_k": 50, "rrf_k": 60, "final_k": 8, "eval_k": 10, "superseded_k": 3,
+        "method": "vector search", "keywords": False, "variant": "breadcrumb",
+        "dense_k": 50, "final_k": 8, "eval_k": 10, "superseded_k": 3,
         "reranker": False, "late_interaction": False, "highlight": False, "out_of_scope": False}
     assert set(got["models"]) == {"embedder"}
 
@@ -272,16 +296,144 @@ def test_no_time_and_no_commit(small):
     assert not rest
 
 
+def copy(folder: Path, out: Path) -> Path:
+    out.mkdir(exist_ok=True)
+    for p in folder.iterdir():
+        (out / p.name).write_bytes(p.read_bytes())
+    return out
+
+
+def sign(folder: Path, change) -> None:
+    """Change the manifest, and give it the hash that then fits."""
+    path = folder / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    change(manifest)
+    manifest["index_hash"] = bundle.index_hash(manifest)
+    path.write_text(json.dumps(manifest))
+
+
+def put(folder: Path, stem: str, raw: bytes, whole: bool = True) -> None:
+    """Put ``raw`` in the place of a file, with a manifest that fits it; not ``whole``: that
+    still has the hash of what the old one unpacked to."""
+    def change(manifest):
+        f = manifest["files"][stem]
+        (folder / f["path"]).unlink()
+        body = gzip.compress(raw, 9, mtime=0) if f["encoding"] else raw
+        f.update(path=f"{stem}.{sha256(body)[:12]}.{f['path'].rsplit('.', 1)[1]}",
+                 bytes=len(body), sha256=sha256(body))
+        if whole:
+            f.update(raw_bytes=len(raw), raw_sha256=sha256(raw))
+        (folder / f["path"]).write_bytes(body)
+    sign(folder, change)
+
+
+def refused(folder: Path, match: str, reader=read_files, **kw) -> None:
+    with pytest.raises(BundleError, match=match):
+        reader(folder, **kw)
+
+
 def test_a_damaged_file_is_refused(small, tmp_path):
-    for p in small.iterdir():
-        (tmp_path / p.name).write_bytes(p.read_bytes())
-    path = next(tmp_path.glob("dense.*"))
+    path = next(copy(small, tmp_path / "a").glob("dense.*"))
     path.write_bytes(path.read_bytes()[:-1])
-    with pytest.raises(BundleError, match="dense"):
-        read_files(tmp_path)
+    refused(tmp_path / "a", "is not the file")
     path.unlink()
-    with pytest.raises(BundleError, match="cannot be read"):
-        read_files(tmp_path)
+    refused(tmp_path / "a", "cannot be read")
+
+
+def test_one_changed_byte_is_refused(small, tmp_path):
+    """A date moved by a day: as long as before, and good JSON."""
+    path = next(copy(small, tmp_path).glob("graph.*"))
+    data = path.read_bytes()
+    at = data.index(b'"effective":"2') + len('"effective":"2026-01-0')
+    new = data[:at] + (b"1" if data[at : at + 1] != b"1" else b"2") + data[at + 1 :]
+    assert len(new) == len(data) and new != data and json.loads(new)
+    path.write_bytes(new)
+    refused(tmp_path, "graph.* is not the file the manifest lists")
+
+
+@pytest.mark.parametrize("stem", ["graph", "dense"])
+def test_the_unpacked_file_has_its_own_check(small, tmp_path, stem):
+    data = read_files(small)[1][stem]
+    new = data[:-3] + bytes([data[-3] ^ 1]) + data[-2:]
+    put(copy(small, tmp_path), stem, new, whole=False)
+    refused(tmp_path, f"{stem}.* does not unpack to what")
+
+
+def test_a_manifest_that_is_missing_or_cut_is_refused(small, tmp_path):
+    path = copy(small, tmp_path) / "manifest.json"
+    data = path.read_bytes()
+    for n in (0, 1, len(data) // 2, len(data) - 3):
+        path.write_bytes(data[:n])
+        refused(tmp_path, "damaged")
+    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 2, "files": []}',
+                  b'{"schema": 2, "files": {"chunks": 1}}'):
+        path.write_bytes(other)
+        refused(tmp_path, "manifest")
+    path.unlink()
+    refused(tmp_path, "cannot be read")
+
+
+def test_a_manifest_must_fit_its_hash(small, tmp_path):
+    path = copy(small, tmp_path) / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    held = manifest["index_hash"]
+    path.write_text(json.dumps({**manifest, "index_hash": "0" * 64}))
+    refused(tmp_path, "does not fit its index_hash")
+    path.write_text(json.dumps({**manifest, "counts": {**manifest["counts"], "stubs_left_out": 9}}))
+    refused(tmp_path, "does not fit its index_hash")
+
+    path.write_text(json.dumps(manifest))
+    assert read_files(tmp_path, expected=held)
+    refused(tmp_path, "this is bundle", expected="0" * 64)
+    refused(tmp_path, "this is bundle", read_bundle, expected="0" * 64)
+
+
+def test_packing_is_not_in_the_hash(small, tmp_path):
+    raw = read_files(small)[1]["dense"]
+    other = gzip.compress(raw, 1, mtime=0)
+
+    def change(manifest):
+        manifest["files"]["dense"].update(
+            path=f"dense.{sha256(other)[:12]}.bin", bytes=len(other), sha256=sha256(other))
+        (tmp_path / manifest["files"]["dense"]["path"]).write_bytes(other)
+    before = json.loads((copy(small, tmp_path) / "manifest.json").read_bytes())
+    sign(tmp_path, change)
+    after = read_files(tmp_path)[0]
+    assert after["files"]["dense"]["path"] != before["files"]["dense"]["path"]
+    assert after["index_hash"] == before["index_hash"]
+
+
+@pytest.mark.parametrize("stem", ["chunks", "docs", "stubs", "refs", "graph", "quotes", "dense"])
+def test_every_file_must_be_listed(small, tmp_path, stem):
+    sign(copy(small, tmp_path), lambda m: m["files"].pop(stem))
+    refused(tmp_path, f"does not list .*{stem}")
+
+
+def test_a_file_we_do_not_write_is_refused(small, tmp_path):
+    sign(copy(small, tmp_path), lambda m: m["files"].update(bm25=m["files"]["chunks"]))
+    refused(tmp_path, "or lists .*bm25")
+
+
+@pytest.mark.parametrize("name", ["documents", "chunks", "stubs", "references", "edges", "quotes"])
+def test_the_files_hold_what_the_manifest_counts(small, tmp_path, name):
+    sign(copy(small, tmp_path), lambda m: m["counts"].update({name: m["counts"][name] + 1}))
+    refused(tmp_path, f"as many {name}")
+
+
+def test_a_bundle_of_another_kind_is_refused(small, tmp_path):
+    embedder = FIXTURE.index().embedder
+    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=1))
+    refused(tmp_path / "a", "schema 1, not 2")
+    sign(copy(small, tmp_path / "b"), lambda m: m["models"]["embedder"].update(revision="0" * 40))
+    refused(tmp_path / "b", "another embedder", read_bundle, embedder=embedder)
+    sign(copy(small, tmp_path / "c"), lambda m: m["retrieval"].update(variant="text"))
+    refused(tmp_path / "c", "another search", read_bundle, embedder=embedder)
+
+    rows = json.loads(read_files(small)[1]["chunks"])
+    put(copy(small, tmp_path / "d"), "chunks", json.dumps(rows[:-1]).encode())
+    sign(tmp_path / "d", lambda m: m["counts"].update(chunks=len(rows) - 1))
+    refused(tmp_path / "d", f"{len(rows) - 1} passages and {len(rows)} vectors", read_bundle,
+            embedder=embedder)
 
 
 def test_only_a_bundle_is_replaced(small, tmp_path):
@@ -303,6 +455,22 @@ def test_no_words_of_rbi(source, built):
     assert copied(every_file(built), source.snap()) == []
 
 
+def test_the_manifest_may_not_hold_them_either(tmp_path):
+    long = max(FIXTURE.snap().doc("rbi:md:12951").paragraphs, key=lambda p: len(p.text)).text
+    held = load_sources()
+    for field in ("attribution", "quote_attribution"):
+        bad = dataclasses.replace(held, rbi=dataclasses.replace(held.rbi, **{field: long}))
+        with pytest.raises(BundleError, match=r"RBI's pages: manifest\.json"):
+            FIXTURE.write(tmp_path / "out", sources=bad)
+
+
+def test_titles_of_pages_we_could_not_read_are_looked_for_too():
+    title = "made up title of a page that nobody could read at all"
+    snap = dataclasses.replace(FIXTURE.snap(), unread=[UnreadDoc("rbi:nt:1", "empty", title, "x")])
+    files = {"stubs.json": json.dumps([{"id": "x", "about": title}]).encode()}
+    assert copied(files, snap) and not copied(files, FIXTURE.snap())
+
+
 def test_only_known_fields_hold_text(built):
     """No field for a passage, a breadcrumb, a heading or a quote of the evidence."""
     raw = raw_files(built)
@@ -317,19 +485,17 @@ def test_only_known_fields_hold_text(built):
     assert json.loads(raw["quotes.json"]) == []
 
 
-def test_the_order_of_words_leaves_no_trace(source):
-    """The keyword files of passages with their words shuffled are the same, byte for byte."""
-    rng = random.Random(0)
-    texts, shuffled = [], []
-    for text in source.index().texts:
-        own = tokenize(text)
-        texts.append(" ".join(own))
-        rng.shuffle(own)
-        shuffled.append(" ".join(own))
-    assert texts != shuffled
-    a, b = build_bm25(texts), build_bm25(shuffled)
-    assert postings_bytes(a) == postings_bytes(b) == postings_bytes(source.index().bm25)
-    assert vocab_bytes(a) == vocab_bytes(b) == vocab_bytes(source.index().bm25)
+def test_no_file_for_the_words_of_a_passage(source, built, read):
+    """Passages have been rebuilt from their keyword counts, so nothing like them may come back."""
+    manifest = json.loads((built / "manifest.json").read_bytes())
+    assert set(manifest["files"]) == {
+        "chunks", "docs", "stubs", "refs", "graph", "quotes", "dense"}
+    assert manifest["retrieval"]["keywords"] is False
+    assert read[0].bm25 is None and read[0].texts == read[0].reads == [] and read[0].idf == {}
+    # what is said of a passage: two numbers in chunks.json, and 388 bytes of vector and scale
+    n = len(source.index().chunks)
+    assert len(json.loads(raw_files(built)["chunks.json"])) == n
+    assert len(raw_files(built)["dense.bin"]) - 388 * n < 100
 
 
 def test_addresses_are_not_links_unless_the_flag_is_on(small, tmp_path):
@@ -373,10 +539,77 @@ def test_a_document_with_paragraphs_left_out_is_refused(tmp_path):
     """Their ids would be read wrongly: the files give numbers by place."""
     snap = FIXTURE.snap()
     doc = snap.docs[0]
-    cut = dataclasses.replace(snap, docs=[
+    cut = with_graph(snap, docs=[
         dataclasses.replace(doc, paragraphs=doc.paragraphs[1:]), *snap.docs[1:]])
-    with pytest.raises(BundleError, match="not numbered from 1"):
-        build_bundle(cut, Graph(cut), FIXTURE.index(), load_sources(), tmp_path / "out")
+    idx = FIXTURE.index()
+    none = dataclasses.replace(idx, chunks=[], codes=idx.codes[:0], scales=idx.scales[:0])
+    with (mock.patch.object(bundle, "check_graph"),
+          pytest.raises(BundleError, match="not numbered from 1")):
+        build_bundle(cut, Graph(cut), none, load_sources(), tmp_path / "out")
+
+
+def test_an_index_of_other_pages_is_refused(tmp_path):
+    idx = FIXTURE.index()
+
+    def write(**change):
+        build_bundle(FIXTURE.snap(), FIXTURE.graph(), dataclasses.replace(idx, **change),
+                     load_sources(), tmp_path / "out")
+    c = idx.chunks[0]
+    with pytest.raises(BundleError, match="not a passage of these pages"):
+        write(chunks=[dataclasses.replace(c, text=c.text + "x"), *idx.chunks[1:]])
+    with pytest.raises(BundleError, match="passages and"):
+        write(codes=idx.codes[:-1])
+    with pytest.raises(BundleError, match="breadcrumb index, not text"):
+        write(variant="text")
+
+
+# ------------------------------------------------------------------ the graph is the present one
+
+
+def with_graph(snap, **change):
+    """``snap`` with a changed graph and the stamp of that."""
+    new = dataclasses.replace(snap, **change)
+    return dataclasses.replace(new, stamp=stamp(new))
+
+
+def write_snap(snap, out):
+    return build_bundle(snap, Graph(snap), FIXTURE.index(), load_sources(), out)
+
+
+def test_an_old_graph_is_refused(tmp_path):
+    """Links left out by an earlier build: nothing in them can fail, only the stamp shows it."""
+    snap = FIXTURE.snap()
+    amends = [e for e in snap.edges if e.type == "AMENDS"]
+    assert amends
+    fewer = dataclasses.replace(snap, edges=[e for e in snap.edges if e not in amends])
+    with pytest.raises(BundleError, match=r"edges\.jsonl.*inforce graph build"):
+        write_snap(fewer, tmp_path / "out")
+    with pytest.raises(BundleError, match=r"lists\.jsonl"):
+        write_snap(dataclasses.replace(snap, lists=snap.lists[1:]), tmp_path / "out")
+    with pytest.raises(BundleError, match=r"graph\.json, which says"):
+        write_snap(dataclasses.replace(snap, stamp=None), tmp_path / "out")
+    for part, said in (("code", "the code"), ("pages", "parsed pages"), ("listings", "corpus.lock"),
+                       ("decisions", "amendments.md"), ("stubs", "stubs.jsonl")):
+        with pytest.raises(BundleError, match=said):
+            write_snap(dataclasses.replace(snap, stamp={**snap.stamp, part: "0" * 64}),
+                       tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_every_link_is_verified_again(tmp_path):
+    snap = FIXTURE.snap()
+    first = snap.edges[0]
+    bad = dataclasses.replace(first, evidence=dataclasses.replace(
+        first.evidence, quote="words that are on no page"))
+    with pytest.raises(BundleError, match=f"1 links do not verify.*{first.edge_id}"):
+        write_snap(with_graph(snap, edges=[bad, *snap.edges[1:]]), tmp_path / "out")
+    for name in ("constructed", "owner_review"):
+        made = dataclasses.replace(first, extractor=name)
+        with pytest.raises(BundleError, match="made up for a test"):
+            write_snap(with_graph(snap, edges=[made, *snap.edges[1:]]), tmp_path / "out")
+    unmarked = dataclasses.replace(first, verified=False)
+    with pytest.raises(BundleError, match="marked unverified"):
+        write_snap(with_graph(snap, edges=[unmarked, *snap.edges[1:]]), tmp_path / "out")
 
 
 def test_no_sebi(built):
@@ -431,6 +664,19 @@ def test_the_graph_says_the_same(source, read):
                 == [(e.edge_id, here.doc_of(e.dst)) for e in here.references(n)]), n
 
 
+def test_links_a_person_refused_stay_out_and_open_ones_go_in(tmp_path):
+    source = SOURCES[1]
+    source.write(tmp_path / "out")
+    _, graph = read_bundle(tmp_path / "out", source.index().embedder)
+    shipped = {e["id"]: e for e in json.loads(raw_files(tmp_path / "out")["graph.json"])["edges"]}
+    assert REFUSED not in shipped
+    assert shipped[WAITING]["provenance"] == "inferred"
+    assert shipped[WAITING]["review"] == "none"
+    assert b"constructed" not in b"".join(raw_files(tmp_path / "out").values())
+    for i in ("rbi:ref:RBI/2010-11/901", "rbi:ref:RBI/2010-11/904"):
+        assert graph.status_on(i, DATES[3]) == source.graph().status_on(i, DATES[3])
+
+
 def test_stubs_left_out_are_only_those_nothing_leads_to(source, read, built):
     here, web = source.graph(), read[1]
     out = {i for i in here.stubs if here.resolve(i) == i} - set(web.stubs)
@@ -479,8 +725,10 @@ def test_the_hits_compared_have_what_the_app_must_show(small):
 
 
 def test_command(tmp_path):
-    out = tmp_path / "bundle"
-    args = ["bundle", "build", "--snapshot", str(px.SNAPSHOT), "--out", str(out)]
+    out, held = tmp_path / "bundle", tmp_path / "snapshot"
+    write_snapshot(FIXTURE.snap(), held)
+    write_graph(FIXTURE.snap(), held)
+    args = ["bundle", "build", "--snapshot", str(held), "--out", str(out)]
     run = CliRunner().invoke(app, args)
     assert run.exit_code == 0, run.output
     said = json.loads(run.stdout)
@@ -493,3 +741,12 @@ def test_command(tmp_path):
     assert run.exit_code == 1 and "nothing written" in run.output
     run = CliRunner().invoke(app, [*args[:3], str(tmp_path / "none"), *args[4:]])
     assert run.exit_code == 1 and "inforce parse" in run.output
+
+    shutil.rmtree(out)  # edges.jsonl of an older build, put back beside the rest
+    rows = (held / "edges.jsonl").read_text(encoding="utf-8").splitlines(keepends=True)
+    (held / "edges.jsonl").write_text("".join(rows[1:]), encoding="utf-8")
+    run = CliRunner().invoke(app, args)
+    assert run.exit_code == 1 and "inforce graph build" in run.output and not out.exists()
+    # and an owner's edit does not hide that
+    write_edges(read_snapshot(held).edges, held)
+    assert CliRunner().invoke(app, args).exit_code == 1

@@ -136,6 +136,8 @@ FULL = {**DOCS, QDOC.doc_id: QDOC}
 OTHER = next(i for i in DOCS if i != QDOC.doc_id)
 GOOD = [quote(p, s, n) for n, (p, s) in enumerate(short_sentences(CUT_PAGE))]
 
+APART = GOOD[::2]  # with a paragraph between them
+
 
 def refused(quotes, match: str, docs=FULL) -> None:
     with pytest.raises(BundleError, match=match):
@@ -151,7 +153,7 @@ def test_whole_sentences_pass():
     assert len(GOOD) >= 4
     for q in GOOD[:4]:
         check_quotes([q], FULL)
-    check_quotes(GOOD[:MAX_PER_PAGE], FULL)
+    check_quotes(APART[:MAX_PER_PAGE], FULL)
 
 
 def test_a_quote_must_be_exact():
@@ -202,6 +204,7 @@ def test_three_for_a_page_whatever_its_id():
     split = [*GOOD[:2], *(dataclasses.replace(
         q, doc_id=new, para_id=q.para_id.replace(old, new)) for q in GOOD[2:4])]
     refused(split, f"page {QDOC.rbi_id}: 4 quotes", {**FULL, new: twin})
+    refused([split[0], split[2]], "name both its ids", {**FULL, new: twin})
 
 
 def test_five_percent_of_a_page_at_most():
@@ -228,6 +231,48 @@ def test_five_hundred_at_most(monkeypatch):
 def test_no_quote_twice():
     refused([GOOD[0], GOOD[0]], "one id")
     refused([GOOD[0], dataclasses.replace(GOOD[0], id="other")], "there twice")
+
+
+def test_quotes_that_touch_or_overlap_are_one():
+    a, b, c = ("Alpha beta gamma delta epsilon.", "Zeta eta theta iota kappa lambda.",
+               "Omicron sigma upsilon omega.")
+    text = f"{a} {b} {c} " + " ".join(["Word"] * 3000)
+    p = dataclasses.replace(QDOC.paragraphs[0], text=text, start=0, end=len(text))
+    docs = {QDOC.doc_id: dataclasses.replace(QDOC, paragraphs=[p])}
+    check_quotes([quote(p, a, 1), quote(p, c, 3)], docs)
+    refused([quote(p, a, 1), quote(p, b, 2)], "q1 and q2 overlap or touch", docs)
+    refused([quote(p, c, 3), quote(p, b, 2)], "q2 and q3 overlap or touch", docs)
+    head, tail = f"Zeta eta theta {CUT}", f"{CUT} iota kappa lambda."
+    refused([quote(p, head, 1), quote(p, tail, 2)], "overlap or touch", docs)
+    refused([quote(p, b, 1), quote(p, head, 2)], "overlap or touch", docs)
+    check_quotes([quote(p, head, 1), quote(p, c, 2)], docs)
+
+
+def test_the_end_of_one_paragraph_and_the_start_of_the_next_touch():
+    para = QDOC.paragraphs[0]
+    one = dataclasses.replace(para, text="Alpha beta gamma delta.", start=0, end=23)
+    two = dataclasses.replace(para, text="(2) Epsilon zeta eta theta.", start=24, end=51,
+                              para_id=f"{QDOC.doc_id}/0002", ordinal=2)
+    far = dataclasses.replace(para, text=" ".join(["word"] * 500), start=52, end=2551,
+                              para_id=f"{QDOC.doc_id}/0003", ordinal=3)
+    doc = dataclasses.replace(QDOC, paragraphs=[one, two, far])
+    refused([quote(one, one.text, 1), quote(two, two.text, 2)], "overlap or touch",
+            {doc.doc_id: doc})
+
+
+def test_words_are_counted_both_ways():
+    """"and/or" is one word between spaces, and two."""
+    para = QDOC.paragraphs[0]
+    for joined, ok in ((20, True), (21, False)):
+        text = " ".join(["either/or"] * joined) + "."
+        p = dataclasses.replace(para, text=text, start=0, end=len(text))
+        fill = dataclasses.replace(para, text=" ".join(["word"] * 2000), start=len(text) + 1,
+                                   end=len(text) + 10_000, para_id=f"{QDOC.doc_id}/0002", ordinal=2)
+        doc = dataclasses.replace(QDOC, paragraphs=[p, fill])
+        if ok:
+            check_quotes([quote(p, text)], {doc.doc_id: doc})
+        else:
+            refused([quote(p, text)], "42 words, over 40", {doc.doc_id: doc})
 
 
 def test_a_file_of_another_form_is_refused(tmp_path):

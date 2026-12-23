@@ -11,14 +11,21 @@
 | ``refs.json`` | canonical reference to the ids of documents and stubs |
 | ``graph.json`` | paragraph numbers, links between rules, and what amendments change |
 | ``quotes.json`` | the few sentences quoted from RBI (inforce.index.bundle_check) |
-| ``bm25.bin``, ``bm25-vocab.json`` | keyword counts (inforce.index.bm25) |
 | ``dense.bin`` | one vector for each passage (inforce.index.dense) |
 | ``eval.json`` | the results of an evaluation, if given |
 
 ``web/src/shared/bundle-schema.json`` describes every field. **No passage, breadcrumb, heading or
 evidence quote is in any file.** The build stops if one has 8 words in a row from a held page
-(``bundle_check.check_words``), or if the quotes break their limits. What can still be learned
-from the counts and vectors is set out in docs/decisions/0005-web-files.md.
+(``bundle_check.check_words``), or if the quotes break their limits.
+
+**No file may say which words a passage has**, not even as counts: passages have been rebuilt from
+the counts of the local keyword index (docs/decisions/0005-web-files.md, which also says what is
+known of the vectors). So ``FILES`` is the whole list of what may be written.
+
+**The graph must be that of these pages, this code and these listings.** An old one lacks links,
+and shows rules as in force that are not. The build stops unless the stamp of the snapshot fits
+(inforce.graph.stamp), every link in it verifies again (inforce.graph.verify), and no link was made
+up for a test.
 
 **Without the text** some things have to be worked out here, because the code that does so reads
 the page: ``wording_date``, which paragraphs are rules, what each amendment does to a paragraph,
@@ -33,8 +40,10 @@ or notice mentions it. ``counts.stubs_left_out`` says how many.
 
 **Packing.** The ``.bin`` files are gzip, whatever the host does, and the app unpacks them
 (``DecompressionStream("gzip")``). The manifest has the size and sha256 of the file as it is served,
-and unpacked (``raw_``). ``index_hash`` is made of the unpacked ones: another version of zlib may
-pack the same data into other bytes.
+and unpacked (``raw_``). ``index_hash`` is of all the manifest says but the packing: another version
+of zlib may pack the same data into other bytes (``index_hash`` below). A reader that knows which
+one it wants, as the app must, can tell a whole bundle from any other. ``read_files`` refuses files
+that do not fit their manifest, and a manifest that does not fit its own hash.
 
 There is no clock time and no commit id in any file.
 """
@@ -45,6 +54,7 @@ import gzip
 import json
 import shutil
 import tempfile
+import zlib
 from collections.abc import Iterable
 from datetime import date
 from functools import cache
@@ -52,9 +62,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from inforce import models_lock
+from inforce.graph import stamp
 from inforce.graph.changes import ParagraphChange, is_rule
 from inforce.graph.status import DocumentAmendment, Graph, is_possible, qualifies
-from inforce.index.bm25 import postings_bytes, read_bm25, vocab_bytes
+from inforce.graph.verify import Verifier
 from inforce.index.build import IndexBundle
 from inforce.index.bundle_check import (
     BundleError,
@@ -64,7 +75,6 @@ from inforce.index.bundle_check import (
     sha256,
 )
 from inforce.index.dense import MAX_TOKENS, Embedder, dense_bytes, read_dense
-from inforce.index.tokenize import STOPWORDS_PATH
 from inforce.ingest.scope import MD_URL, NT_URL
 from inforce.models import Chunk, Doc, Edge, Evidence, Paragraph, Stub
 from inforce.pipeline.retrieve import web_retrieval_config
@@ -73,9 +83,13 @@ from inforce.store import Snapshot
 if TYPE_CHECKING:
     from inforce.config import Sources
 
-SCHEMA = 1
+SCHEMA = 2  # 1 had the keyword counts
 CAP_BYTES = 6_000_000  # of all files, as a browser downloads them
 MANIFEST = "manifest.json"
+# every file there may be, but eval.json: the kind of each by its stem
+FILES = {"chunks": "json", "docs": "json", "stubs": "json", "refs": "json", "graph": "json",
+         "quotes": "json", "dense": "bin"}
+MADE_UP = frozenset({"constructed", "owner_review"})  # extractors of links in tests
 _URL = {"md": MD_URL, "nt": NT_URL}
 
 
@@ -216,13 +230,58 @@ def _embedder(e: Embedder) -> dict[str, Any]:
 def _retrieval() -> dict[str, Any]:
     cfg = web_retrieval_config()
     return {
-        "method": "keyword search and vector search, joined by rank",
-        "variant": cfg.variant, "bm25_k": cfg.bm25_k, "dense_k": cfg.dense_k, "rrf_k": cfg.rrf_k,
+        "method": "vector search",
+        "variant": cfg.variant, "dense_k": cfg.dense_k,
         "final_k": cfg.final_k, "eval_k": cfg.eval_k, "superseded_k": cfg.superseded_k,
         # each of these has to read the passage, and the app does not have it
-        "reranker": cfg.rerank_depth is not None, "late_interaction": cfg.late_interaction,
+        "keywords": cfg.bm25, "reranker": cfg.rerank_depth is not None, "late_interaction": cfg.late_interaction,
         "highlight": False, "out_of_scope": False,
     }
+
+
+def check_graph(snap: Snapshot) -> None:
+    """Raise BundleError unless the graph in ``snap`` was made from its pages by this code, and
+    each of its links still verifies."""
+    changed = stamp.problems(snap)
+    if changed:
+        raise BundleError("the graph is not that of these pages and this code; not as they were, or "
+                          f"missing: {', '.join(changed)}. Run `inforce graph build`")
+    verifier = Verifier(snap)
+    bad = []
+    for e in snap.edges:
+        got = verifier.verify(e)
+        if e.extractor in MADE_UP:
+            bad.append(f"{e.edge_id} was made up for a test")
+        elif got.ok != e.verified:
+            bad.append(f"{e.edge_id}: " + (got.reasons[0] if got.reasons else "marked unverified"))
+    if bad:
+        raise BundleError(f"{len(bad)} links do not verify as marked: {'; '.join(bad[:5])}")
+
+
+def _check_index(snap: Snapshot, idx: IndexBundle) -> None:
+    texts = {d.doc_id: d.text for d in snap.docs}
+    for c in idx.chunks:
+        if texts.get(c.doc_id, "")[c.start : c.end] != c.text:
+            raise BundleError(f"{c.chunk_id} is not a passage of these pages: the index is of others")
+    if not len(idx.chunks) == len(idx.codes) == len(idx.scales):
+        raise BundleError(f"{len(idx.chunks)} passages and {len(idx.codes)} vectors")
+
+
+def index_hash(manifest: dict[str, Any]) -> str:
+    """The sha256 of the manifest as JSON, with sorted keys and no spaces, in UTF-8, less
+    ``index_hash`` itself and each file's ``path``, ``bytes`` and ``sha256``."""
+    own = {k: v for k, v in manifest.items() if k != "index_hash"}
+    own["files"] = {stem: {k: v for k, v in f.items() if k not in ("path", "bytes", "sha256")}
+                    for stem, f in manifest["files"].items()}
+    return sha256(json.dumps(own, sort_keys=True, ensure_ascii=False,
+                             separators=(",", ":")).encode("utf-8"))
+
+
+def _counts(files: dict[str, Any]) -> dict[str, int]:
+    """How many of each thing the unpacked and parsed ``files`` hold."""
+    return {"documents": len(files["docs"]), "chunks": len(files["chunks"]),
+            "stubs": len(files["stubs"]), "references": len(files["refs"]),
+            "edges": len(files["graph"]["edges"]), "quotes": len(files["quotes"])}
 
 
 def build_bundle(
@@ -236,29 +295,28 @@ def build_bundle(
     eval_json: str | Path | None = None,
 ) -> dict[str, Any]:
     """Write the files to ``out``, in place of an earlier bundle there, and return the manifest.
-    ``graph`` and ``idx`` must be of ``snap``. Raises BundleError, writing nothing, if a file would
-    hold RBI's text, a quote breaks a limit, the files are over ``CAP_BYTES``, or ``out`` holds
-    something else."""
+    ``graph`` must be of ``snap``. Raises BundleError, writing nothing, if the graph of ``snap`` is
+    not up to date (``check_graph``), ``idx`` is of other pages, a file would hold RBI's text, a
+    quote breaks a limit, the files are over ``CAP_BYTES``, or ``out`` holds something else."""
     if not sources.rbi.redistribute:
         raise BundleError("the rbi source has redistribute: false in config/sources.json")
     if idx.variant != web_retrieval_config().variant:
         raise BundleError(f"the web app searches the breadcrumb index, not {idx.variant}")
+    check_graph(snap)
+    _check_index(snap, idx)
     quotes = sorted(quotes, key=lambda q: q.id)
     check_quotes(quotes, graph.docs)
     facts = _Facts(snap, graph, idx)
-    graph_file = facts.graph_file()
-    raw: dict[str, bytes] = {
-        "chunks.json": _json([_chunk_row(c) for c in idx.chunks]),
-        "docs.json": _json([_doc_row(d, graph, sources.rbi.deepLinks)
-                            for _, d in sorted(graph.docs.items())]),
-        "stubs.json": _json([_stub_row(s) for s in facts.stubs]),
-        "refs.json": _json(facts.refs),
-        "graph.json": _json(graph_file),
-        "quotes.json": _json([q.to_dict() for q in quotes]),
-        "bm25.bin": postings_bytes(idx.bm25),
-        "bm25-vocab.json": vocab_bytes(idx.bm25),
-        "dense.bin": dense_bytes(idx.codes, idx.scales),
+    parts = {
+        "chunks": [_chunk_row(c) for c in idx.chunks],
+        "docs": [_doc_row(d, graph, sources.rbi.deepLinks) for _, d in sorted(graph.docs.items())],
+        "stubs": [_stub_row(s) for s in facts.stubs],
+        "refs": facts.refs,
+        "graph": facts.graph_file(),
+        "quotes": [q.to_dict() for q in quotes],
     }
+    raw = {f"{stem}.json": _json(value) for stem, value in parts.items()}
+    raw["dense.bin"] = dense_bytes(idx.codes, idx.scales)
     if eval_json is not None:
         raw["eval.json"] = _json(json.loads(Path(eval_json).read_text(encoding="utf-8")))
     files: dict[str, Any] = {}
@@ -280,21 +338,17 @@ def build_bundle(
         raise BundleError(f"the files are {download} bytes with gzip, over {CAP_BYTES}")
     manifest = {
         "schema": SCHEMA,
-        "index_hash": sha256("\n".join(sorted(f["raw_sha256"] for f in files.values())).encode()),
+        "index_hash": "",
         "snapshot_hash": _snapshot_hash(snap),
-        "counts": {
-            "documents": len(graph.docs), "chunks": len(idx.chunks), "stubs": len(facts.stubs),
-            "stubs_left_out": facts.left_out, "references": len(facts.refs),
-            "edges": len(facts.edges), "terms": len(idx.bm25.vocab),
-            "postings": len(idx.bm25.doc_ids), "quotes": len(quotes),
-        },
+        "counts": {**_counts(parts), "stubs_left_out": facts.left_out},
         "files": files,
         "models": {"embedder": _embedder(idx.embedder)},
-        "tokenizer": {"stopwords_sha256": sha256(STOPWORDS_PATH.read_bytes())},
         "retrieval": _retrieval(),
         "sources": {"rbi": {"deepLinks": sources.rbi.deepLinks, "homeLink": sources.rbi.homeLink,
-                            "attribution": sources.rbi.attribution}},
+                            "attribution": sources.rbi.attribution,
+                            "quote_attribution": sources.rbi.quote_attribution}},
     }
+    manifest["index_hash"] = index_hash(manifest)
     listed = json.dumps(manifest, ensure_ascii=False, indent=1).encode("utf-8") + b"\n"
     check_words({**raw, MANIFEST: listed}, snap)
     _replace(Path(out), {**served, MANIFEST: listed})
@@ -360,13 +414,53 @@ def _day(s: str | None) -> date | None:
     return date.fromisoformat(s) if s is not None else None
 
 
-def read_files(folder: str | Path) -> tuple[dict[str, Any], dict[str, bytes]]:
-    """The manifest, and each file unpacked, by stem. Raises BundleError unless every file is
-    there with the length and hash the manifest gives, both as served and unpacked."""
+def _manifest(data: bytes) -> dict[str, Any]:
+    """The manifest in ``data``, with every part that the reader uses."""
+    try:
+        manifest = json.loads(data)
+        schema = manifest["schema"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise BundleError(f"{MANIFEST} is damaged: {exc!r}") from None
+    if schema != SCHEMA:
+        raise BundleError(f"the bundle has schema {schema}, not {SCHEMA}")
+    try:
+        files = manifest["files"]
+        lacking = [stem for stem in FILES if stem not in files]
+        extra = [stem for stem in files if stem not in FILES and stem != "eval"]
+        if lacking or extra:
+            raise BundleError(f"{MANIFEST} does not list {lacking}, or lists {extra}")
+        for stem, f in files.items():
+            ext = FILES.get(stem, "json")
+            if f["path"] != f"{stem}.{f['sha256'][:12]}.{ext}" or (
+                    f["encoding"] != ("gzip" if ext == "bin" else None)):
+                raise BundleError(f"{MANIFEST}: the entry of {stem} is not one this code writes")
+            if not all(k in f for k in ("bytes", "raw_bytes", "raw_sha256")):
+                raise BundleError(f"{MANIFEST}: the entry of {stem} is incomplete")
+        lacking = [k for k in ("counts", "models", "retrieval", "sources") if k not in manifest]
+        if lacking:
+            raise BundleError(f"{MANIFEST} has no {', '.join(lacking)}")
+        right = manifest["index_hash"] == index_hash(manifest)
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise BundleError(f"{MANIFEST} is damaged: {exc!r}") from None
+    if not right:
+        raise BundleError(f"{MANIFEST} does not fit its index_hash")
+    return manifest
+
+
+def read_files(
+    folder: str | Path, expected: str | None = None
+) -> tuple[dict[str, Any], dict[str, bytes]]:
+    """The manifest, and each file unpacked, by stem. Raises BundleError unless the manifest is
+    whole and fits its ``index_hash``, that is ``expected`` if given, every file is there with the
+    length and hash the manifest gives, both as served and unpacked, and holds as many of each
+    thing as it counts."""
     folder = Path(folder)
-    manifest = json.loads((folder / MANIFEST).read_bytes())
-    if manifest.get("schema") != SCHEMA:
-        raise BundleError(f"the bundle has schema {manifest.get('schema')}, not {SCHEMA}")
+    try:
+        manifest = _manifest((folder / MANIFEST).read_bytes())
+    except OSError as exc:
+        raise BundleError(f"{MANIFEST} cannot be read: {exc}") from None
+    if expected is not None and manifest["index_hash"] != expected:
+        raise BundleError(f"this is bundle {manifest['index_hash']}, not {expected}")
     out = {}
     for stem, f in manifest["files"].items():
         try:
@@ -374,23 +468,29 @@ def read_files(folder: str | Path) -> tuple[dict[str, Any], dict[str, bytes]]:
             if (len(data), sha256(data)) != (f["bytes"], f["sha256"]):
                 raise BundleError(f"{f['path']} is not the file the manifest lists")
             raw = gzip.decompress(data) if f["encoding"] == "gzip" else data
-        except (OSError, EOFError) as exc:
+        except (OSError, EOFError, zlib.error) as exc:
             raise BundleError(f"{f['path']} cannot be read: {exc}") from None
         if (len(raw), sha256(raw)) != (f["raw_bytes"], f["raw_sha256"]):
             raise BundleError(f"{f['path']} does not unpack to what the manifest lists")
         out[stem] = raw
+    held = _counts({k: json.loads(v) for k, v in out.items() if k != "dense"})
+    wrong = [k for k, n in held.items() if manifest["counts"].get(k) != n]
+    if wrong:
+        raise BundleError(f"the files do not hold as many {', '.join(wrong)} as the manifest says")
     return manifest, out
 
 
 def read_bundle(
-    folder: str | Path, embedder: Embedder | None = None
+    folder: str | Path, embedder: Embedder | None = None, expected: str | None = None
 ) -> tuple[IndexBundle, BundleGraph]:
     """The index and graph in ``folder``, for ``retrieve`` with ``web_retrieval_config``. They
     hold no text. An offset is a paragraph's place in its document, which is enough to say which
     passage a paragraph begins in. ``embedder`` reads the questions; by default it is the one the
-    manifest names, which must be the active one."""
-    manifest, raw = read_files(folder)
-    data = {k: json.loads(v) for k, v in raw.items() if k not in ("bm25", "dense")}
+    manifest names, which must be the active one. ``expected``: see ``read_files``."""
+    manifest, raw = read_files(folder, expected)
+    if manifest["retrieval"] != _retrieval():
+        raise BundleError("the bundle is for another search than web_retrieval_config")
+    data = {k: json.loads(v) for k, v in raw.items() if k != "dense"}
     g = data["graph"]
 
     docs, wording = [], {}
@@ -424,17 +524,15 @@ def read_bundle(
                     [f"{c['doc']}/{n:04d}" for n in range(c["first"], c["last"] + 1)],
                     "", c["first"], c["last"] + 1, 0, "") for c in data["chunks"]]
     place = {c.chunk_id: i for i, c in enumerate(chunks)}
-    bm25 = read_bm25(raw["bm25"], raw["bm25-vocab"])
     codes, scales = read_dense(raw["dense"])
-    if not len(chunks) == len(bm25.lengths) == len(codes):
-        raise BundleError(f"{len(chunks)} passages, {len(bm25.lengths)} with keyword counts and "
-                          f"{len(codes)} with a vector")
+    if len(chunks) != len(codes):
+        raise BundleError(f"{len(chunks)} passages and {len(codes)} vectors")
     embedder = embedder or _active_embedder()
     if (_embedder(embedder)) != manifest["models"]["embedder"]:
         raise BundleError("the vectors were made with another embedder")
     return IndexBundle(
-        variant=manifest["retrieval"]["variant"], chunks=chunks, texts=[], reads=[], bm25=bm25,
-        idf={w: float(x) for w, x in zip(bm25.vocab, bm25.idf, strict=True)}, codes=codes,
+        variant=manifest["retrieval"]["variant"], chunks=chunks, texts=[], reads=[], bm25=None,
+        idf={}, codes=codes,
         scales=scales, embedder=embedder, reranker=None, colbert=None, refs=data["refs"],
         cache_hit=True, stated_at={
             e["id"]: place[e["evidence"]["chunk_id"]] for e in g["edges"]

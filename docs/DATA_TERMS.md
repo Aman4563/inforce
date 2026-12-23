@@ -1,6 +1,6 @@
 # Data and terms
 
-This project reproduces text from the Reserve Bank of India (RBI). This page records the terms it relies on, quoted from the sources, and what the project does about them.
+This project works from pages of the Reserve Bank of India (RBI). It publishes facts worked out from them and does not republish the pages: this repository holds short excerpts for its tests, and the site may show a few short quotes. This page records the terms it relies on, quoted from the sources, and what the project does about them.
 
 ## Terms (quoted)
 
@@ -18,9 +18,9 @@ This project reproduces text from the Reserve Bank of India (RBI). This page rec
 
 ## What this project does
 
-- The site does not publish RBI's pages. Its data files hold what the project worked out about the rules: dates, status, references, links between rules, paragraph numbers, titles, how often each keyword is in each passage, and one vector for each passage. They hold no passage, heading or breadcrumb. The build stops if any of them has 8 words in a row from a held page, titles apart. What can still be learned from them is in [decisions/0005-web-files.md](decisions/0005-web-files.md).
-- The one place for RBI's words is a list of short quotes, each a whole sentence, exact, with any cut marked: at most 500 in all, 40 words each, and for each page at most 3 and at most 5% of its words. A check enforces this. The list is empty so far.
-- The attribution "Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI." is on every page of the site.
+- The site does not publish RBI's pages. Its data files hold what the project worked out about the rules: dates, status, references, links between rules, paragraph numbers, titles of the pages held, and one vector for each passage. They hold no passage, heading or breadcrumb, and no list or count of the words of a passage. Circulars that are not held are given by number and date, without their titles. The build stops if any of them has 8 words in a row from a held page, titles apart. What can still be learned from them is in [decisions/0005-web-files.md](decisions/0005-web-files.md).
+- The one place for RBI's words is a list of short quotes, each a whole sentence, exact, with any cut marked: at most 500 in all, 40 words each, and for each page at most 3 and at most 5% of its words, none next to another. A check enforces this. The list is empty so far.
+- Where the site shows facts and none of RBI's words, it says "Based on information from the Reserve Bank of India. Not endorsed by RBI." Beside each quote it says "Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI."
 - No framing. The site sends `frame-ancestors 'none'`.
 - No links into RBI pages until RBI gives permission. Until then the site shows RBI's reference numbers, and the address of a page as plain text, not as a link. The home-page link stays off until the written notice has been sent.
 - SEBI is not published. The first release contains RBI only.

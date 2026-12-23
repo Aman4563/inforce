@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "The web app's data files",
-  "description": "manifest.json, and under $defs each JSON file it lists, by stem. The .bin files are described in inforce/index/bm25.py and inforce/index/dense.py.",
+  "description": "manifest.json, and under $defs each JSON file it lists, by stem. dense.bin is described in inforce/index/dense.py. How index_hash is made is in inforce/index/bundle.py.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -11,13 +11,12 @@
     "counts",
     "files",
     "models",
-    "tokenizer",
     "retrieval",
     "sources"
   ],
   "properties": {
     "schema": {
-      "const": 1
+      "const": 2
     },
     "index_hash": {
       "$ref": "#/$defs/sha256"
@@ -35,8 +34,6 @@
         "stubs_left_out",
         "references",
         "edges",
-        "terms",
-        "postings",
         "quotes"
       ],
       "properties": {
@@ -64,14 +61,6 @@
           "type": "integer",
           "minimum": 0
         },
-        "terms": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "postings": {
-          "type": "integer",
-          "minimum": 0
-        },
         "quotes": {
           "type": "integer",
           "minimum": 0
@@ -88,8 +77,6 @@
         "refs",
         "graph",
         "quotes",
-        "bm25",
-        "bm25-vocab",
         "dense"
       ],
       "properties": {
@@ -109,12 +96,6 @@
           "$ref": "#/$defs/file"
         },
         "quotes": {
-          "$ref": "#/$defs/file"
-        },
-        "bm25": {
-          "$ref": "#/$defs/file"
-        },
-        "bm25-vocab": {
           "$ref": "#/$defs/file"
         },
         "dense": {
@@ -184,27 +165,14 @@
         }
       }
     },
-    "tokenizer": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "stopwords_sha256"
-      ],
-      "properties": {
-        "stopwords_sha256": {
-          "$ref": "#/$defs/sha256"
-        }
-      }
-    },
     "retrieval": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "method",
         "variant",
-        "bm25_k",
+        "keywords",
         "dense_k",
-        "rrf_k",
         "final_k",
         "eval_k",
         "superseded_k",
@@ -215,20 +183,15 @@
       ],
       "properties": {
         "method": {
-          "type": "string"
+          "const": "vector search"
         },
         "variant": {
           "const": "breadcrumb"
         },
-        "bm25_k": {
-          "type": "integer",
-          "minimum": 0
+        "keywords": {
+          "const": false
         },
         "dense_k": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "rrf_k": {
           "type": "integer",
           "minimum": 0
         },
@@ -271,7 +234,8 @@
           "required": [
             "deepLinks",
             "homeLink",
-            "attribution"
+            "attribution",
+            "quote_attribution"
           ],
           "properties": {
             "deepLinks": {
@@ -281,7 +245,12 @@
               "type": "boolean"
             },
             "attribution": {
-              "type": "string"
+              "type": "string",
+              "description": "where facts are shown"
+            },
+            "quote_attribution": {
+              "type": "string",
+              "description": "beside each quote"
             }
           }
         }
@@ -899,30 +868,6 @@
         }
       },
       "maxItems": 500
-    },
-    "bm25-vocab": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "vocab",
-        "idf"
-      ],
-      "properties": {
-        "vocab": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1
-        },
-        "idf": {
-          "type": "array",
-          "items": {
-            "type": "number"
-          },
-          "minItems": 1
-        }
-      }
     }
   }
 }

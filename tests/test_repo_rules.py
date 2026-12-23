@@ -28,6 +28,9 @@ def test_sources_defaults():
     assert s.rbi.redistribute is True
     assert s.sebi.redistribute is False
     assert s.rbi.attribution == (
+        "Based on information from the Reserve Bank of India. Not endorsed by RBI."
+    )
+    assert s.rbi.quote_attribution == (
         "Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI."
     )
     assert s.sebi.attribution == "Source: Securities and Exchange Board of India."

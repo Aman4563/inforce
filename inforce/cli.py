@@ -234,7 +234,7 @@ def graph_build(
         help="A person's checklist of what an amendment amends; only ticked lines count."),
 ) -> None:
     """Build stubs.jsonl, lists.jsonl and edges.jsonl from the snapshot and the held listing
-    pages (no network), and print a JSON report: edges by type and provenance, edges whose
+    pages (no network), with graph.json, which says what they were made from, and print a JSON report: edges by type and provenance, edges whose
     dst is a ref or link stub, and the DoR rows assigned to notice 13170 against its count.
 
     Edges that are inferred or reviewed are kept as they are. Exit 1, writing nothing, if
@@ -249,6 +249,7 @@ def graph_build(
 
     from inforce.graph import MissingListings, build_graph, load_amendment_list, load_lists
     from inforce.graph.amendment_list import read_decisions
+    from inforce.graph.stamp import stamp
     from inforce.ingest.lock import Lock
     from inforce.store import read_snapshot, write_graph
 
@@ -274,6 +275,7 @@ def graph_build(
     unlike = [x for x in result.report["page_pairs"] if x["disagree_on"]]
     if not result.failed and not unlike and not unaccounted:
         snap.edges = result.edges
+        snap.stamp = stamp(snap, lock.entries, decisions)
         write_graph(snap, snapshot)
         result.report["written"] = True
     typer.echo(json.dumps(result.report, indent=2, sort_keys=True, ensure_ascii=False))
@@ -695,8 +697,8 @@ def bundle_build(
     cache_dir: str = typer.Option("data/cache/index", "--cache-dir", help="Index folder."),
 ) -> None:
     """Write the web app's data files and print their sizes as JSON. They hold dates, statuses,
-    references, links between rules, keyword counts and vectors, and no RBI text but the quotes.
-    Exit 1, writing nothing, if a file would hold 8 words in a row from a held page, if a quote
+    references, links between rules and vectors, and no RBI text but the quotes. Exit 1, writing
+    nothing, if the graph is not of these pages and this code, if a link does not verify, if a file would hold 8 words in a row from a held page, if a quote
     breaks a limit, if the files are too large, or if the folder holds something else."""
     import json
     from pathlib import Path

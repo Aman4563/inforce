@@ -9,9 +9,13 @@ and each must be whole sentences of that paragraph, character for character. A c
 so a quote chosen from older wording is refused even if its own words are still there. The limits:
 
 - at most 500 quotes in all, and at most 40 words in each;
-- of one RBI page, at most 3 quotes, and at most 5% of its words in them together.
+- of one RBI page, at most 3 quotes, and at most 5% of its words in them together;
+- two quotes of a page do not overlap, and more than numbers and very short words stands between
+  them: two that touch are one longer quote.
 
-``rbi:md:N`` and ``rbi:nt:N`` are one page. A word is what stands between spaces.
+``rbi:md:N`` and ``rbi:nt:N`` are one page, and its quotes must all name the same one of the two,
+so that they can be compared. Words are counted both ways, as what stands between spaces and as
+runs of letters or digits (``words``), and both counts keep to the limits.
 
 **Everything else** (``check_words``). No file may have 8 or more words in a row that a held page
 has too. A word here is a run of letters or digits, whatever its case, so other punctuation or
@@ -42,6 +46,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, fields
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -99,8 +104,8 @@ def read_quotes(path: str | Path = QUOTES_PATH) -> list[Quote]:
     return [Quote(**r) for r in rows]
 
 
-def _verbatim(quote: str, text: str) -> str | None:
-    """What is wrong with ``quote`` as a quote of ``text``, or None."""
+def _verbatim(quote: str, text: str) -> tuple[int, int] | str:
+    """From where to where ``quote`` runs in ``text``, cuts included, or what is wrong with it."""
     pieces = [p.strip() for p in quote.split(CUT)]
     inner = [p for i, p in enumerate(pieces) if p or 0 < i < len(pieces) - 1]
     if not inner or any(len(p) < MIN_PIECE for p in inner):
@@ -110,7 +115,7 @@ def _verbatim(quote: str, text: str) -> str | None:
     ends = {b for _, b in spans}
     # an unmarked end must be the end of a sentence; between pieces the mark says there is a cut
     open_start, open_end = not pieces[0], not pieces[-1]
-    at = 0
+    at, begin = 0, 0
     for n, piece in enumerate(inner):
         found = -1
         places = [m.start() for m in re.finditer(f"(?={re.escape(piece)})", text) if m.start() >= at]
@@ -121,12 +126,18 @@ def _verbatim(quote: str, text: str) -> str | None:
             if whole and (n > 0 or open_start or a in starts) and (
                     n < len(inner) - 1 or open_end or b in ends):
                 found = b
+                begin = a if n == 0 else begin
                 break
         if found < 0:
             return ("it is not in the paragraph as whole sentences" if places
                     else "its words are not in the paragraph, in that order")
         at = found
-    return None
+    return begin, at
+
+
+def _counts(text: str) -> tuple[int, int]:
+    """The words of ``text``, counted between spaces and as ``words`` does."""
+    return len(text.split()), len(words(text))
 
 
 def check_quotes(quotes: Iterable[Quote], docs: Mapping[str, Doc]) -> None:
@@ -140,9 +151,10 @@ def check_quotes(quotes: Iterable[Quote], docs: Mapping[str, Doc]) -> None:
     if len({(q.para_id, q.text) for q in quotes}) < len(quotes):
         bad.append("a quote is there twice")
     pages: dict[int, list[Quote]] = defaultdict(list)
+    places: dict[str, list[tuple[int, int, str]]] = defaultdict(list)  # in each document's text
     for q in quotes:
-        if len(q.text.split()) > MAX_WORDS:
-            bad.append(f"{q.id}: {len(q.text.split())} words, over {MAX_WORDS}")
+        if max(_counts(q.text)) > MAX_WORDS:
+            bad.append(f"{q.id}: {max(_counts(q.text))} words, over {MAX_WORDS}")
         doc = docs.get(q.doc_id)
         para = next((p for p in doc.paragraphs if p.para_id == q.para_id), None) if doc else None
         if para is None:
@@ -151,18 +163,29 @@ def check_quotes(quotes: Iterable[Quote], docs: Mapping[str, Doc]) -> None:
         pages[doc.rbi_id].append(q)
         if sha256(para.text.encode("utf-8")) != q.para_sha256:
             bad.append(f"{q.id}: {q.para_id} no longer reads as it did when this was chosen")
-        wrong = _verbatim(q.text, para.text)
-        if wrong:
-            bad.append(f"{q.id}: {wrong}")
+        found = _verbatim(q.text, para.text)
+        if isinstance(found, str):
+            bad.append(f"{q.id}: {found}")
+        else:
+            places[doc.doc_id].append((para.start + found[0], para.start + found[1], q.id))
     for page, own in sorted(pages.items()):
         # of two copies of one page, the shorter sets the limit
-        words = min(len(docs[q.doc_id].text.split()) for q in own)
-        used = sum(len(q.text.split()) for q in own)
+        if len({q.doc_id for q in own}) > 1:
+            bad.append(f"page {page}: its quotes name both its ids")
         if len(own) > MAX_PER_PAGE:
             bad.append(f"page {page}: {len(own)} quotes, over {MAX_PER_PAGE}")
-        if used > MAX_SHARE * words:
-            bad.append(f"page {page}: {used} of its {words} words are quoted, over "
-                       f"{MAX_SHARE:.0%}")
+        for way in (0, 1):
+            of = min(_counts(docs[i].text)[way] for i in {q.doc_id for q in own})
+            used = sum(_counts(q.text)[way] for q in own)
+            if used > MAX_SHARE * of:
+                bad.append(f"page {page}: {used} of its {of} words are quoted, over "
+                           f"{MAX_SHARE:.0%}")
+                break
+    for doc_id, spans in sorted(places.items()):
+        text = docs[doc_id].text
+        for (_, end, one), (start, _, other) in pairwise(sorted(spans)):
+            if start < end or not any(map(_PLAIN.fullmatch, words(text[end:start]))):
+                bad.append(f"{one} and {other} overlap or touch: together they are one quote")
     if bad:
         raise BundleError("quotes: " + "; ".join(bad))
 
