@@ -9,16 +9,23 @@ writes them from the local index; they are not in this repository.
 
 ## The files
 
-Measured on @DATE@ on the 256 held documents. MB is 1,000,000 bytes.
+Measured on 2026-12-24 on the 256 held documents. MB is 1,000,000 bytes.
 
 | File | Holds | As served | With gzip |
 |---|---|---|---|
-@FILES@
+| `chunks.json` | of each of 4,807 passages: its id, its document, its first and last paragraph | 332,045 | 36,888 |
+| `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text | 111,638 | 11,665 |
+| `stubs.json` | of 3,549 documents we know of and do not hold: number and date | 632,341 | 52,690 |
+| `refs.json` | 4,226 references, each to the ids of its documents | 238,201 | 38,795 |
+| `graph.json` | paragraph numbers, 4,508 links between rules, and what amendments change | 1,954,431 | 144,244 |
+| `quotes.json` | short credited quotes; none yet | 2 | 22 |
+| `dense.bin` | a vector of 384 small numbers for each passage (1,865,124 bytes unpacked) | 1,472,437 | 1,472,437 |
+| **All** | with a manifest of 3,827 bytes besides | **4,741,095** | **1,756,741** |
 
-- `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is @MB@ MB, under the cap of 6,000,000 bytes.
+- `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 4.7 MB, under the cap of 6,000,000 bytes.
 - Two builds on one machine are byte for byte the same.
 - 6,323 documents known only from RBI's withdrawn lists are left out: no reference with a year names them, so nothing in the app could reach them. The other 3,549 are listed by number and date only, **without their titles, on purpose**. With titles the file would copy most of RBI's lists of withdrawn circulars. So the site shows a circular we do not hold as its number and date.
-- A visit downloads about @VISIT@ MB in all (**estimate**): these files, and the model that reads the question, the runtime and the page's code as the browser spike measured them. The reranker is not needed, which saves 46.3 MB with WebGPU and 23.9 MB without.
+- A visit downloads about 32.2 MB in all (**estimate**): these files, and the model that reads the question, the runtime and the page's code as the browser spike measured them. The reranker is not needed, which saves 46.3 MB with WebGPU and 23.9 MB without.
 - `quotes.json` is the one place for RBI's own words. It is empty so far. The limits are in `inforce/index/bundle_check.py`.
 
 ## What the app must check
@@ -104,4 +111,14 @@ The rule was fixed first: titles go in only if the mean of 1/rank rises by 0.02 
 **Example questions.** Ten questions, each asked for two dates, written before any search was run. Nothing was tuned on them.
 The files were read back in Python.
 
-@EX@
+| First passage in force answers the question | Yes | Partly | No |
+|---|---|---|---|
+| Local search, with the reranker | 11 | 2 | 7 |
+| The site's search, vectors alone | 10 | 3 | 7 |
+| Keywords and vectors (the form taken back) | 11 | 3 | 6 |
+
+- One person judged the passages. For 20 results, a difference of one says little.
+- The first passage is not the local one in 8 of the 20. Better: the leverage ratio in June 2025. Worse, all for June 2025: the net owned fund, where the site shows a rule on insurance; outsourcing internal audit, where it shows a rule for core investment companies only; and the cap on default loss guarantees, where it shows worked examples and not the rule.
+- The passage known to answer is among the 8 shown in 16 of 19, and in 17 with the reranker. The twentieth has no known answer.
+- On average 4.5 of the 8 passages shown are the same.
+- The files lose nothing: all 20 results are the same as those of the local index searched by vector alone, in every hit, status, warning and link.
