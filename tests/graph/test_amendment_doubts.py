@@ -19,6 +19,7 @@ amendment (tests/fixtures/rbi/amendments.json) and are not RBI text."""
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13539&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13540&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13567&Mode=0
+# https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13494&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13672&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13673&Mode=0
 # https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=224&Mode=0
@@ -883,6 +884,44 @@ def test_an_opening_line_of_no_known_kind_leaves_no_certain_mark(line):
         "amended by rbi:nt:13673 from 2027-01-01; paragraphs not identified"]
     (log,) = result.report["amendments"]["paragraphs_not_identified"]
     assert log["clauses"] == [line] and not result.failed
+
+
+# what 13494 and 13673 say before their clauses, and 13672 with fewer words
+LEFT_OUT = (
+    ("The extant instructions have since been reviewed and it has been decided to issue comprehensive "
+     "instructions on advertising, marketing and sale of financial products / services to all "
+     "Non-Banking Financial Companies (NBFCs), including HFCs but excluding Core Investment Companies, "
+     "NBFC-Account Aggregators, Non-Operative Financial Holding Companies, and NBFCs not having any "
+     "customer interface, under the Reserve Bank of India (Non-Banking Financial Companies - "
+     "Responsible Business Conduct) Directions, 2025."),
+    ("The extant instructions have since been reviewed and it has been decided to issue comprehensive "
+     "instructions on conduct related matters in recovery of loan dues and engagement of recovery "
+     "agencies to all NBFCs, excluding Mortgage Guarantee Companies, Core Investment Companies, "
+     "NBFC-Account Aggregators, Standalone Primary Dealers, Non-Operating Financial Holding Companies, "
+     "and NBFCs not having any customer interface, under the Reserve Bank of India (Non-Banking "
+     "Financial Companies - Responsible Business Conduct) Directions, 2025."),
+)
+
+
+@pytest.mark.parametrize("line", LEFT_OUT)
+def test_companies_left_out_limit_directions_that_do_not_leave_them_out(line):
+    """12939 applies to every housing finance company, so one with no customer interface may be
+    meant to keep the old paragraphs."""
+    snap, _ = built(12939, docs=[opened_with(line)])
+    assert effects(snap, HFC) == {"150": "amended"}
+    assert warned(snap, HFC) == [
+        "amended by rbi:nt:13673 from 2027-01-01; paragraphs not identified"]
+
+
+def test_companies_the_directions_already_leave_out_limit_nothing():
+    """12942 does not apply to any company that 13672 leaves out: its own paragraph 5 says so."""
+    line = LEFT_OUT[1].split(", under the")[0] + "."
+    doc = clauses("(1) Paragraph 7 shall be deleted.", src="13672")
+    at = next(i for i, p in enumerate(doc.paragraphs) if p.text.startswith("(1) These Directions"))
+    doc = dataclasses.replace(doc, paragraphs=[
+        *doc.paragraphs[:at], text(doc.doc_id, 700, line), *doc.paragraphs[at:]])
+    snap, _ = built(12942, docs=[doc])
+    assert effects(snap, RBC, "rbi:nt:13672") == {"7": "deleted"} and warned(snap, RBC) == []
 
 
 def test_a_table_above_the_clauses_leaves_no_certain_mark():

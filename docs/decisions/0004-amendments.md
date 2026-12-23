@@ -63,8 +63,11 @@ the clauses. Any other line makes each deletion and replacement of the page a ch
 document warns. That includes harmless wording not seen before: a person reads it and adds it.
 
 Four held pages (13493, 13494, 13672 and 13673) say that new instructions are for "all NBFCs, excluding
-...". Those sentences are templates as they stand, with no slot for the groups, because they say whom
-the new Directions are for. A
+..." some kinds of company. 13493 and 13672 amend the Directions on responsible business conduct
+(12942), whose own paragraph 5 leaves out every one of those kinds, so nothing is limited there and
+the two sentences are templates. 13494 and 13673 amend the Directions for housing finance companies
+(12939), which leave out none, and "NBFCs not having any customer interface" may cover one. So
+paragraphs 150 to 157 and 170 of 12939 read "changed in part" from 1 January 2027, and it warns. A
 letter addressed to a limited group ("All NBFCs (excluding RNBCs)") is not a template.
 
 **A clause with words left over.** A deletion or replacement is certain only if the whole clause has a

@@ -98,24 +98,20 @@ TEMPLATES = """
        NBFCs in various layers as envisaged under the Scale Based Regulatory Framework for NBFCs
 13542  There is a need to amend the Directions based on a review of regulations applicable to NBFCs
        in the Upper Layer under the Scale Based Regulatory Framework for NBFCs
-# The groups these three leave out are those the new Directions are not for. The sentence is
-# taken as it stands: with any other group in it, or one less, it is no longer known.
+# 13493 and 13672 amend 12942, whose own paragraph 5 leaves out every group these two leave out,
+# so they limit nothing in it. 13494 and 13673 say the same while amending the Directions for
+# housing finance companies, which leave out nobody: those two have no template.
 13493  The extant instructions have since been reviewed and it has been decided to issue
        comprehensive instructions on advertising, marketing and sale of financial products /
        services to all NBFCs, excluding Core Investment Companies, NBFC-Account Aggregators,
        Non-Operative Financial Holding Companies, and NBFCs not having any customer interface,
        (hereinafter referred to collectively as NBFCs and individually as an NBFC) under the
        <title>
-13494  The extant instructions have since been reviewed and it has been decided to issue
-       comprehensive instructions on advertising, marketing and sale of financial products /
-       services to all Non-Banking Financial Companies (NBFCs), including HFCs but excluding Core
-       Investment Companies, NBFC-Account Aggregators, Non-Operative Financial Holding Companies,
-       and NBFCs not having any customer interface, under the <title>
 13672  The extant instructions have since been reviewed and it has been decided to issue
        comprehensive instructions on conduct related matters in recovery of loan dues and
        engagement of recovery agencies to all NBFCs, excluding Mortgage Guarantee Companies, Core
        Investment Companies, NBFC-Account Aggregators, Standalone Primary Dealers, Non-Operating
-       Financial Holding Companies, and NBFCs not having any customer interface [under the <title>]
+       Financial Holding Companies, and NBFCs not having any customer interface
 # whose powers it uses
 13236  [Accordingly|On a review, and|(Consequential|Consequent) to the aforesaid Amendment
        Directions|Consequent to the issuance of <title> and] in exercise of the powers conferred
