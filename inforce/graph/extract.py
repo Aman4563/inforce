@@ -227,6 +227,9 @@ class _Work:
     read: bool = False
 
 
+_Works = dict[tuple[str, date], _Work]  # by the document, and the date its statement gives
+
+
 _QUOTED = re.compile(r'"[^"]*(?:"|$)')
 _ABOUT_ABOVE = re.compile(r"\s*(?:\d+\.\s*)?consequent", re.IGNORECASE)
 
@@ -397,7 +400,7 @@ class _DocPass:
                  "targets": [], "unresolved": []}
         self.out.amendments.append(entry)
         plain = outside_quotes(doc.paragraphs)
-        works: dict[str, _Work] = {}
+        works: _Works = {}
         found = statements(doc)
         decided = self.out.decided.get(doc.doc_id)
         if decided is not None:
@@ -410,7 +413,7 @@ class _DocPass:
                 used.add(picked[0])
                 t = Target(picked[0], "person", t.signs)
             if t.node is not None:
-                works.setdefault(t.node, _Work(t, st, st.at))
+                works.setdefault((t.node, st.effective), _Work(t, st, st.at))
                 self._assumed(entry, st, t.node)
             elif decided != []:
                 self._no_target(entry, doc.paragraphs[st.at], t.reason,
@@ -423,13 +426,14 @@ class _DocPass:
                 at = next((i for i, p in enumerate(doc.paragraphs) if p is said),
                           found[0].at if found else 0)
                 t = Target(node, "person", ())
-                works.setdefault(node, _Work(t, Statement(at, at, (), in_effect(doc), False), at))
+                works.setdefault((node, in_effect(doc)), _Work(
+                    t, Statement(at, at, (), in_effect(doc), False), at))
         if not found and decided is None:
             title = AMENDMENT_TITLE.search(doc.title) is not None
             self._no_target(entry, doc.paragraphs[0], "no sentence of it says what it amends"
                             if title else "it is worded like an amendment in places, and no "
                             "sentence says what it amends", tuple(suggestions(doc, known)))
-        for node, work in works.items():
+        for (node, _), work in works.items():
             self._amend_edges(node, work, entry)
 
     def _assumed(self, entry: dict, st: Statement, node: str) -> None:
@@ -450,14 +454,15 @@ class _DocPass:
         self.unresolved("amends_target", p, f"{reason}: {self.doc.title}")
 
     def _clauses(self, st: Statement, target: Target, plain: list[bool],
-                 works: dict[str, _Work], entry: dict) -> None:
+                 works: _Works, entry: dict) -> None:
         """Read the clauses the statement ``st`` governs into ``works``."""
+        when = st.effective
         doc = self.doc
         context: str | None = None
         opened: Paragraph | None = None
         strange = {i for i, _ in unexplained(doc)}
         first = statements(doc)[0].at
-        above = [x for x in unexplained(doc) if x[0] < first][:1]
+        above = [x for x in unexplained(doc) if x[0] <= first][:1]
         logged: int | None = None  # the last line of a run that nothing explains: one entry
         for i in range(st.at, st.end):
             p = doc.paragraphs[i]
@@ -466,11 +471,11 @@ class _DocPass:
                 continue
             if opened is not None and (restarts(p.text) and self._unclosed(opened, i)):
                 # a clause of this document inside "quoted" text: a closing quote was lost
-                self._lost_quote(works.get(target.node or ""), opened)
+                self._lost_quote(works.get((target.node or "", when)), opened)
             opened = None
-            if i in strange and i > st.at:
+            if i in strange and i > first:
                 if logged is None or logged < i - 1:
-                    self._read(works.get(target.node or ""), Reading("unclear"), p.text, i)
+                    self._read(works.get((target.node or "", when)), Reading("unclear"), p.text, i)
                 logged = i
             if p.kind == "table_row" or (
                     _ABOUT_ABOVE.match(p.text) and i not in strange and not is_header(p)):
@@ -492,14 +497,14 @@ class _DocPass:
                     if not nameless and (not headed or is_header(p) or changes):
                         self._no_target(entry, p, own.reason, own.unsure)
                     if own.reason == NOT_SAID and (nameless or changes):
-                        self._read(works.get(target.node or ""), Reading("unclear"), p.text, i)
+                        self._read(works.get((target.node or "", when)), Reading("unclear"), p.text, i)
                     continue
                 node = own.node
-                works.setdefault(node, _Work(own, st, i))
+                works.setdefault((node, when), _Work(own, st, i))
             line = context_of(p.text)
             if line is not None:
                 context = line
-                self._read(works.get(node or ""), Reading("paragraphs", (Part(line, None, True),)),
+                self._read(works.get((node or "", when)), Reading("paragraphs", (Part(line, None, True),)),
                            p.text, i)
                 continue
             spans = [(a + x, a + y, b) for a, b in sentences(p.text)
@@ -516,7 +521,7 @@ class _DocPass:
                         dataclasses.replace(x, sub=True) for x in named_parts(quote)))
                 if reading is None or (reading.kind == "paragraphs" and not reading.parts):
                     if named_parts(quote):  # what it says of them is not known here
-                        self._read(works.get(node or ""), Reading("unclear"), quote, i)
+                        self._read(works.get((node or "", when)), Reading("unclear"), quote, i)
                     continue
                 if named_parts(quote):
                     context = None
@@ -527,12 +532,12 @@ class _DocPass:
                     reading = dataclasses.replace(reading, effect="amended")
                 if reading.effect != "amended" and limited(doc, i):
                     reading = dataclasses.replace(reading, effect="amended")
-                    if above:  # a line of the opening may be what limits it: the document warns
-                        self._read(works.get(node or ""), Reading("unclear"), above.pop()[1], i)
-                self._read(works.get(node or ""), reading, quote, i)
+                    if above:  # a line of the opening, or the statement, may be what limits it: the document warns
+                        self._read(works.get((node or "", when)), Reading("unclear"), above.pop()[1], i)
+                self._read(works.get((node or "", when)), reading, quote, i)
         if opened is not None and self._unclosed(opened, st.end):
             # the quoted text never closed, so every clause after it was skipped
-            self._lost_quote(works.get(target.node or ""), opened)
+            self._lost_quote(works.get((target.node or "", when)), opened)
 
     def _lost_quote(self, work: _Work | None, opened: Paragraph) -> None:
         """New text whose closing quotation mark is missing: a clause may stand inside it."""
