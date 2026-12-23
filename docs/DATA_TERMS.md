@@ -18,9 +18,11 @@ This project reproduces text from the Reserve Bank of India (RBI). This page rec
 
 ## What this project does
 
-- RBI text is reproduced verbatim, with the attribution "Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI." on every page.
+- The site does not publish RBI's pages. Its data files hold what the project worked out about the rules: dates, status, references, links between rules, paragraph numbers, titles, how often each keyword is in each passage, and one vector for each passage. They hold no passage, heading or breadcrumb. The build stops if any of them has 8 words in a row from a held page, titles apart. What can still be learned from them is in [decisions/0005-web-files.md](decisions/0005-web-files.md).
+- The one place for RBI's words is a list of short quotes, each a whole sentence, exact, with any cut marked: at most 500 in all, 40 words each, and for each page at most 3 and at most 5% of its words. A check enforces this. The list is empty so far.
+- The attribution "Source: Reserve Bank of India. Reproduced without modification; not endorsed by RBI." is on every page of the site.
 - No framing. The site sends `frame-ancestors 'none'`.
-- No links into RBI pages until RBI gives permission. Until then the site shows RBI reference numbers instead of links. The home-page link stays off until the written notice has been sent.
+- No links into RBI pages until RBI gives permission. Until then the site shows RBI's reference numbers, and the address of a page as plain text, not as a link. The home-page link stays off until the written notice has been sent.
 - SEBI is not published. The first release contains RBI only.
 - The processed snapshot (the parsed text of the RBI pages) is not in this repo. It is built locally with `inforce parse` and stays local: RBI allows accurate reproduction with credit, but it also restricts caching and links, and the snapshot holds the text in another format. It will not be published unless that is settled, for example by a written reply from RBI. Raw files are never committed.
 - The repo does hold short excerpts of RBI's pages, because the tests need RBI's real wording. The MIT licence does not cover them ([NOTICE](../NOTICE)). Of each page that could be measured, under half of the text is kept (12799 and 13778 were not measured, and 2671 is only a title). Each file that has an excerpt names RBI as the source and gives the page's address. A test fails if one does not (`tests/test_credits.py`). Earlier versions in the git history held more of three short notices: 7, 13170 and 13755.

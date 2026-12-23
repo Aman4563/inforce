@@ -7,6 +7,9 @@ For each variant, the files are built and measured raw and gzip -9:
 - ``bm25.bin`` and ``bm25-vocab.json`` (inforce.index.bm25), over the variant's text;
 - ``dense.bin`` (inforce.index.dense), over the variant's text.
 
+These are the local index's files. The web app gets no text and has other files, which
+``inforce bundle build`` writes and measures (inforce.index.bundle).
+
 The caps are the recorded ones, and are only reported against, never changed here:
 
 - ``bundle_gzip``: 6 MB for every data file the web app downloads. The index is part of that;
@@ -18,8 +21,8 @@ The caps are the recorded ones, and are only reported against, never changed her
 ``left_out`` names the pages with no rule on them (inforce.index.passages.opening_only).
 
 ``snapshot_files`` are the snapshot's own document and graph files, measured as they are stored.
-The bundle's versions of them are not built yet and will be smaller or larger, so they only show
-the order of size. ``breadcrumb_llm`` is measured only if ``llm_context.jsonl`` exists.
+The web app's versions are other files, so they only show the order of size.
+``breadcrumb_llm`` is measured only if ``llm_context.jsonl`` exists.
 
 ``over_model_limit`` counts the texts the embedder has to cut at its token limit.
 MB is 1,000,000 bytes.

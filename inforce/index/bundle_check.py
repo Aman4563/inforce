@@ -22,7 +22,7 @@ unpacked.
 Why 8 (measured on the 256 held documents and RBI's lists, docs/decisions/0005-web-files.md): it is
 the shortest length that lets every field through, with two kinds of name set apart:
 
-- **Titles** run to 35 words and more, and no length would let them through and still stop a
+- **Titles** run to 48 such words, and no length would let them through and still stop a
   sentence. So a title is passed over by what it is: a string in the title field of ``docs.json``
   that is the title of that very document.
 - **References and paragraph numbers** (``NUMBERS``) are long runs of digits and codes, such as "DNBS

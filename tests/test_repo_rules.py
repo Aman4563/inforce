@@ -35,7 +35,8 @@ def test_sources_defaults():
 
 def test_gitignore_covers_private_paths():
     for p in ["data/raw/x.html", "data/cache/x", "data/snapshot/rbi/docs.jsonl",
-              "data/snapshot/rbi/llm_context.jsonl", "web/spike/data/x", ".vercel/project.json"]:
+              "data/snapshot/rbi/llm_context.jsonl", "web/spike/data/x",
+                  "web/public/bundle/manifest.json", ".vercel/project.json"]:
         r = git("check-ignore", "-q", p, check=False)
         assert r.returncode == 0, f"{p} is not ignored"
 
