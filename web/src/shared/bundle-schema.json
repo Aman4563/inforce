@@ -1,0 +1,928 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The web app's data files",
+  "description": "manifest.json, and under $defs each JSON file it lists, by stem. The .bin files are described in inforce/index/bm25.py and inforce/index/dense.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "index_hash",
+    "snapshot_hash",
+    "counts",
+    "files",
+    "models",
+    "tokenizer",
+    "retrieval",
+    "sources"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "index_hash": {
+      "$ref": "#/$defs/sha256"
+    },
+    "snapshot_hash": {
+      "$ref": "#/$defs/sha256"
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "documents",
+        "chunks",
+        "stubs",
+        "stubs_left_out",
+        "references",
+        "edges",
+        "terms",
+        "postings",
+        "quotes"
+      ],
+      "properties": {
+        "documents": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "chunks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stubs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stubs_left_out": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "references": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "edges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "terms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "postings": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "quotes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chunks",
+        "docs",
+        "stubs",
+        "refs",
+        "graph",
+        "quotes",
+        "bm25",
+        "bm25-vocab",
+        "dense"
+      ],
+      "properties": {
+        "chunks": {
+          "$ref": "#/$defs/file"
+        },
+        "docs": {
+          "$ref": "#/$defs/file"
+        },
+        "stubs": {
+          "$ref": "#/$defs/file"
+        },
+        "refs": {
+          "$ref": "#/$defs/file"
+        },
+        "graph": {
+          "$ref": "#/$defs/file"
+        },
+        "quotes": {
+          "$ref": "#/$defs/file"
+        },
+        "bm25": {
+          "$ref": "#/$defs/file"
+        },
+        "bm25-vocab": {
+          "$ref": "#/$defs/file"
+        },
+        "dense": {
+          "$ref": "#/$defs/file"
+        },
+        "eval": {
+          "$ref": "#/$defs/file"
+        }
+      }
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "embedder"
+      ],
+      "properties": {
+        "embedder": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repo",
+            "revision",
+            "dtype",
+            "onnx",
+            "pooling",
+            "query_prefix",
+            "files",
+            "dim",
+            "max_tokens"
+          ],
+          "properties": {
+            "repo": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "dtype": {
+              "type": "string"
+            },
+            "onnx": {
+              "type": "string"
+            },
+            "pooling": {
+              "const": "cls"
+            },
+            "query_prefix": {
+              "type": "string"
+            },
+            "files": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/sha256"
+              }
+            },
+            "dim": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_tokens": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "tokenizer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stopwords_sha256"
+      ],
+      "properties": {
+        "stopwords_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "retrieval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "variant",
+        "bm25_k",
+        "dense_k",
+        "rrf_k",
+        "final_k",
+        "eval_k",
+        "superseded_k",
+        "reranker",
+        "late_interaction",
+        "highlight",
+        "out_of_scope"
+      ],
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "variant": {
+          "const": "breadcrumb"
+        },
+        "bm25_k": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dense_k": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rrf_k": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "final_k": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eval_k": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "superseded_k": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reranker": {
+          "const": false
+        },
+        "late_interaction": {
+          "const": false
+        },
+        "highlight": {
+          "const": false
+        },
+        "out_of_scope": {
+          "const": false
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rbi"
+      ],
+      "properties": {
+        "rbi": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "deepLinks",
+            "homeLink",
+            "attribution"
+          ],
+          "properties": {
+            "deepLinks": {
+              "type": "boolean"
+            },
+            "homeLink": {
+              "type": "boolean"
+            },
+            "attribution": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "file": {
+      "description": "bytes and sha256 are of the file as it is served, raw_ of what it unpacks to. The path has the first 12 digits of sha256.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "encoding",
+        "bytes",
+        "sha256",
+        "raw_bytes",
+        "raw_sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+\\.[0-9a-f]{12}\\.(json|bin)$"
+        },
+        "encoding": {
+          "enum": [
+            "gzip",
+            null
+          ],
+          "description": "gzip: unpack the file before reading it; the server does not"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "raw_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "raw_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "chunks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "doc",
+          "first",
+          "last"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "doc": {
+            "type": "string"
+          },
+          "first": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "last": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "description": "The passages. A passage's place in this list is its number in bm25.bin and dense.bin. It holds the paragraphs first to last of its document, whose ids are <doc>/<number, four digits>. A long paragraph may be in two passages; it begins in the first."
+    },
+    "docs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "refs",
+          "issued",
+          "effective",
+          "version_date",
+          "wording_date",
+          "entity_types",
+          "listed_status",
+          "address"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "md",
+              "nt"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "issued": {
+            "$ref": "#/$defs/date"
+          },
+          "effective": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version_date": {
+            "$ref": "#/$defs/date"
+          },
+          "wording_date": {
+            "$ref": "#/$defs/date",
+            "description": "Up to this date the held wording has its amendments."
+          },
+          "entity_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "listed_status": {
+            "enum": [
+              "current",
+              "superseded",
+              "withdrawn"
+            ]
+          },
+          "address": {
+            "type": "string",
+            "pattern": "^www\\.rbi\\.org\\.in/",
+            "description": "Of RBI's page, as plain text: not to be made a link."
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^https://www\\.rbi\\.org\\.in/",
+            "description": "Only if sources.rbi.deepLinks."
+          }
+        }
+      }
+    },
+    "stubs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "source",
+          "ref",
+          "date",
+          "updated",
+          "dates_differ",
+          "listed_on",
+          "page_state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "wd_dor",
+              "wd_rra",
+              "wd_dos",
+              "link",
+              "ref",
+              "page"
+            ]
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated": {
+            "type": "boolean",
+            "description": "date is that of an updated version, not of the start."
+          },
+          "dates_differ": {
+            "type": "boolean"
+          },
+          "listed_on": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "page_state": {
+            "enum": [
+              "empty",
+              "unparsed",
+              null
+            ]
+          }
+        }
+      },
+      "description": "Documents we know of and do not hold. They have no title here."
+    },
+    "refs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1
+      },
+      "description": "Canonical reference to the ids of the documents and stubs that carry it."
+    },
+    "graph": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "paragraphs",
+        "twins",
+        "edges",
+        "paragraph_changes",
+        "document_amendments"
+      ],
+      "properties": {
+        "paragraphs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "numbers",
+              "rules"
+            ],
+            "properties": {
+              "numbers": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "rules": {
+                "type": "string",
+                "pattern": "^[x-]*$"
+              }
+            }
+          },
+          "description": "By document: the number RBI gives each paragraph, or null, from paragraph 1 on; and one character for each: x for a rule, - for a heading or a note on a past change."
+        },
+        "twins": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "Two ids of one RBI page."
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "type",
+              "src",
+              "dst",
+              "effective",
+              "observed",
+              "audience",
+              "provenance",
+              "review",
+              "deemed_until",
+              "evidence"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "type": {
+                "enum": [
+                  "SUPERSEDES",
+                  "REPEALS",
+                  "AMENDS",
+                  "CONSOLIDATES",
+                  "RESCINDS_FOR",
+                  "WITHDRAWN_BY",
+                  "REFERS_TO",
+                  "NEW_EDITION_OF",
+                  "MAY_REPEAL"
+                ]
+              },
+              "src": {
+                "type": "string"
+              },
+              "dst": {
+                "type": "string"
+              },
+              "effective": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "observed": {
+                "$ref": "#/$defs/date"
+              },
+              "audience": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "provenance": {
+                "enum": [
+                  "explicit",
+                  "withdrawn_no_successor",
+                  "inferred"
+                ]
+              },
+              "review": {
+                "enum": [
+                  "none",
+                  "proposed",
+                  "confirmed"
+                ]
+              },
+              "deemed_until": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "evidence": {
+                "description": "Where RBI says so. Its words are not here.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "doc_id",
+                  "para_id",
+                  "chunk_id",
+                  "anchor",
+                  "matched_by"
+                ],
+                "properties": {
+                  "doc_id": {
+                    "type": "string"
+                  },
+                  "para_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "chunk_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "anchor": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "matched_by": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "only_adds": {
+                "type": "boolean",
+                "description": "Of an AMENDS edge: it leaves every paragraph held as it is."
+              }
+            }
+          },
+          "description": "Links between rules, all checked against RBI's text. An inferred one changes a status only if its review is confirmed; otherwise it is to be shown as possible."
+        },
+        "paragraph_changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "para_id",
+              "named",
+              "effect",
+              "by",
+              "effective",
+              "edge_id",
+              "by_ended"
+            ],
+            "properties": {
+              "para_id": {
+                "type": "string"
+              },
+              "named": {
+                "type": "string"
+              },
+              "effect": {
+                "enum": [
+                  "deleted",
+                  "replaced",
+                  "amended"
+                ]
+              },
+              "by": {
+                "type": "string"
+              },
+              "effective": {
+                "$ref": "#/$defs/date"
+              },
+              "edge_id": {
+                "type": "string"
+              },
+              "by_ended": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "description": "What an amendment that the held wording does not have yet does to one paragraph. named is the paragraph it names: this one, or the one it belongs to."
+        },
+        "document_amendments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "doc_id",
+              "by",
+              "effective",
+              "edge_id",
+              "ended",
+              "why",
+              "names"
+            ],
+            "properties": {
+              "doc_id": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string"
+              },
+              "effective": {
+                "$ref": "#/$defs/date"
+              },
+              "edge_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ended": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "why": {
+                "enum": [
+                  "paragraphs",
+                  "date",
+                  "wording",
+                  "annex",
+                  "page",
+                  "target"
+                ]
+              },
+              "names": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "description": "Changes to a document whose effect on its text is not known: a warning on every passage of it. ended counts only from that date."
+        }
+      }
+    },
+    "quotes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "doc_id",
+          "para_id",
+          "para_sha256",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "para_id": {
+            "type": "string"
+          },
+          "para_sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "text": {
+            "type": "string",
+            "description": "RBI's words. […] marks a cut."
+          }
+        }
+      },
+      "maxItems": 500
+    },
+    "bm25-vocab": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vocab",
+        "idf"
+      ],
+      "properties": {
+        "vocab": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "idf": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 1
+        }
+      }
+    }
+  }
+}

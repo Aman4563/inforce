@@ -677,3 +677,49 @@ def index_sizes_cmd(
 
     _docs_or_exit(snapshot)
     typer.echo(json.dumps(index_sizes(snapshot, cache_dir=cache_dir), indent=2))
+
+
+bundle_app = typer.Typer(help="The data files the web app loads.", no_args_is_help=True)
+app.add_typer(bundle_app, name="bundle")
+
+
+@bundle_app.command("build")
+def bundle_build(
+    snapshot: str = SNAPSHOT_OPT,
+    out: str = typer.Option("web/public/bundle", "--out", help="Folder to write (gitignored)."),
+    quotes: str = typer.Option(
+        "config/quotes.json", "--quotes", help="The sentences of RBI's that may be quoted."),
+    evaluation: str = typer.Option(
+        "eval/out/web_eval.json", "--eval", help="Evaluation results, included if the file exists."
+    ),
+    cache_dir: str = typer.Option("data/cache/index", "--cache-dir", help="Index folder."),
+) -> None:
+    """Write the web app's data files and print their sizes as JSON. They hold dates, statuses,
+    references, links between rules, keyword counts and vectors, and no RBI text but the quotes.
+    Exit 1, writing nothing, if a file would hold 8 words in a row from a held page, if a quote
+    breaks a limit, if the files are too large, or if the folder holds something else."""
+    import json
+    from pathlib import Path
+
+    from inforce.config import load_sources
+    from inforce.graph.status import Graph
+    from inforce.index.build import build_index
+    from inforce.index.bundle import build_bundle
+    from inforce.index.bundle_check import BundleError, read_quotes
+    from inforce.index.passages import UnreviewedPage
+
+    snap = _snapshot_or_exit(snapshot)
+    try:
+        chosen = read_quotes(quotes)
+        idx = build_index(snap, "breadcrumb", snapshot_dir=snapshot, cache_dir=cache_dir)
+        manifest = build_bundle(
+            snap, Graph(snap), idx, load_sources(), out, quotes=chosen,
+            eval_json=evaluation if Path(evaluation).exists() else None)
+    except (BundleError, UnreviewedPage) as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(json.dumps({
+        "out": out, "index_hash": manifest["index_hash"], "counts": manifest["counts"],
+        "files": {k: {"path": f["path"], "bytes": f["bytes"], "raw_bytes": f["raw_bytes"]}
+                  for k, f in manifest["files"].items()},
+    }, indent=2))
