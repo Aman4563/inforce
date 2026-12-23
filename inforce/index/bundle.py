@@ -12,7 +12,7 @@
 | ``graph.json`` | paragraph numbers, links between rules, and what amendments change |
 | ``quotes.json`` | the few sentences quoted from RBI (inforce.index.bundle_check) |
 | ``dense.bin`` | one vector for each passage (inforce.index.dense) |
-| ``eval.json`` | the results of an evaluation, if given |
+| ``eval.json`` | the figures of an evaluation, if given: named numbers only |
 
 ``web/src/shared/bundle-schema.json`` describes every field. **No passage, breadcrumb, heading or
 evidence quote is in any file.** The build stops if one has 8 words in a row from a held page
@@ -70,6 +70,7 @@ from inforce.index.build import IndexBundle
 from inforce.index.bundle_check import (
     BundleError,
     Quote,
+    check_evaluation,
     check_quotes,
     check_words,
     sha256,
@@ -86,6 +87,7 @@ if TYPE_CHECKING:
 SCHEMA = 2  # 1 had the keyword counts
 CAP_BYTES = 6_000_000  # of all files, as a browser downloads them
 MANIFEST = "manifest.json"
+RAW_DIR = Path("data/raw")  # where the commands look for the raw pages, unless told
 # every file there may be, but eval.json: the kind of each by its stem
 FILES = {"chunks": "json", "docs": "json", "stubs": "json", "refs": "json", "graph": "json",
          "quotes": "json", "dense": "bin"}
@@ -244,8 +246,11 @@ def check_graph(snap: Snapshot) -> None:
     each of its links still verifies."""
     changed = stamp.problems(snap)
     if changed:
+        steps = "`inforce parse`, then " if stamp.PARSED in changed else ""
+        where = "" if RAW_DIR.is_dir() else (
+            f" (there is no {RAW_DIR} here: give the folder of the raw pages with --raw-dir)")
         raise BundleError("the graph is not that of these pages and this code; not as they were, or "
-                          f"missing: {', '.join(changed)}. Run `inforce graph build`")
+                          f"missing: {', '.join(changed)}. Run {steps}`inforce graph build`{where}")
     verifier = Verifier(snap)
     bad = []
     for e in snap.edges:
@@ -297,7 +302,8 @@ def build_bundle(
     """Write the files to ``out``, in place of an earlier bundle there, and return the manifest.
     ``graph`` must be of ``snap``. Raises BundleError, writing nothing, if the graph of ``snap`` is
     not up to date (``check_graph``), ``idx`` is of other pages, a file would hold RBI's text, a
-    quote breaks a limit, the files are over ``CAP_BYTES``, or ``out`` holds something else."""
+    quote breaks a limit, ``eval_json`` holds more than
+    the named figures, the files are over ``CAP_BYTES``, or ``out`` holds something else."""
     if not sources.rbi.redistribute:
         raise BundleError("the rbi source has redistribute: false in config/sources.json")
     if idx.variant != web_retrieval_config().variant:
@@ -318,7 +324,12 @@ def build_bundle(
     raw = {f"{stem}.json": _json(value) for stem, value in parts.items()}
     raw["dense.bin"] = dense_bytes(idx.codes, idx.scales)
     if eval_json is not None:
-        raw["eval.json"] = _json(json.loads(Path(eval_json).read_text(encoding="utf-8")))
+        try:
+            figures = json.loads(Path(eval_json).read_bytes())
+        except (OSError, ValueError) as exc:
+            raise BundleError(f"the evaluation file cannot be read: {type(exc).__name__}") from None
+        check_evaluation(figures)
+        raw["eval.json"] = _json(figures)
     files: dict[str, Any] = {}
     served: dict[str, bytes] = {}
     download = 0
@@ -436,7 +447,8 @@ def _manifest(data: bytes) -> dict[str, Any]:
                 raise BundleError(f"{MANIFEST}: the entry of {stem} is not one this code writes")
             if not all(k in f for k in ("bytes", "raw_bytes", "raw_sha256")):
                 raise BundleError(f"{MANIFEST}: the entry of {stem} is incomplete")
-        lacking = [k for k in ("counts", "models", "retrieval", "sources") if k not in manifest]
+        lacking = [k for k in ("counts", "models", "retrieval", "sources")
+                   if not isinstance(manifest.get(k), dict)]
         if lacking:
             raise BundleError(f"{MANIFEST} has no {', '.join(lacking)}")
         right = manifest["index_hash"] == index_hash(manifest)
@@ -445,6 +457,18 @@ def _manifest(data: bytes) -> dict[str, Any]:
     if not right:
         raise BundleError(f"{MANIFEST} does not fit its index_hash")
     return manifest
+
+
+def _evaluation(data: bytes) -> None:
+    """Refuse an evaluation file that is not written as the build writes one: of two fields with
+    one name, a parser gives the last only."""
+    try:
+        figures = json.loads(data)
+    except ValueError:
+        raise BundleError("the evaluation file is damaged") from None
+    check_evaluation(figures)
+    if data != _json(figures):
+        raise BundleError("the evaluation file is not as the build writes it")
 
 
 def read_files(
@@ -473,6 +497,8 @@ def read_files(
         if (len(raw), sha256(raw)) != (f["raw_bytes"], f["raw_sha256"]):
             raise BundleError(f"{f['path']} does not unpack to what the manifest lists")
         out[stem] = raw
+    if "eval" in out:
+        _evaluation(out["eval"])
     held = _counts({k: json.loads(v) for k, v in out.items() if k != "dense"})
     wrong = [k for k, n in held.items() if manifest["counts"].get(k) != n]
     if wrong:

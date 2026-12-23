@@ -26,6 +26,7 @@ from inforce.pipeline.retrieve import (
     browser_retrieval_config,
     retrieve,
     rrf,
+    web_retrieval_config,
 )
 
 NOW = date(2026, 12, 21)
@@ -463,6 +464,29 @@ def test_a_pinned_document_shows_its_best_passage():
     notes = ask(f"{ref} footnotes inserted vide amendment directions with effect from", g=coming)
     assert notes.ranked_upcoming[0] == "rbi:md:12957#0002"
     assert ask(ref, g=coming).ranked_upcoming[0] == "rbi:md:12957#0001"
+
+
+def test_without_keywords_a_pinned_passage_is_chosen_by_the_rest_of_the_question():
+    """The vector of the whole question is near one passage, and that of the rest near another."""
+    ids = [c.chunk_id for c in index().chunks]
+    first, second = ids.index("rbi:md:12938#0001"), ids.index("rbi:md:12938#0002")
+    ref, rest = "RBI/DOR/2025-26/366", "haircut for different holding periods"
+
+    @dataclasses.dataclass
+    class Told:
+        at_rest: int
+        at_whole: int
+        role = index().embedder.role
+
+        def embed_query(self, text):
+            at = self.at_rest if text == rest else self.at_whole
+            v = index().codes[at] * index().scales[at]
+            return (v / np.linalg.norm(v)).astype(np.float32)
+
+    for whole, chosen in ((first, second), (second, first)):
+        idx = dataclasses.replace(index(), embedder=Told(chosen, whole))
+        res = ask(f"{ref} {rest}", cfg=web_retrieval_config(), idx=idx)
+        assert res.ranked[0] == ids[chosen]
 
 
 def test_a_pinned_document_is_kept_for_any_kind_of_firm():

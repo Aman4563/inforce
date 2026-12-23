@@ -20,12 +20,15 @@ from inforce.graph.clauses import sentences
 from inforce.index import bundle_check
 from inforce.index.bundle_check import (
     CUT,
+    MAX_PARA_SHARE,
     MAX_PER_PAGE,
     MAX_WORDS,
+    MIN_GAP,
     MIN_PIECE,
     RUN,
     BundleError,
     Quote,
+    check_evaluation,
     check_quotes,
     check_words,
     copied,
@@ -121,22 +124,33 @@ def short_sentences(doc):
     """The sentences of ``doc`` that may be quoted, one of each paragraph."""
     for p in doc.paragraphs:
         for a, b in sentences(p.text):
-            if p.kind == "text" and 6 <= len(p.text[a:b].split()) <= 30:
+            if p.kind == "text" and p.text[a].isupper() and 6 <= len(p.text[a:b].split()) <= 30:
                 yield p, p.text[a:b]
                 break
 
 
-CUT_PAGE = max(DOCS.values(), key=lambda d: len(list(short_sentences(d))))
-# the page is cut in the snapshot, so it is filled up to a length at which 5% leaves room
-QDOC = dataclasses.replace(CUT_PAGE, paragraphs=[
-    *CUT_PAGE.paragraphs, dataclasses.replace(
-        CUT_PAGE.paragraphs[-1], para_id=f"{CUT_PAGE.doc_id}/9999", ordinal=9999,
-        text=" ".join(["word"] * 5000))])
+def page_of(doc, texts):
+    """``doc`` with a paragraph for each of ``texts``, placed as in a whole page."""
+    paras, at = [], 0
+    for n, text in enumerate(texts, 1):
+        paras.append(dataclasses.replace(
+            doc.paragraphs[0], para_id=f"{doc.doc_id}/{n:04d}", ordinal=n, kind="text", text=text,
+            start=at, end=at + len(text)))
+        at += len(text) + 1
+    return dataclasses.replace(doc, paragraphs=paras)
+
+
+def filler(n: int) -> str:
+    return " ".join(["Word", *["word"] * (n - 1)]) + "." if n else ""
+
+
+PICKED = [s for d in DOCS.values() for _, s in short_sentences(d)][:6]
+# a page of them: each has more words before it, so that half its paragraph may be shown and the
+# next quote is far off, and the page is long enough for 5%
+QDOC = page_of(DOC, [*(f"{filler(40)} {s}" for s in PICKED), filler(5000)])
 FULL = {**DOCS, QDOC.doc_id: QDOC}
 OTHER = next(i for i in DOCS if i != QDOC.doc_id)
-GOOD = [quote(p, s, n) for n, (p, s) in enumerate(short_sentences(CUT_PAGE))]
-
-APART = GOOD[::2]  # with a paragraph between them
+GOOD = [quote(p, s, n) for n, (p, s) in enumerate(zip(QDOC.paragraphs, PICKED, strict=False))]
 
 
 def refused(quotes, match: str, docs=FULL) -> None:
@@ -153,7 +167,7 @@ def test_whole_sentences_pass():
     assert len(GOOD) >= 4
     for q in GOOD[:4]:
         check_quotes([q], FULL)
-    check_quotes(APART[:MAX_PER_PAGE], FULL)
+    check_quotes(GOOD[:MAX_PER_PAGE], FULL)
 
 
 def test_a_quote_must_be_exact():
@@ -210,16 +224,49 @@ def test_three_for_a_page_whatever_its_id():
 def test_five_percent_of_a_page_at_most():
     q = GOOD[0]
     para = next(p for p in QDOC.paragraphs if p.para_id == q.para_id)
-    filler = dataclasses.replace(para, para_id=f"{QDOC.doc_id}/9999")
     n = len(q.text.split())
     for total, ok in ((n * 20, True), (n * 20 - 1, False)):
-        rest = total - len(para.text.split())
-        doc = dataclasses.replace(QDOC, paragraphs=[
-            para, dataclasses.replace(filler, text=" ".join(["word"] * rest))])
+        doc = page_of(QDOC, [para.text, filler(total - len(para.text.split()))])
         if ok:
             check_quotes([q], {QDOC.doc_id: doc})
         else:
             refused([q], "words are quoted, over 5%", {QDOC.doc_id: doc})
+
+
+@pytest.mark.parametrize("text", ["Either/or " * 15 + "only.", "Alpha - " * 15 + "omega."],
+                         ids=["more as runs of letters", "more between spaces"])
+def test_the_five_percent_counts_both_ways(text):
+    """Of 15 words counted one way, and 30 the other, only the second is over 5% of the page."""
+    fewer, more = sorted((len(text.split()), len(words(text))))
+    assert more >= 1.9 * fewer
+    doc = page_of(QDOC, [f"{text} {filler(400)}"])
+    assert fewer < 0.05 * (400 + fewer) and more > 0.05 * (400 + more)
+    refused([quote(doc.paragraphs[0], text)], "words are quoted, over 5%", {doc.doc_id: doc})
+    longer = page_of(QDOC, [f"{text} {filler(700)}"])
+    check_quotes([quote(longer.paragraphs[0], text)], {doc.doc_id: longer})
+
+
+def test_half_of_a_paragraph_at_most():
+    assert MAX_PARA_SHARE == 0.5
+    far = filler(3000)
+    one = "Alpha beta gamma delta epsilon zeta."
+    for rest, ok in ((6, True), (5, False)):
+        doc = page_of(QDOC, [f"{one} {filler(rest)}", far])
+        if ok:
+            check_quotes([quote(doc.paragraphs[0], one)], {doc.doc_id: doc})
+        else:
+            refused([quote(doc.paragraphs[0], one)], "6 of the 11 words of .*/0001", {doc.doc_id: doc})
+    # two quotes of one paragraph count together
+    two = "Eta theta iota kappa " + "lambda " * 20 + "omega."
+    one = "Alpha beta gamma delta " + "epsilon " * 20 + "zeta."
+    doc = page_of(QDOC, [f"{one} {filler(MIN_GAP)} {two}", far])
+    p = doc.paragraphs[0]
+    check_quotes([quote(p, one, 1)], {doc.doc_id: doc})
+    refused([quote(p, one, 1), quote(p, two, 2)], "over 50%", {doc.doc_id: doc})
+    # and the share is counted both ways too
+    slashed = "Either/or " * 5 + "one only."
+    doc = page_of(QDOC, [f"{slashed} {filler(8)}", far])
+    refused([quote(doc.paragraphs[0], slashed)], "12 of the 20 words", {doc.doc_id: doc})
 
 
 def test_five_hundred_at_most(monkeypatch):
@@ -233,46 +280,52 @@ def test_no_quote_twice():
     refused([GOOD[0], dataclasses.replace(GOOD[0], id="other")], "there twice")
 
 
-def test_quotes_that_touch_or_overlap_are_one():
-    a, b, c = ("Alpha beta gamma delta epsilon.", "Zeta eta theta iota kappa lambda.",
-               "Omicron sigma upsilon omega.")
-    text = f"{a} {b} {c} " + " ".join(["Word"] * 3000)
-    p = dataclasses.replace(QDOC.paragraphs[0], text=text, start=0, end=len(text))
-    docs = {QDOC.doc_id: dataclasses.replace(QDOC, paragraphs=[p])}
-    check_quotes([quote(p, a, 1), quote(p, c, 3)], docs)
-    refused([quote(p, a, 1), quote(p, b, 2)], "q1 and q2 overlap or touch", docs)
-    refused([quote(p, c, 3), quote(p, b, 2)], "q2 and q3 overlap or touch", docs)
+A, B, C = ("Alpha beta gamma delta epsilon.", "Zeta eta theta iota kappa lambda.",
+           "Omicron sigma upsilon omega.")
+
+
+def test_quotes_that_overlap_or_touch_are_one():
+    doc = page_of(QDOC, [f"{A} {B} {C} {filler(3000)}"])
+    p, docs = doc.paragraphs[0], {doc.doc_id: doc}
+    refused([quote(p, A, 1), quote(p, B, 2)], "q1 and q2 .*0 words between them, under 20", docs)
+    refused([quote(p, C, 3), quote(p, B, 2)], "q2 and q3 ", docs)
     head, tail = f"Zeta eta theta {CUT}", f"{CUT} iota kappa lambda."
-    refused([quote(p, head, 1), quote(p, tail, 2)], "overlap or touch", docs)
-    refused([quote(p, b, 1), quote(p, head, 2)], "overlap or touch", docs)
-    check_quotes([quote(p, head, 1), quote(p, c, 2)], docs)
+    refused([quote(p, head, 1), quote(p, tail, 2)], "q1 and q2 ", docs)
+    refused([quote(p, B, 1), quote(p, head, 2)], "q1 and q2 overlap|q2 and q1 overlap", docs)
 
 
-def test_the_end_of_one_paragraph_and_the_start_of_the_next_touch():
-    para = QDOC.paragraphs[0]
-    one = dataclasses.replace(para, text="Alpha beta gamma delta.", start=0, end=23)
-    two = dataclasses.replace(para, text="(2) Epsilon zeta eta theta.", start=24, end=51,
-                              para_id=f"{QDOC.doc_id}/0002", ordinal=2)
-    far = dataclasses.replace(para, text=" ".join(["word"] * 500), start=52, end=2551,
-                              para_id=f"{QDOC.doc_id}/0003", ordinal=3)
-    doc = dataclasses.replace(QDOC, paragraphs=[one, two, far])
-    refused([quote(one, one.text, 1), quote(two, two.text, 2)], "overlap or touch",
-            {doc.doc_id: doc})
+@pytest.mark.parametrize("between", [
+    lambda n: [" ".join(filter(None, [A, filler(n), C, filler(3000)]))],  # in one paragraph
+    lambda n: [f"{filler(9)} {A} {filler(n)}".strip(), f"{C} {filler(3000)}"],
+    lambda n: [f"{filler(9)} {A}", *([filler(n)] if n else []), f"{C} {filler(3000)}"],
+], ids=["one paragraph", "two paragraphs", "a paragraph between"])
+def test_twenty_words_between_two_quotes(between):
+    assert MIN_GAP == 20
+    for n in (0, 1, 19, 20):
+        doc = page_of(QDOC, between(n))
+        one, two = (next(p for p in doc.paragraphs if t in p.text) for t in (A, C))
+        quotes = [quote(one, A, 1), quote(two, C, 2)]
+        if n == 20:
+            check_quotes(quotes, {doc.doc_id: doc})
+        else:
+            refused(quotes, f"{n} words between them, under 20", {doc.doc_id: doc})
+
+
+def test_numbers_and_short_words_do_not_keep_quotes_apart():
+    doc = page_of(QDOC, [f"{A} {filler(19)} (2) It is so, as of 1 or 2. {C} {filler(3000)}"])
+    p = doc.paragraphs[0]
+    refused([quote(p, A, 1), quote(p, C, 2)], "19 words between them", {doc.doc_id: doc})
 
 
 def test_words_are_counted_both_ways():
     """"and/or" is one word between spaces, and two."""
-    para = QDOC.paragraphs[0]
-    for joined, ok in ((20, True), (21, False)):
-        text = " ".join(["either/or"] * joined) + "."
-        p = dataclasses.replace(para, text=text, start=0, end=len(text))
-        fill = dataclasses.replace(para, text=" ".join(["word"] * 2000), start=len(text) + 1,
-                                   end=len(text) + 10_000, para_id=f"{QDOC.doc_id}/0002", ordinal=2)
-        doc = dataclasses.replace(QDOC, paragraphs=[p, fill])
+    for joined, ok in ((19, True), (20, False)):
+        text = "Either/or " * joined + "one only."
+        doc = page_of(QDOC, [f"{text} {filler(100)}", filler(2000)])
         if ok:
-            check_quotes([quote(p, text)], {doc.doc_id: doc})
+            check_quotes([quote(doc.paragraphs[0], text)], {doc.doc_id: doc})
         else:
-            refused([quote(p, text)], "42 words, over 40", {doc.doc_id: doc})
+            refused([quote(doc.paragraphs[0], text)], "42 words, over 40", {doc.doc_id: doc})
 
 
 def test_a_file_of_another_form_is_refused(tmp_path):
@@ -284,3 +337,40 @@ def test_a_file_of_another_form_is_refused(tmp_path):
         path.write_text(json.dumps(bad))
         with pytest.raises(BundleError, match="every quote needs"):
             read_quotes(path)
+
+
+# ------------------------------------------------------------------ the figures of an evaluation
+
+
+MEASURED = {"questions": 32, "answer_first": 13, "answer_in_first_3": 20, "answer_in_first_8": 26,
+            "mean_reciprocal_rank": 0.535}
+
+
+def test_figures_pass():
+    check_evaluation(MEASURED)
+    check_evaluation({"questions": 1})
+    check_evaluation({"questions": 1, "mean_reciprocal_rank": 1})
+    check_evaluation({"questions": 1, "mean_reciprocal_rank": 0.0})
+
+
+@pytest.mark.parametrize("value", [
+    sorted(set(PAGE)), {"questions": 20, "words": sorted(set(PAGE))},
+    {w: 1 for w in PAGE}, {**MEASURED, **{w: 0.5 for w in PAGE}},  # numbers, and words for keys
+    {"questions": PAGE[0]}, {"questions": [1, 2]}, {"questions": {"a": 1}}, {"questions": None},
+    {"questions": True}, {"questions": 20.0}, {"questions": 0}, {"questions": 10**6}, {},
+    {"answer_first": 1}, {"questions": 5, "answer_first": 6}, {"questions": 5, "answer_first": -1},
+    {"questions": 5, "answer_first": True},
+    {**MEASURED, "mean_reciprocal_rank": 1.5}, {**MEASURED, "mean_reciprocal_rank": -0.1},
+    {**MEASURED, "mean_reciprocal_rank": 0.12345678}, {**MEASURED, "mean_reciprocal_rank": False},
+    {**MEASURED, "mean_reciprocal_rank": float("nan")},
+    {**MEASURED, "mean_reciprocal_rank": float("inf")}, None, 3, "words", [MEASURED],
+], ids=lambda v: repr(v)[:40])
+def test_nothing_but_named_figures_passes(value):
+    with pytest.raises(BundleError, match="evaluation"):
+        check_evaluation(value)
+
+
+def test_a_refusal_repeats_no_words():
+    with pytest.raises(BundleError) as said:
+        check_evaluation({"questions": 1, **{w: 1 for w in PAGE}})
+    assert len(str(said.value)) < 300

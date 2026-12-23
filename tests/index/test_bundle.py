@@ -31,7 +31,7 @@ from inforce.cli import app
 from inforce.config import load_sources
 from inforce.graph import build_graph
 from inforce.graph.clauses import sentences
-from inforce.graph.stamp import stamp
+from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
 from inforce.index import bundle
 from inforce.index.build import IndexBundle, build_index, ref_map
@@ -75,7 +75,7 @@ class Source:
     def snap(self):
         snap = read_snapshot(self.folder)
         if self.name == "fixture":  # the committed one was cut by hand, not made by a graph build
-            snap.stamp = stamp(snap)
+            snap.stamp, snap.parsed = stamp(snap), parsed(snap)
         return snap
 
     @cache  # noqa: B019
@@ -388,6 +388,39 @@ def test_a_manifest_must_fit_its_hash(small, tmp_path):
     refused(tmp_path, "this is bundle", read_bundle, expected="0" * 64)
 
 
+def paths_in(value, at=()):
+    """The place of everything in ``value`` that holds nothing further."""
+    if isinstance(value, dict) and value:
+        for k, v in value.items():
+            yield from paths_in(v, (*at, k))
+    elif isinstance(value, list) and value:
+        for n, v in enumerate(value):
+            yield from paths_in(v, (*at, n))
+    else:
+        yield at
+
+
+def test_everything_but_the_packing_is_in_the_hash(small):
+    held = (small / "manifest.json").read_bytes()
+    manifest = json.loads(held)
+    seen = set()
+    for path in paths_in(manifest):
+        other = json.loads(held)
+        inner = other
+        for k in path[:-1]:
+            inner = inner[k]
+        inner[path[-1]] = "changed"
+        packing = path[0] == "files" and path[-1] in ("path", "bytes", "sha256")
+        same = bundle.index_hash(other) == manifest["index_hash"]
+        assert same == (packing or path == ("index_hash",)), path
+        seen.add((path[0], path[-1]))
+    assert {("files", "raw_sha256"), ("retrieval", "dense_k"), ("sources", "attribution"),
+            ("models", "revision"), ("counts", "chunks")} <= seen
+    for part in manifest.keys() - {"index_hash"}:  # nor may a part be left out
+        assert bundle.index_hash({k: v for k, v in manifest.items() if k != part} | (
+            {"files": {}} if part == "files" else {})) != manifest["index_hash"], part
+
+
 def test_packing_is_not_in_the_hash(small, tmp_path):
     raw = read_files(small)[1]["dense"]
     other = gzip.compress(raw, 1, mtime=0)
@@ -418,6 +451,14 @@ def test_a_file_we_do_not_write_is_refused(small, tmp_path):
 def test_the_files_hold_what_the_manifest_counts(small, tmp_path, name):
     sign(copy(small, tmp_path), lambda m: m["counts"].update({name: m["counts"][name] + 1}))
     refused(tmp_path, f"as many {name}")
+
+
+@pytest.mark.parametrize("part", ["counts", "models", "retrieval", "sources"])
+@pytest.mark.parametrize("value", [None, [], 3, "x"], ids=repr)
+def test_a_part_that_is_not_a_table_is_refused(small, tmp_path, part, value):
+    sign(copy(small, tmp_path), lambda m: m.update({part: value}))
+    refused(tmp_path, f"has no {part}")
+    refused(tmp_path, f"has no {part}", read_bundle, embedder=FIXTURE.index().embedder)
 
 
 def test_a_bundle_of_another_kind_is_refused(small, tmp_path):
@@ -526,7 +567,7 @@ def test_quotes_are_checked_and_written(tmp_path):
     source = SOURCES[1]
     doc = max(source.snap().docs, key=lambda d: len(d.text))
     p, text = next((p, p.text[a:b]) for p in doc.paragraphs for a, b in sentences(p.text)
-                   if 8 <= len(p.text[a:b].split()) <= 20)
+                   if 8 <= len(p.text[a:b].split()) <= min(20, len(p.text.split()) // 2 - 2))
     good = Quote("q1", doc.doc_id, p.para_id, sha256(p.text.encode("utf-8")), text)
     got = source.write(tmp_path / "out", quotes=[good])
     assert got["counts"]["quotes"] == 1
@@ -569,7 +610,7 @@ def test_an_index_of_other_pages_is_refused(tmp_path):
 def with_graph(snap, **change):
     """``snap`` with a changed graph and the stamp of that."""
     new = dataclasses.replace(snap, **change)
-    return dataclasses.replace(new, stamp=stamp(new))
+    return dataclasses.replace(new, stamp=stamp(new), parsed=parsed(new))
 
 
 def write_snap(snap, out):
@@ -596,6 +637,25 @@ def test_an_old_graph_is_refused(tmp_path):
     assert not (tmp_path / "out").exists()
 
 
+def test_pages_read_by_other_code_are_refused(tmp_path):
+    """The graph was built again since, so its own stamp is right."""
+    snap = FIXTURE.snap()
+    for old in (None, {}, {**snap.parsed, "code": "0" * 64}, {**snap.parsed, "pages": "0" * 64}):
+        with pytest.raises(BundleError, match="inforce parse`, then `inforce graph build`"):
+            write_snap(dataclasses.replace(snap, parsed=old), tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_message_says_where_raw_pages_are_wanted(tmp_path, monkeypatch):
+    old = dataclasses.replace(FIXTURE.snap(), stamp=None)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(BundleError, match="no data/raw here.*--raw-dir"):
+        bundle.check_graph(old)
+    (tmp_path / "data" / "raw").mkdir(parents=True)
+    with pytest.raises(BundleError, match="Run `inforce graph build`$"):
+        bundle.check_graph(old)
+
+
 def test_every_link_is_verified_again(tmp_path):
     snap = FIXTURE.snap()
     first = snap.edges[0]
@@ -616,19 +676,66 @@ def test_no_sebi(built):
     assert not any(b"sebi:" in data for data in raw_files(built).values())
 
 
-def test_an_evaluation_file_goes_in_and_is_checked(tmp_path):
-    path = tmp_path / "web_eval.json"
-    path.write_text('{"questions": 20}')
+def test_the_figures_of_an_evaluation_go_in(tmp_path):
+    path, figures = tmp_path / "web_eval.json", {"questions": 32, "mean_reciprocal_rank": 0.535}
+    path.write_text(json.dumps(figures, indent=2))
     got = FIXTURE.write(tmp_path / "out", eval_json=path)
-    assert "eval" in got["files"]
     jsonschema.validate(got, SCHEMA)
-    assert json.loads(raw_files(tmp_path / "out")["eval.json"]) == {"questions": 20}
+    assert json.loads(raw_files(tmp_path / "out")["eval.json"]) == figures
+    jsonschema.validate(figures, {**SCHEMA, "$ref": "#/$defs/eval"} if "$ref" in SCHEMA else
+                        {"$defs": SCHEMA["$defs"], "$ref": "#/$defs/eval"})
 
-    long = max(FIXTURE.snap().doc("rbi:md:12951").paragraphs, key=lambda p: len(p.text))
-    path.write_text(json.dumps({"answer": long.text}))
-    with pytest.raises(BundleError, match="words from RBI's pages: eval.json.answer"):
-        FIXTURE.write(tmp_path / "bad", eval_json=path)
-    assert not (tmp_path / "bad").exists()
+
+def word_list() -> list[str]:
+    """The words of 50 passages, sorted: no 8 in a row are as on a page."""
+    texts = [c.text for c in FIXTURE.index().chunks[:50]]
+    return sorted({w for t in texts for w in re.findall(r"[a-z]+", t.casefold())})
+
+
+@pytest.mark.parametrize("make", [
+    lambda w: w, lambda w: {"questions": 20, "words": w}, lambda w: dict.fromkeys(w, 1),
+    lambda w: {"questions": 20, **dict.fromkeys(w, 1)}, lambda w: {"questions": " ".join(w)},
+], ids=["list", "field", "keys", "keys beside figures", "text"])
+def test_an_evaluation_file_brings_no_words_in(small, tmp_path, make):
+    value = make(word_list())
+    assert not list(copied({"eval.json": json.dumps(value).encode()}, FIXTURE.snap()))
+    (tmp_path / "web_eval.json").write_text(json.dumps(value))
+    with pytest.raises(BundleError, match="evaluation"):
+        FIXTURE.write(tmp_path / "out", eval_json=tmp_path / "web_eval.json")
+    assert not (tmp_path / "out").exists()
+    # nor is such a bundle read
+    with_eval(copy(small, tmp_path / "in"), json.dumps(value).encode())
+    refused(tmp_path / "in", "evaluation")
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(value, {"$defs": SCHEMA["$defs"], "$ref": "#/$defs/eval"})
+
+
+def with_eval(folder: Path, raw: bytes) -> None:
+    def change(manifest):
+        path = f"eval.{sha256(raw)[:12]}.json"
+        (folder / path).write_bytes(raw)
+        manifest["files"]["eval"] = {
+            "path": path, "encoding": None, "bytes": len(raw), "sha256": sha256(raw),
+            "raw_bytes": len(raw), "raw_sha256": sha256(raw)}
+    sign(folder, change)
+
+
+def test_an_evaluation_file_is_read_as_it_is_written(small, tmp_path):
+    with_eval(copy(small, tmp_path / "a"), b'{"questions":20}')
+    assert read_files(tmp_path / "a")[1]["eval"] == b'{"questions":20}'
+    # of two fields with one name the reader sees the last
+    for n, raw in enumerate((b'{"questions":"words","questions":20}', b'{"questions": 20}', b"{")):
+        with_eval(copy(small, tmp_path / f"b{n}"), raw)
+        refused(tmp_path / f"b{n}", "evaluation")
+
+
+def test_an_evaluation_file_that_cannot_be_read_stops_the_build(tmp_path):
+    for body in (None, "{", b"\xff"):
+        path = tmp_path / "e.json"
+        if body is not None:
+            path.write_bytes(body if isinstance(body, bytes) else body.encode())
+        with pytest.raises(BundleError, match="evaluation"):
+            FIXTURE.write(tmp_path / "out", eval_json=path)
 
 
 # ------------------------------------------------------------------ the same answers
@@ -750,3 +857,33 @@ def test_command(tmp_path):
     # and an owner's edit does not hide that
     write_edges(read_snapshot(held).edges, held)
     assert CliRunner().invoke(app, args).exit_code == 1
+
+
+def test_the_command_checks_the_graph_before_it_builds_an_index(tmp_path, monkeypatch):
+    held = tmp_path / "snapshot"
+    write_snapshot(FIXTURE.snap(), held)
+    write_graph(dataclasses.replace(FIXTURE.snap(), stamp=None), held)
+    monkeypatch.setattr("inforce.index.build.build_index",
+                        lambda *a, **kw: pytest.fail("the index was built first"))
+    run = CliRunner().invoke(
+        app, ["bundle", "build", "--snapshot", str(held), "--out", str(tmp_path / "out")])
+    assert run.exit_code == 1 and "stopped: " in run.output and "graph.json" in run.output
+
+
+def test_the_command_takes_an_evaluation_only_if_told(tmp_path, monkeypatch):
+    held, out = tmp_path / "snapshot", tmp_path / "bundle"
+    write_snapshot(FIXTURE.snap(), held)
+    write_graph(FIXTURE.snap(), held)
+    (tmp_path / "eval" / "out").mkdir(parents=True)
+    (tmp_path / "eval" / "out" / "web_eval.json").write_text('{"questions": 3}')
+    monkeypatch.chdir(tmp_path)
+    args = ["bundle", "build", "--snapshot", str(held), "--out", str(out),
+            "--quotes", str(ROOT / "config" / "quotes.json"),
+            "--cache-dir", str(ROOT / "data" / "cache" / "index")]
+    run = CliRunner().invoke(app, args)
+    assert run.exit_code == 0, run.output
+    assert "eval" not in json.loads(run.stdout)["files"]
+    run = CliRunner().invoke(app, [*args, "--eval", "eval/out/web_eval.json"])
+    assert run.exit_code == 0 and "eval" in json.loads(run.stdout)["files"]
+    run = CliRunner().invoke(app, [*args, "--eval", "nowhere.json"])
+    assert run.exit_code == 1 and "stopped: the evaluation file" in run.output

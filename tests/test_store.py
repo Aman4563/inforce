@@ -224,6 +224,22 @@ def test_parse_and_write_selects_lens_pages(tmp_path):
     assert report.missing  # lens pages with no raw file are listed, not invented
 
 
+def test_parse_records_the_code_that_read_the_pages(tmp_path):
+    from inforce.graph.stamp import parsed
+    lock = make_corpus(tmp_path)
+    parse_and_write(lock, tmp_path / "snap", tmp_path / "db.sqlite")
+    snap = read_snapshot(tmp_path / "snap")
+    assert snap.parsed == parsed(snap) and set(snap.parsed) == {"code", "pages"}
+    held = files(tmp_path / "snap")
+    parse_and_write(lock, tmp_path / "snap", tmp_path / "db.sqlite")
+    assert files(tmp_path / "snap") == held
+    # pages written in some other way take the record with them
+    write_snapshot(Snapshot(docs=snap.docs), tmp_path / "snap")
+    assert read_snapshot(tmp_path / "snap").parsed is None
+    (tmp_path / "snap" / "parsed.json").write_text("[")
+    assert read_snapshot(tmp_path / "snap").parsed is None
+
+
 def test_a_page_that_cannot_be_read_is_kept_with_the_reason(tmp_path):
     # md12957's page swapped for one with a title and no text, md12951's for one with no
     # date in its header: neither stops the parse, and neither becomes a document

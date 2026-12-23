@@ -10,12 +10,19 @@ so a quote chosen from older wording is refused even if its own words are still 
 
 - at most 500 quotes in all, and at most 40 words in each;
 - of one RBI page, at most 3 quotes, and at most 5% of its words in them together;
-- two quotes of a page do not overlap, and more than numbers and very short words stands between
-  them: two that touch are one longer quote.
+- of one paragraph, at most half its words, in one quote or more. So of a paragraph that is one
+  sentence, a quote gives a part, with the cut marked;
+- between two quotes of a page stand at least 20 words of three letters or more, numbers not
+  counted, whether they are in one paragraph or not: two that touch are one longer quote.
 
 ``rbi:md:N`` and ``rbi:nt:N`` are one page, and its quotes must all name the same one of the two,
 so that they can be compared. Words are counted both ways, as what stands between spaces and as
 runs of letters or digits (``words``), and both counts keep to the limits.
+
+**The figures of an evaluation** (``check_evaluation``). A list of words in some other order has no
+run that a page has, and still brings the words back. So of an evaluation only the numbers in
+``COUNTS`` and ``MEANS`` go in, each under its own name and within its range. Any other name, text,
+list or table is refused, by the build and by the reader.
 
 **Everything else** (``check_words``). No file may have 8 or more words in a row that a held page
 has too. A word here is a run of letters or digits, whatever its case, so other punctuation or
@@ -63,8 +70,15 @@ MAX_QUOTES = 500
 MAX_WORDS = 40
 MAX_PER_PAGE = 3
 MAX_SHARE = 0.05  # of the words of the page
+MAX_PARA_SHARE = 0.5  # of the words of the paragraph
+MIN_GAP = 20  # words between two quotes of a page
 MIN_PIECE = 12  # characters: less would not say which words are meant
 RUN = 8
+# of an evaluation: how many questions, and for how many a passage that answers came first, or
+# among the first 3 or 8; and the mean of 1/rank of the first that answers
+COUNTS = ("questions", "answer_first", "answer_in_first_3", "answer_in_first_8")
+MEANS = ("mean_reciprocal_rank",)
+MAX_QUESTIONS = 10_000
 NUMBERS = frozenset({
     "docs.json[].refs[]", "refs.json{}", "refs.json.*[]", "stubs.json[].id", "stubs.json[].ref",
     "graph.json.edges[].src", "graph.json.edges[].dst", "graph.json.paragraphs.*.numbers[]",
@@ -168,6 +182,17 @@ def check_quotes(quotes: Iterable[Quote], docs: Mapping[str, Doc]) -> None:
             bad.append(f"{q.id}: {found}")
         else:
             places[doc.doc_id].append((para.start + found[0], para.start + found[1], q.id))
+    paras: dict[str, list[Quote]] = defaultdict(list)
+    for q in (q for own in pages.values() for q in own):
+        paras[q.para_id].append(q)
+    for para_id, own in sorted(paras.items()):
+        text = next(p.text for p in docs[own[0].doc_id].paragraphs if p.para_id == para_id)
+        for way in (0, 1):
+            of, used = _counts(text)[way], sum(_counts(q.text)[way] for q in own)
+            if used > MAX_PARA_SHARE * of:
+                bad.append(f"{own[0].id}: {used} of the {of} words of {para_id} are quoted, over "
+                           f"{MAX_PARA_SHARE:.0%}")
+                break
     for page, own in sorted(pages.items()):
         # of two copies of one page, the shorter sets the limit
         if len({q.doc_id for q in own}) > 1:
@@ -184,10 +209,33 @@ def check_quotes(quotes: Iterable[Quote], docs: Mapping[str, Doc]) -> None:
     for doc_id, spans in sorted(places.items()):
         text = docs[doc_id].text
         for (_, end, one), (start, _, other) in pairwise(sorted(spans)):
-            if start < end or not any(map(_PLAIN.fullmatch, words(text[end:start]))):
-                bad.append(f"{one} and {other} overlap or touch: together they are one quote")
+            gap = sum(1 for w in words(text[end:start]) if _PLAIN.fullmatch(w))
+            if start < end:
+                bad.append(f"{one} and {other} overlap")
+            elif gap < MIN_GAP:
+                bad.append(f"{one} and {other} have {gap} words between them, under {MIN_GAP}")
     if bad:
         raise BundleError("quotes: " + "; ".join(bad))
+
+
+# ------------------------------------------------------------------ the figures of an evaluation
+
+
+def check_evaluation(value: object) -> None:
+    """Raise BundleError unless ``value`` is a table of ``COUNTS`` and ``MEANS`` and nothing else.
+    The error does not repeat what was found."""
+    if not isinstance(value, dict) or not value.keys() <= {*COUNTS, *MEANS}:
+        raise BundleError("the evaluation file may hold these figures and nothing else: "
+                          f"{', '.join((*COUNTS, *MEANS))}")
+    asked = value.get("questions")
+    if type(asked) is not int or not 1 <= asked <= MAX_QUESTIONS:
+        raise BundleError(f"the evaluation file: questions is not a number from 1 to {MAX_QUESTIONS}")
+    for name, x in value.items():
+        if name in COUNTS and not (type(x) is int and 0 <= x <= asked):
+            raise BundleError(f"the evaluation file: {name} is not a number from 0 to {asked}")
+        if name in MEANS and not (type(x) in (int, float) and 0 <= x <= 1 and round(x, 4) == x):
+            raise BundleError(f"the evaluation file: {name} is not a number from 0 to 1 with at "
+                              "most 4 decimals")
 
 
 # ------------------------------------------------------------------ runs of RBI's words

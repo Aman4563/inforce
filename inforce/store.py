@@ -5,7 +5,8 @@
 written by ``inforce parse``, and the graph: ``stubs.jsonl``,
 ``lists.jsonl`` and ``edges.jsonl``, written by ``inforce graph build`` (``edges.jsonl`` also
 by the owner's ``inforce edges`` commands), and ``graph.json``, which says what that graph was made
-from (inforce.graph.stamp). Every file has sorted keys, rows sorted by id, LF
+from. ``parsed.json`` says which code read the pages
+(both: inforce.graph.stamp). Every file has sorted keys, rows sorted by id, LF
 line ends and UTF-8. ``write_snapshot`` never touches the
 graph files, so a re-parse keeps the edges the owner has reviewed.
 ``to_sqlite`` builds a rebuildable query copy (gitignored).
@@ -41,6 +42,7 @@ class Snapshot:
     lists: list[ListSnapshot] = field(default_factory=list)
     unread: list[UnreadDoc] = field(default_factory=list)
     stamp: dict[str, str] | None = None  # what the graph was made from (inforce.graph.stamp)
+    parsed: dict[str, str] | None = None  # what the pages were read by (the same)
 
     def doc(self, doc_id: str) -> Doc:
         for d in self.docs:
@@ -97,12 +99,18 @@ def page_files(snap: Snapshot) -> dict[str, bytes]:
 
 def write_snapshot(snap: Snapshot, dir: str | Path = SNAPSHOT_DIR) -> None:
     """Write docs.jsonl, paragraphs.jsonl and unread.jsonl atomically (the graph files are
-    left alone)."""
-    _write_files(Path(dir), page_files(snap))
+    left alone), and ``snap.parsed`` as parsed.json; without it, an old one is removed."""
+    files = page_files(snap)
+    if snap.parsed is not None:
+        files[PARSED_FILE] = _stamp_bytes(snap.parsed)
+    _write_files(Path(dir), files)
+    if snap.parsed is None:
+        (Path(dir) / PARSED_FILE).unlink(missing_ok=True)
 
 
 GRAPH_FILES = ("stubs.jsonl", "lists.jsonl", "edges.jsonl")
 STAMP_FILE = "graph.json"
+PARSED_FILE = "parsed.json"
 
 
 def graph_files(snap: Snapshot) -> dict[str, bytes]:
@@ -146,7 +154,7 @@ def write_edges(edges: Iterable[Edge], dir: str | Path = SNAPSHOT_DIR) -> None:
     if len(ids) != len(set(ids)):
         raise ValueError("edges: duplicate edge_id")
     files = {"edges.jsonl": _jsonl(e.to_dict() for e in edges)}
-    old, stamp = Path(dir) / "edges.jsonl", _read_stamp(Path(dir))
+    old, stamp = Path(dir) / "edges.jsonl", _read_stamp(Path(dir), STAMP_FILE)
     if stamp is not None and old.exists() and stamp.get("edges") == _sha256(old.read_bytes()):
         files[STAMP_FILE] = _stamp_bytes({**stamp, "edges": _sha256(files["edges.jsonl"])})
     _write_files(Path(dir), files)
@@ -156,10 +164,10 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _read_stamp(dir: Path) -> dict[str, str] | None:
-    """What graph.json holds, or None if it is missing or cannot be read."""
+def _read_stamp(dir: Path, name: str) -> dict[str, str] | None:
+    """What graph.json or parsed.json holds, or None if it is missing or cannot be read."""
     try:
-        value = json.loads((dir / STAMP_FILE).read_bytes())
+        value = json.loads((dir / name).read_bytes())
     except (FileNotFoundError, ValueError):
         return None
     return value if isinstance(value, dict) else None
@@ -192,7 +200,8 @@ def read_snapshot(dir: str | Path = SNAPSHOT_DIR) -> Snapshot:
         edges=[Edge.from_dict(r) for r in optional("edges.jsonl")],
         lists=[ListSnapshot.from_dict(r) for r in optional("lists.jsonl")],
         unread=[UnreadDoc.from_dict(r) for r in optional("unread.jsonl")],
-        stamp=_read_stamp(src),
+        stamp=_read_stamp(src, STAMP_FILE),
+        parsed=_read_stamp(src, PARSED_FILE),
     )
 
 
@@ -299,6 +308,7 @@ def parse_and_write(
     ``redistribute`` flag is true are written; RBI is the only source in release 1.
     """
     from inforce.config import load_sources
+    from inforce.graph.stamp import parsed
     from inforce.ingest.fetch import HELD, LISTING_PARSERS
     from inforce.ingest.rbi_pages import UnreadPage, parse_page_full
     from inforce.ingest.scope import select_pages
@@ -352,6 +362,7 @@ def parse_and_write(
         return report
     report.unread.sort(key=lambda u: u.doc_id)
     snap = Snapshot(docs=docs, unread=report.unread)
+    snap.parsed = parsed(snap)
     write_snapshot(snap, out_dir)
     to_sqlite(snap, sqlite_path)
     report.written = True

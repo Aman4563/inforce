@@ -258,6 +258,41 @@
     }
   },
   "$defs": {
+    "eval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "questions"
+      ],
+      "properties": {
+        "questions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "answer_first": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "answer_in_first_3": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "answer_in_first_8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "mean_reciprocal_rank": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "description": "The figures of an evaluation, if one was given: how many questions, for how many a passage that answers came first or among the first 3 or 8, and the mean of 1/rank. Numbers only: a list of words would bring back what the other files leave out."
+    },
     "sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
@@ -334,7 +369,7 @@
           }
         }
       },
-      "description": "The passages. A passage's place in this list is its number in bm25.bin and dense.bin. It holds the paragraphs first to last of its document, whose ids are <doc>/<number, four digits>. A long paragraph may be in two passages; it begins in the first."
+      "description": "The passages. A passage's place in this list is its number in dense.bin. It holds the paragraphs first to last of its document, whose ids are <doc>/<number, four digits>. A long paragraph may be in two passages; it begins in the first."
     },
     "docs": {
       "type": "array",
