@@ -17,6 +17,6 @@ Reply with one JSON object and nothing else: no code fence, no text before or af
 A claim whose quote is not in its passage is thrown away. So is one that quotes anything not in
 force on the date asked about.
 
-A passage marked "not yet effective" is not a rule on the date asked about. Read it, but do not
-quote it. A passage with a "note" may hold wording that no longer applies; do not quote that
-wording.
+A passage marked "not yet effective" or "added or changed later" is not a rule on the date asked
+about. Read it, but do not quote it. A passage with "notes" says what is not certain of it: heed
+them, and do not quote wording they say no longer applies or came later.

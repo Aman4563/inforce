@@ -204,6 +204,7 @@ class _Facts:
                     "rules": "".join("x" if is_rule(p) else "-" for p in d.paragraphs)}
                 for i, d in sorted(g.docs.items())},
             "twins": [list(t) for t in self.twins],
+            "added_later": {k: v.isoformat() for k, v in sorted(g.added_later.items())},
             "edges": [self._edge_row(e) for e in self.edges],
             "paragraph_changes": [
                 {"para_id": c.para_id, "named": c.named, "effect": c.effect, "by": c.by,
@@ -404,6 +405,7 @@ class BundleGraph(Graph):
                 x["para_id"], x["named"], x["effect"], x["by"], date.fromisoformat(x["effective"]),
                 x["edge_id"], _day(x["by_ended"])))
         self.paragraph_changes = changes
+        self.added_later = {k: date.fromisoformat(v) for k, v in data["added_later"].items()}
 
     def numbered_twice(self) -> list[tuple[str, str]]:
         return self._twin_ids

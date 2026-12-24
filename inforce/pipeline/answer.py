@@ -5,15 +5,21 @@ the JSON object of ``tests/shared/claims_schema.json``.
 
 **A quote** passes ``verify_quote`` if, with it and the passage both normalised
 (inforce.textnorm), it occurs in the passage as one unbroken stretch of at least
-``MIN_QUOTE_CHARS`` characters that cuts no word or figure in two. So "the limit is ₹1" is not
-found in "the limit is ₹10,00,000". ``tests/shared/quote_cases.json`` is the contract.
+``MIN_QUOTE_CHARS`` characters that cuts no piece in two. A piece is a word, with what a hyphen or
+an apostrophe joins to it, or a figure with its currency and minus signs, groups of digits, scale
+words, unit and percent sign. So "the limit is ₹1" is not found in "the limit is ₹1 lakh crore",
+nor "performing assets" in "non-performing assets". Nor may a quote take in a figure that a
+footnote number is stuck to. ``tests/shared/quote_cases.json`` is the contract.
 
 Only the quote is checked: a claim's ``text`` is the model's own words.
 
-**In force.** A quote that is found is still dropped, as "replaced_paragraph", unless its document
-and every paragraph it touches is in force on the date asked about (inforce.pipeline.in_force). So
-a replaced paragraph, or a rule not yet effective, never comes back as current. A kept claim names
-the whole paragraphs around its quote, which are what to show: a quote alone can leave out a
+**In force.** A quote that is found is still dropped unless its document, every paragraph it
+touches and the lines that open their list are in force on the date asked about
+(inforce.pipeline.in_force); the reason says why not. So a replaced paragraph, one added later, or
+a rule not yet effective never comes back as current. Of a sentence that a passage holds twice,
+the first that is in force is cited. A kept claim carries ``notes``, what the graph cannot vouch
+for, such as that the wording of the date is not held. It names the whole paragraphs around its
+quote, from the line that opens their list, which are what to show: a quote alone can leave out a
 "not" before it or an "except" after it.
 
 **A reply** that is not that object is one dropped entry, "bad_json", holding the reply itself.
@@ -30,15 +36,16 @@ always the hits that were, or would have been, shown, including any with no text
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from inforce import llm as offline_llm
-from inforce.pipeline.in_force import quote_in_force
+from inforce.pipeline.in_force import NOT_IN_FORCE, Note, quote_in_force
 from inforce.pipeline.retrieve import Hit, Query, Result
 from inforce.pipeline.trace import Trace
 from inforce.textnorm import find_normalized, normalize, normalize_with_map
@@ -54,7 +61,20 @@ MAX_TEXT_CHARS = 300
 MAX_CLAIMS = 6
 MAX_CHUNKS = 6
 UPCOMING_CHUNKS = 2
+MAX_ECHO_CHARS = 200  # of a failed claim's field, in the retry
 _JOINERS = ".,/\u2044"  # what holds the parts of one figure together: 12.5, 1,000, 1/2
+_CURRENCY = r"(?:\u20b9|\$|\u20ac|\u00a3|(?<![^\W\d_])(?:Rs\.?|INR|USD|US ?\$))"
+_MINUS = r"(?:\(-\) ?|(?<![\w)\]])-)"
+_SCALE = r"thousand|lakhs?|lacs?|crores?|crs?\.?|millions?|mn|billions?|bn|trillions?|hundred"
+_UNIT = (r"per ?cent(?:um)?|percentage points?|percent|basis points?|bps|per annum|p\.a\.|days?"
+         r"|weeks?|months?|years?|hours?|minutes?|quarters?|times|rupees|paise|grams?|gms?|kgs?"
+         r"|kilograms?")
+_PIECES = (
+    re.compile(r"\w+(?:[-']\w+)*"),  # a word, "10A"
+    re.compile(  # a figure and what belongs to it
+        rf"(?:{_MINUS})?(?:{_CURRENCY} ?)?(?:{_MINUS})?\d+(?:[.,/\u2044]\d+)*(?: \d{{2,3}}(?!\w))*"
+        rf"\w*(?:/-)?(?: ?%| ?(?:{_SCALE}|{_UNIT})(?![^\W\d_]))*", re.IGNORECASE),
+)
 _STATUS = {"in_force": "in force", "not_yet_effective": "not yet effective"}
 
 
@@ -62,8 +82,9 @@ _STATUS = {"in_force": "in force", "not_yet_effective": "not yet effective"}
 class VerifiedClaim:
     """``quote`` is the passage's own characters, ``chunk_text[span[0]:span[1]]``, not the
     model's copy of them. The other offsets are into the document's ``Doc.text``: ``doc_span`` is
-    the quote, and ``paragraph_span`` runs from the start of the first paragraph it touches to the
-    end of the last, which may be beyond the passage."""
+    the quote, and ``paragraph_span`` runs from the line that opens its list, if it is in one,
+    else from the first paragraph it touches, to the end of the last, which may be beyond the
+    passage. ``para_ids`` are those it touches."""
 
     text: str
     chunk_id: str
@@ -73,12 +94,13 @@ class VerifiedClaim:
     doc_span: tuple[int, int]
     para_ids: list[str]
     paragraph_span: tuple[int, int]
+    notes: list[Note]
 
 
 @dataclass(frozen=True)
 class ClaimsCheck:
     """``dropped`` holds ``{"claim", "reason"}``; the reason is "bad_json", "unknown_chunk",
-    "quote_not_found", "too_short" or "replaced_paragraph"."""
+    "quote_not_found", "too_short", "footnote_in_figure" or one of ``NOT_IN_FORCE``."""
 
     kept: list[VerifiedClaim]
     dropped: list[dict[str, Any]]
@@ -89,8 +111,8 @@ class ClaimsCheck:
 @dataclass(frozen=True)
 class Answer:
     """``dropped`` counts the claims that failed the quote check, and ``not_in_force`` those that
-    passed it and were dropped as "replaced_paragraph", both over both tries. A reply that was
-    not the JSON asked for holds no claim to count. ``need_more`` is the last reply's."""
+    passed it and were not in force, both over both tries. A reply that was not the JSON asked for
+    holds no claim to count; ``bad_replies`` counts those. ``need_more`` is the last reply's."""
 
     claims: list[VerifiedClaim]
     refused: bool
@@ -100,42 +122,70 @@ class Answer:
     trace: Trace
     need_more: str | None = None
     not_in_force: int = 0
+    bad_replies: int = 0
 
 
 # ------------------------------------------------------------------ the quote check
 
 
-def _word(c: str) -> bool:
-    return c.isalpha() or unicodedata.category(c).startswith("M")
-
-
-def _cuts(s: str, i: int) -> bool:
-    """True if a break at ``s[i]`` falls inside a word or a figure."""
-    if not 0 < i < len(s):
-        return False
-    a, b = s[i - 1], s[i]
-    if (_word(a) and _word(b)) or (a.isdigit() and b.isdigit()):
-        return True
-    if a.isdigit() and b in _JOINERS:
-        return s[i + 1 : i + 2].isdigit()
-    return b.isdigit() and a in _JOINERS and s[max(i - 2, 0) : i - 1].isdigit()
-
-
-def verify_quote(quote: str, chunk_text: str) -> tuple[int, int] | None:
-    """``(start, end)`` in ``chunk_text`` of the first place ``quote`` passes (see the module
-    docstring), or None."""
+def _spans(
+    quote: str, chunk_text: str, marks: Iterable[tuple[int, int]] = ()
+) -> list[tuple[int, int]]:
+    """Every place in ``chunk_text`` where ``quote`` occurs whole, in order. A piece may always be
+    cut where one of its footnote ``marks`` begins or ends."""
     needle = normalize(quote)
     if len(needle) < MIN_QUOTE_CHARS:
-        return None
-    hay, _ = normalize_with_map(chunk_text)
+        return []
+    hay, index = normalize_with_map(chunk_text)
+    edges = {x for mark in marks for x in mark}
+    at_mark = {i for i, source in enumerate(index) if source in edges}
+    # a vowel sign is part of its word
+    plain = "".join("a" if unicodedata.category(c).startswith("M") else c for c in hay)
+    pieces = [m.span() for pattern in _PIECES for m in pattern.finditer(plain)]
+    out = []
     at = -1
     for start, end in find_normalized(quote, chunk_text):  # in the order they occur in hay
         at = hay.find(needle, at + 1)
-        whole = not (_cuts(hay, at) or _cuts(hay, at + len(needle)))
+        cuts = any(a < i < b for i in (at, at + len(needle))
+                   if i not in at_mark for a, b in pieces)
         # a match that begins or ends inside a ligature maps back to more than was quoted
-        if whole and normalize(chunk_text[start:end]) == needle:
-            return start, end
-    return None
+        if not cuts and normalize(chunk_text[start:end]) == needle:
+            out.append((start, end))
+    return out
+
+
+def _footnoted(text: str, marks: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Where a footnote number is stuck to a figure, so that the two read as one."""
+    out = []
+
+    def part(i: int) -> bool:
+        return 0 <= i < len(text) and (text[i].isdigit() or text[i] in _JOINERS)
+
+    for a, b in marks:
+        if not text[a:b].isdigit():
+            continue
+        before = part(a - 1) and (text[a - 1].isdigit() or text[max(a - 2, 0) : a - 1].isdigit())
+        if before or text[b : b + 1].isdigit():
+            while part(a - 1):
+                a -= 1
+            while part(b):
+                b += 1
+            out.append((a, b))
+    return out
+
+
+def _clear(span: tuple[int, int], zones: list[tuple[int, int]]) -> bool:
+    return not any(span[0] < b and a < span[1] for a, b in zones)
+
+
+def verify_quote(
+    quote: str, chunk_text: str, marks: Iterable[tuple[int, int]] = ()
+) -> tuple[int, int] | None:
+    """``(start, end)`` in ``chunk_text`` of the first place ``quote`` passes (see the module
+    docstring), or None. ``marks`` are the passage's footnote marks (``Chunk.marks``)."""
+    marks = list(marks)
+    zones = _footnoted(chunk_text, marks)
+    return next((s for s in _spans(quote, chunk_text, marks) if _clear(s, zones)), None)
 
 
 # ------------------------------------------------------------------ the reply
@@ -169,20 +219,25 @@ def _well_formed(claim: Any) -> bool:
 
 
 def _claim(
-    claim: dict[str, str], chunk: Chunk, span: tuple[int, int], graph: Graph, as_of: date,
+    claim: dict[str, str], chunk: Chunk, spans: list[tuple[int, int]], graph: Graph, as_of: date,
     entity: str | None,
-) -> VerifiedClaim | None:
-    """The claim with its paragraphs, or None if they are not all in force."""
+) -> VerifiedClaim | str:
+    """The claim at the first of ``spans`` that is in force, else why the first of them is not."""
     doc = graph.docs.get(chunk.doc_id)
     if doc is None or doc.text[chunk.start : chunk.end] != chunk.text:
         raise ValueError(f"{chunk.chunk_id}: the chunk and the graph are not of the same snapshot")
-    paragraphs, in_force = quote_in_force(graph, chunk, span, as_of, entity)
-    if not in_force:
-        return None
-    return VerifiedClaim(
-        claim["text"], chunk.chunk_id, chunk.text[span[0] : span[1]], span, chunk.doc_id,
-        (chunk.start + span[0], chunk.start + span[1]), [p.para_id for p in paragraphs],
-        (paragraphs[0].start, paragraphs[-1].end))
+    why = None
+    for span in spans:
+        found = quote_in_force(graph, chunk, span, as_of, entity)
+        if found.reason is None:
+            first = (found.openers or found.paragraphs)[0]
+            return VerifiedClaim(
+                claim["text"], chunk.chunk_id, chunk.text[span[0] : span[1]], span, chunk.doc_id,
+                (chunk.start + span[0], chunk.start + span[1]),
+                [p.para_id for p in found.paragraphs], (first.start, found.paragraphs[-1].end),
+                found.notes)
+        why = why or found.reason
+    return why
 
 
 def check_claims(
@@ -205,15 +260,17 @@ def check_claims(
             reason = "too_short"
         else:
             chunk = chunks[claim["chunk_id"]]
-            span = verify_quote(claim["quote"], chunk.text)
-            if span is None:
-                reason = "quote_not_found"
+            spans = _spans(claim["quote"], chunk.text, chunk.marks)
+            zones = _footnoted(chunk.text, chunk.marks)
+            clear = [s for s in spans if _clear(s, zones)]
+            if not clear:
+                reason = "footnote_in_figure" if spans else "quote_not_found"
             else:
-                verified = _claim(claim, chunk, span, graph, as_of, entity)
-                if verified is not None:
+                verified = _claim(claim, chunk, clear, graph, as_of, entity)
+                if isinstance(verified, VerifiedClaim):
                     kept.append(verified)
                     continue
-                reason = "replaced_paragraph"
+                reason = verified
         dropped.append({"claim": claim, "reason": reason})
     return ClaimsCheck(kept, dropped, data["refuse"], data["need_more"])
 
@@ -221,11 +278,23 @@ def check_claims(
 # ------------------------------------------------------------------ the answer
 
 
-def _passage(hit: Hit, text: str) -> dict[str, str]:
-    out = {"id": hit.chunk_id, "status": _STATUS.get(hit.status.status, hit.status.status),
-           "text": text}
+def _passage(hit: Hit, chunk: Chunk, graph: Graph, q: Query) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "id": hit.chunk_id, "status": _STATUS.get(hit.status.status, hit.status.status),
+        "text": chunk.text}
+    found = quote_in_force(graph, chunk, (0, len(chunk.text)), q.as_of, q.entity)
+    rules = [p for p in found.paragraphs if p.kind != "heading"]
+    later = [p for p in rules if graph.added_after(p.para_id, q.as_of) is not None]
+    notes = list(dict.fromkeys(n.text for n in found.notes))
+    if later and len(later) == len(rules):
+        out["status"] = "added or changed later"
+    elif later:
+        notes += [f"added or changed later, not in force on the date asked: the part beginning "
+                  f"{p.text[:60]!r}" for p in later]
     if hit.paragraphs or hit.amendments:
-        out["note"] = "an amendment changes some of this passage or its document"
+        notes.append("an amendment changes some of this passage or its document")
+    if notes:
+        out["notes"] = notes
     return out
 
 
@@ -239,13 +308,21 @@ def _prompt(q: Query, passages: list[dict[str, str]]) -> str:
     return "\n\n".join((instructions, asked, offline_llm.untrusted_block(passages)))
 
 
-def _again(prompt: str, check: ClaimsCheck) -> str:
-    if not check.dropped:
-        what = "It gave no claim and did not refuse."
-    elif isinstance(check.dropped[0]["claim"], str) and _reply(check.dropped[0]["claim"]) is None:
+def _echo(dropped: dict[str, Any]) -> dict[str, str]:
+    """A failed claim to send back: the model's own text, so cut short and kept as data."""
+    claim = dropped["claim"]
+    fields = claim if isinstance(claim, dict) else {"claim": claim}
+    out = {str(k)[:MAX_ECHO_CHARS]: str(v)[:MAX_ECHO_CHARS] for k, v in list(fields.items())[:4]}
+    return {**out, "reason": dropped["reason"]}
+
+
+def _again(prompt: str, check: ClaimsCheck, bad_reply: bool) -> str:
+    what = "It gave no claim and did not refuse."
+    if bad_reply:
         what = "It was not the JSON object asked for (bad_json)."
-    else:
-        what = "Every claim failed the check:\n" + json.dumps(check.dropped, ensure_ascii=False)
+    elif check.dropped:
+        what = "Every claim failed the check:\n" + offline_llm.untrusted_block(
+            [_echo(d) for d in check.dropped])
     return f"{prompt}\n\nYour last reply could not be used. {what}\nReply again, or refuse."
 
 
@@ -257,7 +334,7 @@ def answer(
     passage of ``result`` that is shown; ``graph`` is the one ``result`` was retrieved with.
     ``max_chunks`` can lower ``MAX_CHUNKS``, not raise it. With no passage to show, the model is
     not asked."""
-    total = min(max_chunks, MAX_CHUNKS)
+    total = max(0, min(max_chunks, MAX_CHUNKS))
     room = total - 1 if result.in_force else total  # the last place is a rule in force's
     upcoming = result.upcoming[: max(0, min(UPCOMING_CHUNKS, room))]
     hits = [*result.in_force[: total - len(upcoming)], *upcoming]
@@ -266,23 +343,25 @@ def answer(
     if result.out_of_scope or not shown:
         return Answer([], True, hits, 0, 0, trace)
     prompt = first = _prompt(
-        q, [_passage(h, shown[h.chunk_id].text) for h in hits if h.chunk_id is not None])
-    dropped = not_in_force = 0
+        q, [_passage(h, shown[h.chunk_id], graph, q) for h in hits if h.chunk_id is not None])
+    dropped = not_in_force = bad_replies = 0
     for retries in (0, 1):
         with trace.span("generate"):
             raw = llm(prompt)
         with trace.span("verify") as span:
             check = check_claims(raw, shown, graph, q.as_of, q.entity)
             bad_reply = _reply(raw) is None
-            stale = sum(d["reason"] == "replaced_paragraph" for d in check.dropped)
+            stale = sum(d["reason"] in NOT_IN_FORCE for d in check.dropped)
             failed = 0 if bad_reply else len(check.dropped) - stale
             span.counts.update(kept=len(check.kept), dropped=failed, not_in_force=stale,
                                bad_reply=int(bad_reply))
         dropped += failed
         not_in_force += stale
+        bad_replies += bad_reply
         if check.kept or check.refuse:
             break
-        prompt = _again(first, check)
+        prompt = _again(first, check, bad_reply)
     claims = [] if check.refuse else check.kept
     return Answer(
-        claims, not claims, hits, dropped, retries, trace, check.need_more, not_in_force)
+        claims, not claims, hits, dropped, retries, trace, check.need_more, not_in_force,
+        bad_replies)
