@@ -8,9 +8,14 @@ most 400 characters once normalised. This is *not* the published-bundle quote ch
 (``inforce.index.bundle_check._verbatim``), which matches raw text on whole-sentence bounds with
 cut marks: the two share only the repository's notion of a quote, not the check.
 
-Each cited document must be in force on the item's ``as_of`` **for the item's audience**
-(``entity``), the same way retrieval asks (``pipeline.retrieve``); a trap's ``trap_source`` must
-not be in force for that audience. ``validate`` never raises: it returns a list of
+Each cited quote must be in force on the item's ``as_of`` **for the item's audience** (``entity``)
+— the status is taken at the *paragraph* the quote sits in, not merely its document (H9): an
+AMENDS edge can supersede one paragraph while the document stays in force, so the paragraph's
+status is the precise one to judge, reducing to the document's when nothing amends it (see
+``_quote_para`` and docs/decisions). This is deliberately more precise than the system's
+document-level in-force rule; the gold set is held to the tighter bar. A trap's ``trap_source``
+must likewise *not* be in force for that audience, by the same paragraph-level status.
+``validate`` never raises: it returns a list of
 human-readable errors, empty when the set is clean, so the CLI and CI can report them all at once.
 The real 100 items are confirmed by the owner in a later task; ``eval/gold/items.jsonl`` ships
 empty.
@@ -289,14 +294,15 @@ def _check_document(label: str, citation: Citation, docs: dict, graph: Graph, on
         return
     _check_quote(label, citation.quote, doc, errors)
     node = _quote_para(citation.quote, doc) or citation.doc_id
+    where = node if node != citation.doc_id else citation.doc_id  # the paragraph, when placed (H9)
     status = _status(graph, node, on, audience)
     if status is None:
         return  # as_of is missing/invalid (reported once per item) — no status to judge
     if must_be_in_force and status != "in_force":
-        errors.append(f"{label}: {citation.doc_id} is not in force on {on.isoformat()} "
+        errors.append(f"{label}: {where} is not in force on {on.isoformat()} "
                       f"for {audience!r} ({status})")
     if not must_be_in_force and status == "in_force":
-        errors.append(f"{label}: trap_source {citation.doc_id} is still in force on "
+        errors.append(f"{label}: trap_source {where} is still in force on "
                       f"{on.isoformat()} for {audience!r}")
 
 
@@ -388,8 +394,9 @@ def validate(items: list[GoldItem], snap: Snapshot, graph: Graph) -> list[str]:
     ``make_id(question)``; ``type`` and ``split`` are from their fixed sets; an ``unanswerable``
     item has no citations and every other item has at least one; only a ``trap`` carries a
     ``trap_source``; each quote (citations **and** ``trap_source``), normalised, occurs exactly
-    once within one paragraph and is at most 400 characters; every cited document is in force on
-    ``as_of`` for the item's ``entity``; a ``trap``'s ``trap_source`` is not in force for it;
+    once within one paragraph and is at most 400 characters; the paragraph each quote sits in is in
+    force on ``as_of`` for the item's ``entity`` (H9: paragraph-level, reducing to the document when
+    nothing amends it); a ``trap``'s ``trap_source`` paragraph is not in force for it;
     provenance is well-formed with ``source`` known, ``checker == "owner"`` and ``minutes`` a
     finite number above 0. ``validate`` never raises: malformed input is reported.
     """

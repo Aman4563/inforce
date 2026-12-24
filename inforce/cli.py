@@ -100,19 +100,24 @@ def fetch_rbi(
 def fetch_faq_cmd(
     url: str = typer.Option(None, "--url", help="FAQ page URL; default the NBFC FAQ constant."),
     raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (gitignored)."),
+    lock_path: str = typer.Option("corpus.lock", "--lock", help="corpus.lock path."),
 ) -> None:
     """Fetch the "All you wanted to know about NBFCs" FAQ page once and save it to data/raw/.
 
-    One polite GET with the challenge check (Task 4). This spends the capped, owner-approved
-    download budget: run it only with the owner's go-ahead. Exit 3 if RBI blocks, 1 otherwise.
+    One polite GET with the challenge check (Task 4), recorded in corpus.lock like every other RBI
+    page. If the lock already holds the FAQ and its save is present, nothing is fetched. This
+    spends the capped, owner-approved download budget: run it only with the owner's go-ahead. Exit
+    3 if RBI blocks, 1 otherwise.
     """
     from inforce.eval.candidates import FAQ_URL, fetch_faq
     from inforce.ingest import fetch
     from inforce.ingest.http import Blocked
+    from inforce.ingest.lock import Lock
 
+    lock = Lock.load(lock_path, raw_dir=raw_dir)
     client = fetch.make_client()
     try:
-        path = fetch_faq(client, raw_dir, url=url or FAQ_URL)
+        path = fetch_faq(client, lock, url=url or FAQ_URL, today=fetch.today_ist())
     except Blocked as exc:
         typer.echo(f"stopped: blocked by RBI at {exc.url}", err=True)
         raise typer.Exit(EXIT_BLOCKED) from None
@@ -841,16 +846,30 @@ def _snap_and_graph(snapshot: str):
 @gold_app.command("add")
 def gold_add(
     candidates_path: str = CAND_OPT,
+    snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder, for "
+                                 "the code pre-check (skipped when absent)."),
 ) -> None:
     """Add one of the owner's own questions as a candidate, by interactive prompt. The question is
-    the owner's; the answer, citation and date are entered by hand. No model call."""
+    the owner's; the answer, citation and date are entered by hand. No model call. The type must be
+    a known gold type, and the new candidate is run through the code pre-check (against ``snapshot``
+    when it is present) so any schema or in-force problem is shown before it is reviewed."""
     from datetime import date as _date
+    from pathlib import Path
 
-    from inforce.eval.candidates import Candidate, cand_id, read_candidates, write_candidates
-    from inforce.eval.gold import Citation, make_id
+    from inforce.eval.candidates import (
+        Candidate,
+        cand_id,
+        code_precheck,
+        read_candidates,
+        write_candidates,
+    )
+    from inforce.eval.gold import TYPES, Citation, make_id
 
     q = typer.prompt("Question").strip()
     typ = typer.prompt("Type", default="single_fact").strip()
+    if typ not in TYPES:
+        typer.echo(f"unknown type {typ!r}; must be one of {', '.join(sorted(TYPES))}", err=True)
+        raise typer.Exit(1)
     entity = typer.prompt("Entity (nbfc, payments or blank)", default="").strip() or None
     answer = typer.prompt("Answer").strip()
     try:
@@ -872,6 +891,14 @@ def gold_add(
     cand = Candidate(cand_id=cand_id("owner", q, as_of), id=make_id(q), question=q, type=typ,
                      as_of=as_of, entity=entity, answer=answer, citations=cites, trap_source=trap,
                      provenance=prov)
+    src = Path(snapshot)
+    if (src / "docs.jsonl").exists() and (src / "edges.jsonl").exists():
+        snap, graph = _snap_and_graph(snapshot)
+        reasons = code_precheck(cand, snap, graph)
+        for r in reasons:
+            typer.echo(f"  code pre-check: {r}")  # advisory: the candidate is still written
+    else:
+        typer.echo(f"  code pre-check skipped: no snapshot at {snapshot}", err=True)
     cands = read_candidates(candidates_path)
     cands.append(cand)
     write_candidates(cands, candidates_path)
@@ -919,7 +946,7 @@ def gold_propose(
                 typer.echo(f"stopped: no FAQ page at {faq}; run `inforce fetch faq` first", err=True)
                 raise typer.Exit(1)
             new = from_faq(faq.read_text(encoding="utf-8"), snap, backend,  # type: ignore[arg-type]
-                           cache_dir=cache_dir)
+                           graph=graph, cache_dir=cache_dir)
         else:
             chunks = index_chunks(snap, load_tokenizer())
             new = from_paragraphs(chunks, type, n, backend, snap=snap, graph=graph,  # type: ignore[arg-type]
