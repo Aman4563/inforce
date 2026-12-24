@@ -548,6 +548,7 @@
       "required": [
         "paragraphs",
         "twins",
+        "added_later",
         "edges",
         "paragraph_changes",
         "document_amendments"
@@ -583,6 +584,13 @@
             }
           },
           "description": "By document: the number RBI gives each paragraph, or null, from paragraph 1 on; and one character for each: x for a rule, - for a heading or a note on a past change."
+        },
+        "added_later": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "By paragraph: the date from which the page's own endnotes show its wording. Before it the paragraph is not yet effective."
         },
         "twins": {
           "type": "array",

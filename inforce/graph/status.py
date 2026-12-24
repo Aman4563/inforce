@@ -59,6 +59,10 @@ consolidated circular's own date when that is later than the consolidating Direc
      current Directions was first seen);
 5. else ``in_force``.
 
+A paragraph that would be in force or unknown is ``not_yet_effective`` on a date before the one
+the page's own endnotes give its wording (inforce.graph.endnotes, ``added_after``): it was added
+or changed later.
+
 A paragraph has its document's start and edges, plus the AMENDS edges that target it. An
 AMENDS edge dated on or before the held version's date (``clauses.wording_date``) is already in
 the held wording, so it is ignored. So is one whose document was itself withdrawn, repealed or
@@ -100,6 +104,7 @@ from inforce.graph.amendments import (
 )
 from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_changes
 from inforce.graph.clauses import same_title, wording_date
+from inforce.graph.endnotes import added_later
 from inforce.graph.stubs import CITED
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
@@ -132,6 +137,7 @@ _REPLACING = ("SUPERSEDES", "CONSOLIDATES", "REPEALS")
 _REF = "rbi:ref:"
 _ENDED_NOTE = ("the amendment that ended it was withdrawn or replaced from {}; what applies since "
                "is not known")
+_LATER_NOTE = "added or changed later: by the page's endnote, not in force before {}"
 _PART_NOTE = "changed in part by {} from {}; the rest may still hold"
 _DOUBT_NOTE = "a repeal is stated with an exception or a later date; read the passage"
 _CITED_NOTE = "known only from a citation; RBI's page or list entry for it is not held"
@@ -448,6 +454,16 @@ class Graph:
 
     # ---- status
 
+    @cached_property
+    def added_later(self) -> dict[str, date]:
+        """See inforce.graph.endnotes: of every held page."""
+        return {k: v for d in self.docs.values() for k, v in added_later(d).items()}
+
+    def added_after(self, para_id: str, on: date) -> date | None:
+        """The date of ``para_id``'s wording by the page's endnotes, if it is after ``on``."""
+        day = self.added_later.get(para_id)
+        return day if day is not None and on < day else None
+
     def status_on(self, node_id: str, on: date, audience: str | None = None) -> StatusResult:
         """The status of ``node_id`` on ``on`` (see the module docstring). Raises KeyError
         if the id names no held document, paragraph or stub."""
@@ -529,6 +545,11 @@ class Graph:
                     if cited:
                         notes.append("the document that ends it says it was in force until "
                                      f"{deemed.isoformat()}")
+
+        later = self.added_after(nid, on)
+        if later is not None and status in ("in_force", "unknown"):
+            status, since, by = "not_yet_effective", None, []
+            notes.append(_LATER_NOTE.format(later.isoformat()))
 
         notes += [_PART_NOTE.format(self.doc_of(e.src), edge_date(e).isoformat())
                   for e, _ in part if status == "in_force"]

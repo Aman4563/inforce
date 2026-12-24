@@ -208,5 +208,211 @@
   "text": "The oﬀicial copy is kept.",
   "quote": "ficial copy is kept.",
   "expected": null
+ },
+ {
+  "note": "the second half of a hyphenated word",
+  "text": "A test lender shall not hold non-performing assets of another lender.",
+  "quote": "performing assets of another",
+  "expected": null
+ },
+ {
+  "note": "the whole hyphenated word",
+  "text": "A test lender shall not hold non-performing assets of another lender.",
+  "quote": "non-performing assets",
+  "expected": "non-performing assets"
+ },
+ {
+  "note": "cut at an apostrophe",
+  "text": "Each test borrower’s account is closed.",
+  "quote": "s account is closed.",
+  "expected": null
+ },
+ {
+  "note": "a figure without its scale words",
+  "text": "The limit is ₹1 lakh crore for test lenders, set out in paragraph 10A below.",
+  "quote": "The limit is ₹1",
+  "expected": null
+ },
+ {
+  "note": "a figure with one of two scale words",
+  "text": "The limit is ₹1 lakh crore for test lenders, set out in paragraph 10A below.",
+  "quote": "The limit is ₹1 lakh",
+  "expected": null
+ },
+ {
+  "note": "a figure with both",
+  "text": "The limit is ₹1 lakh crore for test lenders, set out in paragraph 10A below.",
+  "quote": "The limit is ₹1 lakh crore",
+  "expected": "The limit is ₹1 lakh crore"
+ },
+ {
+  "note": "a scale word without its figure",
+  "text": "The limit is ₹1 lakh crore for test lenders, set out in paragraph 10A below.",
+  "quote": "lakh crore for test lenders",
+  "expected": null
+ },
+ {
+  "note": "a number without its letter",
+  "text": "The limit is ₹1 lakh crore for test lenders, set out in paragraph 10A below.",
+  "quote": "set out in paragraph 10",
+  "expected": null
+ },
+ {
+  "note": "digit groups with spaces, cut",
+  "text": "A deposit of ₹10 00 000 or more is large.",
+  "quote": "A deposit of ₹10",
+  "expected": null
+ },
+ {
+  "note": "digit groups with spaces, whole",
+  "text": "A deposit of ₹10 00 000 or more is large.",
+  "quote": "A deposit of ₹10 00 000",
+  "expected": "A deposit of ₹10 00 000"
+ },
+ {
+  "note": "a minus sign left off",
+  "text": "The adjustment may be as low as -25 per cent of the base.",
+  "quote": "25 per cent of the base.",
+  "expected": null
+ },
+ {
+  "note": "a unit left off",
+  "text": "The adjustment may be as low as -25 per cent of the base.",
+  "quote": "as low as -25",
+  "expected": null
+ },
+ {
+  "note": "half a unit",
+  "text": "The adjustment may be as low as -25 per cent of the base.",
+  "quote": "as low as -25 per",
+  "expected": null
+ },
+ {
+  "note": "the whole figure",
+  "text": "The adjustment may be as low as -25 per cent of the base.",
+  "quote": "as low as -25 per cent",
+  "expected": "as low as -25 per cent"
+ },
+ {
+  "note": "a percent sign left off",
+  "text": "A test lender keeps at least 15% of funds for 90 days in cash.",
+  "quote": "keeps at least 15",
+  "expected": null
+ },
+ {
+  "note": "days left off",
+  "text": "A test lender keeps at least 15% of funds for 90 days in cash.",
+  "quote": "of funds for 90",
+  "expected": null
+ },
+ {
+  "note": "a figure left off its days",
+  "text": "A test lender keeps at least 15% of funds for 90 days in cash.",
+  "quote": "days in cash.",
+  "expected": null
+ },
+ {
+  "note": "a currency sign left off",
+  "text": "The fee is Rs. 500 in each case.",
+  "quote": "500 in each case.",
+  "expected": null
+ },
+ {
+  "note": "a figure left off its currency",
+  "text": "The fee is Rs. 500 in each case.",
+  "quote": "The fee is Rs.",
+  "expected": null
+ },
+ {
+  "note": "cut before a vowel sign",
+  "text": "A vowel sign ends the word किताबें in this test.",
+  "quote": "A vowel sign ends the word किताब",
+  "expected": null
+ },
+ {
+  "note": "a footnote number read into a figure",
+  "text": "The cap is 1003 of the fund. A test lender may waive the fee.",
+  "quote": "The cap is 1003 of the fund.",
+  "expected": null,
+  "marks": [
+   [
+    14,
+    15
+   ]
+  ]
+ },
+ {
+  "note": "clear of the figure with the footnote number",
+  "text": "The cap is 1003 of the fund. A test lender may waive the fee.",
+  "quote": "A test lender may waive the fee.",
+  "expected": "A test lender may waive the fee.",
+  "marks": [
+   [
+    14,
+    15
+   ]
+  ]
+ },
+ {
+  "note": "a footnote number after a full stop",
+  "text": "The cap is 100.3 A test lender may waive the fee.",
+  "quote": "The cap is 100.3",
+  "expected": null,
+  "marks": [
+   [
+    15,
+    16
+   ]
+  ]
+ },
+ {
+  "note": "a footnote number on a word",
+  "text": "Every test lender3 shall report.",
+  "quote": "Every test lender3 shall",
+  "expected": "Every test lender3 shall",
+  "marks": [
+   [
+    17,
+    18
+   ]
+  ]
+ },
+ {
+  "note": "a word after its footnote number",
+  "text": "9A. 8Internal test reviews are held, and every test lender3 shall report.",
+  "quote": "Internal test reviews",
+  "expected": "Internal test reviews",
+  "marks": [
+   [
+    4,
+    5
+   ],
+   [
+    58,
+    59
+   ]
+  ]
+ },
+ {
+  "note": "a word before its footnote number",
+  "text": "9A. 8Internal test reviews are held, and every test lender3 shall report.",
+  "quote": "and every test lender",
+  "expected": "and every test lender",
+  "marks": [
+   [
+    4,
+    5
+   ],
+   [
+    58,
+    59
+   ]
+  ]
+ },
+ {
+  "note": "a short scale word left off",
+  "text": "Test lenders above ₹500 Cr are covered.",
+  "quote": "Test lenders above ₹500",
+  "expected": null
  }
 ]
