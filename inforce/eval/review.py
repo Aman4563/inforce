@@ -644,9 +644,10 @@ class _Review(_Sitting):
     def finish(self) -> ReviewStats:
         s = self.stats
         self.recount()
+        self.skipped.clear()  # the next session asks these again, if their type still has room
         waiting = self.open()
         s.full = sum(self.is_full(c) for c in waiting)
-        s.left = len(waiting) - s.full + s.skipped
+        s.left = len(waiting) - s.full
         s.same = sum(self.is_answered(c) and c.cand_id not in self.answered
                      for c in self.cands.values())
         hidden = [c for c in self.hidden if not self.is_answered(c)]

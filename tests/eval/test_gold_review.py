@@ -485,6 +485,19 @@ def test_a_type_that_fills_up_during_the_session_is_skipped(tmp_path):
     assert len(files.kept()) == QUOTAS["trap"]
 
 
+def test_a_skipped_draft_is_not_left_when_its_type_has_filled_up_since(tmp_path):
+    traps = [cand(f"Is it still five units, case {i}?", "trap") for i in range(2)]
+    files = Files(tmp_path, traps, items=held("trap", QUOTAS["trap"] - 1))
+    stats, text, _ = go(files, "s", "y")
+    assert (stats.skipped, stats.full, stats.left) == (1, 1, 0)
+    assert "no draft left" in text and "The same command goes on from here" not in text
+    # with room in its type it is left, and comes again
+    files = Files(tmp_path / "2", traps)
+    stats, text, _ = go(files, "s", "y")
+    assert (stats.skipped, stats.full, stats.left) == (1, 0, 1)
+    assert "1 draft left" in text and "The same command goes on from here" in text
+
+
 # ------------------------------------------------------------------ the screen
 
 
