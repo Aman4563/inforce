@@ -150,7 +150,8 @@ CASES_DESCRIPTION = (
     "'unknown', 'since' null and 'by' all of them, with the note 'the amendment that ended it "
     "was withdrawn or replaced from <the latest such date>; what applies since is not known'. If 'on' is before a held document's "
     "version_date and the status is not 'not_yet_effective', add the note 'wording as "
-    "updated on <version_date>; wording in force on <on> not held'. Notes keep this order: "
+    "updated on <version_date>; we don't have the text that applied on <on>; it may differ'. "
+    "Notes keep this order: "
     "audience notes, date notes, the wording note. "
     "RESULT: 'since' is the deciding edge's date, the start for 'in_force' (null for a stub "
     "with no date), null for 'not_yet_effective' and 'unknown'. 'by' is the deciding edge, "
@@ -355,7 +356,8 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
                                       None, observed=LISTED_ON)
     by_ref = constructed_list_stub("DOR.STR.REC.272/21.04.177/2025-26", date(2025, 12, 1),
                                    "A row naming md12951 by ref", source="wd_dor")
-    sec_note = "wording as updated on 2026-07-01; wording in force on 2026-01-15 not held"
+    sec_note = ("wording as updated on 2026-07-01; we don't have the text that applied on "
+                "2026-01-15; it may differ")
 
     sec_start, dl_start = date(2025, 11, 28), date(2025, 5, 8)
     not_held = "known only from a citation; RBI's page or list entry for it is not held"
@@ -441,8 +443,7 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
               _expected("repealed", d(2026, 12, 4), by=[rep], successors=["rbi:nt:13778"])),
         # dates and notes
         _case("dates: wording held is a later version", "rbi:md:12951", d(2026, 1, 15),
-              _expected("in_force", sec_start, notes=[
-                  "wording as updated on 2026-07-01; wording in force on 2026-01-15 not held"])),
+              _expected("in_force", sec_start, notes=[sec_note])),
         _case("dates: before its issue date", "rbi:md:12957", d(2025, 11, 27),
               _expected("not_yet_effective")),
         _case("dates: undated withdrawal, before the list was seen", rra, d(2026, 12, 21),

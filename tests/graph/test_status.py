@@ -275,9 +275,10 @@ def test_rule_removed():
 
 def test_version_note():
     g = graph()
+    note = ("wording as updated on 2026-07-01; we don't have the text that applied on 2026-01-15; "
+            "it may differ")
     assert g.status_on("rbi:md:12951", date(2026, 1, 15)) == result(
-        "in_force", date(2025, 11, 28),
-        notes=["wording as updated on 2026-07-01; wording in force on 2026-01-15 not held"])
+        "in_force", date(2025, 11, 28), notes=[note])
     assert g.status_on("rbi:md:12951", date(2026, 7, 1)).notes == []
 
 

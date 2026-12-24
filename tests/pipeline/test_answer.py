@@ -467,8 +467,8 @@ def test_every_paragraph_of_a_quote_is_judged_not_only_the_first():
 
 def test_a_quote_of_the_wording_of_another_date_says_so_on_the_claim():
     [c] = over(later_page(), day=date(2026, 3, 9)).kept
-    assert c.notes == [Note("rbi:md:1", "wording as updated on 2026-06-01; wording in force on "
-                                        "2026-03-09 not held")]
+    assert c.notes == [Note("rbi:md:1", "wording as updated on 2026-06-01; we don't have the text "
+                                        "that applied on 2026-03-09; it may differ")]
     assert over(later_page(), day=date(2026, 6, 1)).kept[0].notes == []
 
 
@@ -482,7 +482,7 @@ def test_the_prompt_says_which_passage_wording_came_later():
            Graph(Snapshot(docs=[d])))
     [[first, second, both]] = blocks(model.prompts[0])
     assert first["status"] == "in force"
-    assert "not held" in " ".join(first["notes"])
+    assert "it may differ" in " ".join(first["notes"])
     assert second["status"] == "added or changed later"
     assert both["status"] == "in force"
     assert any(n.startswith("added or changed later, not in force") and "A test lender shall send"

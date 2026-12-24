@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from datetime import date
 
@@ -198,9 +199,25 @@ def test_the_status_follows_the_endnote():
     assert graph.status_on("rbi:md:1", date(2026, 3, 9)).status == "in_force"
 
 
+FILES = {"twins": [], "edges": [], "document_amendments": [], "paragraph_changes": [],
+         "added_later": {"rbi:md:1/0001": "2026-03-10"}}
+
+
 def test_the_bundle_s_graph_reads_the_same_dates_from_the_files():
-    data = {"twins": [], "edges": [], "document_amendments": [], "paragraph_changes": [],
-            "added_later": {"rbi:md:1/0001": "2026-03-10"}}
-    graph = BundleGraph(Snapshot(), data, {})
+    graph = BundleGraph(Snapshot(), FILES, {})
     assert graph.added_after("rbi:md:1/0001", date(2026, 3, 9)) == date(2026, 3, 10)
     assert graph.added_after("rbi:md:1/0001", date(2026, 3, 10)) is None
+
+
+@pytest.mark.parametrize("files", [False, True])
+def test_the_note_on_the_wording_runs_to_the_last_endnote(files):
+    """RBI may update a page without saying so at its top: then only the endnotes show it."""
+    doc = dataclasses.replace(
+        page(("A ^token rule.", "1"), "Other rule.", INSERTED), version_date=date(2024, 1, 1))
+    snap = Snapshot(docs=[doc])
+    graph = BundleGraph(snap, FILES, {doc.doc_id: doc.version_date}) if files else Graph(snap)
+    note = ("wording as updated on 2026-03-10; we don't have the text that applied on 2026-03-09; "
+            "it may differ")
+    for node in ("rbi:md:1", "rbi:md:1/0002"):
+        assert graph.status_on(node, date(2026, 3, 9)).notes == [note]
+        assert graph.status_on(node, date(2026, 3, 10)).notes == []
