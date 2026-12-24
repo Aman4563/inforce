@@ -23,6 +23,7 @@ dev = [
     "bm25s>=0.3.17",
     "jsonschema>=4.23",
     "pytest>=8",
+    "ranx>=0.3.21",
     "ruff>=0.6",
 ]
 spike = [

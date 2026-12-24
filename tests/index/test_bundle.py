@@ -365,8 +365,8 @@ def test_a_manifest_that_is_missing_or_cut_is_refused(small, tmp_path):
     for n in (0, 1, len(data) // 2, len(data) - 3):
         path.write_bytes(data[:n])
         refused(tmp_path, "damaged")
-    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 2, "files": []}',
-                  b'{"schema": 2, "files": {"chunks": 1}}'):
+    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 3, "files": []}',
+                  b'{"schema": 3, "files": {"chunks": 1}}'):
         path.write_bytes(other)
         refused(tmp_path, "manifest")
     path.unlink()
@@ -461,10 +461,17 @@ def test_a_part_that_is_not_a_table_is_refused(small, tmp_path, part, value):
     refused(tmp_path, f"has no {part}", read_bundle, embedder=FIXTURE.index().embedder)
 
 
+@pytest.mark.parametrize("schema", [1, 2])
+def test_a_bundle_of_an_older_schema_is_refused_by_its_number(tmp_path, schema):
+    """Schema 2 had no dates from the endnotes: without them a later rule reads as in force."""
+    (tmp_path / "manifest.json").write_text(json.dumps({"schema": schema}))
+    refused(tmp_path, f"the bundle has schema {schema}, not 3")
+
+
 def test_a_bundle_of_another_kind_is_refused(small, tmp_path):
     embedder = FIXTURE.index().embedder
-    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=1))
-    refused(tmp_path / "a", "schema 1, not 2")
+    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=2))
+    refused(tmp_path / "a", "schema 2, not 3")
     sign(copy(small, tmp_path / "b"), lambda m: m["models"]["embedder"].update(revision="0" * 40))
     refused(tmp_path / "b", "another embedder", read_bundle, embedder=embedder)
     sign(copy(small, tmp_path / "c"), lambda m: m["retrieval"].update(variant="text"))
