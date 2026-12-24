@@ -434,6 +434,16 @@ def test_an_item_whose_page_changed_is_named_and_left_out(tmp_path, now):
     assert s.public.read_bytes() == before
 
 
+def test_an_item_left_out_puts_no_other_in_doubt(tmp_path):
+    # the two are one group, and a draw over the first alone would give it none
+    s = Set(tmp_path, ON_ONE_RULE)
+    assert s.run("export").exit_code == 0
+    s.pages(changed("Provided that no wick need be trimmed on a holiday.", 2))
+    res = s.run("validate")
+    assert res.exit_code == 1 and f"{ON_ONE_RULE[1].id}: the page has changed since" in res.output
+    assert ON_ONE_RULE[0].id not in res.output
+
+
 def test_a_changed_page_fails_the_check_where_the_owners_answers_are_not(tmp_path):
     s = Set(tmp_path, DRAFTS[:2])
     s.run("export")
