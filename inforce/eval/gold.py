@@ -28,7 +28,9 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -421,6 +423,16 @@ def validate(items: list[GoldItem], snap: Snapshot, graph: Graph) -> list[str]:
 
 
 # ------------------------------------------------------------------ load and summarise
+
+
+def write_records(path: str | Path, records: Iterable[dict[str, Any]]) -> None:
+    """Write a JSONL file whole, or leave the one there as it was if the write is cut short."""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text("".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n"
+                           for r in records), encoding="utf-8")
+    os.replace(tmp, p)
 
 
 def read_items(path: str | Path) -> list[GoldItem]:

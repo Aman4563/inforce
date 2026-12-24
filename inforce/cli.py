@@ -828,17 +828,21 @@ CAND_OPT = typer.Option(
     "data/cache/gold/candidates.jsonl", "--candidates", help="Candidate file (gitignored).")
 
 
-def _snap_and_graph(snapshot: str):
+def _edges_or_exit(snapshot: str) -> None:
     from pathlib import Path
-
-    from inforce.graph.status import Graph
-    from inforce.store import read_snapshot
 
     src = Path(snapshot)
     if not (src / "docs.jsonl").exists() or not (src / "edges.jsonl").exists():
         typer.echo(f"stopped: no snapshot with edges at {snapshot}; run `inforce parse` and "
                    "`inforce graph build` first", err=True)
         raise typer.Exit(1)
+
+
+def _snap_and_graph(snapshot: str):
+    from inforce.graph.status import Graph
+    from inforce.store import read_snapshot
+
+    _edges_or_exit(snapshot)
     snap = read_snapshot(snapshot)
     return snap, Graph(snap)
 
@@ -903,6 +907,45 @@ def gold_add(
     cands.append(cand)
     write_candidates(cands, candidates_path)
     typer.echo(f"added {cand.cand_id}; {len(cands)} candidates")
+
+
+REJECTED_OPT = typer.Option(
+    "eval/gold/rejected.jsonl", "--rejected", help="Where rejected drafts go, with the reason.")
+
+
+@gold_app.command("review")
+def gold_review(
+    show_failed: bool = typer.Option(
+        False, "--show-failed", help="Also show drafts that fail the code check, last."),
+    candidates_path: str = CAND_OPT,
+    items_path: str = GOLD_ITEMS_OPT,
+    rejected_path: str = REJECTED_OPT,
+    snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+) -> None:
+    """Show the drafted questions one at a time for the owner's decision, one key each: y accept,
+    n reject, e edit, s skip, u undo, q quit. Every answer is saved at once, and the next session
+    goes on where this one stopped. Calls no model."""
+    from inforce.eval.candidates import read_candidates
+    from inforce.eval.review import review
+
+    if not read_candidates(candidates_path):
+        typer.echo(f"stopped: no drafted questions at {candidates_path}", err=True)
+        raise typer.Exit(1)
+    _edges_or_exit(snapshot)
+    review(candidates_path, items_path, rejected_path, snapshot=snapshot, show_failed=show_failed)
+
+
+@gold_app.command("recheck")
+def gold_recheck(
+    items_path: str = GOLD_ITEMS_OPT,
+    snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+) -> None:
+    """Show a fifth of the items checked at least 7 days ago again, without the earlier check, and
+    record whether the owner still agrees. Calls no model."""
+    from inforce.eval.review import recheck
+
+    _edges_or_exit(snapshot)
+    recheck(items_path, snapshot=snapshot)
 
 
 @gold_app.command("propose")

@@ -7,10 +7,35 @@ but no longer applies. The schema, the validator and the dev/test split live in
 
 ## Files
 
-- `items.jsonl` — one gold item per line. **It ships empty.** The real 100 items are confirmed by
-  the owner in a later task; no answer or RBI passage text is invented or committed before then.
-- `rejected.jsonl` — candidate items the owner looked at and rejected, with the reason. Also empty
-  until then.
+- `items.jsonl` — one gold item per line. **It ships empty**: an item is added only when the owner
+  accepts it in the review below.
+- `rejected.jsonl` — drafts the owner looked at and rejected: the draft with a one-word `reason`,
+  the date (`rejected_on`) and the time it took (`minutes`). Also empty until then.
+
+## Review
+
+Drafts wait in `data/cache/gold/candidates.jsonl`, which is not in the repository because it quotes
+RBI's pages. The owner goes through them with
+
+    uv run inforce gold review
+
+It shows one draft at a time: the question and answer, each quote marked in its paragraph with the
+sentences it hangs from, the document's title and reference, whether that paragraph is in force on
+the question's date, the old rule of a trap, and what two models said about the draft. One key
+answers it: `y` accept, `n` reject (then one key for the reason), `e` edit in `$EDITOR`, `s` skip,
+`u` undo, `q` quit. An editor in a window must be told to wait, e.g. `EDITOR="code --wait"`.
+
+- Drafts that pass the code check and that both models support come first, then those the models
+  disagree on. A draft that fails the code check is shown only with `--show-failed`, and a type that
+  has its quota is not shown.
+- Every answer is saved before the next draft appears. Quitting loses nothing, and the next session
+  goes on from there.
+- An edited draft goes through the code check again. Accepting runs the validator below and writes
+  nothing if it fails.
+
+A week or more later, `uv run inforce gold recheck` shows a fifth of the checked items again,
+without the models' verdicts or anything from the first check, and records whether the owner still
+agrees. The sample follows from a fixed seed.
 
 ## Schema
 
@@ -36,7 +61,9 @@ Each item is a JSON object:
   - `generator` — `{backend, model, cli_version, date}` when a model drafted the item, otherwise
     null.
   - `prechecks` — the automatic checks before the owner saw it: `code` (`{ok, reasons}`) and two
-    model reads `model_a` / `model_b` (`{model, verdict, reason}`).
+    model reads `model_a` / `model_b`: `{model, same_as_generator, supports, answer_correct, issue}`,
+    or for an `unanswerable` item `{model, same_as_generator, answerable_from_these}`.
+  - `cand_id` — the draft it came from, and `edited` — true if the owner changed the draft first.
   - `checker` — always `owner`.
   - `checked_on` — the date the owner checked it.
   - `minutes` — the owner's time on it, greater than zero.
@@ -65,7 +92,7 @@ notion of a quote, not the checking rule.
 
 ## Limitations
 
-- **Single annotator.** The owner writes and checks every item; there is no second annotator.
+- **Single annotator.** The owner checks every item; there is no second annotator.
 - **Owner is the sole checker.** `checker` is always `owner`. An optional `recheck` records the
   owner looking again, not an independent reviewer.
 - **100 items planned.** The set is small by design, with fixed per-type quotas; it samples the

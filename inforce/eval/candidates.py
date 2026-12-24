@@ -154,10 +154,7 @@ def read_candidates(path: str | Path = CANDIDATES_PATH) -> list[Candidate]:
 
 
 def write_candidates(cands: list[Candidate], path: str | Path = CANDIDATES_PATH) -> None:
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("".join(json.dumps(c.to_dict(), ensure_ascii=False, sort_keys=True) + "\n"
-                         for c in cands), encoding="utf-8")
+    gold.write_records(path, (c.to_dict() for c in cands))
 
 
 # ------------------------------------------------------------------ FAQ page

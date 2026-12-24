@@ -29,6 +29,7 @@ from inforce.eval.gold import (
     relevant,
     stats,
     validate,
+    write_records,
 )
 from inforce.graph.edges import edge_id
 from inforce.graph.status import Graph
@@ -685,3 +686,16 @@ def test_stats_mixed_split_does_not_crash():
     b = dataclasses.replace(b, split=None)  # one item without a split, one with
     s = stats([a, b])  # sorting None against a str must not raise
     assert s["total"] == 2
+
+
+def test_a_write_cut_short_leaves_the_file_as_it_was(tmp_path):
+    path = tmp_path / "items.jsonl"
+    write_records(path, [{"id": "a"}])
+
+    def broken():
+        yield {"id": "b"}
+        raise RuntimeError("stopped")
+
+    with pytest.raises(RuntimeError):
+        write_records(path, broken())
+    assert path.read_text() == '{"id": "a"}\n'
