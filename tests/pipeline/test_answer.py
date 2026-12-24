@@ -642,3 +642,17 @@ def test_a_drop_says_whether_the_paragraph_was_deleted_or_replaced(effect, reaso
 def test_a_rule_not_yet_effective_is_said_to_be():
     got = check(reply(claim(UPCOMING[0], SOON)), {UPCOMING[0]: OBJECTS[UPCOMING[0]]})
     assert reasons(got) == ["not_yet_in_force"]
+
+
+def test_each_sub_paragraph_changed_in_part_is_noted_under_its_own_id():
+    """The amendment names the numbered paragraph; the quote is in what belongs to it."""
+    edge = constructed_edge("AMENDS", "rbi:md:2", "rbi:md:1/0001", date(2026, 2, 1))
+    graph = Graph(Snapshot(docs=[D1, D2], edges=[edge]))
+    graph.paragraph_changes = {p: [ParagraphChange(
+        p, "rbi:md:1/0000", "amended", "rbi:md:2", date(2026, 2, 1), edge.edge_id)]
+        for p in ("rbi:md:1/0001", "rbi:md:1/0002")}
+    both = {ONE_ID: cut(D1, 1, 0, len(D1.text))}
+    quote = "The fee is waived for small borrowers.\nA test lender shall send"
+    [c] = check(reply(claim(quote=quote)), both, graph, date(2026, 3, 1)).kept
+    assert [n.node_id for n in c.notes] == ["rbi:md:1/0001", "rbi:md:1/0002"]
+    assert all(n.text.startswith("changed in part by rbi:md:2") for n in c.notes)

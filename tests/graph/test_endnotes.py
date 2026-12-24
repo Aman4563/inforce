@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from inforce.graph.endnotes import added_later
 from inforce.graph.status import Graph
 from inforce.index.bundle import BundleGraph
@@ -56,6 +58,23 @@ def test_ibid_is_the_note_before():
     doc = page(("A ^token rule.", "1"), ("B ^token rule.", "2"),
                ("^ Inserted with effect from March 10, 2026.", "1"), ("^ Ibid.", "2"))
     assert ids(doc) == {1: date(2026, 3, 10), 2: date(2026, 3, 10)}
+
+
+@pytest.mark.parametrize("between", [
+    "Some other line of the page.", ("^ Vide circular X dated May 1, 2020.", "3")])
+def test_ibid_takes_a_date_only_from_the_note_directly_above(between):
+    doc = page(("B ^token rule.", "2"), ("^ Inserted with effect from March 10, 2026.", "1"),
+               between, ("^ Ibid.", "2"))
+    assert ids(doc) == {}
+
+
+@pytest.mark.parametrize("other", [
+    "^ Inserted vide Notification No. 12.", "^ Vide circular X dated May 1, 2026.",
+    "^ For example, a token."])
+def test_a_number_with_a_second_note_that_cannot_be_read_gives_nothing(other):
+    doc = page(("A ^token rule.", "1"), ("^ Inserted with effect from March 10, 2026.", "1"),
+               (other, "1"))
+    assert ids(doc) == {}
 
 
 def test_two_notes_of_one_number_give_the_earlier():

@@ -8,11 +8,13 @@ A date is taken only where it can be read for certain:
 
 - "with effect from <date>" (or "w.e.f."): that date;
 - else "dated <date>", the date of the amending instrument, which the wording cannot be older than;
-- "Ibid." is the note before it.
+- "Ibid." is the note directly above it, if that one is a dated note on a change.
 
 A note with neither gives nothing, and the passage is then like any other: all that can be said of
-it on an earlier date is that the wording of that date is not held. Where two notes of a page have
-one number, the earlier date is taken, so that both say at least that much.
+it on an earlier date is that the wording of that date is not held. A mark finds its note by number
+alone, so where a page has two notes of one number, one of them undated or not on a change, the
+number gives nothing; where both are dated, the earlier date is taken, so that both say at least
+that much.
 
 The marked wording is the paragraph holding the mark, and, where a "[" follows the mark, every
 paragraph up to the one that closes it. A bracket that is never closed marks its first paragraph
@@ -49,25 +51,35 @@ def _latest(pattern: re.Pattern[str], text: str) -> date | None:
 
 
 def _is_note(p: Paragraph) -> bool:
-    """True if ``p`` is a note at the foot of the page, on a change."""
+    """True if ``p`` is a note at the foot of the page: it begins with its number, and then a
+    space or the words of a change."""
     if p.number is not None or not p.footnotes or p.footnotes[0].start != 0:
         return False
     rest = p.text[p.footnotes[0].end :]
-    return bool(_CHANGE.match(rest) or _IBID.match(rest))
+    return rest[:1].isspace() or bool(_CHANGE.match(rest) or _IBID.match(rest))
 
 
-def _note_dates(notes: list[Paragraph]) -> dict[str, date]:
+def _note_dates(paragraphs: list[Paragraph]) -> dict[str, date]:
     """The date each note number gives, where one can be read."""
     out: dict[str, date] = {}
-    before: date | None = None
-    for p in notes:
+    unread: set[str] = set()
+    above: date | None = None  # that of the paragraph directly above, if it is a dated note
+    for p in paragraphs:
+        if not _is_note(p):
+            above = None
+            continue
         mark = p.footnotes[0]
         rest = p.text[mark.end :]
-        if not _IBID.match(rest):
-            before = _latest(_FROM, rest) or _latest(_DATED, rest)
-        if before is not None:
-            out[mark.text] = min(before, out.get(mark.text, before))
-    return out
+        if _IBID.match(rest):
+            day = above
+        else:
+            day = (_latest(_FROM, rest) or _latest(_DATED, rest)) if _CHANGE.match(rest) else None
+        above = day
+        if day is None:
+            unread.add(mark.text)
+        else:
+            out[mark.text] = min(day, out.get(mark.text, day))
+    return {k: v for k, v in out.items() if k not in unread}
 
 
 def _span(body: list[Paragraph], at: int, after: int) -> int:
@@ -87,12 +99,10 @@ def _span(body: list[Paragraph], at: int, after: int) -> int:
 def added_later(doc: Doc) -> dict[str, date]:
     """``{para_id: date}``: the paragraphs whose held wording dates from no earlier than ``date``.
     Of several notes on one paragraph, the latest counts."""
-    notes = [p for p in doc.paragraphs if _is_note(p)]
-    dates = _note_dates(notes)
+    dates = _note_dates(doc.paragraphs)
     if not dates:
         return {}
-    skip = {p.para_id for p in notes}
-    body = [p for p in doc.paragraphs if p.para_id not in skip]
+    body = [p for p in doc.paragraphs if not _is_note(p)]
     out: dict[str, date] = {}
     for at, p in enumerate(body):
         for mark in p.footnotes:

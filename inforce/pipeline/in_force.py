@@ -134,7 +134,7 @@ def quote_in_force(
     openers = _openers(held, touched[0]) if touched else []
     reason: str | None = None
     notes: list[Note] = []
-    said: set[str] = set()
+    of_document: set[str] = set()  # not said again of each paragraph
     for node in (chunk.doc_id, *(p.para_id for p in (*openers, *paragraphs))):
         result = graph.status_on(node, as_of, entity)
         if result.status != "in_force" and reason is None:
@@ -142,6 +142,8 @@ def quote_in_force(
         texts = list(result.notes)
         if node == chunk.doc_id:
             texts += [a.note for a in graph.document_amendments(node, as_of) if a.in_effect]
-        notes += [Note(node, t) for t in texts if t not in said]
-        said.update(texts)
+            of_document.update(texts)
+        else:
+            texts = [t for t in texts if t not in of_document]
+        notes += [Note(node, t) for t in dict.fromkeys(texts)]
     return QuoteStatus(paragraphs, openers, reason, notes)
