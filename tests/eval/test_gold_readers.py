@@ -48,11 +48,10 @@ def searched(drafts) -> list[Candidate]:
     return [with_found(c) if t == "unanswerable" else c for t, c in drafts.items()]
 
 
-def given(cands, say=None) -> list[dict]:
+def given(cands, say=None, reader="model_a") -> list[dict]:
     """What a reader that agrees with every draft would send back."""
-    return [{"id": i["id"], **((say or {}).get(c.type) or
-                               (NO_ANSWER if c.type == "unanswerable" else YES))}
-            for c in cands for i in [R.item(c, SNAP, GRAPH)]]
+    return [{"id": R.task(c, reader, SNAP, GRAPH)["id"], **(
+        (say or {}).get(c.type) or (NO_ANSWER if c.type == "unanswerable" else YES))} for c in cands]
 
 
 # ------------------------------------------------------------------ what a reader gets
@@ -76,7 +75,7 @@ def test_a_reader_gets_what_the_owner_sees(searched):
 
 
 def test_a_reader_is_not_told_who_wrote_the_draft_or_where_it_stands(searched):
-    (task,) = R.tasks(searched, SNAP, GRAPH)
+    (task,) = R.tasks(searched, "model_a", SNAP, GRAPH)
     assert "model-one" not in task and not re.search(r"\b(?:md|nt):\d", task)
     assert not re.search(r"trap|multi_hop|single_fact|table_lookup|temporal", task)
     assert task.endswith(llm.INSTRUCTION)
@@ -157,7 +156,7 @@ def test_the_verdicts_of_a_reader_elsewhere(searched):
             "model": "model-two", "backend": "answers", "date": DATE, "same_as_generator": False,
             "item": R.item(c, SNAP, GRAPH)["id"],
             **(NO_ANSWER if c.type == "unanswerable" else YES)}}
-    own = R.answered(searched, given(searched), "model-one", "model_b", SNAP, GRAPH)
+    own = R.answered(searched, given(searched, reader="model_b"), "model-one", "model_b", SNAP, GRAPH)
     assert all(v["model_b"]["same_as_generator"] for v in own.values())
 
 
@@ -179,6 +178,36 @@ def test_a_verdict_on_a_draft_that_was_edited_since_is_refused(searched):
         R.answered(edited, answers, "m", "model_a", SNAP, GRAPH)
 
 
+def test_the_answers_of_one_reader_are_not_taken_for_the_others(searched):
+    a, b = (R.tasks(searched, reader, SNAP, GRAPH)[0] for reader in R.READERS)
+    ids = [[i["id"] for i in given(searched, reader=reader)] for reader in R.READERS]
+    assert all(i in a for i in ids[0]) and all(i in b for i in ids[1])
+    for mine, other in zip(*ids, strict=True):  # nothing else tells the two files apart
+        a = a.replace(mine, other)
+    assert _less_marks(a) == _less_marks(b)
+    with pytest.raises(ValueError, match="was the draft edited or removed .* or are they the other"):
+        R.answered(searched, given(searched), "model-three", "model_b", SNAP, GRAPH)
+
+
+def _less_marks(task: str) -> str:
+    return re.sub(r"\b[0-9a-f]{12}\b", "", task)  # the marks around the items are made from them
+
+
+def test_one_model_is_not_two_readers(searched):
+    def read_by(model: str) -> list[Candidate]:
+        new = R.answered(searched[:2], given(searched[:2]), model, "model_a", SNAP, GRAPH)
+        return [dataclasses.replace(c, provenance={**c.provenance, "prechecks": {
+            **c.provenance["prechecks"], **new.get(c.cand_id, {})}}) for c in searched]
+
+    said = given(searched, reader="model_b")
+    assert R.answered(read_by("model-two"), said, "model-three", "model_b", SNAP, GRAPH)
+    with pytest.raises(ValueError, match="model-two read 2 of these drafts as the other reader"):
+        R.answered(read_by("model-two"), said, "model-two", "model_b", SNAP, GRAPH)
+    # what it said of an earlier text of a draft is no verdict on this one
+    old = [dataclasses.replace(c, answer="₹501.") for c in read_by("model-two")[:2]]
+    assert R.answered(old, given(old, reader="model_b"), "model-two", "model_b", SNAP, GRAPH)
+
+
 def test_a_local_model_reads_the_same_items(searched, tmp_path):
     prompts = []
 
@@ -195,7 +224,8 @@ def test_a_local_model_reads_the_same_items(searched, tmp_path):
     assert len(prompts) == len(searched) and seen == list(new)
     assert {v["model_b"]["model"] for v in new.values()} == {"two:4b"}
     assert {v["model_b"]["backend"] for v in new.values()} == {"ollama_b"}
-    same = R.answered(searched, given(searched), "two:4b", "model_b", SNAP, GRAPH, run_date=DATE)
+    same = R.answered(searched, given(searched, reader="model_b"), "two:4b", "model_b", SNAP, GRAPH,
+                      run_date=DATE)
     for i, v in new.items():
         assert {**v["model_b"], "backend": "answers"} == same[i]["model_b"]
 
@@ -237,7 +267,7 @@ def test_each_reader_adds_its_own_verdicts_to_the_file(searched, tmp_path):
     path = tmp_path / "candidates.jsonl"
     write_candidates(searched, path)
     a = R.answered(searched, given(searched), "model-two", "model_a", SNAP, GRAPH)
-    b = R.answered(searched, given(searched), "model-three", "model_b", SNAP, GRAPH)
+    b = R.answered(searched, given(searched, reader="model_b"), "model-three", "model_b", SNAP, GRAPH)
     assert R.save(searched, a, path) == len(searched) == R.save(searched, b, path)
     for c in read_candidates(path):
         checks = c.provenance["prechecks"]
@@ -288,31 +318,45 @@ def command(drafts, tmp_path, monkeypatch):
     return run_it
 
 
-def test_the_command_exports_one_file_for_both_readers_and_takes_their_answers(command, tmp_path):
-    tasks, answers = tmp_path / "read.md", tmp_path / "said.json"
-    res, held = command("--export-tasks", str(tasks))
+def test_the_command_exports_a_file_for_each_reader_and_takes_their_answers(command, tmp_path):
+    answers, (a, b) = tmp_path / "said.json", (tmp_path / f"read-{x}.md" for x in "ab")
+
+    def take(said: list, *args: str):
+        answers.write_text(json.dumps(said), "utf-8")
+        return command("--answers", str(answers), *args)
+
+    res, held = command("--export-tasks", str(tmp_path / "read.md"))
     assert res.exit_code == 0, res.output
-    assert f"6 drafts in {tasks}" in res.output
-    assert tasks.read_text(encoding="utf-8") == R.tasks(held, SNAP, GRAPH)[0] + "\n"
+    assert f"6 drafts for reader a in {a}\n6 drafts for reader b in {b}\n" in res.output
+    for path, reader in ((a, "model_a"), (b, "model_b")):
+        assert path.read_text(encoding="utf-8") == R.tasks(held, reader, SNAP, GRAPH)[0] + "\n"
     assert next(c for c in held if c.type == "unanswerable").provenance["prechecks"]["found"] == FOUND
 
-    answers.write_text(json.dumps(given(held, {"trap": {**YES, "supports": "partial"}})), "utf-8")
-    res, held = command("--answers", str(answers), "--model", "model-two", "--reader", "a")
+    said = given(held, {"trap": {**YES, "supports": "partial"}})
+    res, held = take(said, "--model", "model-two", "--reader", "a")
     assert res.exit_code == 0, res.output
     assert "model-two supports 5 of 6 drafts" in res.output
     assert {c.provenance["prechecks"]["model_a"]["model"] for c in held} == {"model-two"}
-    assert all("model_b" not in c.provenance["prechecks"] for c in held)
+    for model in ("model-two", "model-three"):  # the same file again, for the other reader
+        res, held = take(said, "--model", model, "--reader", "b")
+        assert res.exit_code == 1 and "which no task has now" in res.output
+        assert all("model_b" not in c.provenance["prechecks"] for c in held)
 
-    answers.write_text(json.dumps(given(held)[1:]), "utf-8")
-    res, held = command("--answers", str(answers), "--model", "model-three", "--reader", "b")
+    res, held = take(given(held, reader="model_b")[1:], "--model", "model-three", "--reader", "b")
     assert "1 draft has no verdict from this reader yet" in res.output
-    res, held = command("--export-tasks", str(tasks))
-    assert f"1 draft in {tasks}" in res.output  # only what a reader has still to read
+    for path in (a, b):
+        path.unlink()
+    res, held = command("--export-tasks", str(tmp_path / "read.md"))
+    assert f"1 draft for reader b in {b}\n" in res.output  # only what a reader has still to read
+    assert "reader a" not in res.output and not a.exists()
+    take(given(held[:1], reader="model_b"), "--model", "model-three", "--reader", "b")
+    res, held = command("--export-tasks", str(tmp_path / "read.md"))
+    assert "both readers have read every draft: nothing to export" in res.output
 
 
 def test_the_command_can_leave_the_search_for_later(command, tmp_path):
     res, held = command("--export-tasks", str(tmp_path / "read.md"), "--no-search")
-    assert "5 drafts in" in res.output and "1 waits for the search" in res.output
+    assert "5 drafts for reader a in" in res.output and "1 waits for the search" in res.output
     assert all("found" not in c.provenance["prechecks"] for c in held)
 
 
@@ -334,8 +378,8 @@ def test_the_command_reads_with_two_local_models(command):
     (("--answers", "x", "--export-tasks", "y"), "one of --export-tasks and --answers"),
     (("--backend-a", "claude"), "--allow-hosted claude"),
 ])
-def test_the_command_refuses(command, args, said):
-    before = command("--no-search", "--export-tasks", "/dev/null")[1]
+def test_the_command_refuses(command, tmp_path, args, said):
+    before = command("--no-search", "--export-tasks", str(tmp_path / "read.md"))[1]
     res, held = command(*args)
     assert res.exit_code == 1 and said in res.output
     assert held == before

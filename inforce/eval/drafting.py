@@ -94,7 +94,7 @@ class BadSources(ValueError):
 class Source:
     """One question to draft: what the model is given, and what the finished item will cite."""
 
-    ref: str  # stable, made from the entry itself: it is part of the key the answer is cached under
+    ref: str  # stable, made from the entry itself
     type: str
     about: str
     who: tuple[str, ...]  # names for the company or person the rule binds; the question needs one
@@ -113,9 +113,10 @@ class Source:
     @property
     def id(self) -> str:
         """What a model is given to tell the items apart. It names no document, since a model may
-        copy it into its question, and it changes with the prompt, so that an answer to an older one
-        is not taken for an answer to this."""
-        return hashlib.sha1(f"{VERSION}|{self.ref}".encode()).hexdigest()[:8]
+        copy it into its question. It is made from all that the model is given, so that an answer to
+        an older prompt, or to a passage as it was before, is not taken for an answer to this."""
+        given = llm.canonical_json([VERSION, self.ref, self.given])
+        return hashlib.sha1(given.encode()).hexdigest()[:8]
 
 
 # ------------------------------------------------------------------ the list

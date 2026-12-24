@@ -1238,8 +1238,8 @@ def gold_propose(
 def gold_precheck_cmd(
     export_tasks: str | None = typer.Option(None, "--export-tasks", metavar="FILE", help="Write the "
                                             "drafts that a reader has still to read, with the "
-                                            "prompt, for models that are not run from here. Both "
-                                            "readers can be given the same file."),
+                                            "prompt, for models that are not run from here: one "
+                                            "file for each reader, FILE with -a and with -b."),
     answers: str | None = typer.Option(None, "--answers", metavar="FILE", help="Take one reader's "
                                        "answers to exported tasks: a JSON array."),
     model: str | None = typer.Option(None, "--model", metavar="ID", help="Which model gave the "
@@ -1263,6 +1263,8 @@ def gold_precheck_cmd(
     answers of one, or, with neither, ask two models on this machine. Each verdict goes into the
     draft and orders the owner's review; none accepts anything. Exit 1 when the answers do not fit
     the drafts, a model is not configured or the snapshot is missing."""
+    from pathlib import Path
+
     from inforce.eval import handover, readers
     from inforce.eval.candidates import read_candidates, refuse_hosted
     from inforce.eval.files import BadFile
@@ -1311,11 +1313,16 @@ def gold_precheck_cmd(
             if n := len(readers.unread(ready, key, snap, graph)):
                 notes.append(f"{drafts(n)} ha{'s' if n == 1 else 've'} no verdict from this reader yet")
         elif export_tasks is not None:
-            left = {c.cand_id for k in readers.READERS for c in readers.unread(ready, k, snap, graph)}
-            if waiting := [c for c in ready if c.cand_id in left]:
-                written = handover.write(readers.tasks(waiting, snap, graph, files), export_tasks)
-                typer.echo(f"{drafts(len(waiting))} in {', '.join(map(str, written))}")
-            else:
+            to = Path(export_tasks)
+            left = {k: readers.unread(ready, k, snap, graph) for k in readers.READERS}
+            for key, waiting in left.items():
+                if waiting:
+                    who = key[-1]
+                    written = handover.write(readers.tasks(waiting, key, snap, graph, files),
+                                             to.with_stem(f"{to.stem}-{who}"))
+                    typer.echo(f"{drafts(len(waiting))} for reader {who} in "
+                               f"{', '.join(map(str, written))}")
+            if not any(left.values()):
                 typer.echo("both readers have read every draft: nothing to export")
         else:
             for key, backend in zip(readers.READERS, (backend_a, backend_b), strict=True):

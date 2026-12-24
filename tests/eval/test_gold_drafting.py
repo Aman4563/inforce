@@ -477,6 +477,25 @@ def test_an_answer_belongs_to_the_prompt_that_asked_for_it(sources, monkeypatch)
         G.answered(sources.values(), answers, "m", SNAP, GRAPH)
 
 
+@pytest.mark.parametrize(("type", "old", "new"), [
+    ("single_fact", "shall keep the", "shall keep, unless it is asked not to, the"),  # same figures
+    ("multi_hop", "4. A water taxi shall have", "4. A water taxi or a raft shall have"),
+    ("unanswerable", "Every ferry", "Every ferry and raft"),
+    ("trap", "shall be Rs. 300", "shall be Rs. 300 a year"),  # the old rule's page
+])
+def test_an_answer_belongs_to_the_text_it_was_given_for(sources, listed, type, old, new):
+    answer = [{"id": sources[type].id, "question": GOOD[type][0], "answer": GOOD[type][1]}]
+    G.answered(sources.values(), answer, "m", SNAP, GRAPH)
+    docs = [doc(d.doc_id, [p.cells or p.text.replace(old, new) for p in d.paragraphs], d.issued, d.title,
+                d.version_date) for d in SNAP.docs]
+    snap = Snapshot(docs=docs, edges=SNAP.edges)
+    now = {s.type: s for s in G.load(snap, Graph(snap), listed())}
+    with pytest.raises(ValueError, match="which no task has now"):
+        G.answered(now.values(), answer, "m", snap, Graph(snap))
+    # and the other passages, which say what they said, keep theirs
+    assert {t for t in G.TYPES if now[t].id != sources[t].id} == {type}
+
+
 def given(sources, **say) -> list[dict]:
     """The answers of a model that was handed the exported tasks."""
     said = {**GOOD, **say}

@@ -179,11 +179,17 @@ def render(items: list[dict[str, Any]]) -> str:
     return handover.render(PROMPT, items)
 
 
-def tasks(cands: Iterable[Candidate], snap: Snapshot, graph: Graph,
+def task(c: Candidate, reader: str, snap: Snapshot, graph: Graph) -> dict[str, Any]:
+    """``item`` for a ``reader`` that is not called from here. Its id is this reader's own, so the
+    answers of one cannot be taken for those of the other."""
+    out = item(c, snap, graph)
+    return {**out, "id": hashlib.sha1(f"{reader}|{out['id']}".encode()).hexdigest()[:8]}
+
+
+def tasks(cands: Iterable[Candidate], reader: str, snap: Snapshot, graph: Graph,
           files: int | None = None) -> list[str]:
-    """The prompts for ``cands``, for a reader that is not called from here (see ``answered``). Both
-    readers can be given the same ones."""
-    return handover.prompts([item(c, snap, graph) for c in cands], render, files)
+    """The prompts for ``cands``, for a ``reader`` that is not called from here (see ``answered``)."""
+    return handover.prompts([task(c, reader, snap, graph) for c in cands], render, files)
 
 
 # ------------------------------------------------------------------ the verdicts
@@ -221,12 +227,22 @@ def _verdict(c: Candidate, i: dict[str, Any], backend: str, r: llm.LLMResult) ->
 
 def answered(cands: Iterable[Candidate], answers: Iterable[Any], model: str, reader: str,
              snap: Snapshot, graph: Graph, *, run_date: str | None = None) -> Checks:
-    """The verdicts that ``model`` gave on exported ``tasks``, as the draft's ``reader``."""
-    given = {i["id"]: (c, i) for c in cands for i in [item(c, snap, graph)]}
+    """The verdicts that ``model`` gave on exported ``tasks``, as the draft's ``reader``.
+    ``ValueError`` when an answer fits none of this reader's tasks, or when the other reader of one
+    of the drafts is the same model: nothing is then taken."""
+    given = {task(c, reader, snap, graph)["id"]: (c, item(c, snap, graph)) for c in cands}
     try:
         said = handover.by_task(answers, given.keys())
     except ValueError as exc:
-        raise ValueError(f"{exc}: was the draft edited or removed after the export?") from None
+        raise ValueError(f"{exc}: was the draft edited or removed after the export, or are they the "
+                         "other reader's answers?") from None
+    other, = {*READERS} - {reader}
+    before = [_checks(given[id][0]).get(other) or {} for id in said]
+    twice = sum(v.get("model") == model and v.get("item") == given[id][1]["id"]
+                for id, v in zip(said, before, strict=True))
+    if twice:
+        raise ValueError(f"{model} read {twice} of these drafts as the other reader: one model is not "
+                         "two readers")
     out: Checks = {}
     for id, a in said.items():
         c, i = given[id]
