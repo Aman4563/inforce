@@ -34,26 +34,27 @@ or damaged, not when the disk is.
 
 ## How the drafts were made
 
-Everything before the owner's review was done by language models.
+Everything before the owner's review was done by language models. "The builder" below is one of
+them, and also writes the code of this tool.
 
-1. **Passages.** 80 passages were chosen by reading, amended and replaced rules first, and
-   `config/gold_sources.json` lists them with a topic for each. They were chosen while the tool was
-   being built, so they are not a random sample of RBI's rules, and nobody outside the project had
-   a say in them.
-2. **Drafts.** One hosted model wrote all the questions and answers. It saw the passages and
-   `prompts/gold_draft.md`, and nothing of the tool. It skipped 2 passages and drafted 78 items. The
-   first 12 were a trial. Some of their answers left out an exception, so the model went over the
-   other 66 a second time to look for that. Another model, whose name was not recorded, had a hand
-   in the wording of the first 12.
-3. **Corrections.** All 78 were then compared with the whole rule on the page. 21 were changed: 12
-   answers left out an exception or a condition, 2 questions were too wide for their answer, one
-   item cited the wrong passage, and 6 answers were reworded for a check in code that wants an
-   answer close to the words of its passage. One draft was turned down, as it asked about a law that
-   is not in the collection.
+1. **Passages.** The builder read RBI's pages and chose 80 passages, amended and replaced rules
+   first. `config/gold_sources.json` lists them with a topic for each. It chose them while it was
+   working on the tool, so they are not a random sample of RBI's rules, and nobody outside the
+   project had a say in them.
+2. **Drafts.** One hosted model wrote all the questions and answers. It is the same model as the
+   builder, but started afresh: it saw the passages and `prompts/gold_draft.md`, and nothing of the
+   tool. It skipped 2 passages and drafted 78 items. The first 12 were a trial. Some of their answers
+   left out an exception, so the model went over the other 66 a second time to look for that. Another
+   model, whose name was not recorded, had a hand in the wording of the first 12.
+3. **Corrections.** The builder then compared all 78 with the whole rule on the page and changed 21
+   of them itself: 12 answers left out an exception or a condition, 2 questions were too wide for
+   their answer, one item cited the wrong passage, and 6 answers were reworded for a check in code
+   that wants an answer close to the words of its passage. It turned down one draft, which asked
+   about a law that is not in the collection.
 4. **Two readers.** Two further models read each answerable draft with the whole rule beside it, each
    alone, without knowing which had been corrected. Of 67 drafts both accepted 63 at once; an earlier
-   reading of the trial's drafts, before the corrections, is not counted here. After that 7 were
-   changed (the other 4 among them) and read again by both, and one was turned down because both
+   reading of the trial's drafts, before the corrections, is not counted here. The builder then
+   changed 7, the other 4 among them. Both read these again, and one was turned down because both
    still doubted it.
 5. **Questions without an answer.** For the other 10 drafts our own search fetched the ten passages
    closest to the question, and the two readers looked for an answer in those. They found none. One
@@ -189,8 +190,9 @@ paragraph while the rest stays in force; retrieval judges in the same way
 
 - **One person checks.** The owner accepts every item; a `recheck` is the owner looking again, not a
   second opinion.
-- **Small and chosen.** 60 questions sample the rules, they do not cover them, and the passages were
-  picked by hand as described above.
+- **Small and chosen.** 60 questions sample the rules, they do not cover them. The passages were
+  picked, and many drafts corrected, by a language model that also writes this tool, as described
+  above.
 - **Some questions share a rule.** 25 of the 75 drafts do, in 7 groups; the largest has 9. A group is
   never in both parts, but its questions are not independent of each other, so a result on them says
   less than their number suggests. A version of a rule in other words would not be recognised as such.
