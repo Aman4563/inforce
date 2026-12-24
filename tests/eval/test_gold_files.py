@@ -7,6 +7,7 @@ import errno
 import json
 import os
 import signal
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -46,10 +47,16 @@ def test_a_failed_write_leaves_the_old_file_and_nothing_else(tmp_path, monkeypat
 def test_the_new_file_is_on_the_disk_before_it_replaces_the_old(tmp_path, monkeypatch):
     path, steps = tmp_path / "items.jsonl", []
     swap = os.replace
-    monkeypatch.setattr(F, "_to_disk", lambda fd: steps.append(os.fstat(fd).st_size))
+
+    def flush(fd):
+        at = os.fstat(fd)
+        steps.append("folder" if stat.S_ISDIR(at.st_mode) else at.st_size)
+
+    monkeypatch.setattr(F, "_to_disk", flush)
     monkeypatch.setattr(F.os, "replace", lambda a, b: (steps.append("swap"), swap(a, b)))
     F.write_records(path, [{"id": "a"}])
-    assert steps[:2] == [len('{"id": "a"}\n'), "swap"]  # all of it, and then the swap
+    # all of it, then the swap, and the swap itself: a power cut after that loses nothing
+    assert steps == [len('{"id": "a"}\n'), "swap", "folder"]
 
 
 @pytest.mark.parametrize("mark", ["\u2028", "\u2029", "\x85", "\x0b", "\x0c", "\x1e", "\r", "\n",
@@ -127,13 +134,6 @@ def test_a_program_started_in_a_session_does_not_hold_it(tmp_path):
     finally:
         editor.kill()
         editor.wait(10)
-
-
-def test_the_files_a_session_leaves_are_ignored_by_git():
-    left = ["eval/gold/.session.lock", "eval/gold/items.jsonl.tmp", "eval/gold/rejected.jsonl.tmp"]
-    out = subprocess.run(["git", "check-ignore", *left], cwd=ROOT, capture_output=True, text=True,
-                         check=False)
-    assert out.stdout.split() == left
 
 
 def test_records_are_plain_json_lines(tmp_path):

@@ -70,7 +70,7 @@ def write_records(path: str | Path, records: Iterable[Record]) -> None:
     with suppress(OSError):  # the swap itself; the answer is in one file or the other by now
         folder = os.open(p.parent, os.O_RDONLY)
         try:
-            os.fsync(folder)
+            _to_disk(folder)
         finally:
             os.close(folder)
 
