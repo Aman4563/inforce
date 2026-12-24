@@ -73,7 +73,7 @@ from inforce.eval.gold import (
     question_key,
     validate,
 )
-from inforce.eval.public import pinned, unsound
+from inforce.eval.public import DAMAGED, intact, pinned, sealed, unsound
 from inforce.eval.readers import supported, verdicts
 from inforce.eval.screen import Read, Screen, name_of, visible
 from inforce.graph.status import Graph
@@ -751,7 +751,8 @@ def reopen(ref: str, cands_path: str | Path, items_path: str | Path, rejected_pa
         if record is None:
             raise NoAnswer(f"no question with the ID {ref} has an answer")
         prov = record.get("provenance") or {}
-        again = prov.get("recheck")
+        # a damaged answer is taken back whole, with its recheck
+        again = prov.get("recheck") if path is items_path and intact(GoldItem.from_dict(record)) else None
         if again:
             said = f"rechecked on {again.get('checked_on')}: {'yes' if again.get('agrees') else 'no'}"
         elif path is items_path:
@@ -825,13 +826,17 @@ def recheck_sample(records: list[Record], today: date, *, fraction: float = 0.2,
 
 
 def _with_recheck(item_id: str, value: Record | None) -> Callable[[list[Record]], list[Record]]:
-    """The change that gives one item its ``recheck`` and leaves every other record alone."""
+    """The change that gives one item its ``recheck``, with a new seal, and leaves every other
+    record alone. An item that is damaged gets neither: the new seal would hide it."""
     def change(held: list[Record]) -> list[Record]:
         at = next((i for i, r in enumerate(held) if r.get("id") == item_id), None)
         if at is None:
             raise _Refused("this item is no longer in the gold set")
-        item = held[at]
-        held[at] = {**item, "provenance": {**item["provenance"], "recheck": value}}
+        item = GoldItem.from_dict(held[at])
+        if not intact(item):
+            raise _Refused(f"{DAMAGED}. `inforce gold reopen {item_id}` asks it again")
+        held[at] = sealed(dataclasses.replace(
+            item, provenance={**(item.provenance or {}), "recheck": value})).to_dict()
         return held
 
     return change

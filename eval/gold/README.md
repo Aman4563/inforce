@@ -91,8 +91,9 @@ A question without an answer rests on no rule and stands by itself. A group goes
 there is room for all of it, otherwise to the test. **So the parts can be a few questions off 20 and
 40.** The export prints the real numbers, and `group` in the file says which questions belong together.
 
-If an answer changes later, the next export draws again and names every question that changed sides.
-One that was used for development does not count in the test any more.
+Each export draws again, and compares the set with the file of the last one. If a question of that
+file changed, went to the other part or is gone, it is named and nothing is written until `--replace`
+says that this is wanted. One that was used for development does not count in the test any more.
 
 ## The owner's review
 
@@ -175,8 +176,8 @@ paragraph are in one group.
 says, that it was in force on `as_of` for `entity` (and a trap's old rule was not), that no question
 or answer repeats the page, and that the draw gives every question the part and the group that the
 file has. Where `data/gold/` is, it checks the owner's answers as well, and that every public item is
-one of them, unchanged. Each accepted answer has a seal, the SHA-256 of its public form without the
-part and the group, so a change made to the file later shows.
+one of them, unchanged. Each accepted answer has a seal, the SHA-256 of all that is on record of it,
+so a change made to the file later shows, be it in the answer, a date or a recheck.
 
 A quote must occur once in its document, within one paragraph, and have at most 400 characters. The
 status is that of the paragraph, not only of its document, because an amendment can replace one

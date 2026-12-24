@@ -12,7 +12,7 @@ import io
 import json
 import subprocess
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -252,19 +252,55 @@ def test_the_export_says_the_real_numbers_and_what_stays_together(tmp_path):
     assert "3 share a rule with another and stay with it: 1 group, the largest of 3" in said
 
 
-def test_a_question_that_changes_sides_is_named(tmp_path):
-    s = Set(tmp_path)
-    assert "changed sides" not in s.run("export").output
-    records = read_records(s.public)
+def flat(res) -> str:
+    return " ".join(res.output.split())
+
+
+def test_an_export_that_changes_a_question_waits_for_a_word(tmp_path):
+    s, records = exported(tmp_path)
+    assert s.run("export").exit_code == 0 and read_records(s.public) == records  # nothing changed
     other = {"dev": "test", "test": "dev"}
-    moved = next(r for r in records if r["group"] is None)
-    was = {**moved, "split": other[moved["split"]]}
-    write_records(s.public, [was if r is moved else r for r in records])
-    res = s.run("export")
-    assert res.exit_code == 0 and read_records(s.public) == records
     name = {"dev": "development", "test": "the test"}
-    assert (f"changed sides: {moved['id']}, from {name[was['split']]} to {name[moved['split']]}"
-            in " ".join(res.output.split()))
+    moved = next(r for r in records if r["group"] is None)
+    trap = next(r for r in records if r["type"] == "trap")
+    was = {moved["id"]: {**moved, "split": other[moved["split"]]},
+           trap["id"]: {**trap, "answer": "No.", "as_of": "2026-05-31"}}
+    write_records(s.public, [was.get(r["id"], r) for r in records])
+    before = s.public.read_bytes()
+    said = (f"{moved['id']}: from {name[other[moved['split']]]} to {name[moved['split']]}",
+            f"{trap['id']}: another answer, as_of")
+    res = s.run("export")
+    assert res.exit_code == 1 and s.public.read_bytes() == before
+    assert all(line in res.output.splitlines() for line in said)
+    assert "2 questions of the last export changed or are gone, so nothing was written" in flat(res)
+    assert "add --replace" in flat(res)
+    res = s.run("export", "--replace")
+    assert res.exit_code == 0 and read_records(s.public) == records
+    assert all(line in res.output.splitlines() for line in said)
+    assert s.run("export").exit_code == 0
+
+
+def test_an_answer_that_is_gone_is_named_and_not_dropped_in_silence(tmp_path):
+    s, records = exported(tmp_path)
+    lost = next(r for r in records if r["type"] == "unanswerable")
+    write_records(s.accepted, [r for r in read_records(s.accepted) if r["id"] != lost["id"]])
+    res = s.run("export")
+    assert res.exit_code == 1 and read_records(s.public) == records
+    assert f"{lost['id']}: gone ({lost['question']})" in res.output.splitlines()
+    res = s.run("export", "--replace")
+    assert res.exit_code == 0 and lost["id"] not in {r["id"] for r in read_records(s.public)}
+
+
+def test_a_new_question_alone_needs_no_word(tmp_path):
+    # the wick has one part whatever else there is: the two types are drawn by themselves
+    s = Set(tmp_path, [DRAFTS[1]])
+    s.run("export")
+    (first,) = read_records(s.public)
+    write_candidates([DRAFTS[4]], s.cands)
+    s.review("y")
+    res = s.run("export")
+    assert res.exit_code == 0 and first in read_records(s.public)
+    assert len(read_records(s.public)) == 2
 
 
 def test_a_part_that_was_not_drawn_is_an_error(tmp_path):
@@ -305,6 +341,59 @@ def test_a_damaged_answer_is_named_and_not_exported(tmp_path, damage, why):
     total = sum(QUOTAS.values())
     assert f"1 of {total} accepted, {total - 1} to go" in text
     assert f"{first['id']} does not count" in text and f"inforce gold reopen {first['id']}" in text
+
+
+@pytest.mark.parametrize("over", [
+    {"minutes": 99.0}, {"checked_on": "2020-01-01"}, {"edited": True},
+    {"recheck": {"agrees": True, "checked_on": "2027-01-01"}}, {"generator": {"model": "another"}},
+], ids=lambda over: next(iter(over)))
+def test_a_change_by_hand_to_anything_on_record_is_noticed(tmp_path, over):
+    s = Set(tmp_path, DRAFTS[:2])
+    first = read_records(s.accepted)[0]
+    s.change(provenance={**first["provenance"], **over})
+    for args in (["export"], ["validate"]):
+        res = s.run(*args)
+        assert res.exit_code == 1 and f"{first['id']}: this is not as the owner" in res.output, args
+    assert s.public.read_text() == ""
+
+
+def recheck(s: Set, *keys: str) -> str:
+    left, out = list(keys), io.StringIO()
+    R.recheck(s.accepted, snapshot=s.snap, today=TODAY + timedelta(days=30), fraction=1.0,
+              input=lambda prompt: "" if prompt == R.START else left.pop(0) if left else "q",
+              console=Console(file=out, width=200))
+    return " ".join(out.getvalue().split())
+
+
+def test_what_the_recheck_adds_is_the_owners_too(tmp_path):
+    s = Set(tmp_path, DRAFTS[:2])
+    recheck(s, "y", "n", "u", "n")
+    assert sorted(r["provenance"]["recheck"]["agrees"] for r in read_records(s.accepted)) == [False,
+                                                                                              True]
+    assert s.run("validate").exit_code == 0
+    assert R.reopen(DRAFTS[0].id, s.cands, s.accepted, s.rejected, input=lambda prompt: "y",
+                    console=Console(file=io.StringIO()))
+    assert len(read_records(s.accepted)) == 2 and s.run("validate").exit_code == 0  # only the recheck
+
+
+def test_a_damaged_answer_with_a_recheck_is_taken_back_whole(tmp_path):
+    s = Set(tmp_path, DRAFTS[:1])
+    recheck(s, "y")
+    s.change(answer="Ten hours.")
+    assert R.reopen(DRAFTS[0].id, s.cands, s.accepted, s.rejected, input=lambda prompt: "y",
+                    console=Console(file=io.StringIO()))
+    assert read_records(s.accepted) == []
+    s.review("y")
+    assert len(read_items(s.accepted)) == 1 and s.run("validate").exit_code == 0
+
+
+def test_a_recheck_does_not_make_a_damaged_answer_good(tmp_path):
+    s = Set(tmp_path, DRAFTS[:1])
+    s.change(answer="Ten hours.")
+    before = s.accepted.read_bytes()
+    text = recheck(s, "y", "q")
+    assert "Not saved: this is not as the owner accepted it" in text
+    assert f"inforce gold reopen {DRAFTS[0].id}" in text and s.accepted.read_bytes() == before
 
 
 def test_a_line_that_is_not_json_is_named_and_nothing_is_exported(tmp_path):

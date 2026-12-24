@@ -6,9 +6,10 @@ each quote, its document and paragraph, where it starts and ends there, and its 
 says which questions are for development and which for the test (``inforce.eval.parts``).
 
 - ``pinned`` gives an item its places and its seal at the moment the owner accepts it. The seal is
-  the SHA-256 of what will be published, so a later change of the answer shows.
+  the SHA-256 of all that is on record of the answer, so a later change of any of it shows.
 - ``unsound`` says which accepted answers do not count, and why: the file was damaged, a page has
-  changed, or the item breaks a rule of the set. One of them stops the whole export.
+  changed, or the item breaks a rule of the set. One of them stops the whole export. So does a
+  question of the export before that changed or is gone, until that is said to be wanted.
 - ``check_public`` is what CI can check without the pages: every field, and no field too many.
 - ``read_public`` is for the evaluation. It puts the quotes back from the pages and leaves out, by
   name, every item whose page no longer says the same.
@@ -51,8 +52,15 @@ PLACE = ("doc_id", "para_id", "start", "end", "sha256")
 BESIDE = "beside"  # the paragraphs an answer may cite too, neither right nor wrong; not every item
 
 
+DAMAGED = "this is not as the owner accepted it, so the file was damaged or changed by hand"
+
+
 class Unsound(ValueError):
     """The set cannot be published or used as it is; ``args`` holds every reason."""
+
+
+class Changed(ValueError):
+    """Questions of the export before are not as they were there; ``args`` names each."""
 
 
 def _docs(snap: Snapshot) -> dict[str, Doc]:
@@ -78,7 +86,7 @@ def pinned(it: GoldItem, docs: Mapping[str, Doc]) -> GoldItem:
     the seal. Raises when a quote is not on its page."""
     it = replace(it, citations=[_pinned(c, docs) for c in it.citations or []],
                  trap_source=_pinned(it.trap_source, docs) if it.trap_source else None)
-    return replace(it, provenance={**(it.provenance or {}), "seal": seal(it)})
+    return sealed(it)
 
 
 def _place(c: Citation) -> Record:
@@ -95,7 +103,18 @@ def record(it: GoldItem) -> Record:
 
 
 def seal(it: GoldItem) -> str:
-    return sha256(canonical_json(record(it)))
+    """The SHA-256 of an answer with all its provenance, less the seal it has there."""
+    prov = {k: v for k, v in (it.provenance or {}).items() if k != "seal"}
+    return sha256(canonical_json({**it.to_dict(), "provenance": prov}))
+
+
+def sealed(it: GoldItem) -> GoldItem:
+    return replace(it, provenance={**(it.provenance or {}), "seal": seal(it)})
+
+
+def intact(it: GoldItem) -> bool:
+    """Whether ``it`` is on record as it was last written for the owner."""
+    return (it.provenance or {}).get("seal") == seal(it)
 
 
 def unsound(items: Iterable[GoldItem], snap: Snapshot, graph: Graph) -> dict[str, list[str]]:
@@ -107,19 +126,19 @@ def unsound(items: Iterable[GoldItem], snap: Snapshot, graph: Graph) -> dict[str
         quotes = [*(it.citations or []), *([it.trap_source] if it.trap_source else [])]
         if not errors and any(c.sha256 is None for c in quotes):
             errors.append(f"{it.id}: a quote has no place on record")
-        if not errors and it.provenance.get("seal") != seal(it):
-            errors.append(f"{it.id}: this is not as the owner accepted it, so the file was damaged "
-                          "or changed by hand")
+        if not errors and not intact(it):
+            errors.append(f"{it.id}: {DAMAGED}")
         if errors:
             out.setdefault(str(it.id), []).extend(errors)
     return out
 
 
 def export(accepted: str | Path, rejected: str | Path, path: str | Path, snap: Snapshot,
-           graph: Graph) -> list[Record]:
+           graph: Graph, *, over: bool = False) -> tuple[list[Record], list[str]]:
     """Write the public file ``path`` from the owner's answers, sorted by id, and return what it
-    holds. ``Unsound`` when any of them does not count: then nothing is written. The parts are drawn
-    anew over all of them, so ``moved`` says who is no longer where an earlier file had it."""
+    holds and what ``changes`` there are to the file that was there. ``Unsound`` when an answer does
+    not count, and without ``over`` also ``Changed`` when there are any: then nothing is written.
+    The parts are drawn anew over all answers, so a question can change sides."""
     items = [GoldItem.from_dict(r) for r in read_records(accepted)]
     wrong = check_set(items, read_records(rejected))
     wrong += [e for errors in unsound(items, snap, graph).values() for e in errors]
@@ -128,15 +147,28 @@ def export(accepted: str | Path, rejected: str | Path, path: str | Path, snap: S
                                       key=itemgetter("id"))
     if wrong := wrong or check_public(records):
         raise Unsound(*wrong)
+    if (new := changes(read_records(path), records)) and not over:
+        raise Changed(*new)
     write_records(path, records)
-    return records
+    return records, new
 
 
-def moved(before: Iterable[Any], after: Iterable[Record]) -> list[str]:
-    """The questions of both files that changed sides, each with where it was and where it is."""
-    was = {r.get("id"): SIDES.get(str(r.get("split"))) for r in before if isinstance(r, dict)}
-    now = ((r["id"], SIDES[r["split"]]) for r in after)
-    return [f"{i}, from {was[i]} to {side}" for i, side in now if was.get(i) not in (None, side)]
+def changes(before: Iterable[Any], after: Iterable[Record]) -> list[str]:
+    """What an earlier file held otherwise: a line for each of its questions that changed, or is
+    gone. One that is new has none."""
+    now, out = {r["id"]: r for r in after}, []
+    for n, was in enumerate(before, 1):
+        if not isinstance(was, dict):
+            out.append(f"line {n}: gone, and it was no question")
+        elif (it := now.get(str(was.get("id")))) is None:
+            out.append(f"{was.get('id')}: gone ({was.get('question')})")
+        else:
+            side = [SIDES.get(str(r.get("split")), "neither part") for r in (was, it)]
+            other = [k for k in {**it, **was} if k != "split" and was.get(k) != it.get(k)]
+            said = [f"from {side[0]} to {side[1]}"] if side[0] != side[1] else []
+            said += [f"another {', '.join(other)}"] if other else []
+            out += [f"{it['id']}: {', '.join(said)}"] if said else []
+    return out
 
 
 # ------------------------------------------------------------------ the public file by itself
@@ -253,5 +285,5 @@ def misdrawn(items: Iterable[GoldItem], snap: Snapshot) -> list[str]:
             if {"split": it.split, "group": it.group} != given[it.id]]
 
 
-__all__ = ["SIDES", "Unsound", "check_public", "export", "misdrawn", "moved", "pinned", "problems",
-           "read_public", "record", "seal", "unsound"]
+__all__ = ["DAMAGED", "SIDES", "Changed", "Unsound", "changes", "check_public", "export", "intact",
+           "misdrawn", "pinned", "problems", "read_public", "record", "seal", "sealed", "unsound"]

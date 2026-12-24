@@ -862,16 +862,20 @@ def gold_export(
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
     done: bool = typer.Option(False, "--done", help="These are all the answers there will be, although "
                               "the set has places left."),
+    replace: bool = typer.Option(False, "--replace", help="Write the file although questions of the "
+                                 "last export changed or are gone."),
 ) -> None:
     """Write the public question set from the answers the owner accepted: each question and answer,
     and for each quote its place on the page and its SHA-256, never the text. All of them or none:
-    when one does not count, it is named and nothing is written. Which questions are for development
-    is drawn here, over all of them at once, so it waits for a full set or for --done."""
+    when one does not count, it is named and nothing is written. Nor is anything when a question of
+    the last export changed, went to the other part or is gone, until --replace says that this is
+    wanted. Which questions are for development is drawn here, over all of them at once, so it waits
+    for a full set or for --done."""
     from collections import Counter
 
     from inforce.eval.files import read_records, session
     from inforce.eval.gold import QUOTAS
-    from inforce.eval.public import SIDES, Unsound, export, moved
+    from inforce.eval.public import SIDES, Changed, Unsound, export
 
     goal = sum(QUOTAS.values())
     with _gold_session(), session(accepted_path, "gold export"):
@@ -884,13 +888,17 @@ def gold_export(
                        "for development is drawn over all of them at once. If no more will come, "
                        "add --done", err=True)
             raise typer.Exit(1)
-        before = read_records(items_path)
         try:
-            records = export(accepted_path, rejected_path, items_path, *_snap_and_graph(snapshot))
-        except Unsound as exc:
+            records, changed = export(accepted_path, rejected_path, items_path,
+                                      *_snap_and_graph(snapshot), over=replace)
+        except (Unsound, Changed) as exc:
             for e in exc.args:
                 typer.echo(e, err=True)
-            typer.echo(f"stopped: {len(exc.args)} errors, so nothing was written", err=True)
+            n = len(exc.args)
+            typer.echo(f"stopped: {n} errors, so nothing was written" if isinstance(exc, Unsound) else
+                       f"stopped: {n} question{'s' * (n > 1)} of the last export changed or "
+                       f"{'are' if n > 1 else 'is'} gone, so nothing was written. If that is wanted, "
+                       "add --replace", err=True)
             raise typer.Exit(1) from None
     n = Counter(r["split"] for r in records)
     typer.echo(f"{len(records)} of {goal} questions written to {items_path}: "
@@ -901,8 +909,10 @@ def gold_export(
     if groups := Counter(r["group"] for r in records if r["group"]):
         typer.echo(f"{groups.total()} share a rule with another and stay with it: {len(groups)} "
                    f"group{'s' * (len(groups) > 1)}, the largest of {max(groups.values())}")
-    for line in moved(before, records):
-        typer.echo(f"changed sides: {line}")
+    if changed:
+        typer.echo(f"{len(changed)} of the last export changed or are gone:")
+        for line in changed:
+            typer.echo(line)
 
 
 @gold_app.command("stats")
