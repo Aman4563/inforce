@@ -414,5 +414,29 @@
   "text": "Test lenders above ₹500 Cr are covered.",
   "quote": "Test lenders above ₹500",
   "expected": null
+ },
+ {
+  "note": "a line that ends with a figure, before one that begins with a number",
+  "text": "The book is set out in the Token Act, 2007\n102. A test lender shall show the book.",
+  "quote": "The book is set out in the Token Act, 2007",
+  "expected": "The book is set out in the Token Act, 2007"
+ },
+ {
+  "note": "the line after it, from its number",
+  "text": "The book is set out in the Token Act, 2007\n102. A test lender shall show the book.",
+  "quote": "102. A test lender shall show the book.",
+  "expected": "102. A test lender shall show the book."
+ },
+ {
+  "note": "both lines",
+  "text": "The book is set out in the Token Act, 2007\n102. A test lender shall show the book.",
+  "quote": "Token Act, 2007 102. A test lender shall show the book.",
+  "expected": "Token Act, 2007\n102. A test lender shall show the book."
+ },
+ {
+  "note": "over the line break, into the middle of a figure",
+  "text": "A test lender keeps tokens in sets of 5\n10 00 000 tokens make a large set.",
+  "quote": "in sets of 5 10",
+  "expected": null
  }
 ]

@@ -8,8 +8,10 @@ the JSON object of ``tests/shared/claims_schema.json``.
 ``MIN_QUOTE_CHARS`` characters that cuts no piece in two. A piece is a word, with what a hyphen or
 an apostrophe joins to it, or a figure with its currency and minus signs, groups of digits, scale
 words, unit and percent sign. So "the limit is ₹1" is not found in "the limit is ₹1 lakh crore",
-nor "performing assets" in "non-performing assets". Nor may a quote take in a figure that a
-footnote number is stuck to. ``tests/shared/quote_cases.json`` is the contract.
+nor "performing assets" in "non-performing assets". No piece runs over a line break, for a passage
+has one paragraph to a line: "the Act, 2007" may end before "102. ..." on the next. Nor may a quote
+take in a figure that a footnote number is stuck to. ``tests/shared/quote_cases.json`` is the
+contract.
 
 Only the quote is checked: a claim's ``text`` is the model's own words.
 
@@ -139,8 +141,11 @@ def _spans(
     hay, index = normalize_with_map(chunk_text)
     edges = {x for mark in marks for x in mark}
     at_mark = {i for i, source in enumerate(index) if source in edges}
-    # a vowel sign is part of its word
-    plain = "".join("a" if unicodedata.category(c).startswith("M") else c for c in hay)
+    # a vowel sign is part of its word; a line break is no space, so that no piece runs over it
+    plain = "".join(
+        "a" if unicodedata.category(c).startswith("M")
+        else "\n" if c == " " and "\n" in chunk_text[index[i] : index[i + 1]] else c
+        for i, c in enumerate(hay))
     pieces = [m.span() for pattern in _PIECES for m in pattern.finditer(plain)]
     out = []
     at = -1
