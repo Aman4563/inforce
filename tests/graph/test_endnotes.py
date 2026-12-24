@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 import pytest
@@ -14,18 +15,23 @@ from inforce.store import Snapshot
 
 
 def page(*blocks) -> Doc:
-    """A page of ``blocks``: text, or ``(text, mark)`` for a text with that footnote mark in it."""
+    """A page of ``blocks``: a text, or ``(text, mark, ...)`` for a text with those footnote marks,
+    each in the place of a "^". "# ..." is a heading and "| ..." a row of a table."""
     paras, at = [], 0
     for n, block in enumerate(blocks, 1):
-        text, mark = block if isinstance(block, tuple) else (block, None)
-        marks = []
-        if mark:
+        text, *marks = block if isinstance(block, tuple) else (block,)
+        kind = {"#": "heading", "|": "table_row"}.get(text[0], "text")
+        text = text.lstrip("#| ")
+        number = re.match(r"\W*(\d+[A-Z]*)\.", text)
+        notes = []
+        for mark in marks:
             where = text.index("^")
             text = text.replace("^", mark, 1)
-            marks = [FootnoteMark(mark, where, where + len(mark))]
+            notes.append(FootnoteMark(mark, where, where + len(mark)))
         paras.append(Paragraph(
-            para_id=f"rbi:md:1/{n:04d}", doc_id="rbi:md:1", ordinal=n, number=None, chapter=None,
-            section=None, kind="text", text=text, start=at, end=at + len(text), footnotes=marks))
+            para_id=f"rbi:md:1/{n:04d}", doc_id="rbi:md:1", ordinal=n,
+            number=number and number[1], chapter=None, section=None, kind=kind, text=text,
+            start=at, end=at + len(text), footnotes=notes))
         at += len(text) + 1
     day = date(2024, 1, 1)
     return Doc(doc_id="rbi:md:1", kind="md", rbi_id=1, refs=[], title="Invented Direction",
@@ -90,10 +96,51 @@ def test_a_bracket_marks_every_paragraph_to_its_close():
     assert sorted(ids(doc)) == [1, 2, 3]
 
 
-def test_a_bracket_never_closed_marks_its_first_paragraph():
-    doc = page(("^[13A. A rule that opens:", "1"), "14. Another.",
-               ("^ Inserted with effect from March 10, 2026.", "1"))
-    assert sorted(ids(doc)) == [1]
+INSERTED = ("^ Inserted with effect from March 10, 2026.", "1")
+SUBSTITUTED = ("^ Substituted with effect from March 10, 2026.", "1")
+RULE = ["(a) limits;", "(b) terms.", "14. Another rule."]
+
+
+@pytest.mark.parametrize("blocks, dated", [
+    pytest.param([("^13A. The policy shall include:", "1"), *RULE, INSERTED], [1, 2, 3], id="rule"),
+    pytest.param([("# ^Token files", "1"), "13A. A file is kept.", "It is then closed.",
+                  "# Books", INSERTED], [1, 2, 3], id="title"),
+    pytest.param([("# Token files^", "1"), "13A. A file is kept.", "# Books", INSERTED],
+                 [1, 2], id="title with the mark at its end"),
+    pytest.param(["13. A policy includes:", ("(1A) ^These limits:", "1"), "(i) by day;",
+                  "(ii) by night;", "(2) terms.", INSERTED], [2, 3, 4], id="item"),
+    pytest.param(["| (v) | Blue tokens | 5", ("| ^(vi) | Red tokens", "1"), "| (a) | light | 6",
+                  "| (vii) | Green tokens | 7", INSERTED], [2, 3], id="row of a table"),
+    pytest.param([("13A. The policy shall include^:", "1"), *RULE, INSERTED], [1],
+                 id="not where the mark is on some of the words"),
+    pytest.param([("^13A. The policy shall include:", "1"), *RULE, SUBSTITUTED], [1],
+                 id="not where the line was only changed"),
+])
+def test_an_inserted_line_brings_what_stands_under_it(blocks, dated):
+    assert sorted(ids(page(*blocks))) == dated
+
+
+def test_a_bracket_never_closed_marks_what_stands_under_its_line():
+    assert sorted(ids(page(("^[13A. The policy shall include:", "1"), *RULE, SUBSTITUTED))) == [
+        1, 2, 3]
+
+
+def test_a_bracket_that_closes_nothing_ends_the_wording_marked_above_it():
+    items = ["(1) 'token' means a test unit;", ("^[(2) 'file' means a list;]", "1"),
+             "(3) 'book' means a file;]", "(4) 'day' means a working day."]
+    assert sorted(ids(page(*items, SUBSTITUTED))) == [2, 3]
+    assert sorted(ids(page(*items[:2], "# Books", *items[2:], SUBSTITUTED))) == [2]
+
+
+@pytest.mark.parametrize("words, dated", [
+    ("Paras 13A and 13C inserted", [1, 2, 5, 6]),
+    ("Instructions in para 13A, 13C introduced", [1, 2, 5, 6]),
+    ("Paragraph 13A renumbered as 13A(1)", [1])])
+def test_a_note_dates_the_rules_it_says_are_new(words, dated):
+    doc = page(("# 13A. ^Token files", "1"), "A file is kept.", "# 13B. Letters", "They are short.",
+               "# 13C. Books", "A book is closed at night.", "# 14. Fees",
+               (f"^ {words} vide circular X dated March 10, 2026.", "1"))
+    assert sorted(ids(doc)) == dated
 
 
 def test_the_status_follows_the_endnote():

@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from inforce.graph.outline import openers
+from inforce.graph.outline import last_under, openers
 from inforce.models import Paragraph
 
 
@@ -76,3 +76,49 @@ def lines(*texts: str) -> list[Paragraph]:
 def test_what_opens_a_list(texts, at, opened_by):
     page = lines(*texts)
     assert [page.index(p) for p in openers(page, at)] == opened_by
+
+
+@pytest.mark.parametrize("texts, at, last", [
+    pytest.param(
+        ["6A. The lender shall keep:", "(1) a book;", "(2) a file.", "Explanation: a book is a list.",
+         "7. The next rule."],
+        0, 3, id="a rule, to the next one"),
+    pytest.param(
+        ["6A. The key facts", "6A.1 The lender gives them.", "6A.2 They are short.", "6B. Letters"],
+        0, 2, id="with its numbered parts"),
+    pytest.param(
+        ["6A. The key facts", "6A.1 The lender gives them.", "They are free.", "6A.2 They are short."],
+        1, 2, id="a part, to the next part"),
+    pytest.param(
+        ["# 6A. Token files", "A file is kept.", "# Letters", "A letter is short."],
+        0, 1, id="a heading ends a rule"),
+    pytest.param(
+        ["6. The lender shall keep:", "(1) a book;", "(2) a file of:", "(i) letters;", "(ii) calls;",
+         "(3) a list."],
+        2, 4, id="an item, to the next one of its list"),
+    pytest.param(
+        ["6. The lender shall keep:", "(1) a file of:", "(i) letters;", "(ii) calls;", "Note: or both.",
+         "(2) a list."],
+        3, 4, id="or of the list around it"),
+    pytest.param(
+        ["6. The lender shall:", "(iv) (a) keep a book;", "(iv) (b) keep a file;", "(v) close both."],
+        1, 2, id="an item in two lines, each with its marker"),
+    pytest.param(
+        ["# Token files", "10A. A file is kept.", "10B. It is then closed.", "# 11. Books"],
+        0, 2, id="a title, to the next heading"),
+    pytest.param(
+        ["Files Kept by Token Lenders", "A file is kept.", "11. It is then closed.", "# Books"],
+        0, 2, id="a title that the page does not mark as a heading"),
+    pytest.param(
+        ["| (v) | Blue tokens", "| (vi) | Red tokens", "| (a) | light", "| (b) | dark",
+         "| (vii) | Green tokens"],
+        1, 3, id="a row, to the next one of its list"),
+    pytest.param(
+        ["| (v) | Blue tokens", "| (vi) | Red tokens", "| (a) | light", "The fee is small."],
+        1, 2, id="or to the end of the table"),
+    pytest.param(
+        ["6. The lender keeps a book.", "It is closed at night.", "It is opened at noon."],
+        1, 1, id="nothing under a plain line"),
+])
+def test_how_far_a_line_reaches(texts, at, last):
+    assert last_under(lines(*texts), at) == last

@@ -1,9 +1,10 @@
-"""Which lines open the list that a line of a page stands in.
+"""How the lines of a page stand to each other: which lines open the list that a line stands in, and
+which lines stand under it.
 
 RBI's pages keep the numbers of their rules and lists, but not what belongs to what. A line begins
 with a rule's number ("13A.", "6.2"), with an item's marker ("(3)", "(iv)", "b."), with both
-("3. (1)"), with several markers ("(2) (i)"), or with none. ``openers`` reads a rule from its top,
-as a reader does:
+("3. (1)"), with several markers ("(2) (i)"), or with none. A rule is read from its top, as a reader
+does:
 
 - An item whose marker comes next in an open list goes on with that list. It has the opening lines
   of the item before it, and the lists inside that item are over. The "(1)" of "3. (1)" is such an
@@ -14,12 +15,14 @@ as a reader does:
   "(h)" and no line in between introduces a list.
 - An item that comes next in no list, because the page has lost the one before it, goes on with the
   innermost list of its kind.
+- An item may repeat its marker: "(e) (ii)" after "(e) (i)" goes on with the list inside "(e)".
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from itertools import islice, pairwise
 
 from inforce.models import Paragraph
 
@@ -44,8 +47,9 @@ def _bare(p: Paragraph) -> str:
     return text
 
 
-def _number(p: Paragraph) -> str | None:
-    """The number of the rule that begins with ``p``."""
+def rule_number(p: Paragraph) -> str | None:
+    """The number of the rule that begins with ``p``. A new rule that an amendment quotes ("13A.
+    ...) begins none here."""
     m = _NUMBER.match(_bare(p).lstrip(" [")) if p.kind != "table_row" else None
     return m[1] if m else None
 
@@ -68,11 +72,11 @@ def _places(label: str, late: str) -> Marker:
 
 def _markers(p: Paragraph) -> list[Marker]:
     """The markers ``p`` begins with, after its rule's number: two for "(2) (i)"."""
-    text = _bare(p).lstrip(" [\"'")
+    text = _bare(p).lstrip(" |[\"'")
     number = _NUMBER.match(text)
     at = number.end() if number else 0
     out: list[Marker] = []
-    while p.kind != "table_row" and (m := _MARKER.match(text, at)):
+    while m := _MARKER.match(text, at):
         if m[1] is None and p.kind == "heading":
             break  # "A. Definitions"
         bracket = "(" if m[1] else ""
@@ -85,6 +89,10 @@ def _introduces(p: Paragraph) -> bool:
     return _INTRODUCES.search(_bare(p)) is not None
 
 
+def _next(marker: Marker, last: Marker) -> bool:
+    return any(0 < marker[x] - last[x] <= 1 for x in marker.keys() & last.keys())
+
+
 def _goes_on(marker: Marker, lists: list[tuple[Marker, list[int]]], due: bool) -> int | None:
     """Which of the open ``lists`` the item goes on with, or None if it begins one. ``due``: a
     list would begin here, after a heading or a line that introduces it."""
@@ -92,35 +100,53 @@ def _goes_on(marker: Marker, lists: list[tuple[Marker, list[int]]], due: bool) -
     if first and due:
         return None
     inner = range(len(lists) - 1, -1, -1)
-    for k in inner:
-        last = lists[k][0]
-        if any(0 < marker[x] - last[x] <= 1 for x in marker.keys() & last.keys()):
-            return k
-    return None if first else next((k for k in inner if marker.keys() & lists[k][0].keys()), None)
+    near = next((k for k in inner if _next(marker, lists[k][0])), None)
+    if near is not None or first:
+        return near
+    return next((k for k in inner if marker.keys() & lists[k][0].keys()), None)
 
 
-def _read(lines: list[Paragraph]) -> Iterator[list[int]]:
-    """For each of the ``lines`` of a rule, from its top, the places of those that open its list."""
+def _read(lines: list[Paragraph], rows: bool = False) -> Iterator[tuple[int | None, list[int]]]:
+    """For each of the ``lines`` of a rule, from its top: how many lists its item stands in, None
+    if it is not an item, and the places of the lines that open them. The rows of a table are not
+    lines of the rule; with ``rows``, ``lines`` are those of one table."""
     lists: list[tuple[Marker, list[int]]] = []  # the open ones: the last item, the opening lines
     due: list[int] = []  # the opening lines of a list that begins at the next line
     for i, p in enumerate(lines):
-        own: list[int] | None = None
-        for marker in _markers(p):
+        markers = _markers(p) if rows or p.kind != "table_row" else []
+        if len(markers) > 1 and any(markers[0] == outer and _next(markers[1], inner)
+                                    for (outer, _), (inner, _) in pairwise(lists)):
+            markers = markers[1:]  # "(e) (ii)" after "(e) (i)"
+        depth: int | None = None
+        own: list[int] = []
+        for marker in markers:
             k = None  # a second marker begins a list inside the first
-            if own is None:
+            if depth is None:
                 k = _goes_on(marker, lists, not due or _introduces(lines[due[-1]]))
             if k is None:
-                lists.append((marker, due if own is None else own))
+                lists.append((marker, due if depth is None else own))
             else:
                 lists[k:] = [(marker, lists[k][1])]
-            own = lists[-1][1] if own is None else own
+            if depth is None:
+                depth, own = len(lists), lists[-1][1]
         if p.kind == "heading":
             due = [i] if _introduces(p) else []
-        elif own is not None:
+        elif depth is not None:
             due = [*own, i]
         elif not due or (p.kind == "text" and _introduces(p)):
             due = [i]
-        yield own or []
+        yield depth, own
+
+
+def _top(paragraphs: list[Paragraph], at: int) -> int:
+    """The first line of the rule, or of the table, that ``paragraphs[at]`` stands in."""
+    if paragraphs[at].kind == "table_row":
+        while at > 0 and paragraphs[at - 1].kind == "table_row":
+            at -= 1
+    else:
+        while at > 0 and rule_number(paragraphs[at]) is None:
+            at -= 1
+    return at
 
 
 def openers(paragraphs: list[Paragraph], at: int) -> list[Paragraph]:
@@ -128,8 +154,45 @@ def openers(paragraphs: list[Paragraph], at: int) -> list[Paragraph]:
     is not an item."""
     if paragraphs[at].kind != "text" or not _markers(paragraphs[at]):
         return []
-    top = at
-    while top > 0 and _number(paragraphs[top]) is None:
-        top -= 1
-    *_, own = _read(paragraphs[top : at + 1])
+    top = _top(paragraphs, at)
+    *_, (_, own) = _read(paragraphs[top : at + 1])
     return [paragraphs[top + i] for i in own]
+
+
+def _is_title(p: Paragraph) -> bool:
+    """A heading, or what the page should have marked as one: words that mostly begin with a
+    capital, and no stop at the end."""
+    text = _bare(p).strip()
+    words = re.findall(r"[A-Za-z][\w-]*", text)
+    capitals = sum(w[0].isupper() for w in words)
+    return p.kind == "heading" or (
+        p.kind == "text" and text[-1:] not in ".;:," and 2 * capitals > len(words))
+
+
+def last_under(paragraphs: list[Paragraph], at: int) -> int:
+    """The index of the last line that stands under ``paragraphs[at]``, or ``at`` if none does.
+
+    A rule reaches to the next one that is not a part of it ("6.2" is a part of "6."), an item to
+    the next one of its list or of a list around it, a row in the same way within its table, and a
+    title to the next heading. A heading ends a rule and an item as well, but not one with a marker,
+    which is an item itself. Nothing stands under any other line."""
+    line, top = paragraphs[at], _top(paragraphs, at)
+    rule, rows = rule_number(line), line.kind == "table_row"
+    reading = _read(paragraphs[top:], rows)
+    *_, (mine, _) = islice(reading, at - top + 1)
+    if rule is None and mine is None and not _is_title(line):
+        return at
+    last = at
+    for p, (depth, _) in zip(paragraphs[at + 1 :], reading):
+        number = rule_number(p)
+        if number is not None:
+            part = rule is not None and number.startswith(rule + ".")
+            over = not part and (p.kind == "heading" or rule is not None or mine is not None)
+        elif depth is None:
+            over = p.kind == "heading"
+        else:
+            over = rule is None and mine is not None and depth <= mine
+        if over or (rows and p.kind != "table_row"):
+            break
+        last += 1
+    return last
