@@ -364,8 +364,8 @@ def test_the_interval_is_of_the_pooled_ratio():
     assert got["value"] == pytest.approx(10 / 21)
     assert (got["lo"], got["hi"]) == (0.0, 1.0)
     assert got["lo"] <= got["value"] <= got["hi"]
-    many = ratio_ci([(1, 1)] * 30 + [(0, 9)] * 3)
-    assert many["value"] == pytest.approx(30 / 57)
+    many = ratio_ci([(1, 1)] * 30 + [(0, 9)] * 6)
+    assert many["value"] == pytest.approx(30 / 84)
     assert many["lo"] < many["value"] < many["hi"] < 1.0
 
 
