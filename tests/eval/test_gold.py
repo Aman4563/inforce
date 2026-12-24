@@ -29,7 +29,6 @@ from inforce.eval.gold import (
     relevant,
     stats,
     validate,
-    write_records,
 )
 from inforce.graph.edges import edge_id
 from inforce.graph.status import Graph
@@ -688,14 +687,83 @@ def test_stats_mixed_split_does_not_crash():
     assert s["total"] == 2
 
 
-def test_a_write_cut_short_leaves_the_file_as_it_was(tmp_path):
-    path = tmp_path / "items.jsonl"
-    write_records(path, [{"id": "a"}])
+# ------------------------------------------------------------------ the two answer files together
 
-    def broken():
-        yield {"id": "b"}
-        raise RuntimeError("stopped")
 
-    with pytest.raises(RuntimeError):
-        write_records(path, broken())
-    assert path.read_text() == '{"id": "a"}\n'
+def rejection(question: str) -> dict:
+    return {**item(question=question).to_dict(), "reason": "wrong", "rejected_on": "2026-06-01"}
+
+
+def many(type: str, n: int) -> list[GoldItem]:
+    return [item(question=f"Question {i} on the {type}?", type=type) for i in range(n)]
+
+
+def test_a_question_in_both_files_is_an_error():
+    q = item().question
+    assert validate([item()], SNAP, GRAPH, [rejection("Another question?")]) == []
+    for same in (q, q.upper(), f"  {q}\u200b"):  # the same question however it is written
+        errors = validate([item()], SNAP, GRAPH, [rejection(same)])
+        assert any("1 accepted, 1 rejected" in e for e in errors), same
+
+
+def test_a_question_rejected_twice_is_an_error():
+    errors = validate([], SNAP, GRAPH, [rejection("One question?"), rejection("One question?")])
+    assert any("0 accepted, 2 rejected" in e for e in errors)
+
+
+def test_a_type_over_its_quota_is_an_error():
+    from inforce.eval.gold import QUOTAS
+
+    full = many("single_fact", QUOTAS["single_fact"])
+    assert validate(full, SNAP, GRAPH) == []
+    errors = validate([*full, item(question="One too many?")], SNAP, GRAPH)
+    assert errors == ["26 single_fact items, over the quota of 25"]
+
+
+@pytest.mark.parametrize("over, needle", [
+    ({"citations": [Citation("rbi:md:1", "x" * 500)]}, "over 400"),
+    ({"citations": [Citation("rbi:md:1", None)]}, "not text"),
+    ({"citations": []}, "no citation"),
+    ({"split": "maybe"}, "split"),
+    ({"id": "g-wrongwrong"}, "id does not match"),
+])
+def test_without_documents_the_item_itself_is_still_checked(over, needle):
+    assert validate([item()], None, None) == []
+    # whether the quote is on the page is not known, and so not reported
+    assert validate([item(citations=[Citation("rbi:md:404", "not on any page")])], None, None) == []
+    assert any(needle in e for e in validate([item(**over)], None, None))
+
+
+def test_cli_validate_files_only_needs_no_snapshot(tmp_path):
+    from inforce.eval.files import write_records
+
+    def check(items, rejected, *flags):
+        write_records(tmp_path / "items.jsonl", [i.to_dict() for i in items])
+        write_records(tmp_path / "rejected.jsonl", rejected)
+        res = runner.invoke(app, ["gold", "validate", "--items", str(tmp_path / "items.jsonl"),
+                                  "--snapshot", str(tmp_path / "none"), *flags])
+        return res.exit_code, res.output
+
+    code, out = check([item()], [], "--files-only")
+    assert code == 0 and "not checked" in out  # and it says what it left out
+    assert check([item()], [])[0] == 1  # the full check still needs the documents
+    # the rejected file beside the items is read without being named
+    code, out = check([item()], [rejection(item().question)], "--files-only")
+    assert code == 1 and "1 accepted, 1 rejected" in out
+    code, out = check([], [rejection("One question?")] * 2)
+    assert code == 1 and "2 rejected" in out
+    code, out = check([item(), item()], [], "--files-only")
+    assert code == 1 and "not unique" in out
+    code, out = check(many("trap", 16), [], "--files-only")
+    assert code == 1 and "16 trap items, over the quota of 15" in out
+
+
+def test_cli_validate_names_a_line_it_cannot_read(tmp_path):
+    (tmp_path / "items.jsonl").write_text("{not json\n")
+    res = runner.invoke(app, ["gold", "validate", "--items", str(tmp_path / "items.jsonl")])
+    assert res.exit_code == 1 and "line 1" in res.output
+
+
+def test_ci_runs_the_check_that_needs_no_documents():
+    ci = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text()
+    assert "inforce gold validate --files-only" in ci

@@ -18,15 +18,19 @@ polite GET with Task 4's challenge check, saved to ``data/raw/``. The real page 
 The ``code`` pre-check is exactly ``validate``'s per-item rules minus the owner fields (it reuses
 ``inforce.eval.gold._check_item(code=True)`` — there is no second copy). The two model pre-checks
 read each draft and its citations and return a verdict; for an ``unanswerable`` draft they instead
-see the top-10 passages a full-strength search returns and say whether those answer it. When the
-generator and a checker share a backend, that checker's verdict is flagged ``same_as_generator``.
+see the top-10 passages a full-strength search returns and say whether those answer it. Which
+passages those were is kept in ``prechecks.found``, since the owner judges the draft by them too.
+When the generator and a checker share a backend, that checker's verdict is flagged
+``same_as_generator``.
+
+Drafting takes a while, and the owner may be reviewing the same file meanwhile: ``add_candidates``
+and ``save_prechecks`` change the file as it is when they write, and only their own part of it.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import hashlib
-import json
 import random
 import re
 from collections import Counter, defaultdict
@@ -37,6 +41,7 @@ from typing import TYPE_CHECKING, Any
 
 from inforce import llm
 from inforce.eval import gold
+from inforce.eval.files import Record, read_records, update, write_records
 from inforce.eval.gold import Citation, GoldItem, make_id
 from inforce.graph.amend_clauses import read_clause
 from inforce.graph.changes import clause_effect, is_rule
@@ -146,15 +151,46 @@ def cand_id(prefix: str, question: str, as_of: date | None = None) -> str:
 
 
 def read_candidates(path: str | Path = CANDIDATES_PATH) -> list[Candidate]:
-    p = Path(path)
-    if not p.exists():
-        return []
-    return [Candidate.from_dict(json.loads(line))
-            for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [Candidate.from_dict(r) for r in read_records(path)]
 
 
 def write_candidates(cands: list[Candidate], path: str | Path = CANDIDATES_PATH) -> None:
-    gold.write_records(path, (c.to_dict() for c in cands))
+    write_records(path, (c.to_dict() for c in cands))
+
+
+def add_candidates(new: list[Candidate], path: str | Path = CANDIDATES_PATH) -> int:
+    """Append the drafts the file does not hold yet, and say how many that was."""
+    added: list[Record] = []
+
+    def append(held: list[Record]) -> list[Record]:
+        seen = {r.get("cand_id") for r in held}
+        added.extend(c.to_dict() for c in new if c.cand_id not in seen)
+        return [*held, *added]
+
+    update(path, append)
+    return len(added)
+
+
+def save_prechecks(checked: list[Candidate], path: str | Path = CANDIDATES_PATH) -> int:
+    """Write the verdicts of ``precheck`` into the file, and say how many drafts got theirs. One
+    that was edited or removed since the models read it is left as it is: the verdicts are not
+    about its text."""
+    read = {c.cand_id: c.to_dict() for c in checked}
+    text = ("question", "answer", "type", "as_of", "entity", "citations", "trap_source")
+    saved = 0
+
+    def note(held: list[Record]) -> list[Record]:
+        nonlocal saved
+        for r in held:
+            c = read.get(r.get("cand_id"))
+            if c is not None and all(r.get(k) == c[k] for k in text):
+                r["provenance"] = {**(r.get("provenance") or {}),
+                                   "prechecks": c["provenance"]["prechecks"]}
+                saved += 1
+        return held
+
+    update(path, note)
+    return saved
 
 
 # ------------------------------------------------------------------ FAQ page
@@ -1212,9 +1248,9 @@ def code_precheck(cand: Candidate, snap: Snapshot, graph: Graph) -> list[str]:
 
 
 def _default_retriever(snap: Snapshot, graph: Graph, cache_dir: str | Path):
-    """A retriever that runs the full-strength search and returns a draft's top-10 passage texts.
-    Built lazily (and once) only when an unanswerable candidate needs it; the index uses the real
-    models, so tests inject a stub instead."""
+    """A retriever that runs the full-strength search and returns a draft's top-10 passages,
+    closest first, each as ``{doc_id, para_ids, text}``. Built lazily (and once) only when an
+    unanswerable candidate needs it; the index uses the real models, so tests inject a stub."""
     from inforce.index.build import build_index
     from inforce.pipeline.retrieve import FULL_CONFIG, Query, retrieve
 
@@ -1222,10 +1258,11 @@ def _default_retriever(snap: Snapshot, graph: Graph, cache_dir: str | Path):
                       cache_dir=Path(cache_dir).parent / "index")
     by_id = {c.chunk_id: c for c in idx.chunks}
 
-    def retrieve_top(cand: Candidate) -> list[str]:
+    def retrieve_top(cand: Candidate) -> list[dict]:
         res = retrieve(Query(cand.question, cand.as_of or _today(), cand.entity),
                        FULL_CONFIG, idx, graph, {})
-        return [by_id[cid].text for cid in res.ranked[:10] if cid in by_id]
+        top = [by_id[cid] for cid in res.ranked[:10] if cid in by_id]
+        return [{"doc_id": c.doc_id, "para_ids": c.para_ids, "text": c.text} for c in top]
 
     return retrieve_top
 
@@ -1237,7 +1274,8 @@ def precheck(cands: list[Candidate], snap: Snapshot, graph: Graph,
     """Run the code pre-check and two model pre-checks over ``cands`` and return copies whose
     ``provenance.prechecks`` holds ``code``, ``model_a`` and ``model_b``. ``backends`` names the
     two checker backends; a checker that shares the generator's backend is flagged
-    ``same_as_generator``. ``retriever`` supplies the top-10 passages for unanswerable drafts."""
+    ``same_as_generator``. ``retriever`` supplies the top-10 passages for an unanswerable draft
+    (see ``_default_retriever``); both models read them, and ``found`` names them."""
     cfg = config or llm.load_config()
     # Confirm both checker backends are configured before any model call, so an unset ollama
     # fails before (not after) running the first backend.
@@ -1257,26 +1295,27 @@ def precheck(cands: list[Candidate], snap: Snapshot, graph: Graph,
         code.append({"ok": not errs, "reasons": errs})
     if retriever is None and any(c.type == "unanswerable" for c in cands):
         retriever = _default_retriever(snap, graph, cache_dir)
+    passages = {i: retriever(c) for i, c in enumerate(cands) if c.type == "unanswerable"}
     verdicts = [
-        _run_precheck(cands, snap, graph, b, runner, cfg, retriever, Path(cache_dir), run_date)
-        for b in backends
+        _run_precheck(cands, passages, b, runner, cfg, Path(cache_dir), run_date) for b in backends
     ]
     out: list[Candidate] = []
     for i, c in enumerate(cands):
-        prov = {**(c.provenance or {}),
-                "prechecks": {"code": code[i], "model_a": verdicts[0][i],
-                              "model_b": verdicts[1][i]}}
-        out.append(dataclasses.replace(c, provenance=prov))
+        checks = {"code": code[i], "model_a": verdicts[0][i], "model_b": verdicts[1][i]}
+        if i in passages:
+            checks["found"] = [{"doc_id": p["doc_id"], "para_ids": list(p["para_ids"])}
+                               for p in passages[i]]
+        out.append(dataclasses.replace(c, provenance={**(c.provenance or {}), "prechecks": checks}))
     return out
 
 
-def _run_precheck(cands, snap, graph, backend, runner, cfg, retriever, cache_dir, run_date):
+def _run_precheck(cands, passages, backend, runner, cfg, cache_dir, run_date):
     model_id = (cfg.get(backend) or {}).get("model")
     reg_items, reg_idx, ua_items, ua_idx = [], [], [], []
     for i, c in enumerate(cands):
-        if c.type == "unanswerable":
-            chunks = retriever(c) if retriever is not None else []
-            ua_items.append({"id": str(i), "question": c.question, "chunks": chunks})
+        if i in passages:
+            ua_items.append({"id": str(i), "question": c.question,
+                             "chunks": [p["text"] for p in passages[i]]})
             ua_idx.append(i)
         else:
             reg_items.append({"id": str(i), "question": c.question, "answer": c.answer,

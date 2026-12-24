@@ -1,18 +1,30 @@
 """The owner's review of drafted gold questions, one key each, and the later recheck.
 
 ``review`` shows one draft at a time with what a decision needs: the question and answer, each
-quote marked in its paragraph with the sentences it hangs from, the document and whether that
-paragraph is in force on the question's date, and what the two models said. Drafts that pass the
-code check and that both models support come first, then those the models disagree on; a draft that
-fails the code check is hidden unless ``show_failed``. The code check is run again here, so a draft
-that no longer fits the snapshot is not shown as good.
+quote marked in its paragraph with the sentences it hangs from, the document with its dates and
+whether that paragraph is in force on the question's date, and what the two models said. Drafts
+that pass the code check and that both models support come first, then those the models disagree
+on; a draft that fails the code check is hidden unless ``show_failed``. The code check is run again
+here, so a draft that no longer fits the snapshot is not shown as good.
 
 Each answer is on disk before the next draft is shown, so quitting or a crash loses nothing and
 the next session goes on from there. An accepted draft is appended to the gold items only if it
-passes the validator CI runs; a rejected one goes to the rejected file with a one-word reason.
+passes the validator; a rejected one goes to the rejected file with a one-word reason. ``u`` takes
+back an answer of the same session, and ``reopen`` one of any session, by the ID shown when it was
+saved.
 
 ``recheck`` shows a sample of the items checked at least a week ago, without the models' verdicts
 or anything about the first check, and records whether the owner still agrees.
+
+What keeps the answers the owner's own, and all of them:
+
+- they are read from a person at a terminal, on which the question is shown, and nowhere else;
+- one session has the question set at a time, and every save starts from the files as they are at
+  that moment and changes one record (``inforce.eval.files``);
+- a key counts only once the question has been on the screen for a moment, and every save is
+  confirmed there;
+- text from a draft or a page is shown with its control characters written out, and marked
+  wherever it is cut.
 
 No model is called here, and nothing answers for the owner.
 """
@@ -30,8 +42,8 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
+import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -45,13 +57,8 @@ from rich.padding import Padding
 from rich.table import Table
 from rich.text import Text
 
-from inforce.eval.candidates import (
-    Candidate,
-    _today,
-    code_precheck,
-    read_candidates,
-    write_candidates,
-)
+from inforce.eval.candidates import Candidate, _today, code_precheck, read_candidates
+from inforce.eval.files import Record, read_records, session, update
 from inforce.eval.gold import (
     MAX_QUOTE_CHARS,
     QUOTAS,
@@ -60,9 +67,8 @@ from inforce.eval.gold import (
     _quote_para,
     assign_split,
     make_id,
-    read_items,
+    question_key,
     validate,
-    write_records,
 )
 from inforce.eval.passages import lead_in, table_header, title_of, where
 from inforce.graph.status import Graph
@@ -71,7 +77,9 @@ from inforce.store import Snapshot, read_snapshot
 from inforce.textnorm import find_normalized
 
 SNAPSHOT_DIR = "data/snapshot/rbi"
-QUIET = 0.3  # seconds without a key before a new screen is answered, so a held key answers one
+SETTLE = 1.0  # seconds a new question is on the screen before a key can answer it
+QUIET = 0.3  # and a key held down until then must have been let go for this long
+CLOSEST = 3  # passages shown for an unanswerable draft; the full view shows every one found
 REASONS = {"1": "unclear", "2": "wrong", "3": "quote", "4": "status", "5": "type",
            "6": "trivial", "7": "duplicate"}
 AUDIENCES = {"nbfc": "for NBFCs", "payments": "for payment companies", None: "for any company"}
@@ -83,31 +91,49 @@ CHECKS = {
     "trap": "Does the rule in force give this answer, and has the old rule stopped applying?",
     "unanswerable": "Do the passages found leave this question without an answer?",
 }
-KEYS = "y accept · n reject · e edit · s skip · u undo · q quit > "
+FIELDS = ("question", "answer", "type", "as_of", "entity", "citations", "trap_source")
+KEYS = "y accept · n reject · e edit · s skip · f full text · u undo · q quit > "
 WHY = ("why?  1 unclear · 2 wrong answer · 3 quote does not support it · 4 not in force · "
        "5 wrong type · 6 trivial · 7 duplicate · 8 another word · Enter back > ")
+AGAIN = "y yes · n no · f full text · u undo · q quit > "
+LAST = "That was the last one. u undo · any other key to finish > "
+CUT = "[cut here, f shows it all]"
 
 
 # ------------------------------------------------------------------ keys
 
 
-def read_key(prompt: str, *, quiet: float = 0.0) -> str:
-    """One key from the terminal, with no Enter; a line when the input is not a terminal. Keys
-    pressed before the prompt was shown are dropped, and with ``quiet`` so is every key until none
-    has come for that many seconds. An arrow or function key is returned as an empty answer."""
-    if not sys.stdin.isatty():
-        return input(prompt)
+class NoTerminal(RuntimeError):
+    """There is no terminal, so nobody can be reading the question and answering it."""
+
+
+def _need_terminal() -> None:
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise NoTerminal("the answers are the owner's own, so this runs only in a terminal: "
+                         "nothing piped in, and nothing redirected")
+
+
+def read_key(prompt: str, *, settle: float = 0.0) -> str:
+    """One key from the terminal, with no Enter. Keys pressed before the prompt was shown are
+    dropped. With ``settle`` so are those of the first ``settle`` seconds, and a key held down
+    past them until it is let go: they were meant for the question before. An arrow or function key
+    is returned as an empty answer. ``NoTerminal`` when the input or the output is not one."""
+    _need_terminal()
     import termios
     import tty
 
     fd = sys.stdin.fileno()
     before = termios.tcgetattr(fd)
-    sys.stdout.write(prompt)
-    sys.stdout.flush()
     try:
         tty.setcbreak(fd, termios.TCSAFLUSH)
-        while quiet and select.select([fd], [], [], quiet)[0]:
-            os.read(fd, 1024)
+        until = time.monotonic() + settle
+        sys.stdout.write(prompt)
+        sys.stdout.flush()
+        while (left := until - time.monotonic()) > 0:
+            if select.select([fd], [], [], left)[0]:
+                if not os.read(fd, 1024):
+                    raise EOFError
+                until = max(until, time.monotonic() + QUIET)
         key = os.read(fd, 1)
         while key and (key == b"\x1b" or key[0] >= 0x80) and select.select([fd], [], [], 0.02)[0]:
             os.read(fd, 32)  # the rest of an arrow key or an accented letter
@@ -121,65 +147,76 @@ def read_key(prompt: str, *, quiet: float = 0.0) -> str:
     return answer
 
 
-def _ask(ask: Callable[[str], str], prompt: str) -> str:
-    """The answer in lower case; "q" when the input has ended or Ctrl-C was pressed."""
+def _ask(ask: Callable[..., str], prompt: str) -> str:
+    """The answer in lower case; "q" when the input has ended, the window is gone or Ctrl-C was
+    pressed."""
     try:
         return ask(prompt).strip().lower()
-    except (EOFError, KeyboardInterrupt):
+    except (EOFError, KeyboardInterrupt, OSError):
         return "q"
 
 
-# ------------------------------------------------------------------ files
-
-
-def _lines(path: str | Path) -> list[dict[str, Any]]:
-    p = Path(path)
-    if not p.exists():
-        return []
-    return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
-
-
-def _cand_id(record: dict[str, Any]) -> str | None:
-    prov = record.get("provenance")
-    return record.get("cand_id") or (prov.get("cand_id") if isinstance(prov, dict) else None)
-
-
 # ------------------------------------------------------------------ the screen
+
+
+def visible(text: Any) -> str:
+    """``text`` with every character that a terminal obeys, or that draws nothing, written out as
+    its escape, so what is judged is what is there. A line break stays one."""
+    def drawn(c: str) -> str:
+        if c == "\n" or c.isprintable():
+            return c
+        if c == "\t" or unicodedata.category(c) == "Zs":
+            return " "
+        return c.encode("unicode_escape").decode()
+
+    return "".join(map(drawn, str(text)))
 
 
 def _day(d: date | None) -> str:
     return f"{d.day} {d:%B %Y}" if isinstance(d, date) else "no date"
 
 
-def _short(text: str, room: int) -> str:
-    return text if len(text) <= room else text[:room].rsplit(" ", 1)[0] + " …"
+def _dates(doc: Doc) -> str:
+    issued = f"issued {_day(doc.issued)}" if doc.issued else "issue date not known"
+    newer = doc.version_date not in (None, doc.issued)
+    return f"{issued}, updated {_day(doc.version_date)}" if newer else issued
 
 
-def _name(type: str) -> str:
+def _name(type: Any) -> str:
     return "temporal" if type == "in_force_temporal" else str(type).replace("_", " ")
 
 
+def _cand_id(record: Record) -> str | None:
+    prov = record.get("provenance")
+    return record.get("cand_id") or (prov.get("cand_id") if isinstance(prov, dict) else None)
+
+
 class _Screen:
-    """Draws one question. ``blind`` leaves out what the models and the first check said."""
+    """Draws one question. ``full`` shows every text whole, and ``cut`` says whether the last
+    drawing left any out. ``blind`` leaves out what the models and the first check said."""
 
     def __init__(self, console: Console, snap: Snapshot, graph: Graph):
         self.console, self.graph = console, graph
         self.docs: dict[str, Doc] = {d.doc_id: d for d in snap.docs}
+        self.full = self.cut = False
 
     def draw(self, it: Candidate | GoldItem, head: str, *, blind: bool = False,
              quota: str = "", problems: Iterable[str] = ()) -> None:
+        window = self.console.height if self.console.is_terminal else math.inf
         if self.console.is_terminal:
             self.console.clear()
-        for roomy in (True, False):
+        for roomy in (True,) if self.full else (True, False):
+            self.cut = not roomy
             parts = self._parts(it, blind, quota, problems, roomy)
-            if not self.console.is_terminal or not roomy:
+            used = sum(len(self.console.render_lines(p)) for p in parts) + 5  # heading, note, keys
+            if used <= window:
                 break
-            used = sum(len(self.console.render_lines(p)) for p in parts)
-            if used + 5 <= self.console.height:  # the heading and the line of keys
-                break
-        self.console.rule(Text(head))
+        self.console.rule(Text(visible(head)))
         for p in parts:
             self.console.print(p)
+        if used > window:
+            self.console.print(Text(f"This takes {used} lines and the window shows {window}: "
+                                    "scroll up for the question.", style="yellow"))
 
     def _parts(self, it, blind: bool, quota: str, problems: Iterable[str], roomy: bool) -> list:
         parts: list[Any] = [Text(quota, style="dim")] if quota else []
@@ -193,8 +230,8 @@ class _Screen:
         if it.trap_source is not None:
             parts += self._source("Old rule", it.trap_source, it, False, roomy)
         checks = (it.provenance or {}).get("prechecks") or {}
-        for i, f in enumerate(checks.get("found") or []):
-            parts += self._found(f, i, 220 if roomy else 110)
+        if it.type == "unanswerable":
+            parts += self._found(checks.get("found"))
         if not blind:
             parts += self._models(it, checks)
         parts += [self._line("Fails", p, "red") for p in problems]
@@ -203,13 +240,21 @@ class _Screen:
 
     @staticmethod
     def _line(label: str, value: Any, style: str = "") -> Table:
-        """A label and its text, which wraps under itself."""
+        """A label and its text, which wraps under itself; a word too long for a line goes on in
+        the next one (left to itself, a table would cut it)."""
         row = Table.grid(padding=0)
         row.add_column(width=10)
-        row.add_column()
+        row.add_column(overflow="fold")
         row.add_row(Text(label, style="bold blue"),
-                    value if isinstance(value, Text) else Text(str(value), style=style))
+                    value if isinstance(value, Text) else Text(visible(value), style=style))
         return row
+
+    def _short(self, text: Any, room: int) -> Text:
+        text = visible(text)
+        if self.full or len(text) <= room:
+            return Text(text)
+        self.cut = True
+        return Text.assemble(text[:room].rsplit(" ", 1)[0], " ", (CUT, "yellow"))
 
     def _source(self, label: str, c: Citation, it, in_force: bool, roomy: bool) -> list:
         doc = self.docs.get(c.doc_id)
@@ -225,13 +270,15 @@ class _Screen:
             words = f"in force on {_day(it.as_of)}" if st.status == "in_force" else (
                 f"{_name(st.status)}" + (f" since {_day(st.since)}" if st.since else ""))
         out.append(self._line("", Text.assemble(
-            (ref + " · ", "dim"), (words, "green" if good else "bold red"))))
+            (visible(f"{ref} · {_dates(doc)} · "), "dim"), (words, "green" if good else "bold red"))))
         if pid is None:
             return [*out, self._line("", "the quote is not found exactly once in this document",
-                                     "red"), Padding(Text(str(c.quote)), (0, 0, 0, 2))]
+                                     "red"), Padding(Text(visible(c.quote)), (0, 0, 0, 2))]
         p = next(x for x in doc.paragraphs if x.para_id == pid)
         if where(p):
-            out.append(self._line("", _short(where(p), 150), "dim"))
+            place = self._short(where(p), 240)
+            place.stylize("dim")
+            out.append(self._line("", place))
         return [*out, *self._passage(doc, p, c.quote, roomy)]
 
     def _passage(self, doc: Doc, p: Paragraph, quote: str, roomy: bool) -> list:
@@ -250,38 +297,67 @@ class _Screen:
         for x in sorted(shown.values(), key=lambda x: x.ordinal):
             if last is not None and x.ordinal > last + 1:
                 out.append(Padding(Text("⋮", style="dim"), (0, 0, 0, 2)))
-            body = self._marked(x.text, quote) if x is p else Text(
-                _short(x.text, 400 if x is header else 180), style="dim")
+            if x is p:
+                body = self._marked(x.text, quote)
+            else:
+                body = self._short(x.text, 400 if x is header else 180)
+                body.stylize("dim")
             out.append(Padding(body, (0, 0, 0, 2)))
             last = x.ordinal
         return out
 
-    @staticmethod
-    def _marked(text: str, quote: str, whole: int = 900, around: int = 280) -> Text:
+    def _marked(self, text: str, quote: str, whole: int = 900, around: int = 280) -> Text:
         """``text`` with the quote marked, cut around it when it is long."""
-        body = Text(text)
         spans = find_normalized(quote, text)
+        start, end = 0, len(text)
+        if spans and len(text) > whole and not self.full:
+            a, b = spans[0][0], spans[-1][1]
+            start = 0 if a <= around else text.rfind(" ", 0, a - around) + 1
+            end = text.find(" ", b + around)
+            end = len(text) if end < 0 else end
+            self.cut = self.cut or start > 0 or end < len(text)
+        body, at = Text(), start
+        if start:
+            body.append(CUT, "yellow").append(" ")
         for a, b in spans:
-            body.stylize("bold reverse", a, b)
-        if len(text) <= whole or not spans:
-            return body
-        a, b = spans[0][0], spans[-1][1]
-        start = 0 if a <= around else text.rfind(" ", 0, a - around) + 1
-        end = text.find(" ", b + around)
-        end = len(text) if end < 0 else end
-        return Text.assemble("… " if start else "", body[start:end],
-                             " …" if end < len(text) else "")
+            body.append(visible(text[at:a])).append(visible(text[a:b]), "bold reverse")
+            at = b
+        body.append(visible(text[at:end]))
+        if end < len(text):
+            body.append(" ").append(CUT, "yellow")
+        return body
 
-    def _found(self, f: dict[str, Any], n: int, room: int) -> list:
-        doc = self.docs.get(f.get("doc_id"))
-        if doc is None:
-            return []
-        wanted = set(f.get("para_ids") or [])
-        text = " ".join(p.text for p in doc.paragraphs if p.para_id in wanted)
-        head = [Text(""), self._line("Found", "the passages a search returns for this question",
-                                     "")] if n == 0 else []
-        return [*head, Padding(Text.assemble((title_of(doc) + ": ", "cyan"), _short(text, room)),
-                               (0, 0, 0, 2))]
+    def held(self, found: Any) -> list[tuple[Doc, list[Paragraph]]]:
+        """The passages a search found that can be shown, closest first."""
+        out = []
+        for f in found or []:
+            doc = self.docs.get(f.get("doc_id"))
+            wanted = set(f.get("para_ids") or [])
+            ps = [p for p in doc.paragraphs if p.para_id in wanted] if doc is not None else []
+            if ps:
+                out.append((doc, ps))
+        return out
+
+    def _found(self, found: Any) -> list:
+        """The passages a search returns for the question, each in full."""
+        if not found:
+            return [self._line("Found", "no passage is recorded for this question", "red")]
+        near = found if self.full else found[:CLOSEST]
+        how_many = "" if len(near) == len(found) else \
+            f", the {len(near)} closest of {len(found)} (f shows them all)"
+        self.cut = self.cut or len(near) < len(found)
+        out: list[Any] = [Text(""), self._line(
+            "Found", f"the passages a search returns for this question{how_many}")]
+        for f in near:
+            passage = self.held([f])
+            if not passage:
+                out.append(Padding(Text(visible(f"{f.get('doc_id')} is not held"), style="red"),
+                                   (0, 0, 0, 2)))
+            for doc, ps in passage:
+                out.append(Padding(Text(visible(f"{title_of(doc)} · {_dates(doc)}"), style="cyan"),
+                                   (0, 0, 0, 2)))
+                out += [Padding(Text(visible(p.text)), (0, 0, 0, 4)) for p in ps]
+        return out
 
     def _models(self, it, checks: dict[str, Any]) -> list:
         out: list[Any] = []
@@ -299,9 +375,9 @@ class _Screen:
                        f"answer right: {v.get('answer_correct')}"
                 good = v.get("supports") == "yes" and v.get("answer_correct") == "yes"
             who = f"{v.get('model')}" + (" (wrote this draft)" if v.get("same_as_generator") else "")
-            line = Text.assemble(who + " · ", (said, "green" if good else "yellow"))
+            line = Text.assemble(visible(who) + " · ", (visible(said), "green" if good else "yellow"))
             if v.get("issue"):
-                line.append(f" · {_short(str(v['issue']), 240)}")
+                line.append(" · ").append_text(self._short(v["issue"], 240))
             out.append(self._line("Model", line))
         if out and it.provenance.get("edited"):
             out.append(self._line("", "the models read the text as it was before your edit", "yellow"))
@@ -311,56 +387,122 @@ class _Screen:
 # ------------------------------------------------------------------ editing
 
 
-def _edit(c: Candidate) -> Candidate | str:
-    """``c`` as changed in the owner's editor, or why nothing was changed."""
-    fields = ("question", "answer", "type", "as_of", "entity", "citations", "trap_source")
-    before = {k: v for k, v in c.to_dict().items() if k in fields}
-    text = json.dumps({k: before[k] for k in fields}, ensure_ascii=False, indent=2) + "\n"
+def _edit(c: Candidate, kept: Path) -> Record | str:
+    """The fields of ``c`` as changed in the owner's editor, or why nothing is changed. A text that
+    cannot be used stays in ``kept``, and the next edit of this draft goes on with it."""
+    record = c.to_dict()
+    before = {k: record[k] for k in FIELDS}
+    text = "".join(ch if ch == "\n" or ch.isprintable() else json.dumps(ch)[1:-1]
+                   for ch in json.dumps(before, ensure_ascii=False, indent=2)) + "\n"
+    if not kept.exists():
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(text, encoding="utf-8")
     command = os.environ.get("VISUAL") or os.environ.get("EDITOR") or (
         "nano" if shutil.which("nano") else "vi")
-    fd, name = tempfile.mkstemp(prefix="inforce-", suffix=".json")
+    problem = ""
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
+        code = subprocess.run([*shlex.split(command), str(kept)], check=False).returncode
+        problem = f"the editor stopped with code {code}" if code else ""
+    except (OSError, ValueError) as exc:
+        problem = f"the editor did not start ({command}): {exc}"
+    own = kept.read_text(encoding="utf-8", errors="replace") if kept.exists() else ""
+    if own == text or not own.strip():
+        kept.unlink(missing_ok=True)
+        return f"{problem}; nothing changed" if problem else "no change made"
+    after = None
+    if not problem:
         try:
-            code = subprocess.run([*shlex.split(command), name], check=False).returncode
-        except (OSError, ValueError) as exc:
-            return f"the editor did not start ({command}): {exc}"
-        if code:
-            return f"the editor stopped with code {code}; nothing changed"
-        after = json.loads(Path(name).read_text(encoding="utf-8"))
-    except ValueError as exc:
-        return f"the edited text could not be read ({exc}); nothing changed"
-    finally:
-        Path(name).unlink(missing_ok=True)
+            after = json.loads(own)
+            problem = _shape(after)
+        except ValueError as exc:
+            problem = f"the edited text could not be read ({exc})"
+    if problem:
+        return f"{problem}; nothing changed, and your text is kept: e goes on with it, and an " \
+               "empty file drops it"
     if after == before:
+        kept.unlink(missing_ok=True)
         return "no change made"
-    wrong = _shape(after)
-    if wrong:
-        return f"{wrong}; nothing changed"
-    new = Candidate.from_dict({**c.to_dict(), **{k: after.get(k) for k in fields}})
-    return dataclasses.replace(new, id=make_id(new.question),
-                               provenance={**(c.provenance or {}), "edited": True})
+    return after
 
 
-def _shape(d: Any) -> str | None:
+def _shape(d: Any) -> str:
     """What is wrong with the shape of an edited item. What it says is the code check's to judge."""
     if not isinstance(d, dict):
         return "the item must stay one JSON object"
+    for k in FIELDS:
+        if k not in d:
+            return f"{k} is missing"
+    for k in d:
+        if k not in FIELDS:
+            return f"{k} is not one of the fields"
     for k in ("question", "answer", "type"):
-        if not isinstance(d.get(k), str):
+        if not isinstance(d[k], str):
             return f"{k} must be text"
     try:
-        date.fromisoformat(d.get("as_of"))
+        date.fromisoformat(d["as_of"])
     except (TypeError, ValueError):
         return "as_of must be a date like 2026-06-01"
-    cites = d.get("citations")
-    trap = [d["trap_source"]] if d.get("trap_source") is not None else []
-    if not isinstance(cites, list) or not all(
-            isinstance(x, dict) and isinstance(x.get("doc_id"), str)
-            and isinstance(x.get("quote"), str) for x in [*cites, *trap]):
-        return "each citation must hold a doc_id and a quote"
-    return None
+    trap = [d["trap_source"]] if d["trap_source"] is not None else []
+    if not isinstance(d["citations"], list) or not all(
+            isinstance(x, dict) and set(x) == {"doc_id", "quote"}
+            and all(isinstance(v, str) for v in x.values()) for x in [*d["citations"], *trap]):
+        return "each citation must hold a doc_id and a quote, and nothing else"
+    return ""
+
+
+# ------------------------------------------------------------------ a session
+
+
+class _Refused(Exception):
+    """An answer that must not be saved, and why."""
+
+
+class _Sitting:
+    """What a review and a recheck share: the screen, the keys, the note shown with the next
+    question, and a save that says so when it fails."""
+
+    def __init__(self, ask: Callable[..., str], console: Console, snap: Snapshot, graph: Graph):
+        self.console, self.screen, self.ask = console, _Screen(console, snap, graph), ask
+        self.first_ask = _once_read(ask)
+        self.note: tuple[str, ...] = ()
+
+    def say(self, text: str, style: str = "") -> None:
+        self.console.print(Text(visible(text), style=style))
+
+    def tell(self, text: str, style: str = "green") -> None:
+        """Keep a line to be shown just above the keys of the next screen."""
+        self.note = (text, style)
+
+    def say_note(self) -> None:
+        if self.note:
+            self.say(*self.note)
+        self.note = ()
+
+    def save(self, path: str | Path, change: Callable[[list[Record]], list[Record] | None]) -> bool:
+        """Change one file on the disk. False, with the reason on the screen, when it is not."""
+        try:
+            update(path, change)
+        except _Refused as exc:
+            for why in exc.args:
+                self.say(f"Not saved: {why}", "red")
+        except (OSError, ValueError) as exc:
+            self.say(f"Not saved: {exc}. The file is as it was; try again, or q to stop.", "red")
+        else:
+            return True
+        return False
+
+    def show_all(self) -> bool:
+        """Turn the full view on or off; False when there is nothing more to show."""
+        if not self.screen.full and not self.screen.cut:
+            self.say("Nothing was cut: this is the full text.")
+            return False
+        self.screen.full = not self.screen.full
+        return True
+
+
+def _once_read(ask: Callable[..., str]) -> Callable[..., str]:
+    """``ask`` for a question that has just appeared (see ``read_key``)."""
+    return partial(ask, settle=SETTLE) if ask is read_key else ask
 
 
 # ------------------------------------------------------------------ review
@@ -399,49 +541,70 @@ def _tier(c: Candidate, problems: list[str]) -> int:
     return 0 if all(v.get("answer_correct") == "yes" for v in both) else 1
 
 
-class _Session:
+def _reopened(c: Candidate) -> bool:
+    return bool((c.provenance or {}).get("reopened"))
+
+
+class _Review(_Sitting):
     def __init__(self, cands_path, items_path, rejected_path, snap: Snapshot, graph: Graph,
                  show_failed: bool, today: date, ask: Callable[..., str], console: Console,
                  clock: Callable[[], float]):
-        self.paths = (cands_path, items_path, rejected_path)
+        super().__init__(ask, console, snap, graph)
+        self.cands_path, self.items_path, self.rejected_path = cands_path, items_path, rejected_path
         self.snap, self.graph, self.today, self.clock = snap, graph, today, clock
-        self.console, self.screen = console, _Screen(console, snap, graph)
-        self.ask = ask
-        self.first_ask = partial(ask, quiet=QUIET) if ask is read_key else ask
         self.stats = ReviewStats()
-        self.cands = read_candidates(cands_path)
-        held = _lines(items_path)
-        answered = {_cand_id(r) for r in (*held, *_lines(rejected_path))}
-        self.ids = {r.get("id") for r in held}
-        self.count = Counter(r.get("type") for r in held)
-        new = [c for c in self.cands if c.cand_id not in answered and c.id not in self.ids]
-        self.problems = {c.cand_id: code_precheck(c, snap, graph) for c in new}
+        self.tell("Every answer is saved at once. q stops, and the same command goes on from "
+                  "there.", "cyan")
+        self.recount()
+        self.cands = {c.cand_id: c for c in read_candidates(cands_path)}
+        new = [c for c in self.cands.values() if not self.is_answered(c)]
+        self.problems = {c.cand_id: self.check(c) for c in new}
         tiers = {c.cand_id: _tier(c, self.problems[c.cand_id]) for c in new}
-        self.stats.hidden = 0 if show_failed else sum(t == 3 for t in tiers.values())
-        self.order = [c.cand_id for c in sorted(new, key=lambda c: tiers[c.cand_id])
-                      if show_failed or tiers[c.cand_id] < 3]
-        self.closed: dict[str, str] = {}  # cand_id -> what was done with it in this session
-        self.history: list[str] = []
+        shown = [c for c in new if show_failed or tiers[c.cand_id] < 3 or _reopened(c)]
+        self.stats.hidden = len(new) - len(shown)
+        self.order = [c.cand_id for c in sorted(
+            shown, key=lambda c: (not _reopened(c), tiers[c.cand_id]))]
+        self.skipped: set[str] = set()
+        self.history: list[tuple[Candidate, str]] = []  # this session's answers, latest last
         self.seen: set[str] = set()
+
+    def recount(self) -> None:
+        """What is answered and how full each type is, by the two files as they are now."""
+        held = read_records(self.items_path)
+        answers = [*held, *read_records(self.rejected_path)]
+        self.count = Counter(r.get("type") for r in held)
+        self.answered = {_cand_id(r) for r in answers}
+        self.asked = {question_key(str(r.get("question"))) for r in answers}
+
+    def check(self, c: Candidate) -> list[str]:
+        wrong = code_precheck(c, self.snap, self.graph)
+        found = ((c.provenance or {}).get("prechecks") or {}).get("found")
+        if c.type == "unanswerable" and not self.screen.held(found):
+            wrong.append("there is no passage to judge this by: run `inforce gold precheck` first")
+        return wrong
 
     # -------------------------------------------------- which one is next
 
-    def _is_full(self, c: Candidate) -> bool:
+    def is_answered(self, c: Candidate) -> bool:
+        """Whether this draft, or another draft of the same question, has its answer."""
+        return c.cand_id in self.answered or question_key(str(c.question)) in self.asked
+
+    def is_full(self, c: Candidate) -> bool:
         return self.count[c.type] >= QUOTAS.get(c.type, math.inf)
 
-    def _open(self) -> list[Candidate]:
-        by_id = {c.cand_id: c for c in self.cands}
-        return [by_id[i] for i in self.order if i not in self.closed
-                and by_id[i].id not in self.ids]
+    def open(self) -> list[Candidate]:
+        drafts = (self.cands[i] for i in self.order if i not in self.skipped)
+        return [c for c in drafts if not self.is_answered(c)]
 
     def next(self) -> Candidate | None:
-        return next((c for c in self._open() if not self._is_full(c)), None)
+        return next((c for c in self.open() if not self.is_full(c)), None)
 
     # -------------------------------------------------- one draft
 
     def judge(self, c: Candidate) -> bool:
         """Show ``c`` until it is answered; False when the owner quits."""
-        self._draw(c)
+        self.screen.full = False
+        self.draw(c)
         if c.cand_id not in self.seen:
             self.seen.add(c.cand_id)
             self.stats.shown += 1
@@ -451,123 +614,165 @@ class _Session:
             if key == "q":
                 self.stats.quit = True
                 return False
-            if key == "y" and self._accept(c, started):
+            if (key == "y" and self.accept(c, started)) or (key == "n" and self.reject(c, started)) \
+                    or (key == "s" and self.skip(c)) or (key == "u" and self.undo()):
                 return True
-            if key == "n" and self._reject(c, started):
-                return True
-            if key == "s":
-                self._skip(c)
-                return True
-            if key == "u":
-                if self.undo():
-                    return True
-                self.console.print("Nothing to undo in this session.")
             if key == "e":
-                c = self._change(c)
+                c = self.change(c)
+            if key == "f" and self.show_all():
+                self.draw(c)
 
-    def _draw(self, c: Candidate) -> None:
-        left = sum(not self._is_full(x) for x in self._open())
+    def draw(self, c: Candidate) -> None:
+        left = sum(not self.is_full(x) for x in self.open())
         quota = " · ".join(f"{self.count[t]}/{n} {_name(t)}" for t, n in QUOTAS.items())
         self.screen.draw(c, f"{_name(c.type)} · {left} left to review", quota=quota,
                          problems=self.problems[c.cand_id])
+        self.say_note()
 
-    def _minutes(self, started: float) -> float:
+    def minutes(self, started: float) -> float:
         return max(round((self.clock() - started) / 60, 2), 0.01)
 
-    def _accept(self, c: Candidate, started: float) -> bool:
-        path = self.paths[1]
-        items = read_items(path) if Path(path).exists() else []
-        item = dataclasses.replace(
-            c.to_gold_item(), split=assign_split(c.type, items),
-            provenance={**(c.provenance or {}), "cand_id": c.cand_id, "checker": "owner",
-                        "checked_on": self.today.isoformat(), "minutes": self._minutes(started)})
-        wrong = validate([item], self.snap, self.graph)  # the others were, when they were saved
-        if any(it.id == item.id for it in items):
-            wrong.append(f"{item.id}: this question is already in the gold set")
-        if wrong:
+    def earlier(self, c: Candidate, held: list[Record], rejected: list[Record]) -> list[str]:
+        """Why ``c`` cannot be answered: the answer its question has already."""
+        for records, how in ((held, "already in the gold set"), (rejected, "already rejected")):
+            for r in records:
+                if question_key(str(r.get("question"))) == question_key(c.question):
+                    why = (f"this question is {how} as {r.get('id')}; `inforce gold reopen "
+                           f"{r.get('id')}` takes that answer back")
+                    return [why]
+        return []
+
+    def accept(self, c: Candidate, started: float) -> bool:
+        minutes = self.minutes(started)
+
+        def add(held: list[Record]) -> list[Record]:
+            items = [GoldItem.from_dict(r) for r in held]
+            item = dataclasses.replace(
+                c.to_gold_item(), split=assign_split(c.type, items),
+                provenance={**(c.provenance or {}), "cand_id": c.cand_id, "checker": "owner",
+                            "checked_on": self.today.isoformat(), "minutes": minutes})
+            wrong = self.earlier(c, held, read_records(self.rejected_path))
+            n, quota = sum(it.type == c.type for it in items), QUOTAS.get(c.type, math.inf)
+            if n >= quota:
+                wrong.append(f"the set has {n} of {quota} {_name(c.type)} questions, its quota")
+            wrong = wrong or [e for e in validate([item], self.snap, self.graph)
+                              if e not in self.problems[c.cand_id]] + self.problems[c.cand_id]
+            if wrong:
+                raise _Refused(*wrong)
+            return [*held, item.to_dict()]
+
+        if not self.save(self.items_path, add):
             self.stats.refused += 1
-            for e in wrong:
-                self.console.print(Text(f"Not saved: {e}", style="red"))
             return False
-        write_records(path, [*_lines(path), item.to_dict()])
-        self.ids.add(item.id)
-        self.count[c.type] += 1
-        self.stats.accepted += 1
-        self._close(c, "accepted")
+        self.done(c, "accepted", "accepted")
         return True
 
-    def _reject(self, c: Candidate, started: float) -> bool:
-        minutes = self._minutes(started)
+    def reject(self, c: Candidate, started: float) -> bool:
+        minutes = self.minutes(started)
         why = _ask(self.ask, WHY)
         if why == "8":  # a word of the owner's own, typed on a line of its own
             why = _ask(input if self.ask is read_key else self.ask, "in one word > ")
         words = re.findall(r"[\w-]+", REASONS.get(why, why if len(why) > 1 else ""))
         if not words:  # Enter, or a key that is no reason: nothing is rejected
             return False
-        path = self.paths[2]
-        write_records(path, [*_lines(path), {**c.to_dict(), "reason": words[0], "minutes": minutes,
-                                     "rejected_on": self.today.isoformat()}])
-        self.stats.rejected += 1
-        self._close(c, "rejected")
+
+        def add(held: list[Record]) -> list[Record]:
+            wrong = self.earlier(c, read_records(self.items_path), held)
+            if wrong:
+                raise _Refused(*wrong)
+            return [*held, {**c.to_dict(), "reason": words[0], "minutes": minutes,
+                            "rejected_on": self.today.isoformat()}]
+
+        if not self.save(self.rejected_path, add):
+            return False
+        self.done(c, "rejected", f"rejected as {words[0]}")
         return True
 
-    def _skip(self, c: Candidate) -> None:
-        self.cands = [x for x in self.cands if x.cand_id != c.cand_id] + [c]
-        write_candidates(self.cands, self.paths[0])
-        self.stats.skipped += 1
-        self._close(c, "skipped")
+    def skip(self, c: Candidate) -> bool:
+        def last(held: list[Record]) -> list[Record] | None:
+            mine = [r for r in held if r.get("cand_id") == c.cand_id]
+            return [r for r in held if r.get("cand_id") != c.cand_id] + mine if mine else None
 
-    def _close(self, c: Candidate, how: str) -> None:
-        self.closed[c.cand_id] = how
-        self.history.append(c.cand_id)
+        if not self.save(self.cands_path, last):
+            return False
+        self.skipped.add(c.cand_id)
+        self.done(c, "skipped", "")
+        return True
+
+    def done(self, c: Candidate, how: str, saved: str) -> None:
+        self.recount()
+        self.history.append((c, how))
+        setattr(self.stats, how, getattr(self.stats, how) + 1)
+        self.tell(f"Saved: {saved}, {c.id}. u takes it back." if saved else
+                  "Skipped: it comes last next time.")
 
     def undo(self) -> bool:
         """Take back the last answer of this session, on disk too, so it is asked again."""
         if not self.history:
+            self.say("Nothing to undo in this session. `inforce gold reopen <ID>` takes back an "
+                     "earlier answer.")
             return False
-        cid = self.history.pop()
-        how = self.closed.pop(cid)
-        if how in ("accepted", "rejected"):
-            path = self.paths[1 if how == "accepted" else 2]
-            write_records(path, [r for r in _lines(path) if _cand_id(r) != cid])
-        if how == "accepted":
-            c = next(c for c in self.cands if c.cand_id == cid)
-            self.ids.discard(c.id)
-            self.count[c.type] -= 1
+        c, how = self.history[-1]
+        path = {"accepted": self.items_path, "rejected": self.rejected_path}.get(how)
+        if path is not None and not self.save(
+                path, lambda held: [r for r in held if _cand_id(r) != c.cand_id]):
+            return False
+        self.history.pop()
+        self.skipped.discard(c.cand_id)
+        self.recount()
         setattr(self.stats, how, getattr(self.stats, how) - 1)
+        self.tell(f"Taken back: {c.id} is open again.")
         return True
 
-    def _change(self, c: Candidate) -> Candidate:
-        new = _edit(c)
-        if isinstance(new, str):
-            self._draw(c)
-            self.console.print(Text(new, style="yellow"))
+    def change(self, c: Candidate) -> Candidate:
+        name = hashlib.sha256(str(c.cand_id).encode()).hexdigest()[:12]
+        kept = Path(self.cands_path).parent / f"edit-{name}.json"
+        try:
+            after = _edit(c, kept)
+        except OSError as exc:
+            after = f"the edit could not be started or read ({exc}); nothing changed"
+        if isinstance(after, str):
+            self.tell(after, "yellow")
+            self.draw(c)
             return c
-        self.cands = [new if x.cand_id == c.cand_id else x for x in self.cands]
-        write_candidates(self.cands, self.paths[0])
-        self.problems[c.cand_id] = code_precheck(new, self.snap, self.graph)
+        new: Record = {}
+
+        def mine(held: list[Record]) -> list[Record]:
+            at = next((i for i, r in enumerate(held) if r.get("cand_id") == c.cand_id), len(held))
+            now = held[at] if at < len(held) else c.to_dict()
+            new.update({**now, **after, "id": make_id(after["question"]),
+                        "provenance": {**(now.get("provenance") or {}), "edited": True}})
+            return [*held[:at], new, *held[at + 1 :]]
+
+        if not self.save(self.cands_path, mine):
+            return c
+        kept.unlink(missing_ok=True)
+        c = self.cands[c.cand_id] = Candidate.from_dict(new)
+        self.problems[c.cand_id] = self.check(c)
         self.stats.edited += 1
-        self._draw(new)
-        ok = not self.problems[c.cand_id]
-        self.console.print(Text("Edited. The code check passes." if ok else
-                                "Edited. The code check fails, as shown above.",
-                                style="green" if ok else "red"))
-        return new
+        if self.problems[c.cand_id]:
+            self.tell("Edited. The code check fails, as shown above.", "red")
+        else:
+            self.tell("Edited. The code check passes.")
+        self.draw(c)
+        return c
 
     def finish(self) -> ReviewStats:
         s = self.stats
-        waiting = self._open()
-        s.full = sum(self._is_full(c) for c in waiting)
+        self.recount()
+        waiting = self.open()
+        s.full = sum(self.is_full(c) for c in waiting)
         s.left = len(waiting) - s.full + s.skipped
         held = sum(self.count.values())
         self.console.rule()
-        self.console.print(Text(
-            f"{s.accepted} accepted, {s.rejected} rejected, {s.skipped} skipped. "
-            f"{held} of {sum(QUOTAS.values())} gold questions held, {s.left} left to review."))
+        self.say(f"{s.accepted} accepted, {s.rejected} rejected, {s.skipped} skipped. {held} of "
+                 f"{sum(QUOTAS.values())} gold questions held, {s.left} left to review.")
         if s.full:
-            self.console.print(f"{s.full} more not shown: their type has its quota.")
+            self.say(f"{s.full} more not shown: their type has its quota.")
         if s.hidden:
-            self.console.print(f"{s.hidden} more failed the code check; --show-failed shows them.")
+            self.say(f"{s.hidden} more failed the code check; --show-failed shows them.")
+        if s.accepted or s.rejected:
+            self.say("`inforce gold reopen <ID>` takes back an answer later.")
         return s
 
 
@@ -577,21 +782,89 @@ def review(cands_path: str | Path, items_path: str | Path, rejected_path: str | 
            console: Console | None = None,
            clock: Callable[[], float] = time.monotonic) -> ReviewStats:
     """Go through the drafts with the owner (see the module docstring). ``input`` is given a prompt
-    and returns the answer; the default takes one key from a terminal."""
-    snap = read_snapshot(snapshot)
-    s = _Session(cands_path, items_path, rejected_path, snap, Graph(snap), show_failed,
-                 today or _today(), input, console or Console(highlight=False), clock)
-    while True:
-        c = s.next()
-        if c is not None:
-            if not s.judge(c):
-                break
-        elif not s.history or _ask(
-                input, "That was the last one. u undo · any other key to finish > ")[:1] != "u":
-            break
+    and returns the answer; the default takes one key from a terminal. ``Busy`` when another
+    session is open, ``NoTerminal`` when nobody could be answering."""
+    if input is read_key:
+        _need_terminal()
+    with session(items_path, "gold review"):
+        snap = read_snapshot(snapshot)
+        s = _Review(cands_path, items_path, rejected_path, snap, Graph(snap), show_failed,
+                    today or _today(), input, console or Console(highlight=False), clock)
+        try:
+            while True:
+                c = s.next()
+                if c is not None:
+                    if not s.judge(c):
+                        break
+                elif not s.history:
+                    break
+                else:
+                    s.say_note()
+                    if _ask(s.first_ask, LAST)[:1] != "u":
+                        break
+                    s.undo()
+        except KeyboardInterrupt:  # Ctrl-C outside a prompt; what was saved is saved
+            s.stats.quit = True
+        return s.finish()
+
+
+# ------------------------------------------------------------------ taking back an earlier answer
+
+
+class NoAnswer(LookupError):
+    """No question with this ID has an answer."""
+
+
+def reopen(ref: str, cands_path: str | Path, items_path: str | Path, rejected_path: str | Path, *,
+           today: date | None = None, input: Callable[..., str] = read_key,
+           console: Console | None = None) -> bool:
+    """Take back the latest answer to the question with the ID ``ref``, once the owner has seen it
+    and said yes; True if so. The recheck goes first, if there was one, and is asked again. An
+    accept or a reject goes with its record, and the draft is the first of the next review."""
+    if input is read_key:
+        _need_terminal()
+    console, today = console or Console(highlight=False), today or _today()
+
+    def say(text: str, style: str = "") -> None:
+        console.print(Text(visible(text), style=style))
+
+    with session(items_path, "gold reopen"):
+        path, record = next(((p, r) for p in (items_path, rejected_path) for r in read_records(p)
+                             if ref in (r.get("id"), _cand_id(r))), (None, None))
+        if record is None:
+            raise NoAnswer(f"no question with the ID {ref} has an answer")
+        prov = record.get("provenance") or {}
+        again = prov.get("recheck")
+        if again:
+            said = f"rechecked on {again.get('checked_on')}: {'yes' if again.get('agrees') else 'no'}"
+        elif path is items_path:
+            said = f"accepted on {prov.get('checked_on')}"
         else:
-            s.undo()
-    return s.finish()
+            said = f"rejected as {record.get('reason')} on {record.get('rejected_on')}"
+        say(f"{record.get('id')} · {record.get('question')}", "bold")
+        say(f"{said[0].upper()}{said[1:]}. Answer: {record.get('answer')}")
+        if _ask(_once_read(input), "Take this back?  y yes · any other key no > ")[:1] != "y":
+            say("Nothing changed.")
+            return False
+        if again:
+            update(items_path, _with_recheck(record["id"], None))
+            say("The recheck is taken back. `inforce gold recheck` asks this one again.", "green")
+            return True
+        cid = _cand_id(record) or f"c-{record.get('id')}"
+        owners = {"cand_id", "checker", "checked_on", "minutes"}
+        draft = {**{k: record.get(k) for k in ("id", *FIELDS)}, "cand_id": cid,
+                 "provenance": {k: v for k, v in prov.items() if k not in owners}}
+
+        def first(held: list[Record]) -> list[Record]:
+            mine = next((r for r in held if r.get("cand_id") == cid), draft)
+            mine = {**mine, "provenance": {**(mine.get("provenance") or {}),
+                                           "reopened": today.isoformat()}}
+            return [mine, *(r for r in held if r.get("cand_id") != cid)]
+
+        update(cands_path, first)  # the draft is back before its answer goes
+        update(path, lambda held: [r for r in held if r != record])
+        say("Taken back. It is the first question of the next `inforce gold review`.", "green")
+        return True
 
 
 # ------------------------------------------------------------------ recheck
@@ -605,14 +878,14 @@ class RecheckStats:
     quit: bool = False
 
 
-def _checked_on(record: dict[str, Any]) -> date | None:
+def _checked_on(record: Record) -> date | None:
     try:
         return date.fromisoformat(record["provenance"]["checked_on"])
     except (KeyError, TypeError, ValueError):
         return None
 
 
-def recheck_sample(records: list[dict[str, Any]], today: date, *, fraction: float = 0.2,
+def recheck_sample(records: list[Record], today: date, *, fraction: float = 0.2,
                    min_age_days: int = 7, seed: int = 4563) -> list[str]:
     """The ids to look at again: ``fraction`` of the items checked at least ``min_age_days`` ago,
     less those rechecked already, so stopping half way does not enlarge the sample. The order
@@ -625,45 +898,112 @@ def recheck_sample(records: list[dict[str, Any]], today: date, *, fraction: floa
     return waiting[: max(size, 0)]
 
 
+def _with_recheck(item_id: str, value: Record | None) -> Callable[[list[Record]], list[Record]]:
+    """The change that gives one item its ``recheck`` and leaves every other record alone."""
+    def change(held: list[Record]) -> list[Record]:
+        at = next((i for i, r in enumerate(held) if r.get("id") == item_id), None)
+        if at is None:
+            raise _Refused("this item is no longer in the gold set")
+        item = held[at]
+        held[at] = {**item, "provenance": {**item["provenance"], "recheck": value}}
+        return held
+
+    return change
+
+
 def recheck(items_path: str | Path, *, snapshot: str | Path = SNAPSHOT_DIR, fraction: float = 0.2,
             min_age_days: int = 7, seed: int = 4563, today: date | None = None,
             input: Callable[..., str] = read_key,
             console: Console | None = None) -> RecheckStats:
     """Ask the owner about a sample of older items again, showing nothing of the first check, and
-    record ``recheck.agrees`` in each item as it is answered."""
+    record ``recheck.agrees`` in each item as it is answered. ``u`` takes the last one back.
+    ``Busy`` and ``NoTerminal`` as for ``review``."""
+    if input is read_key:
+        _need_terminal()
     today, console = today or _today(), console or Console(highlight=False)
-    stats = RecheckStats()
-    sample = recheck_sample(_lines(items_path), today, fraction=fraction,
-                            min_age_days=min_age_days, seed=seed)
-    if not sample:
-        console.print(f"Nothing to recheck: no item is due, {min_age_days} days or more after its "
-                      "check.")
-        return stats
-    snap = read_snapshot(snapshot)
-    screen = _Screen(console, snap, Graph(snap))
-    first = partial(input, quiet=QUIET) if input is read_key else input
-    for n, item_id in enumerate(sample):
-        records = _lines(items_path)
-        record = next(r for r in records if r["id"] == item_id)
-        screen.draw(GoldItem.from_dict(record), f"recheck · {len(sample) - n} left", blind=True)
-        stats.shown += 1
-        key, ask = "", first
-        while key not in ("y", "n", "q"):
-            key, ask = _ask(ask, "Is this a good question with a right answer?  "
-                                 "y yes · n no · q quit > ")[:1], input
-        if key == "q":
-            stats.shown -= 1
-            stats.quit = True
-            break
-        record["provenance"]["recheck"] = {"agrees": key == "y", "checked_on": today.isoformat()}
-        write_records(items_path, records)
-        stats.agree += key == "y"
-        stats.disagree += key == "n"
-    console.rule()
-    console.print(f"{stats.agree + stats.disagree} rechecked: {stats.agree} the same as before, "
-                  f"{stats.disagree} not.")
-    return stats
+    with session(items_path, "gold recheck"):
+        sample = recheck_sample(read_records(items_path), today, fraction=fraction,
+                                min_age_days=min_age_days, seed=seed)
+        if not sample:
+            console.print(f"Nothing to recheck: no item is due, {min_age_days} days or more after "
+                          "its check.")
+            return RecheckStats()
+        snap = read_snapshot(snapshot)
+        s = _Recheck(items_path, sample, today, input, console, snap, Graph(snap))
+        try:
+            s.run()
+        except KeyboardInterrupt:
+            s.quit = True
+        said = list(s.answers.values())
+        console.rule()
+        console.print(f"{len(said)} rechecked: {sum(said)} the same as before, "
+                      f"{len(said) - sum(said)} not.")
+        return RecheckStats(len(said), sum(said), len(said) - sum(said), s.quit)
 
 
-__all__ = ["MAX_QUOTE_CHARS", "RecheckStats", "ReviewStats", "read_key", "recheck",
-           "recheck_sample", "review"]
+class _Recheck(_Sitting):
+    def __init__(self, items_path, sample: list[str], today: date, ask: Callable[..., str],
+                 console: Console, snap: Snapshot, graph: Graph):
+        super().__init__(ask, console, snap, graph)
+        self.items_path, self.sample, self.today = items_path, sample, today
+        self.answers: dict[str, bool] = {}  # by item, in the order given
+        self.quit = False
+
+    def run(self) -> None:
+        while True:
+            waiting = [i for i in self.sample if i not in self.answers]
+            if waiting:
+                if not self.judge(waiting[0], len(waiting)):
+                    return
+            else:
+                self.say_note()
+                if _ask(self.first_ask, LAST)[:1] != "u":
+                    return
+                self.undo()
+
+    def judge(self, item_id: str, left: int) -> bool:
+        """Show one item until it is answered; False when the owner quits."""
+        record = next((r for r in read_records(self.items_path) if r.get("id") == item_id), None)
+        if record is None:  # taken out of the set since the sample was drawn
+            self.sample.remove(item_id)
+            return True
+        self.screen.full = False
+        self.draw(record, left)
+        ask = self.first_ask
+        while True:
+            key, ask = _ask(ask, AGAIN)[:1], self.ask
+            if key == "q":
+                self.quit = True
+                return False
+            if key in ("y", "n"):
+                said = {"agrees": key == "y", "checked_on": self.today.isoformat()}
+                if self.save(self.items_path, _with_recheck(item_id, said)):
+                    self.answers[item_id] = key == "y"
+                    self.tell(f"Saved: {'yes' if key == 'y' else 'no'} to {item_id}. u takes it "
+                              "back.")
+                    return True
+            if key == "u" and self.undo():
+                return True
+            if key == "f" and self.show_all():
+                self.draw(record, left)
+
+    def draw(self, record: Record, left: int) -> None:
+        self.screen.draw(GoldItem.from_dict(record), f"recheck · {left} left", blind=True)
+        self.say_note()
+        self.say("Is this a good question with a right answer?")
+
+    def undo(self) -> bool:
+        if not self.answers:
+            self.say("Nothing to undo in this session. `inforce gold reopen <ID>` takes back an "
+                     "earlier answer.")
+            return False
+        item_id = next(reversed(self.answers))
+        if not self.save(self.items_path, _with_recheck(item_id, None)):
+            return False
+        del self.answers[item_id]
+        self.tell(f"Taken back: {item_id} is asked again.")
+        return True
+
+
+__all__ = ["MAX_QUOTE_CHARS", "NoAnswer", "NoTerminal", "RecheckStats", "ReviewStats", "read_key",
+           "recheck", "recheck_sample", "reopen", "review", "visible"]

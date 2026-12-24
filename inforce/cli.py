@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 import typer
 
 app = typer.Typer(
@@ -774,36 +776,53 @@ GOLD_ITEMS_OPT = typer.Option(
 @gold_app.command("validate")
 def gold_validate(
     items_path: str = GOLD_ITEMS_OPT,
+    rejected_path: str = typer.Option(
+        None, "--rejected", help="The rejected drafts; rejected.jsonl beside the items if not "
+        "given."),
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+    files_only: bool = typer.Option(
+        False, "--files-only", help="Leave out what needs the documents (is each quote on its "
+        "page and in force), for a machine that does not hold them."),
 ) -> None:
-    """Check the gold items against the schema, the quote rules and the in-force graph. Exit 1
-    on any error. An empty set needs no snapshot and passes."""
+    """Check the owner's answers: the schema, no question answered twice or both accepted and
+    rejected, no type over its quota, and every quote on its page and in force on its date. Exit 1
+    on any error. Without items no snapshot is needed."""
     from pathlib import Path
 
+    from inforce.eval.files import read_records
     from inforce.eval.gold import read_items, validate
 
     try:
         items = read_items(items_path)
+        rejected = read_records(rejected_path or Path(items_path).with_name("rejected.jsonl"))
     except FileNotFoundError:
         typer.echo(f"stopped: no gold items file at {items_path}", err=True)
         raise typer.Exit(1) from None
-    if not items:
+    except ValueError as exc:  # a line that is not JSON
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+    if not items and not rejected:
         typer.echo("0 gold items: nothing to validate")
         return
-    src = Path(snapshot)
-    if not (src / "docs.jsonl").exists() or not (src / "edges.jsonl").exists():
-        typer.echo(f"stopped: {len(items)} gold items but no snapshot with edges at {snapshot}; "
-                   "run `inforce parse` and `inforce graph build` first", err=True)
-        raise typer.Exit(1)
+    snap = graph = None
+    if items and not files_only:
+        src = Path(snapshot)
+        if not (src / "docs.jsonl").exists() or not (src / "edges.jsonl").exists():
+            typer.echo(f"stopped: {len(items)} gold items but no snapshot with edges at "
+                       f"{snapshot}; run `inforce parse` and `inforce graph build` first, or check "
+                       "the files alone with --files-only", err=True)
+            raise typer.Exit(1)
 
-    from inforce.graph.status import Graph
-    from inforce.store import read_snapshot
+        from inforce.graph.status import Graph
+        from inforce.store import read_snapshot
 
-    snap = read_snapshot(snapshot)
-    errors = validate(items, snap, Graph(snap))
+        snap = read_snapshot(snapshot)
+        graph = Graph(snap)
+    errors = validate(items, snap, graph, rejected)
     for e in errors:
         typer.echo(e, err=True)
-    typer.echo(f"{len(items)} gold items, {len(errors)} errors")
+    left_out = "; quotes and dates not checked, no documents read" if items and files_only else ""
+    typer.echo(f"{len(items)} gold items, {len(errors)} errors{left_out}")
     if errors:
         raise typer.Exit(1)
 
@@ -847,25 +866,51 @@ def _snap_and_graph(snapshot: str):
     return snap, Graph(snap)
 
 
+REJECTED_OPT = typer.Option(
+    "eval/gold/rejected.jsonl", "--rejected", help="Where rejected drafts go, with the reason.")
+
+
+@contextmanager
+def _gold_session():
+    """Say in one line why a session on the gold set cannot start or go on, and stop there."""
+    from inforce.eval.files import BadFile, Busy
+    from inforce.eval.review import NoAnswer, NoTerminal
+
+    try:
+        yield
+    except (BadFile, Busy, NoAnswer, NoTerminal, OSError) as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+
+
 @gold_app.command("add")
 def gold_add(
     candidates_path: str = CAND_OPT,
+    items_path: str = GOLD_ITEMS_OPT,
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder, for "
                                  "the code pre-check (skipped when absent)."),
 ) -> None:
     """Add one of the owner's own questions as a candidate, by interactive prompt. The question is
     the owner's; the answer, citation and date are entered by hand. No model call. The type must be
     a known gold type, and the new candidate is run through the code pre-check (against ``snapshot``
-    when it is present) so any schema or in-force problem is shown before it is reviewed."""
+    when it is present) so any schema or in-force problem is shown before it is reviewed. Not while
+    a review, recheck or reopen is open: they share one session lock."""
+    from inforce.eval.files import session
+
+    with _gold_session(), session(items_path, "gold add"):
+        _add_by_hand(candidates_path, snapshot)
+
+
+def _add_by_hand(candidates_path: str, snapshot: str) -> None:
     from datetime import date as _date
     from pathlib import Path
 
     from inforce.eval.candidates import (
         Candidate,
+        add_candidates,
         cand_id,
         code_precheck,
         read_candidates,
-        write_candidates,
     )
     from inforce.eval.gold import TYPES, Citation, make_id
 
@@ -903,14 +948,9 @@ def gold_add(
             typer.echo(f"  code pre-check: {r}")  # advisory: the candidate is still written
     else:
         typer.echo(f"  code pre-check skipped: no snapshot at {snapshot}", err=True)
-    cands = read_candidates(candidates_path)
-    cands.append(cand)
-    write_candidates(cands, candidates_path)
-    typer.echo(f"added {cand.cand_id}; {len(cands)} candidates")
-
-
-REJECTED_OPT = typer.Option(
-    "eval/gold/rejected.jsonl", "--rejected", help="Where rejected drafts go, with the reason.")
+    added = add_candidates([cand], candidates_path)
+    typer.echo(f"{'added' if added else 'already there:'} {cand.cand_id}; "
+               f"{len(read_candidates(candidates_path))} candidates")
 
 
 @gold_app.command("review")
@@ -923,16 +963,35 @@ def gold_review(
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
 ) -> None:
     """Show the drafted questions one at a time for the owner's decision, one key each: y accept,
-    n reject, e edit, s skip, u undo, q quit. Every answer is saved at once, and the next session
-    goes on where this one stopped. Calls no model."""
+    n reject, e edit, s skip, f full text, u undo, q quit. Every answer is saved at once, and the
+    next session goes on where this one stopped. Runs only in a terminal. Calls no model."""
     from inforce.eval.candidates import read_candidates
     from inforce.eval.review import review
 
-    if not read_candidates(candidates_path):
-        typer.echo(f"stopped: no drafted questions at {candidates_path}", err=True)
-        raise typer.Exit(1)
-    _edges_or_exit(snapshot)
-    review(candidates_path, items_path, rejected_path, snapshot=snapshot, show_failed=show_failed)
+    with _gold_session():
+        if not read_candidates(candidates_path):
+            typer.echo(f"stopped: no drafted questions at {candidates_path}", err=True)
+            raise typer.Exit(1)
+        _edges_or_exit(snapshot)
+        review(candidates_path, items_path, rejected_path, snapshot=snapshot,
+               show_failed=show_failed)
+
+
+@gold_app.command("reopen")
+def gold_reopen(
+    ref: str = typer.Argument(..., metavar="ID", help="The question's ID, such as g-1a2b3c4d5e: "
+                              "it is shown when an answer is saved."),
+    candidates_path: str = CAND_OPT,
+    items_path: str = GOLD_ITEMS_OPT,
+    rejected_path: str = REJECTED_OPT,
+) -> None:
+    """Take back the answer to one question, given in this session or any earlier one, after
+    showing it and asking. Its draft is the first of the next review; a recheck is asked again.
+    Runs only in a terminal."""
+    from inforce.eval.review import reopen
+
+    with _gold_session():
+        reopen(ref, candidates_path, items_path, rejected_path)
 
 
 @gold_app.command("recheck")
@@ -941,11 +1000,12 @@ def gold_recheck(
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
 ) -> None:
     """Show a fifth of the items checked at least 7 days ago again, without the earlier check, and
-    record whether the owner still agrees. Calls no model."""
+    record whether the owner still agrees. Runs only in a terminal. Calls no model."""
     from inforce.eval.review import recheck
 
-    _edges_or_exit(snapshot)
-    recheck(items_path, snapshot=snapshot)
+    with _gold_session():
+        _edges_or_exit(snapshot)
+        recheck(items_path, snapshot=snapshot)
 
 
 @gold_app.command("propose")
@@ -966,10 +1026,10 @@ def gold_propose(
 
     from inforce.eval.candidates import (
         FAQ_RAW_NAME,
+        add_candidates,
         from_faq,
         from_paragraphs,
         read_candidates,
-        write_candidates,
     )
     from inforce.index.chunker import load_tokenizer
     from inforce.index.passages import index_chunks
@@ -1000,13 +1060,9 @@ def gold_propose(
     except ValueError as exc:
         typer.echo(f"refused: {exc}", err=True)
         raise typer.Exit(1) from None
-    existing = read_candidates(candidates_path)
-    seen = {c.cand_id for c in existing}
-    added = [c for c in new if c.cand_id not in seen]
-    cands = existing + added
-    write_candidates(cands, candidates_path)
-    typer.echo(f"drafted {len(new)} candidates ({len(added)} new); {len(cands)} in "
-               f"{candidates_path}")
+    added = add_candidates(new, candidates_path)
+    typer.echo(f"drafted {len(new)} candidates ({added} new); "
+               f"{len(read_candidates(candidates_path))} in {candidates_path}")
 
 
 @gold_app.command("precheck")
@@ -1019,7 +1075,7 @@ def gold_precheck_cmd(
 ) -> None:
     """Pre-check every candidate by code and two models, writing the verdicts back into the
     candidate file. Exit 1 if a checker backend is not configured or the snapshot is missing."""
-    from inforce.eval.candidates import precheck, read_candidates, write_candidates
+    from inforce.eval.candidates import precheck, read_candidates, save_prechecks
     from inforce.llm import LLMConfigError
 
     cands = read_candidates(candidates_path)
@@ -1032,6 +1088,9 @@ def gold_precheck_cmd(
     except LLMConfigError as exc:
         typer.echo(f"{exc}; nothing written", err=True)
         raise typer.Exit(1) from None
-    write_candidates(out, candidates_path)
+    saved = save_prechecks(out, candidates_path)
     passed = sum(1 for c in out if c.provenance["prechecks"]["code"]["ok"])
     typer.echo(f"pre-checked {len(out)} candidates; {passed} pass the code check")
+    if saved < len(out):
+        typer.echo(f"{len(out) - saved} were edited or removed meanwhile and keep no verdict: run "
+                   "this again for those")
