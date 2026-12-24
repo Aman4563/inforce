@@ -44,3 +44,11 @@ set imposes on a looser system — it is the one rule both sides already use.
   when choosing and keeping citations, so a drafted candidate passes the code pre-check.
 - The trap generator samples **paragraph** status, not document status, so a paragraph amended away
   inside a still-in-force document is reached.
+
+## Wording added later (24 December 2026)
+
+A page's endnotes date some of its wording (`inforce/graph/endnotes.py`). An inserted title, rule or
+item brings what stands under it (`inforce/graph/outline.py`). On an earlier date `Graph.status_on`
+gives such a paragraph `not_yet_effective`, so the gold check, the answer and its score treat it as
+not in force. Retrieval's hits still carry the document's status for these paragraphs; the answer
+marks them in its prompt and drops quotes of them.

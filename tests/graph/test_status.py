@@ -275,9 +275,10 @@ def test_rule_removed():
 
 def test_version_note():
     g = graph()
+    note = ("wording as updated on 2026-07-01; we don't have the text that applied on 2026-01-15; "
+            "it may differ")
     assert g.status_on("rbi:md:12951", date(2026, 1, 15)) == result(
-        "in_force", date(2025, 11, 28),
-        notes=["wording as updated on 2026-07-01; wording in force on 2026-01-15 not held"])
+        "in_force", date(2025, 11, 28), notes=[note])
     assert g.status_on("rbi:md:12951", date(2026, 7, 1)).notes == []
 
 
@@ -460,6 +461,20 @@ def test_shared_cases_run_from_the_json_alone():
         got["amendments"] = [
             a.to_dict() for a in g.document_amendments(g.doc_of(case["node"]), on)]
         assert got == case["expected"], case["name"]
+
+
+def test_the_shared_cases_catch_a_port_that_leaves_out_the_endnotes():
+    graph_data = json.loads(export.GRAPH_PATH.read_text(encoding="utf-8"))
+    caught = set()
+    for case in json.loads(export.CASES_PATH.read_text(encoding="utf-8"))["cases"]:
+        g = export.graph_from_fixture(graph_data, case)
+        g.added_later, g.last_endnote = {}, {}
+        got = g.status_on(case["node"], date.fromisoformat(case["on"]), case["audience"])
+        if got.status != case["expected"]["status"]:
+            caught.add("status")
+        elif got.notes != case["expected"]["notes"]:
+            caught.add("note")
+    assert caught == {"status", "note"}
 
 
 def test_shared_cases_cover_every_case_above():
