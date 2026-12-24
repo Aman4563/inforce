@@ -549,6 +549,7 @@
         "paragraphs",
         "twins",
         "added_later",
+        "last_endnote",
         "edges",
         "paragraph_changes",
         "document_amendments"
@@ -591,6 +592,13 @@
             "type": "string"
           },
           "description": "By paragraph: the date from which the page's own endnotes show its wording. Before it the paragraph is not yet effective."
+        },
+        "last_endnote": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "By document: the latest date in its page's own endnotes on changes. Before it, or before the version's date if that is later, the text shown may not be the one that applied."
         },
         "twins": {
           "type": "array",

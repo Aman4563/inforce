@@ -110,25 +110,30 @@ def _read(text: str) -> _Note | None:
     return _Note(day, new, tuple(re.findall(r"\d+[A-Z]*", rules[1])) if rules else ())
 
 
+def _every(paragraphs: list[Paragraph]) -> Iterator[tuple[str, _Note | None]]:
+    """The number of each note on the page and what it says, None where it cannot be read."""
+    note: _Note | None = None
+    for p in paragraphs:
+        if not _is_note(p):
+            note = None
+            continue
+        for label, text in _split(p):
+            note = note if _IBID.match(text) else _read(text)
+            yield label, note
+
+
 def _notes(paragraphs: list[Paragraph]) -> dict[str, _Note]:
     """What each note number says, where it can be read."""
     out: dict[str, _Note] = {}
     unread: set[str] = set()
-    above: _Note | None = None  # the note directly above, if it is a dated one
-    for p in paragraphs:
-        if not _is_note(p):
-            above = None
-            continue
-        for label, text in _split(p):
-            note = above if _IBID.match(text) else _read(text)
-            above = note
-            if note is None:
-                unread.add(label)
-            elif (other := out.get(label)) is None:
-                out[label] = note
-            else:
-                same = note.new is other.new
-                out[label] = _Note(min(note.day, other.day), note.new if same else False, ())
+    for label, note in _every(paragraphs):
+        if note is None:
+            unread.add(label)
+        elif (other := out.get(label)) is None:
+            out[label] = note
+        else:
+            same = note.new is other.new
+            out[label] = _Note(min(note.day, other.day), note.new if same else False, ())
     return {k: v for k, v in out.items() if k not in unread}
 
 
@@ -171,6 +176,12 @@ def _last(body: list[Paragraph], at: int, mark: FootnoteMark, new: bool | None,
     if whole and (new or p.text[behind : behind + 1] == "["):
         return last_under(body, at)
     return at
+
+
+def last_endnote(doc: Doc) -> date | None:
+    """The latest date that a note on a change gives, whichever wording it is on: the page was
+    updated then, or later."""
+    return max((note.day for _, note in _every(doc.paragraphs) if note), default=None)
 
 
 def added_later(doc: Doc) -> dict[str, date]:

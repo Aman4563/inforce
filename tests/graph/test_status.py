@@ -468,7 +468,7 @@ def test_the_shared_cases_catch_a_port_that_leaves_out_the_endnotes():
     caught = set()
     for case in json.loads(export.CASES_PATH.read_text(encoding="utf-8"))["cases"]:
         g = export.graph_from_fixture(graph_data, case)
-        g.added_later = {}
+        g.added_later, g.last_endnote = {}, {}
         got = g.status_on(case["node"], date.fromisoformat(case["on"]), case["audience"])
         if got.status != case["expected"]["status"]:
             caught.add("status")

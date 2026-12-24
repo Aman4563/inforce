@@ -214,7 +214,7 @@ def test_the_status_follows_the_endnote():
 
 
 FILES = {"twins": [], "edges": [], "document_amendments": [], "paragraph_changes": [],
-         "added_later": {"rbi:md:1/0001": "2026-03-10"}}
+         "added_later": {"rbi:md:1/0001": "2026-03-10"}, "last_endnote": {"rbi:md:1": "2026-04-10"}}
 
 
 def test_the_bundle_s_graph_reads_the_same_dates_from_the_files():
@@ -225,13 +225,15 @@ def test_the_bundle_s_graph_reads_the_same_dates_from_the_files():
 
 @pytest.mark.parametrize("files", [False, True])
 def test_the_note_on_the_wording_runs_to_the_last_endnote(files):
-    """RBI may update a page without saying so at its top: then only the endnotes show it."""
+    """RBI may update a page without saying so at its top: then only the endnotes show it. The last
+    one counts even where it does not say which paragraph it is on, as with two of one number."""
     doc = dataclasses.replace(
-        page(("A ^token rule.", "1"), "Other rule.", INSERTED), version_date=date(2024, 1, 1))
+        page(("A ^token rule.", "1"), "Other rule.", INSERTED,
+             ("^ Substituted vide X dated April 10, 2026.", "1")), version_date=date(2024, 1, 1))
     snap = Snapshot(docs=[doc])
     graph = BundleGraph(snap, FILES, {doc.doc_id: doc.version_date}) if files else Graph(snap)
-    note = ("wording as updated on 2026-03-10; we don't have the text that applied on 2026-03-09; "
+    note = ("wording as updated on 2026-04-10; we don't have the text that applied on 2026-04-09; "
             "it may differ")
-    for node in ("rbi:md:1", "rbi:md:1/0002"):
-        assert graph.status_on(node, date(2026, 3, 9)).notes == [note]
-        assert graph.status_on(node, date(2026, 3, 10)).notes == []
+    for node in ("rbi:md:1", "rbi:md:1/0001", "rbi:md:1/0002"):
+        assert graph.status_on(node, date(2026, 4, 9)).notes == [note]
+        assert graph.status_on(node, date(2026, 4, 10)).notes == []

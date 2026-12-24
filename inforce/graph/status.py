@@ -107,7 +107,7 @@ from inforce.graph.amendments import (
 )
 from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_changes
 from inforce.graph.clauses import same_title, wording_date
-from inforce.graph.endnotes import added_later
+from inforce.graph.endnotes import added_later, last_endnote
 from inforce.graph.stubs import CITED
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
@@ -465,13 +465,9 @@ class Graph:
         return {k: v for d in self.docs.values() for k, v in added_later(d).items()}
 
     @cached_property
-    def _last_endnote(self) -> dict[str, date]:
-        """By document, the latest date that its endnotes give any of its wording."""
-        out: dict[str, date] = {}
-        for para_id, day in self.added_later.items():
-            doc_id = para_id.rsplit("/", 1)[0]
-            out[doc_id] = max(day, out.get(doc_id, day))
-        return out
+    def last_endnote(self) -> dict[str, date]:
+        """See inforce.graph.endnotes: by held document, where its page has a dated note."""
+        return {i: day for i, d in self.docs.items() if (day := last_endnote(d)) is not None}
 
     def added_after(self, para_id: str, on: date) -> date | None:
         """The date of ``para_id``'s wording by the page's endnotes, if it is after ``on``."""
@@ -569,7 +565,7 @@ class Graph:
                   for e, _ in part if status == "in_force"]
         doc = self.docs.get(doc_id)
         if doc is not None and status != "not_yet_effective":
-            updated = max(doc.version_date, self._last_endnote.get(doc_id, doc.version_date))
+            updated = max(doc.version_date, self.last_endnote.get(doc_id, doc.version_date))
             if on < updated:
                 notes.append(_WORDING_NOTE.format(updated.isoformat(), on.isoformat()))
         return StatusResult(status=status, since=since, by=by, pending=pending,
