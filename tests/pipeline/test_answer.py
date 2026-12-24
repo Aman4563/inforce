@@ -603,6 +603,16 @@ def test_a_list_under_an_opening_line_that_no_longer_holds_is_dropped():
     assert reasons(listed(gone, quote="blue tokens of another lender;")[1]) == ["withdrawn"]
 
 
+def test_an_item_does_not_hang_on_a_line_inside_the_item_before_it():
+    gone = constructed_edge("WITHDRAWN_BY", "rbi:md:2", "rbi:md:1/0003", date(2026, 2, 1))
+    blocks_ = ["5. In this rule:", "(1) 'token value' means N times P.", "Where:",
+               "(i) N is the number of tokens held.", "(2) 'token book' means the list of tokens."]
+    d, got = listed(gone, quote="'token book' means the list", blocks_=blocks_)
+    assert got.kept[0].paragraph_span == (0, d.paragraphs[4].end)
+    assert reasons(listed(gone, quote="the number of tokens held", blocks_=blocks_)[1]) == [
+        "withdrawn"]
+
+
 # ------------------------------------------------------------------ the retry and footnotes
 
 

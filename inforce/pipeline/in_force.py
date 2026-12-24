@@ -7,10 +7,11 @@ or come after it (inforce.graph.endnotes).
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
+
+from inforce.graph.outline import openers
 
 if TYPE_CHECKING:
     from inforce.graph.status import Graph
@@ -45,64 +46,6 @@ class QuoteStatus:
     notes: list[Note]
 
 
-# a list item's marker: "(1)", "(iv)", "(a)", "ii)", "b."
-_MARKER = re.compile(r"(\()?\s*(\d{1,3}|[a-z]{1,2}|[ivxl]+|[A-Z]{1,2})\s*(?(1)\)|[.)])(?=\s|$)")
-# what a line that introduces a list ends with
-_OPENS = re.compile(r"(?:[:\-]|\b(?:namely|following|below|under)\b\W?)\s*$", re.IGNORECASE)
-
-
-def _bare(p: Paragraph) -> str:
-    """``p.text`` with its footnote marks blanked."""
-    text = p.text
-    for m in p.footnotes:
-        text = text[: m.start] + " " * (m.end - m.start) + text[m.end :]
-    return text
-
-
-def _marker(p: Paragraph) -> set[tuple[bool, str]]:
-    """What kinds of list item ``p`` may be: none if it is not one. "(i)" may be a numeral or a
-    letter."""
-    m = _MARKER.match(_bare(p).lstrip(" [\"'"))
-    if m is None or p.kind != "text" or (m[1] is None and m[2].isdigit()):
-        return set()
-    bracketed, label = m[1] is not None, m[2]
-    if label.isdigit():
-        kinds = ["digit"]
-    elif label.isupper():
-        kinds = ["upper"]
-    elif set(label) <= set("ivxl"):
-        kinds = ["roman", "letter"] if len(label) == 1 else ["roman"]
-    else:
-        kinds = ["letter"]
-    return {(bracketed, k) for k in kinds}
-
-
-def _openers(paragraphs: list[Paragraph], at: int) -> list[Paragraph]:
-    """The lines that open the lists ``paragraphs[at]`` is an item of, outermost first. For each
-    level, the nearest line above that introduces a list and is not an item of the same kind, or
-    else the numbered paragraph the list is in, or else the first line under the heading. Where
-    that is in doubt, it is the earlier line."""
-    out: list[Paragraph] = []
-    while mine := _marker(paragraphs[at]):
-        j = at - 1
-        while j >= 0:
-            p = paragraphs[j]
-            kinds = _marker(p)
-            if (_OPENS.search(_bare(p).rstrip()) and not kinds & mine) or (
-                    not kinds and p.number is not None) or p.kind == "heading":
-                break
-            j -= 1
-        if j < 0 or (paragraphs[j].kind == "heading"
-                     and not _OPENS.search(_bare(paragraphs[j]).rstrip())):
-            j += 1
-            if j < at:
-                out.append(paragraphs[j])
-            break
-        out.append(paragraphs[j])
-        at = j
-    return out[::-1]
-
-
 def _reason(graph: Graph, node_id: str, status: str, as_of: date) -> str:
     if graph.added_after(node_id, as_of) is not None:
         return "added_later"
@@ -131,11 +74,11 @@ def quote_in_force(
     held = doc.paragraphs if doc else []
     touched = [i for i, p in enumerate(held) if p.start < end and start < p.end]
     paragraphs = [held[i] for i in touched]
-    openers = _openers(held, touched[0]) if touched else []
+    opening = openers(held, touched[0]) if touched else []
     reason: str | None = None
     notes: list[Note] = []
     of_document: set[str] = set()  # not said again of each paragraph
-    for node in (chunk.doc_id, *(p.para_id for p in (*openers, *paragraphs))):
+    for node in (chunk.doc_id, *(p.para_id for p in (*opening, *paragraphs))):
         result = graph.status_on(node, as_of, entity)
         if result.status != "in_force" and reason is None:
             reason = _reason(graph, node, result.status, as_of)
@@ -146,4 +89,4 @@ def quote_in_force(
         else:
             texts = [t for t in texts if t not in of_document]
         notes += [Note(node, t) for t in dict.fromkeys(texts)]
-    return QuoteStatus(paragraphs, openers, reason, notes)
+    return QuoteStatus(paragraphs, opening, reason, notes)

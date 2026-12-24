@@ -1,0 +1,78 @@
+"""How the lines of a page stand to each other. Every page here is invented, not RBI text."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from inforce.graph.outline import openers
+from inforce.models import Paragraph
+
+
+def lines(*texts: str) -> list[Paragraph]:
+    """The paragraphs of a page: "# ..." is a heading and "| ..." a row of a table."""
+    out, at = [], 0
+    for n, text in enumerate(texts, 1):
+        kind = {"#": "heading", "|": "table_row"}.get(text[0], "text")
+        text = text.lstrip("#| ")
+        number = re.match(r"\d+[A-Z]*(?=\.)", text) if kind != "table_row" else None
+        out.append(Paragraph(
+            para_id=f"rbi:md:1/{n:04d}", doc_id="rbi:md:1", ordinal=n,
+            number=number and number[0], chapter=None, section=None, kind=kind, text=text,
+            start=at, end=at + len(text)))
+        at += len(text) + 1
+    return out
+
+
+@pytest.mark.parametrize("texts, at, opened_by", [
+    pytest.param(
+        ["4. In this rule:", "(1) 'token value' means N x P.", "Where:", "(i) N is a number; and",
+         "(ii) P is a price.", "(2) 'token book' means the list of tokens."],
+        5, [0], id="not by a line inside the item before it"),
+    pytest.param(
+        ["3. (1) This rule applies to these lenders:", "(i) a token lender;", "(ii) a test lender.",
+         "(2) This rule does not apply to these:", "(i) a blue lender."],
+        3, [], id="the first item may be on the rule's own line"),
+    pytest.param(
+        ["3. (1) This rule applies to these lenders:", "(i) a token lender;", "(ii) a test lender.",
+         "(2) This rule does not apply to these:", "(i) a blue lender."],
+        4, [3], id="and the list under the second item is its own"),
+    pytest.param(
+        ["8. The lender shall see to this:", "(7) The caller shall not:", "(i) call at night;",
+         "(8) Letters", "(i) A letter shall name the lender."],
+        4, [0, 3], id="by the item it stands under, not by the nearest colon"),
+    pytest.param(
+        ["7. The book shows:", "(3) the price;", "(3A) the day of the price;", "(4) the holder."],
+        2, [0], id="an item put in later"),
+    pytest.param(
+        ["2. The form asks for:", "(g) the name;", "(h) the town;", "(i) the day."],
+        3, [0], id="the letter after (h)"),
+    pytest.param(
+        ["2. The form asks for:", "(g) the name;", "(h) the following:", "(i) the day."],
+        3, [0, 2], id="the numeral after a line that introduces a list"),
+    pytest.param(
+        ["9. The lender shall keep:", "(a) a book of:", "(i) sales;", "(ii) loans;",
+         "(b) a file of:", "(i) letters;", "(ii) calls."],
+        6, [0, 4], id="numbers that begin again"),
+    pytest.param(
+        ["6. The lender shall:", "(1) keep a book;", "(2) (i) keep a file;", "(ii) show the file;",
+         "(3) close both."],
+        4, [0], id="two markers on one line"),
+    pytest.param(
+        ["5. The lender shall not:", "(a) lend at night;", "(c) lend by phone."],
+        2, [0], id="a page that has lost an item"),
+    pytest.param(
+        ["4. The lender shall not:", "(a) lend at night.", "# Files", "(a) A file is kept.",
+         "(b) It is then closed."],
+        4, [], id="not by the item before it, nor by a line above the heading"),
+    pytest.param(
+        ["# Files", "There are two kinds of file.", "(a) Open files.", "(b) Closed files."],
+        3, [1], id="the first line under a heading"),
+    pytest.param(
+        ["4. The table shows the fees.", "| (a) Blue token | 5", "| (b) Red token | 6"],
+        2, [], id="a row of a table is not an item"),
+])
+def test_what_opens_a_list(texts, at, opened_by):
+    page = lines(*texts)
+    assert [page.index(p) for p in openers(page, at)] == opened_by
