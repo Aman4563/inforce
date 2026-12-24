@@ -33,7 +33,7 @@ Marker = dict[str, float]
 _NUMBER = re.compile(r"(\d+[A-Z]*(?:\.\d+[A-Z]*)+|\d+[A-Z]*(?=\.))\.?(?=\s|\(|$)")
 # "(1)", "(iv)", "(a)", "(3A)", "1)", "ii)", "b."; a "9." is a rule's number
 _MARKER = re.compile(
-    r"\s*(?:\(\s*(\d{1,3}|[ivxl]+|[a-z]|[IVXL]+|[A-Z])([a-zA-Z]?)\s*\)"
+    r"\s*\[?\s*(?:\(\s*(\d{1,3}|[ivxl]+|[a-z]|[IVXL]+|[A-Z])([a-zA-Z]?)\s*\)"
     r"|(\d{1,3}(?=\))|[ivxl]+|[a-z]|[IVXL]+|[A-Z])[.)](?=\s|\(|$))")
 _INTRODUCES = re.compile(r"(?:[:\-]|\b(?:namely|following|below|under)\b\W?)\s*$", re.IGNORECASE)
 _NUMERALS = {"i": 1, "v": 5, "x": 10, "l": 50}

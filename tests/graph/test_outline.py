@@ -39,6 +39,10 @@ def lines(*texts: str) -> list[Paragraph]:
          "(2) This rule does not apply to these:", "(i) a blue lender."],
         4, [3], id="and the list under the second item is its own"),
     pytest.param(
+        ["6. [(1) (a) The lender shall keep books.", "(b) A book has two parts:", "(i) sales;",
+         "(ii) loans.", "(2) The lender shall show them."],
+        4, [], id="also behind a bracket"),
+    pytest.param(
         ["8. The lender shall see to this:", "(7) The caller shall not:", "(i) call at night;",
          "(8) Letters", "(i) A letter shall name the lender."],
         4, [0, 3], id="by the item it stands under, not by the nearest colon"),
