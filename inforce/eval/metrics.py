@@ -11,11 +11,14 @@ divide by, ``value`` is None: it is undefined, not 0 or 1. The counts are totals
   one answer counts once. A chunk cited for an unanswerable question is never relevant.
 - ``citation_recall``: gold quotes that some cited chunk covers / gold quotes.
 - ``quote_verification_rate``: claims that passed the verifier / all claims produced, that is,
-  kept / (kept + dropped).
+  (kept + not_in_force) / (kept + not_in_force + dropped): a claim dropped as out of date had a
+  good quote.
+- ``not_in_force_rate``: claims dropped because what they quote was not in force / the same
+  denominator. The answer drops these, so ``in_force_correctness`` cannot see them.
 - ``in_force_correctness``: of the answers that were not refused and cite something, those where
-  everything cited is in force on the item's ``as_of`` for its ``entity``: each cited document,
-  and each paragraph the quote touches (docs/decisions/0006: a paragraph can go before its
-  document does). The status is asked of the graph, not read off the retrieved hit.
+  everything cited is in force on the item's ``as_of`` for its ``entity``, by the same
+  ``quote_in_force`` the answer drops claims by (inforce.pipeline.in_force). The status is asked
+  of the graph, not read off the retrieved hit.
 - ``refusal_precision``: refused unanswerable items / refused items.
 - ``refusal_recall``: refused unanswerable items / unanswerable items.
 - ``highlight_hit``: of the answerable items, those where the highlight of the first in-force
@@ -34,6 +37,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from inforce.eval.gold import GoldItem, quote_span, relevant
+from inforce.pipeline.in_force import quote_in_force
 
 if TYPE_CHECKING:
     from inforce.graph.status import Graph
@@ -41,7 +45,8 @@ if TYPE_CHECKING:
 
 RETRIEVAL_METRICS = ("recall@5", "recall@10", "ndcg@10", "mrr")
 ANSWER_METRICS = (
-    "citation_precision", "citation_recall", "quote_verification_rate", "in_force_correctness",
+    "citation_precision", "citation_recall", "quote_verification_rate", "not_in_force_rate",
+    "in_force_correctness",
     "refusal_precision", "refusal_recall", "highlight_hit",
 )
 _NOTHING = "\0nothing"  # stands for an empty result list, which ranx cannot read; never relevant
@@ -108,15 +113,6 @@ def retrieval_metrics(
 # ------------------------------------------------------------------ answers
 
 
-def _cited_in_force(claim: Any, item: GoldItem, graph: Graph, chunks: Mapping[str, Chunk]) -> bool:
-    chunk = chunks[claim.chunk_id]
-    start, end = (chunk.start + x for x in claim.span)
-    doc = graph.docs.get(chunk.doc_id)
-    nodes = [chunk.doc_id] + [p.para_id for p in (doc.paragraphs if doc else ())
-                              if p.start < end and start < p.end]
-    return all(graph.status_on(n, item.as_of, item.entity).status == "in_force" for n in nodes)
-
-
 def _highlight_hit(answer: Any, spans: list, chunks: Mapping[str, Chunk]) -> bool:
     top = next((h for h in answer.passages if h.status.status == "in_force"), None)
     if top is None or top.chunk_id is None or top.highlight is None:
@@ -134,12 +130,16 @@ def _counts(
     spans = _spans(item, graph) if answerable else []
     cited = [chunks[i] for i in dict.fromkeys(c.chunk_id for c in answer.claims)]
     answered = bool(answer.claims) and not answer.refused
-    good = answered and all(_cited_in_force(c, item, graph, chunks) for c in answer.claims)
+    good = answered and all(
+        quote_in_force(graph, chunks[c.chunk_id], c.span, item.as_of, item.entity)[1]
+        for c in answer.claims)
+    found = len(answer.claims) + answer.not_in_force  # the claims whose quote was found
     refused = bool(answer.refused)
     return {
         "citation_precision": (sum(relevant(c, spans) for c in cited), len(cited)),
         "citation_recall": (sum(any(relevant(c, [s]) for c in cited) for s in spans), len(spans)),
-        "quote_verification_rate": (len(answer.claims), len(answer.claims) + answer.dropped),
+        "quote_verification_rate": (found, found + answer.dropped),
+        "not_in_force_rate": (answer.not_in_force, found + answer.dropped),
         "in_force_correctness": (int(good), int(answered)),
         "refusal_precision": (int(refused and not answerable), int(refused)),
         "refusal_recall": (int(refused and not answerable), int(not answerable)),
@@ -155,7 +155,7 @@ def answer_metrics(
     """The measures in the module docstring, and ``per_item``.
 
     ``answers`` maps each item's id to its answer: ``claims`` (each with a ``chunk_id`` and a
-    ``span`` in that chunk's text), ``refused``, ``dropped`` and ``passages`` (hits). There must be
+    ``span`` in that chunk's text), ``refused``, ``dropped``, ``not_in_force`` and ``passages`` (hits). There must be
     exactly one for every item, so that a missing answer cannot flatter a ratio. ``chunks`` holds
     every chunk they name; a gold quote and a chunk meet by their offsets in the document.
     """

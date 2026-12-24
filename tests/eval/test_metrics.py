@@ -86,6 +86,7 @@ class Answer:
     refused: bool = False
     passages: list = field(default_factory=list)
     dropped: int = 0
+    not_in_force: int = 0
 
 
 def cite(c: Chunk) -> Claim:
@@ -159,6 +160,13 @@ def test_citations_and_verification_rate():
     assert got["quote_verification_rate"] == {"value": 0.5, "num": 2, "den": 4}
 
 
+def test_a_claim_dropped_as_out_of_date_is_counted_apart():
+    answers = {"q": Answer(claims=[cite(A)], dropped=1, not_in_force=2)}
+    got = answer_metrics(answers, [item("q", ALPHA)], graph(), CHUNKS)
+    assert got["quote_verification_rate"] == {"value": 0.75, "num": 3, "den": 4}
+    assert got["not_in_force_rate"] == {"value": 0.5, "num": 2, "den": 4}
+
+
 def test_an_irrelevant_citation_lowers_precision():
     got = answer_metrics({"q": Answer(claims=[cite(A), cite(B)])}, [item("q", ALPHA)], graph(),
                          CHUNKS)
@@ -179,6 +187,7 @@ def test_undefined_ratios_are_none_with_their_counts():
     got = answer_metrics({"q": Answer()}, [item("q", ALPHA)], graph(), CHUNKS)
     nothing = {"value": None, "num": 0, "den": 0}
     for name in ("citation_precision", "quote_verification_rate", "in_force_correctness",
+                 "not_in_force_rate",
                  "refusal_precision", "refusal_recall"):
         assert got[name] == nothing, name
     assert got["citation_recall"] == {"value": 0.0, "num": 0, "den": 1}
