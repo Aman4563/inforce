@@ -1188,6 +1188,48 @@ def test_multi_hop_pairs_within_one_document(tmp_path):
     assert code_precheck(c, ISNAP, IGRAPH) == []
 
 
+def _heading_ref_snapshot():
+    import dataclasses
+    base = build_doc("rbi:md:8400",
+                     [("1. A covered entity shall classify an exposure as specified in paragraph 4 "
+                      "of these directions."),
+                      "2. Escrow Accounts",
+                      "3. A covered entity may undertake the following activities:",
+                      ("4. A covered entity classifies an exposure using the standardised risk "
+                      "weights.")], date(2025, 1, 1))
+    paras = list(base.paragraphs)
+    paras[1] = dataclasses.replace(paras[1], kind="heading")  # "2. Escrow Accounts" is a heading
+    doc = dataclasses.replace(base, paragraphs=paras)
+
+    def ref(src, dst):
+        return Edge(edge_id=edge_id("REFERS_TO", src, dst, None), type="REFERS_TO", src=src,
+                    dst=dst, effective=date(2025, 1, 1), observed=date(2025, 1, 1), audience=None,
+                    provenance="explicit", evidence=Evidence("rbi:md:8400", "paragraph"),
+                    extractor="test", verified=True, review="none")
+    edges = [ref("rbi:md:8400/0001", "rbi:md:8400/0002"),   # target is a heading -> reject
+             ref("rbi:md:8400/0001", "rbi:md:8400/0003"),   # target is a colon lead-in -> reject
+             ref("rbi:md:8400/0004", "rbi:md:8400/0001")]   # both substantive -> keep
+    snap = Snapshot(docs=[doc], edges=edges)
+    return snap, Graph(snap)
+
+
+def test_multi_hop_rejects_heading_and_lead_in_hops(tmp_path):
+    # Round-3 re-review #2: a reference whose hop is a bare heading ("2. Escrow Accounts") or a
+    # lead-in ending in a colon is not a usable multi_hop pair, on EITHER side. Only the pair whose
+    # both hops are substantive survives. (Fail-first: dropping the _citable_reference check lets
+    # the heading and the colon lead-in through, so three pairs are drawn instead of one.)
+    snap, graph = _heading_ref_snapshot()
+    runner = fake_runner({"question": "How do the two provisions combine?",
+                          "answer": "Classify the exposure using the standardised risk weights."})
+    cands = from_paragraphs([], "multi_hop", 5, "claude", snap=snap, graph=graph, runner=runner,
+                            config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    assert len(cands) == 1  # only the substantive-substantive pair
+    quotes = [cit.quote for c in cands for cit in c.citations]
+    assert not any(q.rstrip().endswith(":") for q in quotes)      # no colon lead-in hop
+    assert not any("Escrow Accounts" in q for q in quotes)        # no heading hop
+    assert code_precheck(cands[0], snap, graph) == []
+
+
 # One amendment plus many withdrawals that all share a single withdrawing clause.
 WMANY_NEW = build_doc("rbi:md:9000",
                       [("1. This master direction withdraws the circulars listed in the annex with "
@@ -1205,10 +1247,13 @@ TSNAP = Snapshot(docs=[ASRC, ANEW, WMANY_NEW, *WMANY_OLDS], edges=[AMENDS_EDGE, 
 TGRAPH = Graph(TSNAP, effects={AMENDS_EDGE.edge_id: {"rbi:md:6100/0002": "replaced"}})
 
 
-def test_temporal_orders_amendments_first_and_caps_withdrawals(tmp_path):
-    # Round-3 #3: amendment sites are drawn FIRST and withdrawals are capped per identical "after"
-    # clause, so an --n cut-off never drops the (few) amendment sites under the many same-clause
-    # withdrawals. (Fail-first: a plain shuffle of all sites, or no cap, buries the amendment.)
+def test_temporal_orders_amendments_first_then_appends_withdrawal_overflow(tmp_path):
+    # Round-3 re-review #1: amendment sites are drawn FIRST (so an --n cut-off never drops the few
+    # amendments), then the withdrawal sites follow with the overflow of a repeated "after" clause
+    # APPENDED, not dropped — so the quota (and Task 18's larger draw) can fill. The fixture has one
+    # amendment plus EIGHT withdrawals that share a single withdrawing clause (> the cap of 3).
+    # (Fail-first: ordering withdrawals first makes the amendment-first assertion red; dropping the
+    # overflow instead of appending it makes the no-drop assertion red.)
     chunks = [chunk_of(ASRC)] + [chunk_of(o) for o in WMANY_OLDS]
     sites = C._temporal_sites(TSNAP, TGRAPH, 4563, chunks)
     refs = [s[0] for s in sites]
@@ -1216,18 +1261,20 @@ def test_temporal_orders_amendments_first_and_caps_withdrawals(tmp_path):
     withdrawn = [r for r in refs if r.startswith("WITHDRAWN")]
     assert amends, "the amendment site must be present"
     assert refs[:len(amends)] == amends, "amendment sites must come first"
-    assert len(withdrawn) <= C._WITHDRAWAL_CLAUSE_CAP, "withdrawals capped per identical clause"
-    # at n == the cap, the amendment still appears (the before/after pair cites nt:6200)
+    assert len(withdrawn) == len(WMANY_OLDS), "every withdrawal site is kept (overflow appended)"
+    assert len(withdrawn) > C._WITHDRAWAL_CLAUSE_CAP, "the overflow beyond the cap is not dropped"
+    # the amendment pair is still drawn (cites nt:6200), and so are more than the cap of withdrawals
     runner = vary_runner({"answer_before": "x", "answer_after": "y"})
-    cands = from_paragraphs(chunks, "in_force_temporal", C._WITHDRAWAL_CLAUSE_CAP, "claude",
-                            snap=TSNAP, graph=TGRAPH, runner=runner, config=CONFIG,
-                            cache_dir=tmp_path, run_date=RUN_DATE)
+    cands = from_paragraphs(chunks, "in_force_temporal", len(sites), "claude", snap=TSNAP,
+                            graph=TGRAPH, runner=runner, config=CONFIG, cache_dir=tmp_path,
+                            run_date=RUN_DATE)
     assert any(cit.doc_id == "rbi:nt:6200" for c in cands for cit in c.citations)
+    assert len(cands) == 2 * len(sites)  # a before/after pair per site; none dropped
 
 
 # A withdrawn document whose first paragraph is a lead-in; the substantive rule follows.
 LEAD_OLD = build_doc("rbi:md:9100",
-                     ["1. On a review, it has been decided that:",
+                     ["1. Following the Board's periodic review, the committee resolved that:",
                       "2. A covered entity shall submit the statement within fifteen days."],
                      date(2023, 1, 1))
 LEAD_NEW = build_doc("rbi:md:9200",
@@ -1244,13 +1291,13 @@ LGRAPH = Graph(LSNAP)
 
 def test_withdrawal_before_skips_a_lead_in_for_a_substantive_rule():
     # Round-3 #4: the withdrawal "before" citation must be a substantive rule, not a lead-in /
-    # fragment / address list. Para 1 ("On a review, it has been decided that:") is a lead-in; the
+    # fragment / address list. Para 1 ("…the committee resolved that:") is a colon lead-in; the
     # before side must take para 2 instead. (Fail-first: the old _is_substantive-only test picks
     # para 1.)
     sites = C._temporal_sites(LSNAP, LGRAPH, 4563, [chunk_of(LEAD_OLD)])
     assert len(sites) == 1
     _ref, before, _after = sites[0]
-    assert "fifteen days" in before[1] and "On a review" not in before[1]
+    assert "fifteen days" in before[1] and "committee resolved" not in before[1]
 
 
 def test_new_rule_citation_none_for_a_deletion():
@@ -1305,7 +1352,7 @@ def test_quote_is_rule_accepts_rules_and_rejects_lead_ins():
     # a lead-in to an enumeration (para 92), a fragment, an address-list item, an amendment
     # instruction, and a date with the month "May" — none is a self-contained rule.
     assert not C._quote_is_rule("An SPD shall compute the charge as per the following method.")
-    assert not C._quote_is_rule("2. On a review, it has been decided that")
+    assert not C._quote_is_rule("2. Following the Board's periodic review, the committee resolved that")
     assert not C._quote_is_rule("i. All Commercial Banks,")
     assert not C._quote_is_rule("In paragraph 3, for clause (d) the words shall be substituted.")
     assert not C._quote_is_rule("The circular dated May 7, 2015 was issued by the Reserve Bank.")

@@ -340,6 +340,13 @@ _FWD_POINTER = re.compile(
     r')\s*[.:]?\s*$', re.IGNORECASE)
 
 
+def _citable_reference(p, quote: str) -> bool:
+    """A multi_hop hop. Unlike a rule citation, a reference *target* may be a definition or a list
+    item (not necessarily a modal-verb rule), so the full rule predicate is too strict here; but it
+    must not be a bare heading or a lead-in that ends in a colon (Round-3 re-review #2)."""
+    return p.kind != "heading" and not quote.rstrip().endswith(":")
+
+
 def _quote_is_rule(quote: str) -> bool:
     """True when ``quote`` reads as a self-contained rule: it carries a rule verb, does not end in a
     forward pointer to an enumeration, and is not an amendment instruction (Round-3 #1/#4/#7)."""
@@ -587,7 +594,8 @@ def from_paragraphs(chunks: list[Chunk], type: str, n: int, backend: str, *, sna
       document. Deletions (no replacement) and sources with no citable answer are skipped.
     - ``in_force_temporal``: built on an AMENDS or WITHDRAWN_BY edge, as a pair with ``as_of`` on
       either side of the edge's date, each citing a passage in force on its own date. Amendment
-      sites are ordered first; withdrawals are capped per identical withdrawing clause.
+      sites are ordered first; withdrawal sites follow, those with repeated withdrawing clauses
+      moved after the first few, none dropped.
     - ``unanswerable``: an in-lens question the held pages do not answer (no citation).
     - ``single_fact`` / ``table_lookup``: a question grounded in one sampled passage, which it
       cites. ``multi_hop``: two distinct paragraphs (same or different document) joined by a
@@ -941,10 +949,12 @@ def _temporal_sites(snap, graph, seed, chunks):
     document that effects the withdrawal (``_evidence_citation``); a list-sourced edge, or one with
     neither side citable, is dropped.
 
-    Amendment sites are ordered **first** and withdrawals are **capped per identical "after"
-    clause** (Round-3 #3): on the corpus almost every withdrawal shares the one mass-withdrawal
-    clause, so without this an ``--n`` cut-off would draw only withdrawals and never the (few)
-    amendment sites."""
+    Amendment sites are ordered **first**; withdrawal sites follow, reordered so the first
+    ``_WITHDRAWAL_CLAUSE_CAP`` with each identical "after" clause come before the rest and the
+    overflow is **appended, not dropped** (Round-3 re-review #1). On the corpus almost every
+    withdrawal shares the one mass-withdrawal clause; ordering amendments first already keeps them
+    from being crowded out at a small ``--n``, and keeping the overflow lets the quota (and Task
+    18's larger draw) fill."""
     docset = {d.doc_id for d in snap.docs}
     sampled: dict[str, list[str]] = defaultdict(list)
     for c in _stratified(chunks, seed):
@@ -964,7 +974,6 @@ def _temporal_sites(snap, graph, seed, chunks):
             continue
         amends.append((f"{e.type} {e.edge_id} @ {para_id}",
                        (src_doc, bq, before_day), (after.doc_id, after.quote, after_day)))
-    per_clause: Counter = Counter()
     for e in snap.edges:
         if e.type != "WITHDRAWN_BY" or not qualifies(e) or e.audience is not None:
             continue
@@ -978,15 +987,23 @@ def _temporal_sites(snap, graph, seed, chunks):
         after = _evidence_citation(snap, graph, e, after_day)
         if before is None or after is None:
             continue
-        if per_clause[after.quote] >= _WITHDRAWAL_CLAUSE_CAP:
-            continue  # this withdrawing clause already has enough sites (Round-3 #3)
-        per_clause[after.quote] += 1
         withdrawn.append((f"WITHDRAWN_BY {e.edge_id}",
                           (dst, before.quote, before_day), (after.doc_id, after.quote, after_day)))
     rng = random.Random(seed)
     rng.shuffle(amends)
     rng.shuffle(withdrawn)
-    return amends + withdrawn  # amendment sites first, so an --n cut-off never drops them
+    # Reorder withdrawals so the first _WITHDRAWAL_CLAUSE_CAP sharing each identical "after" clause
+    # lead (variety near the front), then append the overflow — nothing is dropped (re-review #1).
+    per_clause: Counter = Counter()
+    capped, overflow = [], []
+    for site in withdrawn:
+        after_quote = site[2][1]
+        if per_clause[after_quote] < _WITHDRAWAL_CLAUSE_CAP:
+            per_clause[after_quote] += 1
+            capped.append(site)
+        else:
+            overflow.append(site)
+    return amends + capped + overflow  # amendments first; no withdrawal site is dropped
 
 
 def _temporal(chunks, n, *, backend, snap, graph, seed, runner, config, cache_dir, run_date):
@@ -1113,6 +1130,8 @@ def _reference_pairs(snap, graph, day, n):
         sq, dq = _span(sp.text, snap.doc(sdoc)), _span(dp.text, snap.doc(ddoc))
         if sq is None or dq is None:
             continue
+        if not (_citable_reference(sp, sq) and _citable_reference(dp, dq)):
+            continue  # neither hop may be a bare heading or a colon lead-in (re-review #2)
         if not _para_in_force(graph, snap, sdoc, sq, day, _entity_of(snap, sdoc)):
             continue
         if not _para_in_force(graph, snap, ddoc, dq, day, _entity_of(snap, ddoc)):
