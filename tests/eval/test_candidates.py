@@ -1188,37 +1188,37 @@ def test_multi_hop_pairs_within_one_document(tmp_path):
     assert code_precheck(c, ISNAP, IGRAPH) == []
 
 
-def _heading_ref_snapshot():
+def _ref_snapshot(specs, edge_pairs, doc_id="rbi:md:8400"):
+    """A one-document snapshot for multi_hop hop tests. ``specs`` is a list of ``(text, kind)``;
+    ``edge_pairs`` a list of ``(src_ordinal, dst_ordinal)`` 1-based REFERS_TO edges."""
     import dataclasses
-    base = build_doc("rbi:md:8400",
-                     [("1. A covered entity shall classify an exposure as specified in paragraph 4 "
-                      "of these directions."),
-                      "2. Escrow Accounts",
-                      "3. A covered entity may undertake the following activities:",
-                      ("4. A covered entity classifies an exposure using the standardised risk "
-                      "weights.")], date(2025, 1, 1))
-    paras = list(base.paragraphs)
-    paras[1] = dataclasses.replace(paras[1], kind="heading")  # "2. Escrow Accounts" is a heading
+    base = build_doc(doc_id, [t for t, _ in specs], date(2025, 1, 1))
+    paras = [dataclasses.replace(p, kind=k) for p, (_t, k) in zip(base.paragraphs, specs)]
     doc = dataclasses.replace(base, paragraphs=paras)
 
-    def ref(src, dst):
+    def ref(s, d):
+        src, dst = f"{doc_id}/{s:04d}", f"{doc_id}/{d:04d}"
         return Edge(edge_id=edge_id("REFERS_TO", src, dst, None), type="REFERS_TO", src=src,
                     dst=dst, effective=date(2025, 1, 1), observed=date(2025, 1, 1), audience=None,
-                    provenance="explicit", evidence=Evidence("rbi:md:8400", "paragraph"),
+                    provenance="explicit", evidence=Evidence(doc_id, "paragraph"),
                     extractor="test", verified=True, review="none")
-    edges = [ref("rbi:md:8400/0001", "rbi:md:8400/0002"),   # target is a heading -> reject
-             ref("rbi:md:8400/0001", "rbi:md:8400/0003"),   # target is a colon lead-in -> reject
-             ref("rbi:md:8400/0004", "rbi:md:8400/0001")]   # both substantive -> keep
-    snap = Snapshot(docs=[doc], edges=edges)
+    snap = Snapshot(docs=[doc], edges=[ref(s, d) for s, d in edge_pairs])
     return snap, Graph(snap)
+
+
+_GOOD_A = "1. A covered entity shall classify an exposure as specified in paragraph 6 of these rules."
+_GOOD_B = "6. A covered entity classifies an exposure using the standardised risk weights."
 
 
 def test_multi_hop_rejects_heading_and_lead_in_hops(tmp_path):
     # Round-3 re-review #2: a reference whose hop is a bare heading ("2. Escrow Accounts") or a
     # lead-in ending in a colon is not a usable multi_hop pair, on EITHER side. Only the pair whose
-    # both hops are substantive survives. (Fail-first: dropping the _citable_reference check lets
-    # the heading and the colon lead-in through, so three pairs are drawn instead of one.)
-    snap, graph = _heading_ref_snapshot()
+    # both hops are substantive survives. (Fail-first on 92bc91a kept this green already; it stays.)
+    snap, graph = _ref_snapshot(
+        [(_GOOD_A, "text"), ("2. Escrow Accounts", "heading"),
+         ("3. A covered entity may undertake the following activities:", "text"),
+         (_GOOD_B, "text")],
+        [(1, 2), (1, 3), (4, 1)])  # heading target, colon target, then a good pair
     runner = fake_runner({"question": "How do the two provisions combine?",
                           "answer": "Classify the exposure using the standardised risk weights."})
     cands = from_paragraphs([], "multi_hop", 5, "claude", snap=snap, graph=graph, runner=runner,
@@ -1228,6 +1228,52 @@ def test_multi_hop_rejects_heading_and_lead_in_hops(tmp_path):
     assert not any(q.rstrip().endswith(":") for q in quotes)      # no colon lead-in hop
     assert not any("Escrow Accounts" in q for q in quotes)        # no heading hop
     assert code_precheck(cands[0], snap, graph) == []
+
+
+def test_multi_hop_rejects_a_numbered_title_hop(tmp_path):
+    # Round-3 re-review #2 follow-up (a): a numbered TITLE stored with kind "text" (no sentence-end
+    # punctuation) is not a citable hop. (Fail-first on 92bc91a: the old check only looked at
+    # headings and colons, so this title passed and a pair was drawn.)
+    snap, graph = _ref_snapshot(
+        [(_GOOD_A, "text"),
+         ("2. Due diligence requirements with respect to service providers", "text"),  # a title
+         (_GOOD_B, "text")],
+        [(1, 2), (3, 1)])  # title target (reject), then a good pair
+    runner = fake_runner({"question": "q?", "answer": "a"})
+    cands = from_paragraphs([], "multi_hop", 5, "claude", snap=snap, graph=graph, runner=runner,
+                            config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    assert len(cands) == 1
+    assert not any("Due diligence requirements" in cit.quote for c in cands for cit in c.citations)
+
+
+def test_multi_hop_rejects_a_comma_lead_in_hop(tmp_path):
+    # Round-3 re-review #2 follow-up (b): a hop ending in a COMMA is a lead-in, not a citable hop.
+    # (Fail-first on 92bc91a: a comma ending was not caught.)
+    snap, graph = _ref_snapshot(
+        [(_GOOD_A, "text"),
+         ("2. In these rules, unless the context otherwise requires,", "text"),  # comma lead-in
+         (_GOOD_B, "text")],
+        [(1, 2), (3, 1)])  # comma target (reject), then a good pair
+    runner = fake_runner({"question": "q?", "answer": "a"})
+    cands = from_paragraphs([], "multi_hop", 5, "claude", snap=snap, graph=graph, runner=runner,
+                            config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    assert len(cands) == 1
+    assert not any(cit.quote.rstrip().endswith(",") for c in cands for cit in c.citations)
+
+
+def test_multi_hop_rejects_a_bad_source_hop(tmp_path):
+    # Round-3 re-review #2 follow-up (c): the predicate guards the SOURCE hop too, not only the
+    # target. The only edge points FROM a comma lead-in TO a good rule; it must be dropped. (Fail-
+    # first on 92bc91a: a comma source was not caught; and removing the source-side check in
+    # _reference_pairs leaves this green while the intent is "either side".)
+    snap, graph = _ref_snapshot(
+        [("1. In these rules, unless the context otherwise requires,", "text"),  # bad SOURCE
+         (_GOOD_B, "text")],
+        [(1, 2)])  # comma source -> good target
+    runner = fake_runner({"question": "q?", "answer": "a"})
+    cands = from_paragraphs([], "multi_hop", 5, "claude", snap=snap, graph=graph, runner=runner,
+                            config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    assert cands == []  # the bad source hop drops the only pair
 
 
 # One amendment plus many withdrawals that all share a single withdrawing clause.

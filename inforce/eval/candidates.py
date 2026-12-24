@@ -340,11 +340,26 @@ _FWD_POINTER = re.compile(
     r')\s*[.:]?\s*$', re.IGNORECASE)
 
 
+# A multi_hop hop is substantive when its quote ends like a completed statement: a full stop,
+# exclamation, question mark or semicolon (a semicolon terminates a complete numbered list clause —
+# e.g. "…paragraph 25(2) of these Directions;"), optionally followed by one closing bracket or
+# quote. This rejects a lead-in ending in a comma or colon and a bare numbered title (no terminal
+# punctuation) without needing the full rule-verb predicate. Including the semicolon reproduces the
+# reviewer's measured yield (~30 pairs across 18 documents); a comma or colon is still a lead-in.
+_SENTENCE_END = re.compile(r'[.!?;][)\]"\'\u201d\u2019]?$')
+
+
 def _citable_reference(p, quote: str) -> bool:
-    """A multi_hop hop. Unlike a rule citation, a reference *target* may be a definition or a list
-    item (not necessarily a modal-verb rule), so the full rule predicate is too strict here; but it
-    must not be a bare heading or a lead-in that ends in a colon (Round-3 re-review #2)."""
-    return p.kind != "heading" and not quote.rstrip().endswith(":")
+    """A multi_hop hop (source **and** target are both checked). Unlike a rule citation, a reference
+    may be a definition or a list item, so the full rule predicate is too strict; but it must not be
+    a bare heading, a lead-in ending in a comma or colon, or a numbered title with no sentence end
+    (Round-3 re-review #2 follow-up). A table row is exempt from the sentence-punctuation rule (its
+    cells are not a sentence)."""
+    if p.kind == "heading":
+        return False
+    if p.kind == "table_row":
+        return True
+    return _SENTENCE_END.search(quote.rstrip()) is not None
 
 
 def _quote_is_rule(quote: str) -> bool:
