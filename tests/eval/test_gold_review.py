@@ -465,6 +465,18 @@ def test_full_quota_type_skipped(tmp_path):
     assert "1 more not shown: their type has its quota." in text
 
 
+def test_drafts_of_a_full_type_are_not_among_those_left(tmp_path):
+    room = QUOTAS["trap"] - 1
+    files = Files(tmp_path, [cand(f"Trap {i}?", "trap") for i in range(3)] + [cand("A fact?")],
+                  items=held("trap", room))
+    lines, _, _ = begin(files, "q")
+    assert "to go · 4 drafts left" in lines[0]
+    screens, _ = pages(files, "y", "q")  # with this trap the type has all it can take
+    assert "to go · 4 drafts left" in screens[0][0] and "to go · 1 draft left" in screens[1][0]
+    lines, _, _ = begin(files, "q")
+    assert "to go · 1 draft left" in lines[0]
+
+
 def test_a_type_that_fills_up_during_the_session_is_skipped(tmp_path):
     traps = [cand(f"Is it still five units, case {i}?", "trap") for i in range(3)]
     files = Files(tmp_path, traps, items=held("trap", QUOTAS["trap"] - 1))
