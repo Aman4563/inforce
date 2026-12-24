@@ -407,8 +407,11 @@ class Screen:
             said, plain = _said(v, current)
             if plain:
                 agree.setdefault(said, []).append(who)
-            else:
-                lines.append((f"{who} {said}", "yellow"))
+                continue
+            lines.append((f"{who} {said}", "yellow"))
+            if current and isinstance(left := v.get("reason"), dict):
+                kept = f"left the draft as it is: {left.get('why')}"
+                lines.append((f"{left.get('by')}, which also builds this tool, {kept}", ""))
         lines += [(f"{' and '.join(who)} {said}", "green") for said, who in agree.items()]
         return [self._block(*([Text("")] if n == 0 else []),
                             self._line("" if n else "Readers", text, style))

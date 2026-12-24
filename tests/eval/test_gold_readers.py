@@ -288,6 +288,65 @@ def test_verdicts_go_only_to_the_drafts_that_were_read(searched, tmp_path):
     assert held[:2] == [edited, late] and held[2].provenance["prechecks"]["model_a"]["supports"]
 
 
+def remarked(searched, path, say=None) -> list[Candidate]:
+    """The drafts in the file at ``path``, each read by one reader, who has a remark on the first."""
+    write_candidates(searched, path)
+    say = {searched[0].type: say or {**YES, "issue": "a doubt"}}
+    R.save(searched, R.answered(searched, given(searched, say), "model-two", "model_a", SNAP, GRAPH),
+           path)
+    return read_candidates(path)
+
+
+def test_the_reason_why_a_draft_stays_as_it_is_is_kept_with_the_remark(searched, tmp_path):
+    path = tmp_path / "candidates.jsonl"
+    held = remarked(searched, path)
+    new = R.explained(held, [{"id": held[0].id, "reader": "a", "why": " it changes\nnothing "}],
+                      "model-one", SNAP, GRAPH, run_date=DATE)
+    assert R.save(held, new, path) == 1
+    after = read_candidates(path)
+    before, now = (x[0].provenance["prechecks"]["model_a"] for x in (held, after))
+    assert now == {**before, "reason": {"why": "it changes nothing", "by": "model-one", "date": DATE}}
+    assert after[1:] == held[1:]
+    assert R.unread(after, "model_a", SNAP, GRAPH) == [] and R.supported(now)
+    # a new verdict of this reader takes the place of the remark, and of the reason with it
+    R.save(after, R.answered(after, given(after), "model-two", "model_a", SNAP, GRAPH), path)
+    assert "reason" not in read_candidates(path)[0].provenance["prechecks"]["model_a"]
+
+
+@pytest.mark.parametrize(("over", "said"), [
+    ({"id": "g-none"}, "reason 2 is for the draft 'g-none', which is not there"),
+    ({"id": ["g-none"]}, "which is not there"),
+    ({"reader": "c"}, "reason 2 is for reader 'c', not a or b"),
+    ({"why": " "}, "reason 2 says nothing"),
+    ({"why": None}, "reason 2 says nothing"),
+    ({"reader": "b"}, "reader b has no remark on"),  # who has not read it at all
+    ({"n": 1}, "reader a has no remark on"),  # who found nothing wrong
+])
+def test_a_reason_for_nothing_is_refused(searched, tmp_path, over, said):
+    held = remarked(searched, tmp_path / "candidates.jsonl")
+    good = {"id": held[0].id, "reader": "a", "why": "it changes nothing"}
+    bad = {**good, "id": held[over.get("n", 0)].id, **over}
+    with pytest.raises(ValueError, match=re.escape(said)):
+        R.explained(held, [good, bad], "model-one", SNAP, GRAPH)
+    with pytest.raises(ValueError, match="reason 1"):
+        R.explained(held, ["no object"], "model-one", SNAP, GRAPH)
+
+
+def test_a_reason_is_for_the_draft_as_the_reader_saw_it(searched, tmp_path):
+    held = remarked(searched, tmp_path / "candidates.jsonl")
+    edited = dataclasses.replace(held[0], answer="Another answer.")
+    with pytest.raises(ValueError, match="reader a has no remark on .* as it is now"):
+        R.explained([edited], [{"id": edited.id, "reader": "a", "why": "w"}], "model-one", SNAP, GRAPH)
+
+
+@pytest.mark.parametrize("no", [{"supports": "partial"}, {"answer_correct": "no"}])
+def test_a_doubt_is_not_argued_away(searched, tmp_path, no):
+    """Such a draft is corrected and read again, or turned down."""
+    held = remarked(searched, tmp_path / "candidates.jsonl", {**YES, **no, "issue": "it is wrong"})
+    with pytest.raises(ValueError, match="reader a does not accept .*: correct the draft or turn it"):
+        R.explained(held, [{"id": held[0].id, "reader": "a", "why": "w"}], "model-one", SNAP, GRAPH)
+
+
 # ------------------------------------------------------------------ the command
 
 
@@ -354,6 +413,27 @@ def test_the_command_exports_a_file_for_each_reader_and_takes_their_answers(comm
     assert "both readers have read every draft: nothing to export" in res.output
 
 
+def test_the_command_takes_the_reasons_beside_the_remarks(command, tmp_path):
+    said = tmp_path / "said.json"
+
+    def take(what: list, *args: str):
+        said.write_text(json.dumps(what), "utf-8")
+        return command(*args, str(said))
+
+    held = command("--export-tasks", str(tmp_path / "read.md"))[1]
+    say = {held[0].type: {**YES, "issue": "a doubt"}}
+    _, held = take(given(held, say), "--model", "model-two", "--reader", "a", "--answers")
+    reason = {"id": held[0].id, "reader": "a", "why": "it changes nothing"}
+
+    res, after = take([reason, {**reason, "reader": "b"}], "--model", "model-one", "--reasons")
+    assert res.exit_code == 1 and "stopped: reason 2: reader b has no remark on" in res.output
+    assert after == held
+    res, after = take([reason], "--model", "model-one", "--reasons")
+    assert res.exit_code == 0 and "1 reason of model-one kept beside a reader's remark" in res.output
+    kept = after[0].provenance["prechecks"]["model_a"]["reason"]
+    assert (kept["why"], kept["by"]) == ("it changes nothing", "model-one")
+
+
 def test_the_command_can_leave_the_search_for_later(command, tmp_path):
     res, held = command("--export-tasks", str(tmp_path / "read.md"), "--no-search")
     assert "5 drafts for reader a in" in res.output and "1 waits for the search" in res.output
@@ -375,7 +455,10 @@ def test_the_command_reads_with_two_local_models(command):
     (("--answers", "nowhere.json", "--model", "m"), "--reader"),
     (("--answers", "nowhere.json", "--model", "m", "--reader", "c"), "--reader"),
     (("--answers", "nowhere.json", "--model", "m", "--reader", "a"), "nowhere.json"),
-    (("--answers", "x", "--export-tasks", "y"), "one of --export-tasks and --answers"),
+    (("--reasons", "nowhere.json"), "--model"),
+    (("--reasons", "nowhere.json", "--model", "m"), "nowhere.json"),
+    (("--answers", "x", "--export-tasks", "y"), "one of --export-tasks, --answers and --reasons"),
+    (("--answers", "x", "--reasons", "y"), "one of --export-tasks, --answers and --reasons"),
     (("--backend-a", "claude"), "--allow-hosted claude"),
 ])
 def test_the_command_refuses(command, tmp_path, args, said):

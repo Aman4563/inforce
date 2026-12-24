@@ -615,6 +615,21 @@ def test_what_a_reader_said_is_put_in_plain_words(tmp_path, b, said):
     assert said in text
 
 
+def test_why_a_draft_stays_as_it_is_stands_below_the_remark_it_is_about(tmp_path):
+    """The owner is not left alone with a doubt that somebody has looked into."""
+    a, b = (verdict(issue=f"remark {n}", model=f"model-{n}") for n in ("one", "two"))
+    b["reason"] = {"why": "the row says so", "by": "model-four", "date": "2026-06-01"}
+    c = cand("How large is the reserve?", a=a, b=b)
+    _, text, _ = go(Files(tmp_path, [c]), "q")
+    assert ("model-two accepts it, with a remark: remark two "
+            "model-four, which also builds this tool, left the draft as it is: the row says so") in text
+    assert text.count("left the draft as it is") == 1
+
+    b["item"] = "of an earlier text"  # a reason for that text says nothing of this one
+    _, text, _ = go(Files(tmp_path / "2", [c]), "q")
+    assert "model-two read an earlier text" in text and "left the draft as it is" not in text
+
+
 def test_why_a_draft_was_changed_after_drafting_is_shown_and_not_in_a_recheck(tmp_path):
     c = cand("How large is the reserve?")
     c.provenance["changes"] = [{"by": "model-one", "date": "2026-05-01", "changed": ["answer"],

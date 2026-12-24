@@ -102,7 +102,8 @@ says that this is wanted. One that was used for development does not count in th
 It shows one draft at a time: the question and the answer, the whole of every rule the answer rests
 on with the quotes marked, its document, dates and status on the question's date, the old rule of a
 trap, an exception that the question leaves out, why the draft was changed, and what the two readers
-said. A question that the pages should not answer is shown with the passages a search finds for it.
+said. If a reader had a remark on a draft that stayed as it is, the reason stands below the remark.
+A question that the pages should not answer is shown with the passages a search finds for it.
 The first line says how many are accepted and how many are left to 60. One key answers:
 
 | Key | |

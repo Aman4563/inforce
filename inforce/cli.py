@@ -1277,6 +1277,11 @@ def gold_precheck_cmd(
                                      "--answers; it is recorded with every verdict."),
     reader: str | None = typer.Option(None, "--reader", metavar="a|b", help="Which of the two "
                                       "readers gave the --answers."),
+    reasons: str | None = typer.Option(None, "--reasons", metavar="FILE", help="Take the reasons why "
+                                       "drafts stay as they are in spite of a remark of a reader "
+                                       "that accepts them: a JSON array of objects with id (of the "
+                                       "draft), reader (a or b) and why. The owner sees each below "
+                                       "the remark. --model says who gives them."),
     files: int | None = typer.Option(None, "--files", min=1, help="Share the exported tasks out over "
                                      "this many files."),
     no_search: bool = typer.Option(False, "--no-search", help="Leave out the unanswerable drafts "
@@ -1292,8 +1297,9 @@ def gold_precheck_cmd(
     """Check every draft by code, find the passages closest to each question that should have no
     answer, and have two models read the drafts: export the tasks for models run elsewhere, take the
     answers of one, or, with neither, ask two models on this machine. Each verdict goes into the
-    draft and orders the owner's review; none accepts anything. Exit 1 when the answers do not fit
-    the drafts, a model is not configured or the snapshot is missing."""
+    draft and orders the owner's review; none accepts anything. A remark on a draft that stays as it
+    is can get its reason with --reasons. Exit 1 when the answers or reasons do not fit the drafts, a
+    model is not configured or the snapshot is missing."""
     from pathlib import Path
 
     from inforce.eval import handover, readers
@@ -1308,15 +1314,18 @@ def gold_precheck_cmd(
     def drafts(n: int) -> str:
         return f"{n} draft{'s' * (n != 1)}"
 
-    if export_tasks is not None and answers is not None:
-        raise stop("give one of --export-tasks and --answers, or neither")
+    if sum(x is not None for x in (export_tasks, answers, reasons)) > 1:
+        raise stop("give one of --export-tasks, --answers and --reasons, or none of them")
     if answers is not None and not model:
         raise stop("say with --model which model gave the answers")
+    if reasons is not None and not model:
+        raise stop("say with --model who gives the reasons")
     if answers is not None and reader not in ("a", "b"):
         raise stop("say with --reader whether these are the answers of reader a or b")
     try:
-        said = handover.read(answers) if answers is not None else []
-        if answers is None and export_tasks is None:
+        given = answers if answers is not None else reasons
+        said = handover.read(given) if given is not None else []
+        if given is None and export_tasks is None:
             refuse_hosted((backend_a, backend_b), allow_hosted)
         cands = read_candidates(candidates_path)
         if not cands:
@@ -1325,7 +1334,7 @@ def gold_precheck_cmd(
         snap, graph = _snap_and_graph(snapshot)
         checked = readers.check(cands, snap, graph)
         readers.save(cands, checked, candidates_path)
-        if answers is None and not no_search:
+        if given is None and not no_search:
             readers.save(cands, readers.search(cands, snap, graph, cache_dir=cache_dir),
                          candidates_path)
         cands = read_candidates(candidates_path)
@@ -1334,7 +1343,12 @@ def gold_precheck_cmd(
 
         notes = [f"{drafts(n)} fail{'s' * (n == 1)} the check in code" for n in [len(cands) - len(sound)]
                  if n] + [f"{n} wait{'s' * (n == 1)} for the search" for n in [len(sound) - len(ready)] if n]
-        if answers is not None:
+        if reasons is not None:
+            new = readers.explained(cands, said, model or "", snap, graph)
+            readers.save(cands, new, candidates_path)
+            n = sum(map(len, new.values()))
+            typer.echo(f"{n} reason{'s' * (n != 1)} of {model} kept beside a reader's remark")
+        elif answers is not None:
             key = f"model_{reader}"
             new = readers.answered(ready, said, model or "", key, snap, graph)
             readers.save(cands, new, candidates_path)

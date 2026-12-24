@@ -12,7 +12,8 @@ A draft keeps what was found in ``provenance.prechecks``: ``code`` ({ok, reasons
 passages of the search, for an unanswerable draft), ``model_a`` and ``model_b`` ({model, backend,
 date, same_as_generator, item} with {supports, answer_correct, issue}, or with
 {answerable_from_these, issue}, or with an ``error``, which counts as a no). ``item`` is the id of
-what the reader was given.
+what the reader was given. A verdict with an ``issue`` can have a ``reason`` ({why, by, date}): why
+the draft stayed as it is all the same.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from inforce.eval.candidates import (
     CANDIDATES_PATH,
     LLM_CACHE_DIR,
     Candidate,
+    _today,
     code_precheck,
     refuse_hosted,
 )
@@ -90,7 +92,6 @@ def check(cands: list[Candidate], snap: Snapshot, graph: Graph) -> Checks:
 def full_search(snap: Snapshot, graph: Graph, cache_dir: str | Path) -> Find:
     """The search at full strength: the ten passages closest to a draft's question, closest first.
     It loads the search models, which takes memory and, with a new index, minutes."""
-    from inforce.eval.candidates import _today
     from inforce.index.build import build_index
     from inforce.pipeline.retrieve import FULL_CONFIG, Query, retrieve
 
@@ -248,6 +249,34 @@ def answered(cands: Iterable[Candidate], answers: Iterable[Any], model: str, rea
         c, i = given[id]
         r = llm.given_answer(id, a, model, run_date)
         out[c.cand_id] = {reader: _verdict(c, i, handover.BACKEND, r)}
+    return out
+
+
+def explained(cands: Iterable[Candidate], reasons: Iterable[Any], model: str, snap: Snapshot,
+              graph: Graph, *, run_date: str | None = None) -> Checks:
+    """The verdicts that ``reasons`` are about, each with the reason why its draft stays as it is in
+    spite of the reader's remark: ``{id: <of the draft>, reader: "a" or "b", why}``. ``model`` gives
+    them. ``ValueError``, and nothing is taken, when there is no such remark on a draft as it is now,
+    or when the reader does not accept it: that draft is corrected or turned down, not argued about."""
+    by_id = {c.id: c for c in cands}
+    out: Checks = {}
+    for n, r in enumerate(reasons, 1):
+        r = r if isinstance(r, dict) else {}
+        c, reader, why = by_id.get(str(r.get("id"))), r.get("reader"), r.get("why")
+        if c is None:
+            raise ValueError(f"reason {n} is for the draft {r.get('id')!r}, which is not there")
+        if (key := f"model_{reader}") not in READERS:
+            raise ValueError(f"reason {n} is for reader {reader!r}, not a or b")
+        if not isinstance(why, str) or not why.strip():
+            raise ValueError(f"reason {n} says nothing")
+        verdict, current = verdicts(c, snap, graph).get(key, ({}, False))
+        if not (current and verdict.get("issue")):
+            raise ValueError(f"reason {n}: reader {reader} has no remark on {c.id} as it is now")
+        if not supported(verdict):
+            raise ValueError(f"reason {n}: reader {reader} does not accept {c.id}: correct the draft "
+                             "or turn it down")
+        given = {"why": " ".join(why.split()), "by": model, "date": run_date or _today().isoformat()}
+        out.setdefault(c.cand_id, {})[key] = {**verdict, "reason": given}
     return out
 
 
