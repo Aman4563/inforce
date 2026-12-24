@@ -56,7 +56,7 @@ def test_without_it_the_instrument_s_date_is_the_earliest():
 
 def test_a_note_with_no_date_marks_nothing():
     doc = page(("A ^token rule.", "1"), ("^ Inserted vide Notification No. 12.", "1"),
-               ("B ^token rule.", "2"), ("^ Vide circular X dated May 1, 2026.", "2"))
+               ("B ^token rule.", "2"), ("^ See circular X dated May 1, 2026.", "2"))
     assert ids(doc) == {}
 
 
@@ -67,7 +67,7 @@ def test_ibid_is_the_note_before():
 
 
 @pytest.mark.parametrize("between", [
-    "Some other line of the page.", ("^ Vide circular X dated May 1, 2020.", "3")])
+    "Some other line of the page.", ("^ See circular X dated May 1, 2020.", "3")])
 def test_ibid_takes_a_date_only_from_the_note_directly_above(between):
     doc = page(("B ^token rule.", "2"), ("^ Inserted with effect from March 10, 2026.", "1"),
                between, ("^ Ibid.", "2"))
@@ -75,7 +75,7 @@ def test_ibid_takes_a_date_only_from_the_note_directly_above(between):
 
 
 @pytest.mark.parametrize("other", [
-    "^ Inserted vide Notification No. 12.", "^ Vide circular X dated May 1, 2026.",
+    "^ Inserted vide Notification No. 12.", "^ See circular X dated May 1, 2026.",
     "^ For example, a token."])
 def test_a_number_with_a_second_note_that_cannot_be_read_gives_nothing(other):
     doc = page(("A ^token rule.", "1"), ("^ Inserted with effect from March 10, 2026.", "1"),
@@ -141,6 +141,23 @@ def test_a_note_dates_the_rules_it_says_are_new(words, dated):
                "# 13C. Books", "A book is closed at night.", "# 14. Fees",
                (f"^ {words} vide circular X dated March 10, 2026.", "1"))
     assert sorted(ids(doc)) == dated
+
+
+VIDE = ("^ Vide circular X dated March 10, 2026.", "1")
+
+
+@pytest.mark.parametrize("blocks, dated", [
+    pytest.param([("# 13A. ^Token files", "1"), "A file is kept.", "# 14. Books", VIDE], [1, 2],
+                 id="a rule put in between"),
+    pytest.param([("# 13. Token files^", "1"), "A file is kept.", "# 14. Books", VIDE], [1],
+                 id="any other rule"),
+    pytest.param(["13. A policy includes:", ("(1A) ^These limits:", "1"), "(i) by day;",
+                  "(2) terms.", VIDE], [2, 3], id="an item put in between"),
+    pytest.param(["13. A policy includes:", ("(2) ^These limits:", "1"), "(i) by day;",
+                  "(3) terms.", VIDE], [2], id="any other item"),
+])
+def test_a_note_that_only_names_its_circular(blocks, dated):
+    assert sorted(ids(page(*blocks))) == dated
 
 
 def test_a_table_s_own_notes_are_not_the_page_s():

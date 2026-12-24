@@ -8,6 +8,7 @@ a date before which its held wording was certainly not in force.
 
 - "with effect from <date>" (or "w.e.f."): that date;
 - else "dated <date>", the date of the amending instrument, which the wording cannot be older than;
+  this may be all that a note says ("Vide circular ... dated ...");
 - "Ibid." is the note directly above it, if that one is a dated note on a change.
 
 A note with neither gives nothing, and the passage is then like any other: all that can be said of
@@ -24,7 +25,9 @@ notes of its own: a mark that they explain is not the page's.
   ends the wording of the last dated mark above it, if no heading stands in between.
 - "Inserted" on a whole line, with the mark at its head or in a heading: what stands under that
   line came with it (``inforce.graph.outline.last_under``). A line that was "substituted" may head
-  older wording, so it stands for itself.
+  older wording, so it stands for itself. Where the note does not say which it was ("Vide circular
+  ..."), the line's own number does: RBI gives a letter ("2A.", "(1A)") to what it puts in between
+  two others.
 - A note that names the rules it is on ("Paras 15A and 15B inserted vide ..."): each of them.
 """
 
@@ -36,16 +39,16 @@ from dataclasses import dataclass
 from datetime import date
 from itertools import dropwhile, takewhile
 
-from inforce.graph.outline import last_under, rule_number
+from inforce.graph.outline import last_under, put_in_between, rule_number
 from inforce.ingest.rbi_pages import DATE, parse_date
 from inforce.models import Doc, FootnoteMark, Paragraph
 
 _VERB = (r"(?:I?nserted|Substituted|Deleted|Omitted|Added|Amended|Modified|Replaced|Introduced"
          r"|Repealed)\b")
 # what follows the number of a note on a change: "Inserted with effect from ...", also "Paras 15A
-# and 15B inserted vide ..."
+# and 15B inserted vide ..." and just "Vide circular ..."
 _CHANGE = re.compile(
-    rf"\s*(?:{_VERB}|[A-Z][^.\[]{{0,120}}?\b(?:inserted|substituted|deleted|omitted|introduced"
+    rf"\s*(?:{_VERB}|(?P<vide>Vide\b)|[A-Z][^.\[]{{0,120}}?\b(?:inserted|substituted|deleted|omitted|introduced"
     r"|renumbered)\b[^.]{0,40}\bvide\b)")
 _NEW = re.compile(r"nserted|dded|ntroduced")
 _RULES = re.compile(r"\b[Pp]ara(?:graph)?s?\s+(\d+[A-Z]*(?:(?:,\s*(?:and\s+)?|\s+and\s+)\d+[A-Z]*)*)")
@@ -57,10 +60,11 @@ _UNMARKED = re.compile(rf"(?<=\s)(\d{{1,3}})\.\s*(?={_VERB})")
 
 @dataclass(frozen=True)
 class _Note:
-    """A dated note on a change: whether wording was put in, and the rules it names as put in."""
+    """A dated note on a change: whether wording was put in (None if the note does not say), and
+    the rules it names as put in."""
 
     day: date
-    new: bool
+    new: bool | None
     rules: tuple[str, ...]
 
 
@@ -99,7 +103,7 @@ def _read(text: str) -> _Note | None:
     day = (_latest(_FROM, text) or _latest(_DATED, text)) if change else None
     if day is None:
         return None
-    new = _NEW.search(change[0]) is not None
+    new = None if change["vide"] else _NEW.search(change[0]) is not None
     rules = _RULES.search(change[0]) if new else None
     return _Note(day, new, tuple(re.findall(r"\d+[A-Z]*", rules[1])) if rules else ())
 
@@ -121,7 +125,8 @@ def _notes(paragraphs: list[Paragraph]) -> dict[str, _Note]:
             elif (other := out.get(label)) is None:
                 out[label] = note
             else:
-                out[label] = _Note(min(note.day, other.day), note.new and other.new, ())
+                same = note.new is other.new
+                out[label] = _Note(min(note.day, other.day), note.new if same else False, ())
     return {k: v for k, v in out.items() if k not in unread}
 
 
@@ -150,7 +155,7 @@ def _brackets(body: list[Paragraph]) -> tuple[dict[tuple[int, int], int], list[t
     return closed, lone
 
 
-def _last(body: list[Paragraph], at: int, mark: FootnoteMark, new: bool,
+def _last(body: list[Paragraph], at: int, mark: FootnoteMark, new: bool | None,
           closed: dict[tuple[int, int], int]) -> int:
     """The index of the last paragraph of the wording that ``mark`` in ``body[at]`` stands for."""
     p = body[at]
@@ -158,6 +163,8 @@ def _last(body: list[Paragraph], at: int, mark: FootnoteMark, new: bool,
     if (at, behind) in closed:
         return closed[at, behind]
     whole = p.kind == "heading" or " " not in p.text[: mark.start].strip(" |")
+    if new is None:
+        new = put_in_between(p)
     if whole and (new or p.text[behind : behind + 1] == "["):
         return last_under(body, at)
     return at

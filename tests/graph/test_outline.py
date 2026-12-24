@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from inforce.graph.outline import last_under, openers
+from inforce.graph.outline import last_under, openers, put_in_between
 from inforce.models import Paragraph
 
 
@@ -143,3 +143,11 @@ def test_what_opens_a_list(texts, at, opened_by):
 ])
 def test_how_far_a_line_reaches(texts, at, last):
     assert last_under(lines(*texts), at) == last
+
+
+@pytest.mark.parametrize("text, between", [
+    ("13A. The fee is small.", True), ("# 14.1A Token files", True), ("(1A) The fee is small.", True),
+    ("(ia) The fee is small.", True), ("13. The fee is small.", False), ("(1) A fee is paid.", False),
+    ("(a) A fee is paid.", False), ("13A.1 The fee is small.", False), ("The fee is small.", False)])
+def test_a_number_with_a_letter_was_put_in_between_two_others(text, between):
+    assert put_in_between(*lines(text)) is between

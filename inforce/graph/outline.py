@@ -200,3 +200,12 @@ def last_under(paragraphs: list[Paragraph], at: int) -> int:
             break
         last += 1
     return last
+
+
+def put_in_between(p: Paragraph) -> bool:
+    """True if ``p`` begins with a number that RBI gives to what it puts in between two others: a
+    rule "13A." or an item "(1A)"."""
+    number = rule_number(p)
+    if number is not None:
+        return number[-1].isalpha()
+    return any(place % 1 for marker in _markers(p)[:1] for place in marker.values())
