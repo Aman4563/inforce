@@ -348,12 +348,13 @@ def test_propose_cli_writes_proposals_that_only_show_as_possible(tmp_path, monke
     assert (tmp_path / "cache" / "runs.jsonl").read_text().count("\n") == 1  # one call
 
 
-def test_propose_cli_fails_cleanly(tmp_path):
+def test_propose_cli_fails_cleanly(tmp_path, monkeypatch):
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:9")  # nothing listens there
     ws = workspace(tmp_path)
     before = (ws / "edges.jsonl").read_bytes()
-    result = propose_cli(ws, tmp_path, backend="ollama")  # not configured in config/llm.json
+    result = propose_cli(ws, tmp_path, backend="ollama")
     assert result.exit_code == 1 and result.exception.__class__ is SystemExit
-    assert "ollama is not configured" in result.stderr
+    assert "no model server answers" in result.stderr
     assert (ws / "edges.jsonl").read_bytes() == before and not (ws / "proposals.jsonl").exists()
     result = propose_cli(tmp_path / "nowhere", tmp_path)
     assert result.exit_code == 1 and "inforce parse" in result.stderr

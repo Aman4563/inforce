@@ -217,5 +217,29 @@
     "license_text_sha256": "8cc15535a8a34b41888f644b339a1a9eb428af793a4f5e24df58a3e5b1487d74",
     "attribution": "Llama 3.2 is licensed under the Llama 3.2 Community License, Copyright © Meta Platforms, Inc. All Rights Reserved.",
     "attribution_display": "Built with Llama"
+  },
+  "draft_llm": {
+    "source": "local",
+    "runner": "ollama",
+    "model": "granite4.1:3b",
+    "digest": "6fd349357287c7ffc9e38189a93b48ea175d24fc566b38f09cfc564fb7f303eb",
+    "size_bytes": 2099521110,
+    "size_mb": 2099.5,
+    "parameters": "3.4B",
+    "quantization": "Q4_K_M",
+    "license": "apache-2.0",
+    "license_source": "the licence shipped with the model"
+  },
+  "draft_llm_b": {
+    "source": "local",
+    "runner": "ollama",
+    "model": "qwen3.5:4b-q4_K_M",
+    "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+    "size_bytes": 3324175022,
+    "size_mb": 3324.2,
+    "parameters": "4.2B",
+    "quantization": "Q4_K_M",
+    "license": "apache-2.0",
+    "license_source": "the licence shipped with the model"
   }
 }

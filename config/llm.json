@@ -4,7 +4,30 @@
     "cli_version": "2.1.354 (Claude Code)"
   },
   "ollama": {
-    "model": null,
-    "digest": null
+    "model": "granite4.1:3b",
+    "digest": "6fd349357287c7ffc9e38189a93b48ea175d24fc566b38f09cfc564fb7f303eb",
+    "options": {
+      "temperature": 0,
+      "seed": 4563,
+      "repeat_penalty": 1.0,
+      "presence_penalty": 0,
+      "num_ctx": 6144,
+      "num_predict": 400
+    },
+    "batch_size": 1
+  },
+  "ollama_b": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+    "options": {
+      "temperature": 0,
+      "seed": 4563,
+      "repeat_penalty": 1.0,
+      "presence_penalty": 0,
+      "num_ctx": 6144,
+      "num_predict": 400
+    },
+    "think": false,
+    "batch_size": 1
   }
 }
