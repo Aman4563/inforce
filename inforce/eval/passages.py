@@ -20,6 +20,15 @@ _UPDATED = re.compile(r"\s*\((?:updated|amended)\s+(?:as\s+on|up\s?to)\b[^)]*\)"
 _FIRST = {"(1)", "(i)", "(a)", "(A)", "(I)"}
 _STYLES = (("section", r"\d+[A-Z]{0,2}|\d+(?:\.\d+)+"), ("digit", r"\(\d+[A-Z]?\)"),
            ("roman", r"\([ivxl]+\)"), ("letter", r"\([a-z]{1,2}\)"), ("capital", r"\([A-Z]{1,4}\)"))
+# A section's number that was left in the text: "20.(1) Where", "7.The", and in a heading, often
+# after the mark of a footnote, "30[17A. Loans".
+_LEFT_IN = {"text": re.compile(r"\d{1,3}[A-Z]{0,2}\.(?:\d+\s+|\s?)[A-Z(]"),
+            "heading": re.compile(r"\W*(?:\d{1,2}\W{1,2})?\d{1,4}\s?[A-Z]{0,2}[.\s]")}
+# A heading that opens another part of the page: an annex, a form, a notification printed in it.
+_PART = re.compile(r"\W*(?:annex|appendix|(?:(?:first|second|third|fourth|fifth|sixth)\s+)?schedule\b"
+                   r"|chapter\b|part\b|form\b|list\s+of\b|notification\s+no"
+                   r"|reserve\s+bank\s+of\s+india\b)", re.IGNORECASE)
+_LETTERED = re.compile(r"\W*([A-Z])\.\s")
 
 
 def title_of(doc: Doc) -> str:
@@ -109,27 +118,61 @@ def lead_in(doc: Doc, p: Paragraph, depth: int = 2) -> list[Paragraph]:
     return out[::-1]
 
 
+def _opens(ps: list[Paragraph], i: int) -> bool:
+    """Whether paragraph ``i`` has the number of a section."""
+    left_in = _LEFT_IN.get(ps[i].kind) if ps[i].number is None else None
+    return _style_at(ps, i) == "section" or bool(left_in and left_in.match(ps[i].text))
+
+
+def _closes(ps: list[Paragraph], start: int, i: int) -> bool:
+    """Whether the rule that starts at ``start`` ends before paragraph ``i``: at the next section's
+    number, or at a heading of a higher level. That one opens another part of the page, or goes on
+    with letters that began above the rule ("A. Limits", "B. Other"). Any other heading stands
+    inside the rule."""
+    if _opens(ps, i):
+        return True
+    if ps[i].kind != "heading":
+        return False
+    letter = _LETTERED.match(ps[i].text)
+    return bool(_PART.match(ps[i].text)) or bool(letter and letter[1] != "A" and not any(
+        x.kind == "heading" and _LETTERED.match(x.text) for x in ps[start:i]))
+
+
+def _rule(ps: list[Paragraph], i: int) -> tuple[int, int]:
+    """Where the rule that paragraph ``i`` is part of starts and ends. It starts with the paragraph
+    or heading that has its number; under no number, it is what stands between two headings."""
+    start = next((k for k in range(i, -1, -1) if _opens(ps, k)), None)
+    if start is not None:
+        end = next((k for k in range(start + 1, len(ps)) if _closes(ps, start, k)), len(ps))
+        if i < end:
+            while end > i + 1 and ps[end - 1].kind == "heading":  # it belongs to what comes next
+                end -= 1
+            return start, end
+    start, end = i, i + 1
+    while start > 0 and ps[start - 1].kind != "heading":
+        start -= 1
+    while end < len(ps) and ps[end].kind != "heading" and not _opens(ps, end):
+        end += 1
+    return start, end
+
+
 def rule_around(doc: Doc, p: Paragraph) -> tuple[list[Paragraph], list[Paragraph]]:
     """The rest of the rule that ``p`` is part of: its paragraphs before ``p`` and those after it. A
-    rule runs from a section's number, or from the heading if there is none, to the next of either.
+    rule runs from a section's number to the next one. A heading alone does not end it: notes,
+    explanations and exceptions often have one. A heading right above the rule is left to ``where``.
     An exception in another rule, which names this one by its number, is not found here."""
     ps = doc.paragraphs
     i = next(k for k, x in enumerate(ps) if x.para_id == p.para_id)
-    start, end = i, i + 1
-    while start > 0 and _style_at(ps, start) != "section" and ps[start - 1].kind != "heading":
-        start -= 1
-    while end < len(ps) and _style_at(ps, end) != "section" and ps[end].kind != "heading":
-        end += 1
+    start, end = _rule(ps, i)
+    while start < i and ps[start].kind == "heading":
+        start += 1
     return ps[start:i], ps[i + 1 : end]
 
 
 def rule_start(doc: Doc, p: Paragraph) -> Paragraph:
-    """The paragraph that has the number of the rule ``p`` is part of. ``rule_around`` ends a rule at
-    a heading; this does not, because a heading can stand inside a rule. The document's first
-    paragraph when no number comes before ``p``."""
+    """The first paragraph of the rule that ``p`` is part of, its number, by which it is known."""
     ps = doc.paragraphs
-    i = next(k for k, x in enumerate(ps) if x.para_id == p.para_id)
-    return next((ps[k] for k in range(i, -1, -1) if _style_at(ps, k) == "section"), ps[0])
+    return ps[_rule(ps, next(k for k, x in enumerate(ps) if x.para_id == p.para_id))[0]]
 
 
 def _names_columns(cells: list[str]) -> bool:
