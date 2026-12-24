@@ -16,6 +16,8 @@ does:
 - An item that comes next in no list, because the page has lost the one before it, goes on with the
   innermost list of its kind.
 - An item may repeat its marker: "(e) (ii)" after "(e) (i)" goes on with the list inside "(e)".
+- A line with no marker, such as an explanation, stands in the list of the line above it, unless it
+  introduces a list of its own.
 """
 
 from __future__ import annotations
@@ -107,9 +109,9 @@ def _goes_on(marker: Marker, lists: list[tuple[Marker, list[int]]], due: bool) -
 
 
 def _read(lines: list[Paragraph], rows: bool = False) -> Iterator[tuple[int | None, list[int]]]:
-    """For each of the ``lines`` of a rule, from its top: how many lists its item stands in, None
-    if it is not an item, and the places of the lines that open them. The rows of a table are not
-    lines of the rule; with ``rows``, ``lines`` are those of one table."""
+    """For each of the ``lines`` of a rule, from its top: how deep in its lists the item stands,
+    None if the line has no marker; and the places of the lines that open the lists it stands in.
+    The rows of a table are not lines of the rule; with ``rows``, ``lines`` are those of a table."""
     lists: list[tuple[Marker, list[int]]] = []  # the open ones: the last item, the opening lines
     due: list[int] = []  # the opening lines of a list that begins at the next line
     for i, p in enumerate(lines):
@@ -135,6 +137,8 @@ def _read(lines: list[Paragraph], rows: bool = False) -> Iterator[tuple[int | No
             due = [*own, i]
         elif not due or (p.kind == "text" and _introduces(p)):
             due = [i]
+        else:
+            own = due if _introduces(lines[due[-1]]) else due[:-1]
         yield depth, own
 
 
@@ -150,9 +154,9 @@ def _top(paragraphs: list[Paragraph], at: int) -> int:
 
 
 def openers(paragraphs: list[Paragraph], at: int) -> list[Paragraph]:
-    """The lines that open the lists ``paragraphs[at]`` is an item of, outermost first; none if it
-    is not an item."""
-    if paragraphs[at].kind != "text" or not _markers(paragraphs[at]):
+    """The lines that open the lists ``paragraphs[at]`` stands in, outermost first. None for a
+    heading and a row of a table."""
+    if paragraphs[at].kind != "text":
         return []
     top = _top(paragraphs, at)
     *_, (_, own) = _read(paragraphs[top : at + 1])

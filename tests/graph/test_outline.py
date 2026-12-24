@@ -74,8 +74,22 @@ def lines(*texts: str) -> list[Paragraph]:
         ["# Files", "There are two kinds of file.", "(a) Open files.", "(b) Closed files."],
         3, [1], id="the first line under a heading"),
     pytest.param(
-        ["4. The table shows the fees.", "| (a) Blue token | 5", "| (b) Red token | 6"],
+        ["4. The table shows the fees:", "| (a) Blue token | 5", "| (b) Red token | 6"],
         2, [], id="a row of a table is not an item"),
+    pytest.param(
+        ["5. The lender shall not:", "(1) hold red tokens;", "Explanation: pink is red.",
+         "(2) lend at night."],
+        2, [0], id="an explanation in a list, by what opens the list"),
+    pytest.param(
+        ["5. The lender shall not:", "(1) hold these tokens:", "red ones;", "pink ones."],
+        3, [0, 1], id="the lines of a list without markers"),
+    pytest.param(
+        ["5. The lender shall keep a book.", "It is closed at night.", "It is opened at noon."],
+        2, [], id="a line that stands in no list"),
+    pytest.param(
+        ["5. In this rule:", "(1) 'token value' means N x P.", "Where:", "(i) N is a number.",
+         "N is never below 1."],
+        4, [2], id="a line under words that open a list for themselves"),
 ])
 def test_what_opens_a_list(texts, at, opened_by):
     page = lines(*texts)
