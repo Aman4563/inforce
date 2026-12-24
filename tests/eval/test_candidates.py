@@ -632,10 +632,11 @@ def test_generators_cite_relevant_paragraphs_on_the_fixture():
 
     single = run("single_fact", 5)
     assert single
-    for c in single:  # every citation is a numbered clause, never letterhead/heading
+    for c in single:  # every citation is a numbered clause, never letterhead/heading/boilerplate
         p = cited_para(c.citations[0], snap)
         assert p is not None and p.kind != "heading" and p.number is not None
         assert not p.text.startswith("RBI/")
+        assert not C._is_boilerplate(p)  # never a short-title/commencement clause
         assert code_precheck(c, snap, graph) == []
 
     tables = run("table_lookup", 5)

@@ -499,13 +499,14 @@ def from_paragraphs(chunks: list[Chunk], type: str, n: int, backend: str, *, sna
                     run_date: str | None = None) -> list[Candidate]:
     """Draft up to ``n`` candidates of ``type`` from passages sampled stratified by document.
 
-    - ``trap``: from superseded or withdrawn passages that have a successor; the answer comes from
-      ``graph.successors()`` and ``trap_source`` cites the old passage.
+    - ``trap``: from a paragraph amended away (``trap_source`` cites the old passage); the answer
+      cites the wording that substituted it (``_new_rule_citation``). A paragraph gone only by a
+      document-level supersession/withdrawal has no clause correspondence and is skipped.
     - ``in_force_temporal``: built on an AMENDS or WITHDRAWN_BY edge, as a pair with ``as_of`` on
       either side of the edge's date, each citing a passage in force on its own date.
     - ``unanswerable``: an in-lens question the held pages do not answer (no citation).
-    - ``single_fact`` / ``table_lookup`` / ``multi_hop``: a question grounded in one sampled
-      passage, which it cites.
+    - ``single_fact`` / ``table_lookup``: a question grounded in one sampled passage, which it
+      cites. ``multi_hop``: two paragraphs in different held documents joined by a cross-reference.
     """
     kw = {"backend": backend, "snap": snap, "graph": graph, "seed": seed, "runner": runner,
           "config": config, "cache_dir": Path(cache_dir), "run_date": run_date}
@@ -644,6 +645,9 @@ def _trap(chunks, n, *, backend, snap, graph, seed, runner, config, cache_dir, r
         except KeyError:
             continue
         for pid in c.para_ids:
+            if pid not in graph.paragraph_changes:
+                continue  # only an amended paragraph can have an AMENDS successor to cite; this
+                # also keeps the scan off every clause of a wholesale-superseded document (speed)
             p = _para_by_id(doc, pid)
             if p is None or not _is_substantive(p):
                 continue
@@ -859,8 +863,8 @@ def _passages(chunks, seed, snap, graph, day, *, table_only=False):
                 continue
             if table_only and p.kind != "table_row":
                 continue
-            if not table_only and p.number is None:
-                continue
+            if not table_only and (p.number is None or _is_boilerplate(p)):
+                continue  # a numbered short-title/commencement clause is not a fact to ask about
             quote = _span(p.text, doc)
             if quote is None:
                 continue
