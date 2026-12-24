@@ -2,7 +2,8 @@
 
 The owner's answers hold quotes from RBI's pages, so they stay in ``data/gold/``, which git
 ignores. ``export`` writes ``eval/gold/items.jsonl`` from them: the question, the answer and, for
-each quote, its document and paragraph, where it starts and ends there, and its SHA-256.
+each quote, its document and paragraph, where it starts and ends there, and its SHA-256. It also
+says which questions are for development and which for the test (``inforce.eval.parts``).
 
 - ``pinned`` gives an item its places and its seal at the moment the owner accepts it. The seal is
   the SHA-256 of what will be published, so a later change of the answer shows.
@@ -16,6 +17,7 @@ each quote, its document and paragraph, where it starts and ends there, and its 
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from operator import itemgetter
@@ -33,6 +35,7 @@ from inforce.eval.gold import (
     sha256,
     text_at,
 )
+from inforce.eval.parts import parts
 from inforce.eval.passages import paragraph
 from inforce.llm import canonical_json
 
@@ -41,7 +44,9 @@ if TYPE_CHECKING:
     from inforce.models import Doc
     from inforce.store import Snapshot
 
-KEYS = ("id", "question", "answer", "type", "as_of", "entity", "split", "citations", "trap_source")
+KEYS = ("id", "question", "answer", "type", "as_of", "entity", "citations", "trap_source")
+PARTS = ("split", "group")  # given at the export; everything else is as the owner accepted it
+SIDES = {"dev": "development", "test": "the test"}
 PLACE = ("doc_id", "para_id", "start", "end", "sha256")
 BESIDE = "beside"  # the paragraphs an answer may cite too, neither right nor wrong; not every item
 
@@ -81,7 +86,7 @@ def _place(c: Citation) -> Record:
 
 
 def record(it: GoldItem) -> Record:
-    """What is published of ``it``."""
+    """What is published of ``it``, but for ``PARTS``."""
     d = it.to_dict()
     beside = (it.provenance or {}).get(BESIDE)
     return {**{k: d[k] for k in KEYS}, "citations": [_place(c) for c in it.citations or []],
@@ -113,15 +118,25 @@ def unsound(items: Iterable[GoldItem], snap: Snapshot, graph: Graph) -> dict[str
 def export(accepted: str | Path, rejected: str | Path, path: str | Path, snap: Snapshot,
            graph: Graph) -> list[Record]:
     """Write the public file ``path`` from the owner's answers, sorted by id, and return what it
-    holds. ``Unsound`` when any of them does not count: then nothing is written."""
+    holds. ``Unsound`` when any of them does not count: then nothing is written. The parts are drawn
+    anew over all of them, so ``moved`` says who is no longer where an earlier file had it."""
     items = [GoldItem.from_dict(r) for r in read_records(accepted)]
     wrong = check_set(items, read_records(rejected))
     wrong += [e for errors in unsound(items, snap, graph).values() for e in errors]
-    records = [] if wrong else sorted(map(record, items), key=itemgetter("id"))
+    given = {} if wrong else parts(items, _docs(snap))
+    records = [] if wrong else sorted(({**record(it), **given[it.id]} for it in items),
+                                      key=itemgetter("id"))
     if wrong := wrong or check_public(records):
         raise Unsound(*wrong)
     write_records(path, records)
     return records
+
+
+def moved(before: Iterable[Any], after: Iterable[Record]) -> list[str]:
+    """The questions of both files that changed sides, each with where it was and where it is."""
+    was = {r.get("id"): SIDES.get(str(r.get("split"))) for r in before if isinstance(r, dict)}
+    now = ((r["id"], SIDES[r["split"]]) for r in after)
+    return [f"{i}, from {was[i]} to {side}" for i, side in now if was.get(i) not in (None, side)]
 
 
 # ------------------------------------------------------------------ the public file by itself
@@ -137,14 +152,37 @@ def _keys(label: str, r: Any, keys: Iterable[str], errors: list[str]) -> bool:
     return True
 
 
+def _check_groups(cited: list[tuple[GoldItem, set[str]]], errors: list[str]) -> None:
+    """What can be told of the groups without the pages: each is named after its first question, is
+    in one part, and holds everyone who cites the same paragraph. ``cited`` has those of each item."""
+    groups: dict[str, list[GoldItem]] = defaultdict(list)
+    first: dict[str, GoldItem] = {}
+    for it, paragraphs in cited:
+        if isinstance(it.group, str):
+            groups[it.group].append(it)
+        elif it.group is not None:
+            errors.append(f"{it.id}: group is not the ID of a question")
+        others = [first.setdefault(p, it) for p in sorted(paragraphs)]
+        errors += [f"{it.id}: it cites a paragraph that {x.id} cites too, and is not in one group "
+                   "with it" for x in others if x is not it and (
+                       it.group is None or it.group != x.group)][:1]
+    for name, group in groups.items():
+        if len(group) == 1:
+            errors.append(f"{group[0].id}: the only one of its group")
+        elif name != min(str(it.id) for it in group):
+            errors.append(f"{name}: not the first ID of its group")
+        if len({str(it.split) for it in group}) > 1:
+            errors.append(f"{name}: its group is in both parts")
+
+
 def check_public(records: Iterable[Any]) -> list[str]:
     """Every problem that the public file shows by itself."""
     errors: list[str] = []
-    items = []
+    items, paragraphs = [], []
     for n, r in enumerate(records, 1):
         label = str(r["id"]) if isinstance(r, dict) and "id" in r else f"line {n}"
         beside = [BESIDE] if isinstance(r, dict) and BESIDE in r else []
-        if not _keys(label, r, (*KEYS, *beside), errors):
+        if not _keys(label, r, (*KEYS, *PARTS, *beside), errors):
             continue
         it = GoldItem.from_dict(r)
         items.append(it)
@@ -155,6 +193,10 @@ def check_public(records: Iterable[Any]) -> list[str]:
         if beside and not (isinstance(r[BESIDE], list) and r[BESIDE] and all(
                 isinstance(x, str) and re.fullmatch(r"\S+/\d+", x) for x in r[BESIDE])):
             errors.append(f"{label}: beside is not a list of paragraphs")
+        held = [c.para_id for c in [*(it.citations or []), it.trap_source] if c is not None]
+        held += r[BESIDE] if beside and isinstance(r[BESIDE], list) else []
+        paragraphs.append({p for p in held if isinstance(p, str)})
+    _check_groups(list(zip(items, paragraphs, strict=True)), errors)
     return check_set(items) + errors
 
 
@@ -202,5 +244,14 @@ def problems(items: Iterable[GoldItem], snap: Snapshot, graph: Graph) -> dict[st
     return out
 
 
-__all__ = ["Unsound", "check_public", "export", "pinned", "problems", "read_public", "record",
-           "seal", "unsound"]
+def misdrawn(items: Iterable[GoldItem], snap: Snapshot) -> list[str]:
+    """Which of ``items`` are not in the part and the group that the draw gives them. They must be
+    all of a public file, because the draw is over all of them at once."""
+    items = list(items)
+    given = parts(items, _docs(snap))
+    return [f"{it.id}: its part is not the one that is drawn for it" for it in items
+            if {"split": it.split, "group": it.group} != given[it.id]]
+
+
+__all__ = ["SIDES", "Unsound", "check_public", "export", "misdrawn", "moved", "pinned", "problems",
+           "read_public", "record", "seal", "unsound"]

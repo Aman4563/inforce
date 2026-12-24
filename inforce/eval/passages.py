@@ -123,6 +123,15 @@ def rule_around(doc: Doc, p: Paragraph) -> tuple[list[Paragraph], list[Paragraph
     return ps[start:i], ps[i + 1 : end]
 
 
+def rule_start(doc: Doc, p: Paragraph) -> Paragraph:
+    """The paragraph that has the number of the rule ``p`` is part of. ``rule_around`` ends a rule at
+    a heading; this does not, because a heading can stand inside a rule. The document's first
+    paragraph when no number comes before ``p``."""
+    ps = doc.paragraphs
+    i = next(k for k, x in enumerate(ps) if x.para_id == p.para_id)
+    return next((ps[k] for k in range(i, -1, -1) if _style_at(ps, k) == "section"), ps[0])
+
+
 def _names_columns(cells: list[str]) -> bool:
     named = [c for c in cells if re.search(r"[A-Za-z]{2}", c)]
     figures = [c for c in cells if re.fullmatch(r"[\d.,%\s₹-]+", c.strip() or "-") and c.strip()]

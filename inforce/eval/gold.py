@@ -1,4 +1,4 @@
-"""The gold question set: its schema, its validator, relevance spans and the dev/test split.
+"""The gold question set: its schema, its validator and relevance spans.
 
 A gold item is one question with the owner's answer, the passages that answer it, and, for a
 trap, the passage that looks like an answer but no longer applies. Quotes reuse the one shared
@@ -18,7 +18,8 @@ words in a row from a rule that the item rests on.
 
 ``validate`` never raises: it returns a list of human-readable errors, empty when the set is clean.
 The owner's answers, with their quotes, stay in ``data/gold/``, which git ignores.
-``inforce.eval.public`` makes the public file ``eval/gold/items.jsonl`` from them, without a quote.
+``inforce.eval.public`` makes the public file ``eval/gold/items.jsonl`` from them, without a quote,
+and ``inforce.eval.parts`` says then which questions are for development and which for the test.
 """
 
 from __future__ import annotations
@@ -42,8 +43,8 @@ if TYPE_CHECKING:
     from inforce.models import Chunk, Doc
     from inforce.store import Snapshot
 
-# How many gold items of each type the full set holds: 60. The split formula below turns these into
-# 20 dev / 40 test.
+# How many gold items of each type the full set holds: 60. ``inforce.eval.parts`` means 20 of them
+# for development and 40 for the test.
 QUOTAS: dict[str, int] = {
     "single_fact": 15,
     "table_lookup": 9,
@@ -108,8 +109,9 @@ class GoldItem:
 
     ``id`` is ``make_id(question)``. ``type`` is one of ``TYPES``. ``provenance`` records how the
     item was produced and checked: ``checker`` is always ``"owner"`` and ``minutes`` is positive.
-    A value read from disk may be malformed (``None`` provenance, a missing ``split``); the fields
-    hold whatever was there and ``validate`` reports the problem rather than the loader raising.
+    ``split`` and ``group`` are None until the export, and only the public file has them (see
+    ``inforce.eval.parts``). A value read from disk may be malformed (``None`` provenance, say); the
+    fields hold whatever was there and the checks report it rather than the loader raising.
     """
 
     id: str
@@ -120,8 +122,9 @@ class GoldItem:
     answer: str
     citations: list[Citation] | None = field(default_factory=list)
     trap_source: Citation | None = None
-    split: str | None = "test"
+    split: str | None = None
     provenance: dict[str, Any] | None = field(default_factory=dict)
+    group: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -133,7 +136,6 @@ class GoldItem:
             "answer": self.answer,
             "citations": [c.to_dict() for c in (self.citations or [])],
             "trap_source": self.trap_source.to_dict() if self.trap_source is not None else None,
-            "split": self.split,
             "provenance": self.provenance,
         }
 
@@ -154,6 +156,7 @@ class GoldItem:
             trap_source=Citation.from_dict(trap) if trap is not None else None,
             split=data.get("split"),
             provenance=data.get("provenance", {}),
+            group=data.get("group"),
         )
 
 
@@ -180,29 +183,16 @@ def sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def word_runs(text: str, run: int = COPIED_WORDS) -> list[tuple[str, ...]]:
+    """Every ``run`` words in a row of ``text``."""
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return [tuple(words[i : i + run]) for i in range(len(words) - run + 1)]
+
+
 def copied(text: str, passage: str, run: int = COPIED_WORDS) -> str | None:
     """The first ``run`` words in a row that ``text`` takes from ``passage``, or None."""
-    ours, theirs = (re.findall(r"[a-z0-9]+", t.lower()) for t in (text, passage))
-    held = {tuple(theirs[i : i + run]) for i in range(len(theirs) - run + 1)}
-    return next((" ".join(ours[i : i + run]) for i in range(len(ours) - run + 1)
-                 if tuple(ours[i : i + run]) in held), None)
-
-
-# ------------------------------------------------------------------ the dev/test split
-
-
-def assign_split(type: str, items: list[GoldItem]) -> str:
-    """``"dev"`` or ``"test"`` for a new item of ``type``, given the items already assigned.
-
-    ``"dev"`` iff the type's dev count so far is below ``floor(0.3 × (n_type + 1) + 0.5)``,
-    computed as ``(3 × (n_type + 1) + 5) // 10`` so the .5 boundary is exact. It depends only on
-    the items already present, so an earlier item's split never changes when later ones are added.
-    """
-    same = [it for it in items if it.type == type]
-    n_type = len(same)
-    dev = sum(1 for it in same if it.split == "dev")
-    target = (3 * (n_type + 1) + 5) // 10
-    return "dev" if dev < target else "test"
+    held = set(word_runs(passage, run))
+    return next((" ".join(r) for r in word_runs(text, run) if r in held), None)
 
 
 # ------------------------------------------------------------------ relevance spans
@@ -443,9 +433,10 @@ def _check_own_words(it: GoldItem, docs: dict, errors: list[str]) -> None:
 
 def _check_item(it: GoldItem, docs: dict | None, graph: Graph | None, errors: list[str], *,
                 code: bool = False, public: bool = False) -> None:
-    """Append every problem with one item. With ``code`` (a draft) the ``split`` and what only the
-    owner fills in are left out, with ``public`` all of the provenance, which is not published.
-    Everything else is ``validate``'s per-item rules, so all three share one implementation."""
+    """Append every problem with one item. With ``code`` (a draft) what only the owner fills in is
+    left out, with ``public`` all of the provenance, which is not published; only a public item has a
+    ``split``. Everything else is ``validate``'s per-item rules, so all three share one
+    implementation."""
     if not isinstance(it.id, str):
         errors.append(f"{it.id!r}: id is not text")
     if not (isinstance(it.question, str) and it.question.strip()):
@@ -463,7 +454,7 @@ def _check_item(it: GoldItem, docs: dict | None, graph: Graph | None, errors: li
                       f"{', '.join(sorted(ENTITIES))} or null")
     if not (isinstance(it.type, str) and it.type in TYPES):
         errors.append(f"{it.id}: unknown type {it.type!r}")
-    if not code and not (isinstance(it.split, str) and it.split in SPLITS):
+    if public and not (isinstance(it.split, str) and it.split in SPLITS):
         errors.append(f"{it.id}: split is {it.split!r}, must be 'dev' or 'test'")
     if it.as_of is None:
         errors.append(f"{it.id}: as_of is missing or not a date")
@@ -538,15 +529,15 @@ def validate(items: list[GoldItem], snap: Snapshot | None, graph: Graph | None,
     """Every problem with ``items``, as error strings; an empty list when the set is clean.
 
     The checks: the set as a whole (``check_set``, which also reads the ``rejected`` drafts), so ids
-    and questions are each unique; ``id`` equals ``make_id(question)``; ``type`` and ``split`` are
-    from their fixed sets; an ``unanswerable`` item has no citations and every other item has at
-    least one; only a ``trap`` carries a ``trap_source``; each quote (citations **and**
-    ``trap_source``), normalised, occurs exactly once within one paragraph, is at most 400
-    characters, and stands where it stood when it was accepted; the paragraph it sits in is in
-    force on ``as_of`` for the item's ``entity``, and a ``trap_source``'s is not; the question and
-    the answer are in their own words; provenance is well-formed with ``source`` known,
-    ``checker == "owner"`` and ``minutes`` a finite number above 0. With no ``snap`` the checks that
-    need a document are left out. ``validate`` never raises: malformed input is reported.
+    and questions are each unique; ``id`` equals ``make_id(question)``; ``type`` is from its fixed
+    set; an ``unanswerable`` item has no citations and every other item has at least one; only a
+    ``trap`` carries a ``trap_source``; each quote (citations **and** ``trap_source``), normalised,
+    occurs exactly once within one paragraph, is at most 400 characters, and stands where it stood
+    when it was accepted; the paragraph it sits in is in force on ``as_of`` for the item's
+    ``entity``, and a ``trap_source``'s is not; the question and the answer are in their own words;
+    provenance is well-formed with ``source`` known, ``checker == "owner"`` and ``minutes`` a finite
+    number above 0. With no ``snap`` the checks that need a document are left out. ``validate``
+    never raises: malformed input is reported.
     """
     errors = check_set(items, rejected)
     docs = None if snap is None else {d.doc_id: d for d in snap.docs}
@@ -569,7 +560,7 @@ def read_items(path: str | Path) -> list[GoldItem]:
 
 
 def stats(items: list[GoldItem]) -> dict[str, Any]:
-    """Counts by type, split and source, the owner's total minutes, and recheck agreement."""
+    """Counts by type and source, the owner's total minutes, and recheck agreement."""
     rechecks = [it.provenance.get("recheck") if isinstance(it.provenance, dict) else None
                 for it in items]
     done = [r for r in rechecks if isinstance(r, dict)]
@@ -584,14 +575,13 @@ def stats(items: list[GoldItem]) -> dict[str, Any]:
 
     def grouped(values: Any) -> dict:
         # count by a hashable key (an unhashable value becomes its repr) and sort as text, so a
-        # mix of None and strings (e.g. a missing split) does not raise
+        # mix of None and strings (e.g. a missing type) does not raise
         counts = Counter(v if _hashable(v) else repr(v) for v in values)
         return dict(sorted(counts.items(), key=lambda kv: str(kv[0])))
 
     return {
         "total": len(items),
         "by_type": grouped(it.type for it in items),
-        "by_split": grouped(it.split for it in items),
         "by_source": grouped(source_of(it) for it in items),
         "owner_minutes": round(sum(minutes_of(it) for it in items), 2),
         "recheck": {

@@ -1,4 +1,4 @@
-"""The gold-set schema, its validator, the relevance spans and the split assignment.
+"""The gold-set schema, its validator and the relevance spans.
 
 The documents and quotes here are made up (clearly not RBI text); the real questions are accepted
 by the owner and kept elsewhere. Token counts for the re-chunking test use the active embedder's
@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -23,7 +22,6 @@ from inforce.eval.gold import (
     QUOTAS,
     Citation,
     GoldItem,
-    assign_split,
     make_id,
     quote_span,
     read_items,
@@ -147,7 +145,7 @@ def item(**over) -> GoldItem:
     base = {
         "id": make_id(question), "question": question, "type": "single_fact", "as_of": AS_OF,
         "entity": "nbfc", "answer": "At most seven.",
-        "citations": [Citation("rbi:md:1", BASE_QUOTE)], "trap_source": None, "split": "dev",
+        "citations": [Citation("rbi:md:1", BASE_QUOTE)], "trap_source": None,
         "provenance": provenance()}
     base.update(over)
     return GoldItem(**base)
@@ -324,37 +322,6 @@ def test_relevant_threshold_is_forty_normalised_chars():
     assert relevant(_chunk("d", 0, 100), short)  # contains the whole quote
 
 
-# ------------------------------------------------------------------ split assignment
-
-
-def test_split_assignment():
-    order = [t for t in QUOTAS for _ in range(QUOTAS[t])]
-    assert len(order) == 60
-
-    def run(seq):
-        items: list[GoldItem] = []
-        splits: list[str] = []
-        for i, t in enumerate(seq):
-            s = assign_split(t, items)
-            splits.append(s)
-            items.append(item(question=f"q{i}-{t}", type=t, split=s,
-                              citations=[Citation("rbi:md:1", BASE_QUOTE)]
-                              if t != "unanswerable" else [],
-                              trap_source=Citation("rbi:md:2", "older framework")
-                              if t == "trap" else None))
-        return splits
-
-    splits = run(order)
-    dev = Counter(t for t, s in zip(order, splits, strict=True) if s == "dev")
-    assert sum(dev.values()) == 20
-    assert splits.count("test") == 40
-    assert dict(dev) == {"single_fact": 5, "table_lookup": 3, "multi_hop": 3,
-                         "in_force_temporal": 3, "trap": 3, "unanswerable": 3}
-
-    # order stability: an earlier item's split does not change when later items are added
-    assert run(order[:50]) == splits[:50]
-
-
 # ------------------------------------------------------------------ empty set and CLI
 
 
@@ -419,7 +386,6 @@ def test_cli_validate_and_stats_on_real_items(tmp_path):
     data = json.loads(res.output)
     assert data["total"] == 1
     assert data["by_type"] == {"single_fact": 1}
-    assert data["by_split"] == {"dev": 1}
     assert data["owner_minutes"] == 5.0
 
     bad = accepted_item(provenance=provenance(checker="model"))
@@ -567,12 +533,6 @@ def test_cli_stats_missing_answers_exits_one(tmp_path):
     assert cli(tmp_path, "stats").exit_code == 1
 
 
-def test_missing_split_is_error():
-    d = item().to_dict()
-    del d["split"]
-    assert any("split" in e for e in validate([GoldItem.from_dict(d)], SNAP, GRAPH))
-
-
 def test_missing_citations_is_error():
     d = item().to_dict()
     del d["citations"]
@@ -608,10 +568,6 @@ def test_type_as_list_is_reported_not_crash():
 
 def test_id_must_match_question():
     assert any("id" in e for e in validate([item(id="g-wrongwrong")], SNAP, GRAPH))
-
-
-def test_split_must_be_dev_or_test():
-    assert any("split" in e for e in validate([item(split="maybe")], SNAP, GRAPH))
 
 
 def test_source_must_be_known():
@@ -727,10 +683,10 @@ def test_non_object_jsonl_line_is_reported_not_crash(tmp_path):
     assert errors
 
 
-def test_stats_mixed_split_does_not_crash():
+def test_stats_with_a_type_missing_does_not_crash():
     a = item(question="qa")
     b = item(question="qb")
-    b = dataclasses.replace(b, split=None)  # one item without a split, one with
+    b = dataclasses.replace(b, type=None)
     s = stats([a, b])  # sorting None against a str must not raise
     assert s["total"] == 2
 
@@ -760,8 +716,6 @@ def test_a_question_rejected_twice_is_an_error():
 
 
 def test_a_type_over_its_quota_is_an_error():
-    from inforce.eval.gold import QUOTAS
-
     full = many("single_fact", QUOTAS["single_fact"])
     assert validate(full, SNAP, GRAPH) == []
     errors = validate([*full, item(question="One too many?")], SNAP, GRAPH)
@@ -772,7 +726,6 @@ def test_a_type_over_its_quota_is_an_error():
     ({"citations": [Citation("rbi:md:1", "x" * 500)]}, "over 400"),
     ({"citations": [Citation("rbi:md:1", None)]}, "not text"),
     ({"citations": []}, "no citation"),
-    ({"split": "maybe"}, "split"),
     ({"id": "g-wrongwrong"}, "id does not match"),
 ])
 def test_without_documents_the_item_itself_is_still_checked(over, needle):

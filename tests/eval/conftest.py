@@ -1,4 +1,5 @@
-"""For every test in this folder: the real gold set and the owner's own files stay as they are."""
+"""For every test in this folder: the real gold set, the owner's own files and the second copies of
+them stay as they are."""
 
 from __future__ import annotations
 
@@ -8,12 +9,14 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 FOLDERS = (ROOT / "eval" / "gold", ROOT / "data" / "gold")
+COPIES = Path.home() / "inforce-answers"  # read before a test can say that home is elsewhere
 
 
 @pytest.fixture(autouse=True)
 def _never_touch_the_gold_set():
-    def now() -> dict[Path, bytes]:
-        return {f: f.read_bytes() for d in FOLDERS for f in d.glob("*.json*")}
+    def now() -> dict[Path, bytes | None]:
+        copies = COPIES.iterdir() if COPIES.exists() else ()
+        return {f: f.read_bytes() for d in FOLDERS for f in d.glob("*.json*")} | dict.fromkeys(copies)
 
     before = now()
     yield

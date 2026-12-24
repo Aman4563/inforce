@@ -20,6 +20,7 @@ What keeps the answers the owner's own, and all of them:
 - they are read from a person at a terminal, on which the question is shown, and nowhere else;
 - one session has the question set at a time, and every save starts from the files as they are at
   that moment and changes one record (``inforce.eval.files``);
+- a session leaves a second copy of the answers in another place, also when its window is closed;
 - a yes counts only once every page that the decision needs has been shown, the last of them for a
   moment, and every save is confirmed on the screen;
 - text from a draft or a page is shown whole, with its control characters written out.
@@ -38,28 +39,29 @@ import re
 import select
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable
-from contextlib import suppress
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from rich.console import Console
 from rich.text import Text
 
 from inforce.eval.candidates import Candidate, _today, code_precheck, read_candidates
-from inforce.eval.files import Record, read_records, session, update
+from inforce.eval.files import Record, read_records, second_copy, session, update
 from inforce.eval.gold import (
     MAX_QUOTE_CHARS,
     QUOTAS,
     GoldItem,
-    assign_split,
     make_id,
     question_key,
     validate,
@@ -129,7 +131,8 @@ def read_key(prompt: str, *, settle: float = 0.0) -> str:
             key = {b"B": b" ", b"C": b" ", b"6~": b" ", b"A": b"b", b"D": b"b", b"5~": b"b"}.get(
                 rest[1:], key)
     finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, before)
+        with suppress(termios.error):  # the window was closed: there is nothing to put back
+            termios.tcsetattr(fd, termios.TCSADRAIN, before)
     if key in (b"", b"\x04"):  # the terminal is gone, or Ctrl-D
         raise EOFError
     answer = key.decode("ascii", errors="ignore")
@@ -231,6 +234,35 @@ def _shape(d: Any) -> str:
 
 
 # ------------------------------------------------------------------ a session
+
+
+@contextmanager
+def _hold(name: str, items_path: str | Path, copy_to: str | Path | None,
+          console: Console) -> Iterator[None]:
+    """Hold the question set for the command ``name``. However that ends, the folder of the answers
+    is then copied to ``copy_to`` and the place shown. Closing the window ends it as q does and not
+    in the middle: a save in hand is finished, and the next question finds nobody there."""
+    with session(items_path, name):
+        before = signal.signal(signal.SIGHUP, lambda *_: None)
+        try:
+            yield
+        finally:
+            if copy_to is not None:
+                _copy(Path(items_path).parent, copy_to, console)
+            signal.signal(signal.SIGHUP, before)
+
+
+def _copy(folder: Path, to: str | Path, console: Console) -> None:
+    now, style = datetime.now(ZoneInfo("Asia/Kolkata")), ""
+    try:
+        place = second_copy(folder, to, f"{now:%Y-%m-%d-%H%M%S}")
+        text = f"A second copy of {folder} is in:\n{place}" if place else ""
+    except OSError as exc:
+        text, style = (f"There is no second copy of this session: {exc}. The answers themselves are "
+                       f"saved in {folder}."), "red"
+    with suppress(OSError):  # the window may be gone
+        for line in filter(None, text.split("\n")):
+            console.print(Text(visible(line), style=style), soft_wrap=True)
 
 
 class _Refused(Exception):
@@ -450,9 +482,9 @@ class _Review(_Sitting):
         def add(held: list[Record]) -> list[Record]:
             items = [GoldItem.from_dict(r) for r in held]
             item = dataclasses.replace(
-                c.to_gold_item(), split=assign_split(c.type, items),
-                provenance={**(c.provenance or {}), "cand_id": c.cand_id, "checker": "owner",
-                            "checked_on": self.today.isoformat(), "minutes": minutes})
+                c.to_gold_item(), provenance={
+                    **(c.provenance or {}), "cand_id": c.cand_id, "checker": "owner",
+                    "checked_on": self.today.isoformat(), "minutes": minutes})
             wrong = self.earlier(c, held, read_records(self.rejected_path))
             n, quota = sum(it.type == c.type for it in items), QUOTAS.get(c.type, math.inf)
             if n >= quota:
@@ -595,17 +627,19 @@ class _Review(_Sitting):
 def review(cands_path: str | Path, items_path: str | Path, rejected_path: str | Path, *,
            snapshot: str | Path = SNAPSHOT_DIR, show_failed: bool = False,
            today: date | None = None, input: Callable[..., str] = read_key,
-           console: Console | None = None,
-           clock: Callable[[], float] = time.monotonic) -> ReviewStats:
+           console: Console | None = None, clock: Callable[[], float] = time.monotonic,
+           copy_to: str | Path | None = None) -> ReviewStats:
     """Go through the drafts with the owner (see the module docstring). ``input`` is given a prompt
-    and returns the answer; the default takes one key from a terminal. ``Busy`` when another
-    session is open, ``NoTerminal`` when nobody could be answering."""
+    and returns the answer; the default takes one key from a terminal. The second copy is made only
+    with ``copy_to``. ``Busy`` when another session is open, ``NoTerminal`` when nobody could be
+    answering."""
     if input is read_key:
         _need_terminal()
-    with session(items_path, "gold review"):
+    console = console or Console(highlight=False)
+    with _hold("gold review", items_path, copy_to, console):
         snap = read_snapshot(snapshot)
         s = _Review(cands_path, items_path, rejected_path, snap, Graph(snap), show_failed,
-                    today or _today(), input, console or Console(highlight=False), clock)
+                    today or _today(), input, console, clock)
         try:
             while True:
                 c = s.next()
@@ -637,7 +671,7 @@ def _bare(citation: Any) -> Any:
 
 def reopen(ref: str, cands_path: str | Path, items_path: str | Path, rejected_path: str | Path, *,
            today: date | None = None, input: Callable[..., str] = read_key,
-           console: Console | None = None) -> bool:
+           console: Console | None = None, copy_to: str | Path | None = None) -> bool:
     """Take back the latest answer to the question with the ID ``ref``, once the owner has seen it
     and said yes; True if so. The recheck goes first, if there was one, and is asked again. An
     accept or a reject goes with its record, and the draft is the first of the next review."""
@@ -648,7 +682,7 @@ def reopen(ref: str, cands_path: str | Path, items_path: str | Path, rejected_pa
     def say(text: str, style: str = "") -> None:
         console.print(Text(visible(text), style=style))
 
-    with session(items_path, "gold reopen"):
+    with _hold("gold reopen", items_path, copy_to, console):
         path, record = next(((p, r) for p in (items_path, rejected_path) for r in read_records(p)
                              if ref in (r.get("id"), _cand_id(r))), (None, None))
         if record is None:
@@ -742,15 +776,15 @@ def _with_recheck(item_id: str, value: Record | None) -> Callable[[list[Record]]
 
 def recheck(items_path: str | Path, *, snapshot: str | Path = SNAPSHOT_DIR, fraction: float = 0.2,
             min_age_days: int = 7, seed: int = 4563, today: date | None = None,
-            input: Callable[..., str] = read_key,
-            console: Console | None = None) -> RecheckStats:
+            input: Callable[..., str] = read_key, console: Console | None = None,
+            copy_to: str | Path | None = None) -> RecheckStats:
     """Ask the owner about a sample of older items again, showing nothing of the first check, and
     record ``recheck.agrees`` in each item as it is answered. ``u`` takes the last one back.
     ``Busy`` and ``NoTerminal`` as for ``review``."""
     if input is read_key:
         _need_terminal()
     today, console = today or _today(), console or Console(highlight=False)
-    with session(items_path, "gold recheck"):
+    with _hold("gold recheck", items_path, copy_to, console):
         sample = recheck_sample(read_records(items_path), today, fraction=fraction,
                                 min_age_days=min_age_days, seed=seed)
         if not sample:

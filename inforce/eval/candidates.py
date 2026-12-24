@@ -128,11 +128,11 @@ class Candidate:
         )
 
     def to_gold_item(self) -> GoldItem:
-        """The candidate as a ``GoldItem`` with no ``split`` yet, for the shared checks."""
+        """The candidate as a ``GoldItem``, for the shared checks."""
         return GoldItem(
             id=self.id, question=self.question, type=self.type, as_of=self.as_of,
             entity=self.entity, answer=self.answer, citations=self.citations,
-            trap_source=self.trap_source, split=None, provenance=self.provenance)
+            trap_source=self.trap_source, provenance=self.provenance)
 
 
 def cand_id(prefix: str, question: str, as_of: date | None = None) -> str:

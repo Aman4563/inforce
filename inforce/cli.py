@@ -774,6 +774,9 @@ ACCEPTED_OPT = typer.Option("data/gold/accepted.jsonl", "--accepted",
                             help="The answers the owner accepted (gitignored).")
 REJECTED_OPT = typer.Option("data/gold/rejected.jsonl", "--rejected", help="The drafts the owner "
                             "rejected, with the reason (gitignored).")
+COPY_OPT = typer.Option("~/inforce-answers", "--copy-to", metavar="FOLDER", help="Where the folder of "
+                        "the accepted answers is copied when the session ends, each time to a new "
+                        "folder in this one.")
 
 
 @contextmanager
@@ -826,6 +829,7 @@ def gold_validate(
             items, left = public.read_public(items_path, snap)
             errors += left
             errors += [e for es in public.problems(items, snap, graph).values() for e in es]
+            errors += [] if left else public.misdrawn(items, snap)
         lost = public.unsound(accepted, snap, graph)
         errors += [e for es in lost.values() for e in es]
         if own:
@@ -833,7 +837,8 @@ def gold_validate(
             published = {r.get("id"): r for r in records if isinstance(r, dict)}
             errors += [f"{i}: not an answer the owner accepted, as it stands in {items_path}"
                        for i, r in published.items() if i not in lost
-                       and (i not in sound or public.record(sound[i]) != r)]
+                       and (i not in sound or public.record(sound[i]) != {
+                           k: v for k, v in r.items() if k not in public.PARTS})]
             said.append(f"{len(accepted)} accepted, {len(sound)} of them count")
             if waiting := sound.keys() - published.keys():
                 said.append(f"{len(waiting)} are not in the public file: `inforce gold export` writes "
@@ -855,18 +860,31 @@ def gold_export(
     accepted_path: str = ACCEPTED_OPT,
     rejected_path: str = REJECTED_OPT,
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+    done: bool = typer.Option(False, "--done", help="These are all the answers there will be, although "
+                              "the set has places left."),
 ) -> None:
     """Write the public question set from the answers the owner accepted: each question and answer,
     and for each quote its place on the page and its SHA-256, never the text. All of them or none:
-    when one does not count, it is named and nothing is written."""
+    when one does not count, it is named and nothing is written. Which questions are for development
+    is drawn here, over all of them at once, so it waits for a full set or for --done."""
+    from collections import Counter
+
     from inforce.eval.files import read_records, session
     from inforce.eval.gold import QUOTAS
-    from inforce.eval.public import Unsound, export
+    from inforce.eval.public import SIDES, Unsound, export, moved
 
+    goal = sum(QUOTAS.values())
     with _gold_session(), session(accepted_path, "gold export"):
-        if not read_records(accepted_path):
+        accepted = len(read_records(accepted_path))
+        if not accepted:
             typer.echo(f"stopped: there is no accepted question at {accepted_path}", err=True)
             raise typer.Exit(1)
+        if accepted < goal and not done:
+            typer.echo(f"stopped: {accepted} of {goal} questions are accepted, and which of them are "
+                       "for development is drawn over all of them at once. If no more will come, "
+                       "add --done", err=True)
+            raise typer.Exit(1)
+        before = read_records(items_path)
         try:
             records = export(accepted_path, rejected_path, items_path, *_snap_and_graph(snapshot))
         except Unsound as exc:
@@ -874,15 +892,23 @@ def gold_export(
                 typer.echo(e, err=True)
             typer.echo(f"stopped: {len(exc.args)} errors, so nothing was written", err=True)
             raise typer.Exit(1) from None
-    dev = sum(r["split"] == "dev" for r in records)
-    typer.echo(f"{len(records)} of {sum(QUOTAS.values())} questions written to {items_path}: {dev} for "
-               f"development and {len(records) - dev} for the test")
+    n = Counter(r["split"] for r in records)
+    typer.echo(f"{len(records)} of {goal} questions written to {items_path}: "
+               + " and ".join(f"{n[k]} for {side}" for k, side in SIDES.items()))
+    by_type = Counter((r["type"], r["split"]) for r in records)
+    for kind in QUOTAS:
+        typer.echo(f"  {kind}: " + " and ".join(str(by_type[kind, k]) for k in SIDES))
+    if groups := Counter(r["group"] for r in records if r["group"]):
+        typer.echo(f"{groups.total()} share a rule with another and stay with it: {len(groups)} "
+                   f"group{'s' * (len(groups) > 1)}, the largest of {max(groups.values())}")
+    for line in moved(before, records):
+        typer.echo(f"changed sides: {line}")
 
 
 @gold_app.command("stats")
 def gold_stats(accepted_path: str = ACCEPTED_OPT) -> None:
-    """Print how many answers the owner accepted by type, split and source, the minutes they took
-    and how often a recheck agreed, as JSON."""
+    """Print how many answers the owner accepted by type and source, the minutes they took and how
+    often a recheck agreed, as JSON."""
     import json
 
     from inforce.eval.gold import read_items, stats
@@ -995,11 +1021,12 @@ def gold_review(
     accepted_path: str = ACCEPTED_OPT,
     rejected_path: str = REJECTED_OPT,
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+    copy_to: str = COPY_OPT,
 ) -> None:
     """Show the drafted questions one at a time for the owner's decision, one key each: y accept,
     n reject, e edit, s skip, u undo, q quit. Space and b turn the pages of a long one. Every answer
-    is saved at once, and the next session goes on where this one stopped. Runs only in a terminal.
-    Calls no model."""
+    is saved at once, and the next session goes on where this one stopped. Each session ends with a
+    second copy of the answers in another place. Runs only in a terminal. Calls no model."""
     from inforce.eval.candidates import read_candidates
     from inforce.eval.review import review
 
@@ -1009,7 +1036,7 @@ def gold_review(
             raise typer.Exit(1)
         _edges_or_exit(snapshot)
         review(candidates_path, accepted_path, rejected_path, snapshot=snapshot,
-               show_failed=show_failed)
+               show_failed=show_failed, copy_to=copy_to)
 
 
 @gold_app.command("reopen")
@@ -1019,6 +1046,7 @@ def gold_reopen(
     candidates_path: str = CAND_OPT,
     accepted_path: str = ACCEPTED_OPT,
     rejected_path: str = REJECTED_OPT,
+    copy_to: str = COPY_OPT,
 ) -> None:
     """Take back the answer to one question, given in this session or any earlier one, after
     showing it and asking. Its draft is the first of the next review; a recheck is asked again.
@@ -1026,13 +1054,14 @@ def gold_reopen(
     from inforce.eval.review import reopen
 
     with _gold_session():
-        reopen(ref, candidates_path, accepted_path, rejected_path)
+        reopen(ref, candidates_path, accepted_path, rejected_path, copy_to=copy_to)
 
 
 @gold_app.command("recheck")
 def gold_recheck(
     accepted_path: str = ACCEPTED_OPT,
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+    copy_to: str = COPY_OPT,
 ) -> None:
     """Show a fifth of the items checked at least 7 days ago again, without the earlier check, and
     record whether the owner still agrees. Runs only in a terminal. Calls no model."""
@@ -1040,7 +1069,7 @@ def gold_recheck(
 
     with _gold_session():
         _edges_or_exit(snapshot)
-        recheck(accepted_path, snapshot=snapshot)
+        recheck(accepted_path, snapshot=snapshot, copy_to=copy_to)
 
 
 HOSTED_OPT = typer.Option(None, "--allow-hosted", help="Name of a hosted backend this run may use. "

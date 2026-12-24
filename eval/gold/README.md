@@ -2,7 +2,7 @@
 
 Questions about RBI regulation with the owner's answers, used to measure retrieval and answering.
 Each item names the passages that answer it and, for a trap, the passage that looks like an answer
-but no longer applies. 60 questions are planned, 20 for development and 40 for the test:
+but no longer applies. 60 questions are planned, about 20 for development and 40 for the test:
 
 | Type | | Questions |
 |---|---|---|
@@ -12,8 +12,6 @@ but no longer applies. 60 questions are planned, 20 for development and 40 for t
 | `in_force_temporal` | the answer depends on the date asked about | 9 |
 | `trap` | a rule that no longer applies gives another answer | 9 |
 | `unanswerable` | the pages held do not give the answer | 9 |
-
-Development gets 5 of the 15 and 3 of each 9. The test gets the rest.
 
 **The set is empty until the owner has gone through the drafts.**
 
@@ -27,6 +25,12 @@ The answers rest on quotes from RBI's pages, and those are not ours to publish
   `rejected.jsonl`). Every command that saves an answer writes here and nowhere else.
 - `eval/gold/items.jsonl` is public. `inforce gold export` makes it from the accepted answers. It has
   the questions and answers and, for each quote, where it stands and its SHA-256, never the text.
+
+Every session of the owner ends with a second copy of `data/gold/`, in a new folder under
+`~/inforce-answers/`, and shows its place. A copy is there whole or not at all, and none replaces an
+earlier one. If a session is cut off by a crash, the next one makes the copy. To go back to a copy,
+put its files into `data/gold/`. It is on the same disk, so it helps when the project folder is lost
+or damaged, not when the disk is.
 
 ## How the drafts were made
 
@@ -69,6 +73,27 @@ rule that names this one by its number, belongs in the answer, or the question i
 cannot apply. An exemption of some companies from a whole set of Directions does not belong in it.
 An answer that mentions one is right all the same.
 
+## Development and test
+
+Three in ten of each type are meant for development, 5 of the 15 and 3 of each 9, and the rest for the
+test. `inforce gold export` draws them in code, with a fixed seed, over all accepted questions at once
+when the owner is done. So nobody knows during the review where a question will go.
+
+Questions that share a rule stay together, so that what was tuned on one is not tested on the other.
+Two questions share a rule if
+
+- both rest on the same numbered rule, by a quote, by the old rule of a trap, or by an exception that
+  the question leaves out, or
+- quotes of theirs have 8 words in a row in common, as an older and a newer version of a rule often
+  have. In the 75 drafts this ties 12 more pairs: 10 are versions of one rule, 2 only share a phrase.
+
+A question without an answer rests on no rule and stands by itself. A group goes to development if
+there is room for all of it, otherwise to the test. **So the parts can be a few questions off 20 and
+40.** The export prints the real numbers, and `group` in the file says which questions belong together.
+
+If an answer changes later, the next export draws again and names every question that changed sides.
+One that was used for development does not count in the test any more.
+
 ## The owner's review
 
     uv run inforce gold review
@@ -94,8 +119,8 @@ The first line says how many are accepted and how many are left to 60. One key a
   passages are enough; the others are on the pages after them.
 - Every answer is on the disk before the next draft appears, and the next screen says what was saved
   and under which ID. Keys pressed before a draft appears, or in its first second, do not count.
-  Quitting or closing the window loses no answer that was confirmed, and the same command goes on
-  from there.
+  Quitting loses nothing, and the same command goes on from there. Closing the window does the same
+  as quitting.
 - Drafts that both readers accept come first. One that fails the check in code is shown only with
   `--show-failed`, and a type that has all its questions is not shown.
 - An edited draft goes through the check again. When an edit cannot be used, the text is kept for the
@@ -116,14 +141,16 @@ the readers' verdicts or anything from the first check, and records whether the 
 
     uv run inforce gold export
 
-writes `items.jsonl`, sorted by ID. It writes all accepted answers or none: if one was damaged, or its
-page has changed since, that item is named and nothing is written. Each line is one item:
+writes `items.jsonl`, sorted by ID, once all 60 places are filled, or with `--done` when no more
+answers will come. It writes all accepted answers or none: if one was damaged, or its page has changed
+since, that item is named and nothing is written. Each line is one item:
 
 - `id` — `"g-" + sha1(question)[:10]`.
 - `question`, `answer` — in our own words. Neither has 8 words in a row from a rule it rests on.
 - `type` — one of the six above; `as_of` — the date the question is asked about.
 - `entity` — who it concerns: `nbfc`, `payments`, or null for anyone.
-- `split` — `dev` or `test`, given when the item was accepted.
+- `split` — `dev` or `test`; `group` — the first ID of the questions that share a rule with this one,
+  itself included, or null. Both come from the draw described above.
 - `citations` — `{doc_id, para_id, start, end, sha256}` for each quote: the characters `start` to
   `end` of that paragraph, and the SHA-256 of that text in UTF-8. None for an `unanswerable` item.
 - `trap_source` — the same for the old rule of a `trap`, otherwise null.
@@ -136,14 +163,16 @@ says the same is named and left out, so nothing is scored against a text the own
 ## Checks
 
 `uv run inforce gold validate --files-only` runs in CI, which holds no pages. It checks that every
-field is there and no other, that IDs and questions are unique, that `id` fits its question, and that
-no type has more than its share.
+field is there and no other, that IDs and questions are unique, that `id` fits its question, that no
+type has more than its share, that each group is in one part, and that questions which cite the same
+paragraph are in one group.
 
 `uv run inforce gold validate` needs the pages. It also checks that each quote stands where the file
-says, that it was in force on `as_of` for `entity` (and a trap's old rule was not), and that no
-question or answer repeats the page. Where `data/gold/` is, it checks the owner's answers as well, and
-that every public item is one of them, unchanged. Each accepted answer has a seal, the SHA-256 of its
-public form, so a change made to the file later shows.
+says, that it was in force on `as_of` for `entity` (and a trap's old rule was not), that no question
+or answer repeats the page, and that the draw gives every question the part and the group that the
+file has. Where `data/gold/` is, it checks the owner's answers as well, and that every public item is
+one of them, unchanged. Each accepted answer has a seal, the SHA-256 of its public form without the
+part and the group, so a change made to the file later shows.
 
 A quote must occur once in its document, within one paragraph, and have at most 400 characters. The
 status is that of the paragraph, not only of its document, because an amendment can replace one
@@ -156,6 +185,7 @@ paragraph while the rest stays in force; retrieval judges in the same way
   second opinion.
 - **Small and chosen.** 60 questions sample the rules, they do not cover them, and the passages were
   picked by hand as described above.
-- **Some questions share a rule.** 14 of the 75 drafts rest on a numbered rule that another draft
-  rests on too, so a rule met in development can come back in the test.
+- **Some questions share a rule.** 25 of the 75 drafts do, in 7 groups; the largest has 9. A group is
+  never in both parts, but its questions are not independent of each other, so a result on them says
+  less than their number suggests. A version of a rule in other words would not be recognised as such.
 - **RBI only.** Every item is about material of the Reserve Bank of India that the collection holds.

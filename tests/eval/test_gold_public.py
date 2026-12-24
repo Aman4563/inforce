@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import subprocess
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from rich.console import Console
 from typer.testing import CliRunner
 
 from inforce import cli
+from inforce.eval import gold
 from inforce.eval import public as P
 from inforce.eval import review as R
 from inforce.eval.candidates import Candidate, cand_id, write_candidates
@@ -115,12 +117,13 @@ class Set:
                  console=Console(file=out, width=200), **kw)
         return " ".join(out.getvalue().split())
 
-    def run(self, *args: str):
-        paths = {"export": ["--accepted", self.accepted, "--rejected", self.rejected],
-                 "validate": ["--accepted", self.accepted, "--rejected", self.rejected]}[args[0]]
+    def run(self, *args: str, done: bool = True):
+        """``gold validate`` or ``gold export``, which is told that there are no more answers to
+        come unless ``done`` is False."""
         return CliRunner().invoke(cli.app, [
             "gold", *args, "--items", str(self.public), "--snapshot", str(self.snap),
-            *map(str, paths)])
+            "--accepted", str(self.accepted), "--rejected", str(self.rejected),
+            *(["--done"] if args[0] == "export" and done else [])])
 
     def change(self, **over) -> None:
         """Change the first accepted answer behind the owner's back."""
@@ -146,7 +149,9 @@ def test_from_the_owners_yes_to_the_public_file_and_back(tmp_path):
     accepted = {i.id: i for i in read_items(s.accepted)}
     for it, r in zip(items, records, strict=True):
         assert it.citations == accepted[it.id].citations
-        assert (it.trap_source, it.split) == (accepted[it.id].trap_source, accepted[it.id].split)
+        assert it.trap_source == accepted[it.id].trap_source
+        assert (it.split, it.group) == (r["split"], r["group"])
+        assert (accepted[it.id].split, accepted[it.id].group) == (None, None)
         for c, place in zip(it.citations, r["citations"], strict=True):
             doc_id, start, end = quote_span(c, SNAP)
             p = next(p for p in SNAP.doc(doc_id).paragraphs if p.para_id == place["para_id"])
@@ -160,7 +165,7 @@ def test_the_public_file_holds_places_and_no_text_of_a_page(tmp_path):
     for word in ("wick once", "“white” light", "quote", "model-one", "provenance", "minutes"):
         assert word not in text, word
     by_type = {r["type"]: r for r in read_records(s.public)}
-    keys = {"id", "question", "answer", "type", "as_of", "entity", "split", "citations",
+    keys = {"id", "question", "answer", "type", "as_of", "entity", "split", "group", "citations",
             "trap_source"}
     assert by_type["multi_hop"].keys() == keys | {"beside"}
     assert by_type["multi_hop"]["beside"] == ["rbi:md:700/0004"]
@@ -192,14 +197,94 @@ def test_a_reopened_draft_can_be_edited_and_accepted_again(tmp_path, monkeypatch
     assert len(read_items(s.accepted)) == 1 and s.run("validate").exit_code == 0
 
 
-# ------------------------------------------------------------------ what never counts
+# ------------------------------------------------------------------ development and test
 
+
+ON_ONE_RULE = [cand("How often does a wick need care?"),
+               cand("When may a wick be left as it is?", answer="During a repair.",
+                    citations=[REPAIR])]
+
+
+def test_questions_on_one_rule_are_not_parted(tmp_path):
+    s = Set(tmp_path, ON_ONE_RULE)
+    assert s.run("export").exit_code == 0
+    one, two = read_records(s.public)
+    assert one["split"] == two["split"]
+    assert one["group"] == two["group"] == min(c.id for c in ON_ONE_RULE)
+
+
+def test_the_parts_do_not_depend_on_the_order_of_the_answers(tmp_path):
+    files = []
+    for n, drafts in enumerate((DRAFTS, DRAFTS[::-1])):
+        s = Set(tmp_path / str(n), drafts)
+        assert s.run("export").exit_code == 0
+        files.append(s.public.read_bytes())
+    assert files[0] == files[1]
+
+
+def test_the_parts_are_drawn_when_the_owner_is_done(tmp_path):
+    s = Set(tmp_path, DRAFTS[:2])
+    res = s.run("export", done=False)
+    said = " ".join(res.output.split())
+    assert res.exit_code == 1 and s.public.read_text() == ""
+    assert f"2 of {sum(QUOTAS.values())} questions are accepted" in said and "--done" in said
+    assert s.run("export").exit_code == 0
+
+
+def test_a_full_set_needs_no_word_that_it_is_done(tmp_path, monkeypatch):
+    s = Set(tmp_path)
+    room = Counter(c.type for c in DRAFTS)
+    for spare, code in ((1, 1), (0, 0)):
+        monkeypatch.setattr(gold, "QUOTAS", {**room, "table_lookup": spare})
+        assert s.run("export", done=False).exit_code == code
+
+
+def test_the_export_says_the_real_numbers_and_what_stays_together(tmp_path):
+    s = Set(tmp_path)
+    said = [" ".join(line.split()) for line in s.run("export").output.splitlines()]
+    records = read_records(s.public)
+    dev = sum(r["split"] == "dev" for r in records)
+    assert said[0].startswith(f"5 of {sum(QUOTAS.values())} questions written to ")
+    assert said[0].endswith(f": {dev} for development and {5 - dev} for the test")
+    n = Counter((r["type"], r["split"]) for r in records)
+    assert said[1:1 + len(QUOTAS)] == [f"{t}: {n[t, 'dev']} and {n[t, 'test']}" for t in QUOTAS]
+    # three of them rest on the rule about the wick, one on another and one on none
+    assert "3 share a rule with another and stay with it: 1 group, the largest of 3" in said
+
+
+def test_a_question_that_changes_sides_is_named(tmp_path):
+    s = Set(tmp_path)
+    assert "changed sides" not in s.run("export").output
+    records = read_records(s.public)
+    other = {"dev": "test", "test": "dev"}
+    moved = next(r for r in records if r["group"] is None)
+    was = {**moved, "split": other[moved["split"]]}
+    write_records(s.public, [was if r is moved else r for r in records])
+    res = s.run("export")
+    assert res.exit_code == 0 and read_records(s.public) == records
+    name = {"dev": "development", "test": "the test"}
+    assert (f"changed sides: {moved['id']}, from {name[was['split']]} to {name[moved['split']]}"
+            in " ".join(res.output.split()))
+
+
+def test_a_part_that_was_not_drawn_is_an_error(tmp_path):
+    s, records = exported(tmp_path)
+    other = {"dev": "test", "test": "dev"}
+    alone = next(r for r in records if r["group"] is None)
+    alone["split"] = other[alone["split"]]
+    write_records(s.public, records)
+    assert s.run("validate", "--files-only").exit_code == 0  # this needs the pages
+    res = s.run("validate")
+    assert res.exit_code == 1 and f"{alone['id']}: its part is not the one that is drawn" in res.output
+    assert "1 errors" in res.output
+
+
+# ------------------------------------------------------------------ what never counts
 
 
 @pytest.mark.parametrize("damage, why", [
     ("quote", "does not match its SHA-256"),
     ("answer", "not as the owner accepted it"),
-    ("split", "not as the owner accepted it"),
     ("place", "no place on record"),
 ])
 def test_a_damaged_answer_is_named_and_not_exported(tmp_path, damage, why):
@@ -208,7 +293,7 @@ def test_a_damaged_answer_is_named_and_not_exported(tmp_path, damage, why):
     c = first["citations"][0]
     s.change(**{
         "quote": {"citations": [{**c, "quote": c["quote"].replace("six", "ten")}]},
-        "answer": {"answer": "Ten hours."}, "split": {"split": "dev"},
+        "answer": {"answer": "Ten hours."},
         "place": {"citations": [{k: c[k] for k in ("doc_id", "quote")}]}}[damage])
     s.public.write_text("")
     for args in (["export"], ["validate"]):
@@ -255,6 +340,8 @@ def test_an_item_whose_page_changed_is_named_and_left_out(tmp_path, now):
         res = s.run(*args)
         assert res.exit_code == 1 and DRAFTS[0].id in res.output
         assert "the page has changed since" in res.output or "is not held" in res.output
+        # and nobody else is: with one missing, the draw over the rest says nothing
+        assert sorted(d.id for d in DRAFTS[:2] if d.id in res.output) == gone
     assert s.public.read_bytes() == before
 
 
@@ -320,6 +407,9 @@ def test_the_public_form_is_checked_without_the_pages(tmp_path):
         ("single_fact", lambda r: r.update(provenance={}), "provenance"),
         ("single_fact", lambda r: r.pop("split"), "split is missing"),
         ("single_fact", lambda r: r.update(split="train"), "split"),
+        ("single_fact", lambda r: r.pop("group"), "group is missing"),
+        ("unanswerable", lambda r: r.update(group=r["id"]), "the only one of its group"),
+        ("unanswerable", lambda r: r.update(group=7), "group"),
         ("single_fact", lambda r: r.update(question="Another?"), "id does not match"),
         ("single_fact", lambda r: r.update(type="fact"), "unknown type"),
         ("single_fact", lambda r: r.update(entity="bank"), "entity"),
@@ -343,11 +433,43 @@ def test_the_public_form_is_checked_without_the_pages(tmp_path):
     ]:
         assert why in wrong(kind, change), (kind, why, wrong(kind, change))
     assert "not an object" in "\n".join(P.check_public([*records, 7]))
+    # the three about the wick: one of them on the other side, on its own, or under another name
+    wick = [i for i, r in enumerate(records) if r["group"]]
+    first, last = records[wick[0]], records[wick[-1]]
+    assert len(wick) == 3 and first["group"] == first["id"]
+    for over, why in (({"split": {"dev": "test", "test": "dev"}[last["split"]]},
+                       f"{first['id']}: its group is in both parts"),
+                      ({"group": None}, f"{last['id']}: it cites a paragraph that"),
+                      ({"group": last["id"]}, f"{last['id']}: the only one of its group")):
+        rows = copy.deepcopy(records)
+        rows[wick[-1]].update(over)
+        assert why in "\n".join(P.check_public(rows)), over
+    renamed = [{**r, "group": last["id"]} if r["group"] else r for r in records]
+    assert f"{last['id']}: not the first ID of its group" in "\n".join(P.check_public(renamed))
     assert "not unique" in "\n".join(P.check_public([*records, records[0]]))
     many = [P.record(dataclasses.replace(
         read_items(tmp_path / "own" / "accepted.jsonl")[0], id=make_id(q), question=q))
         for q in (f"Question {n}?" for n in range(QUOTAS["single_fact"] + 1))]
     assert "over the quota" in "\n".join(P.check_public(many))
+
+
+@pytest.mark.parametrize("other", [
+    cand("When may a wick be left as it is?", answer="In a repair.", citations=[WICK]),
+    cand("What was the time between two trims in 2021?", "in_force_temporal", answer="Two hours.",
+         as_of=date(2021, 6, 1), citations=[OLD_WICK]),
+    cand("On which day may one climb the tower?", answer="Sunday.",
+         citations=[Citation("rbi:md:700", "climb the tower on any Sunday")]),
+], ids=["a quote", "the old rule of a trap", "an exception left out"])
+def test_ci_sees_that_two_questions_on_one_paragraph_were_parted(tmp_path, other):
+    # the trap cites the rule and its old version, and leaves out an exception
+    trap = cand(DRAFTS[2].question, "trap", answer="No, six hours.",
+                provenance={**cand("x").provenance, "beside": ["rbi:md:700/0004"]})
+    s = Set(tmp_path, [trap, other])
+    assert s.run("export").exit_code == 0
+    records = read_records(s.public)
+    assert len({r["group"] for r in records}) == 1 and P.check_public(records) == []
+    parted = P.check_public([{**r, "group": None} for r in records])
+    assert len(parted) == 1 and "it cites a paragraph that" in parted[0]
 
 
 def test_ci_sees_a_public_file_with_a_quote_in_it(tmp_path):

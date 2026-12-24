@@ -125,6 +125,7 @@ class Files:
                  snap: Snapshot | None = None):
         self.cands, self.items = tmp / "candidates.jsonl", tmp / "gold" / "accepted.jsonl"
         self.rejected, self.snap = tmp / "gold" / "rejected.jsonl", tmp / "snapshot"
+        self.copies = tmp / "copies"
         tmp.mkdir(exist_ok=True)
         snap = snap or SNAP
         write_candidates([as_read(c, snap) for c in cands], self.cands)
@@ -141,6 +142,14 @@ class Files:
 
     def refused(self) -> list[dict]:
         return [json.loads(x) for x in self.rejected.read_text().splitlines()]
+
+    def copied(self) -> list[Path]:
+        """The second copies, oldest first. The latest has the files as they are now."""
+        places = sorted(self.copies.iterdir()) if self.copies.exists() else []
+        if places:
+            for path in (self.items, self.rejected):
+                assert (places[-1] / path.name).read_bytes() == path.read_bytes()
+        return places
 
 
 class Keys:
@@ -186,7 +195,9 @@ def test_accept_writes_item(tmp_path):
     stats, _, _ = go(files, "y", clock=Clock(step=45))
     (it,) = files.kept()
     assert (stats.accepted, stats.shown) == (1, 1)
-    assert it.id == c.id and it.split == "test"
+    assert it.id == c.id
+    # which part it is for is not known yet, and nothing in the file pretends otherwise
+    assert not {"split", "group"} & F.read_records(files.items)[0].keys()
     prov = it.provenance
     assert prov["checker"] == "owner" and prov["checked_on"] == "2026-06-01"
     assert prov["minutes"] == pytest.approx(0.75)
@@ -199,13 +210,6 @@ def test_minutes_are_never_zero(tmp_path):
     files = Files(tmp_path, [cand("How large is the reserve?")])
     go(files, "y", clock=Clock(step=0.001))
     assert files.kept()[0].provenance["minutes"] > 0
-
-
-def test_splits_follow_the_order_of_acceptance(tmp_path):
-    files = Files(tmp_path, [cand(f"Question number {i} on the reserve?") for i in range(7)])
-    go(files, *"yyyyyyy")
-    assert [i.split for i in files.kept()] == ["test", "dev", "test", "test", "dev", "test", "test"]
-    assert validate(files.kept(), SNAP, GRAPH) == []
 
 
 @pytest.mark.parametrize("answer, reason", [("1", "unclear"), ("2", "wrong"), ("vague", "vague"),
@@ -435,7 +439,7 @@ def held(type: str, n: int, question: str = "") -> list[GoldItem]:
         c = cand(question or f"Held {type} question {i}?", type)
         out.append(GoldItem(
             id=c.id, question=c.question, type=type, as_of=TODAY, entity="nbfc", answer="Nine.",
-            citations=c.citations, trap_source=c.trap_source, split="test",
+            citations=c.citations, trap_source=c.trap_source,
             provenance={**c.provenance, "checker": "owner", "checked_on": "2026-05-01",
                         "minutes": 1.0}))
     return out
@@ -688,7 +692,7 @@ def test_an_edit_that_cannot_be_used_changes_nothing(tmp_path, monkeypatch, body
 def checked(i: int, on: date, **prov) -> GoldItem:
     c = cand(f"Checked question {i} on the reserve?")
     return GoldItem(id=c.id, question=c.question, type="single_fact", as_of=TODAY, entity="nbfc",
-                    answer="Nine units.", citations=[RESERVE], split="dev",
+                    answer="Nine units.", citations=[RESERVE],
                     provenance={**c.provenance, "checker": "owner", "checked_on": on.isoformat(),
                                 "minutes": 7.77, **prov})
 
@@ -1111,7 +1115,7 @@ def long_files(tmp_path, **over) -> Files:
     c = cand("What is the limit?", citations=[
         Citation("rbi:md:300", "The limit is seven units exactly.")], **over)
     old = GoldItem(**{**{k: getattr(c, k) for k in (
-        "id", "question", "type", "as_of", "entity", "answer", "citations")}, "split": "dev",
+        "id", "question", "type", "as_of", "entity", "answer", "citations")},
         "provenance": {**c.provenance, "checker": "owner", "checked_on": "2026-01-01",
                        "minutes": 1.0}})
     return Files(tmp_path, [c], items=[old] if over else [], snap=Snapshot(docs=[doc], edges=[]))
@@ -1407,6 +1411,15 @@ def test_an_edit_that_cannot_be_started_says_why(tmp_path, monkeypatch):
     assert "No space left on device" in text and (stats.edited, stats.accepted) == (0, 1)
 
 
+def test_an_editor_is_still_told_when_the_window_closes(tmp_path, monkeypatch):
+    # the session goes on for a moment then; a program it has started must not be left behind
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    editor(tmp_path, monkeypatch,
+           f"import signal; it['answer'] = signal.getsignal(signal.SIGHUP).name; {SAVE}")
+    go(files, "e", "q")
+    assert read_candidates(files.cands)[0].answer == "SIG_DFL"
+
+
 def test_an_edit_that_cannot_be_read_keeps_the_owners_text(tmp_path, monkeypatch):
     files = Files(tmp_path, [cand("How big is it?")])
     broken = "open(p, 'w').write(s.replace('How big is it?', 'My own words?').replace('{', '{,', 1))"
@@ -1558,8 +1571,9 @@ def test_the_terminal_is_put_back_as_it_was():
     assert "got 'ac'" in out  # the delete key worked, and the line came with Enter
 
 
-def command(files: Files, *args: str) -> str:
-    """Python that runs one of the gold commands on ``files``, as the shell would."""
+def command(files: Files, *args: str, copies: bool = True) -> str:
+    """Python that runs one of the gold commands on ``files``, as the shell would. The second copy
+    goes to ``files.copies``, or without ``copies`` to where the command puts it by itself."""
     paths = {"review": ["--candidates", files.cands, "--rejected", files.rejected],
              "reopen": ["--candidates", files.cands, "--rejected", files.rejected],
              "recheck": [], "add": ["--candidates", files.cands]}[args[0]]
@@ -1567,6 +1581,8 @@ def command(files: Files, *args: str) -> str:
             "--snapshot", str(files.snap)]
     if args[0] == "reopen":
         argv = argv[:-2]
+    if args[0] != "add" and copies:
+        argv += ["--copy-to", str(files.copies)]
     return f"from inforce.cli import app; app({argv!r})"
 
 
@@ -1670,29 +1686,149 @@ def test_the_functions_ask_for_a_terminal_too(tmp_path):
         R.recheck(files.items, snapshot=files.snap)
 
 
-def test_a_window_closed_in_the_middle_of_a_save(tmp_path):
-    first = cand("How large is the reserve?")
-    files = Files(tmp_path, [first, cand("How big is the reserve?")], items=held("trap", 3))
-    before = files.items.read_bytes()
-    slow = ("import time; from inforce.eval import files; real = files._to_disk\n"
-            "def slow(fd): print('saving', flush=True); time.sleep(20); real(fd)\n"
-            "files._to_disk = slow\n")
+def started(code: str) -> tuple[int, int]:
+    """Python that runs ``code`` in a window of its own: its process and the terminal."""
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(ROOT)
-        os.execv(sys.executable, [sys.executable, "-c", slow + command(files, "review")])
+        os.execv(sys.executable, [sys.executable, "-c", code])
+    return pid, fd
+
+
+def test_a_closed_window_counts_as_quitting(tmp_path):
+    said = tmp_path / "said"
+    pid, fd = started("import signal; from inforce.eval import review as R\n"
+                      "signal.signal(signal.SIGHUP, lambda *_: None)\n"
+                      f"open({str(said)!r}, 'w').write(R._ask(R.read_key, '? '))")
+    wait_for(fd, "? ")
+    os.close(fd)  # what closing the window does
+    os.waitpid(pid, 0)
+    assert said.read_text() == "q"
+
+
+SLOW = """
+import time
+from inforce.eval import files
+real = files._to_disk
+def slow(fd):
+    files._to_disk = real
+    print("saving", flush=True)
+    time.sleep(1.5)
+    real(fd)
+files._to_disk = slow
+"""
+
+
+def test_a_window_closed_in_the_middle_of_a_save_ends_the_session_properly(tmp_path):
+    first = cand("How large is the reserve?")
+    files = Files(tmp_path, [first, cand("How big is the reserve?")], items=held("trap", 3))
+    pid, fd = started(SLOW + command(files, "review"))
     wait_for(fd, "quit > ")
     time.sleep(1.3)
     os.write(fd, b"y")
     wait_for(fd, "saving")
-    os.close(fd)  # what closing the window does
-    _, status = os.waitpid(pid, 0)
-    assert os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGHUP
+    os.close(fd)
+    os.waitpid(pid, 0)
+    # the yes was given, so it is finished, and the second copy has it as well
+    assert files.kept()[-1].question == first.question and len(files.copied()) == 1
+    # nothing to clear up: the next session opens at once, on the next question
+    stats, _, _ = go(files, "y", "q")
+    assert stats.accepted == 1 and len(files.kept()) == 5
+    assert not list(files.items.parent.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("args, there", [(["review"], "quit > "), (["recheck"], "quit > "),
+                                         (["reopen"], "key no > ")])
+def test_a_window_closed_at_a_question_ends_the_session_properly(tmp_path, args, there):
+    old = [checked(i, date(2020, 1, 1)) for i in range(5)]
+    files = Files(tmp_path, [cand("How large is the reserve?")], items=old)
+    before = files.items.read_bytes()
+    args += [old[0].id] if args == ["reopen"] else []
+    pid, fd = started(command(files, *args))
+    wait_for(fd, there)
+    os.close(fd)
+    os.waitpid(pid, 0)
+    assert len(files.copied()) == 1 and files.items.read_bytes() == before
+
+
+def test_a_kill_in_the_middle_of_a_save_leaves_the_file_as_it_was(tmp_path):
+    first = cand("How large is the reserve?")
+    files = Files(tmp_path, [first, cand("How big is the reserve?")], items=held("trap", 3))
+    before = files.items.read_bytes()
+    pid, fd = started(SLOW + command(files, "review"))
+    wait_for(fd, "quit > ")
+    time.sleep(1.3)
+    os.write(fd, b"y")
+    wait_for(fd, "saving")
+    os.kill(pid, signal.SIGKILL)
+    drain(fd)
+    os.waitpid(pid, 0)
     assert files.items.read_bytes() == before
     # nothing to clear up: the next session opens at once, on the question that was not saved
     stats, _, _ = go(files, "y", "q")
     assert stats.accepted == 1 and files.kept()[-1].question == first.question
     assert not list(files.items.parent.glob("*.tmp"))
+
+
+# ------------------------------------------------------------------ the second copy
+
+
+def test_every_session_leaves_a_second_copy_and_says_where(tmp_path):
+    old = [checked(i, date(2020, 1, 1)) for i in range(5)]
+    files = Files(tmp_path, [cand("How large is the reserve?")], items=old)
+    for n, (args, *steps) in enumerate([
+            (["review"], ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b".")),
+            (["recheck"], ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b".")),
+            (["reopen", cand("How large is the reserve?").id], ("key no > ", 1.3, b"y")),
+            (["review"], ("quit > ", 1.3, b"n"), ("back > ", 0.2, b"1"), ("finish > ", 1.3, b"."))], 1):
+        out = on_a_terminal(command(files, *args), *steps)
+        places = files.copied()
+        assert len(places) == n
+        assert re.fullmatch(r"\d{4}-\d\d-\d\d-\d{6}(-2)?", places[-1].name)
+        assert f"A second copy of {files.items.parent} is in:\r\n{places[-1]}\r\n" in out
+    # a session that changed nothing names the copy that is there
+    out = on_a_terminal(command(files, "recheck"))
+    assert files.copied() == places and f"{places[-1]}\r\n" in out
+
+
+def test_a_copy_that_fails_is_said_and_no_answer_is_lost(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    files.copies.write_text("a file, where the folder should be")
+    out = on_a_terminal(command(files, "review"), ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b"."))
+    said = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", out).split())
+    assert "There is no second copy of this session" in said and "File exists" in said
+    assert "Traceback" not in said and "1 accepted" in said
+    assert len(files.kept()) == 1
+
+
+def test_the_second_copy_is_outside_the_project_unless_told_otherwise(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    home = tmp_path / "home"
+    home.mkdir()
+    out = on_a_terminal(f"import os; os.environ['HOME'] = {str(home)!r}\n"
+                        + command(files, "review", copies=False),
+                        ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b"."))
+    files.copies = home / "inforce-answers"
+    (place,) = files.copied()
+    assert f"{place}\r\n" in out
+
+
+def test_a_session_that_breaks_off_leaves_a_copy_too(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    with pytest.raises(FileNotFoundError):
+        R.review(files.cands, files.items, files.rejected, snapshot=tmp_path / "nowhere",
+                 input=Keys("y"), console=Console(file=io.StringIO()), copy_to=files.copies)
+    assert len(files.copied()) == 1
+
+
+def test_the_functions_copy_only_where_they_are_told_to(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    _, text, _ = go(files, "y")
+    assert "second copy" not in text and not (tmp_path / "home").exists()
+
+
+# ------------------------------------------------------------------
 
 
 def test_cli_review_names_what_is_missing(tmp_path):
