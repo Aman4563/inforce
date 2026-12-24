@@ -78,14 +78,15 @@ def para(doc_id: str, ordinal: int, text: str, at: int, kind: str = "text") -> P
                      start=at, end=at + len(text))
 
 
-def build_doc(doc_id: str, blocks: list[str], effective: date) -> Doc:
+def build_doc(doc_id: str, blocks: list[str], effective: date, version: date | None = None) -> Doc:
     paras, at = [], 0
     for ordinal, text in enumerate(blocks, 1):
         paras.append(para(doc_id, ordinal, text, at))
         at += len(text) + 1
+    version = version or effective
     return Doc(doc_id=doc_id, kind="md", rbi_id=int(doc_id.rsplit(":", 1)[1]), refs=[],
-               title=f"Test Direction {doc_id}", issued=effective, effective=effective,
-               version_date=effective, entity_types=["nbfc"], listed_status="current",
+               title=f"Test Direction {doc_id}", issued=version, effective=effective,
+               version_date=version, entity_types=["nbfc"], listed_status="current",
                parent_ids=[], paragraphs=paras)
 
 
@@ -139,6 +140,93 @@ PARA_SUPERSEDES = Edge(edge_id=edge_id("SUPERSEDES", "rbi:md:800", "rbi:md:700/0
 PSNAP = Snapshot(docs=[PDOC, PNEW], edges=[PARA_SUPERSEDES])
 PGRAPH = Graph(PSNAP)
 PARA_SUP_DATE = date(2025, 1, 1)
+
+
+def amends_edge(src: str, dst: str, quote: str, effective: date) -> Edge:
+    return Edge(edge_id=edge_id("AMENDS", src, dst, None), type="AMENDS", src=src, dst=dst,
+                effective=effective, observed=effective, audience=None, provenance="explicit",
+                evidence=Evidence(src, quote), extractor="test", verified=True, review="none")
+
+
+# A document (ASRC) whose paragraph 5 is substituted by an amending document (ANEW): a paragraph
+# amended away while its document stays in force. The effect is driven explicitly through the Graph
+# constructor so the test does not lean on the clause parser — "replaced" supersedes the paragraph
+# (AGRAPH), while an "amended" (partial) change leaves it in force (APART_GRAPH, caveat a).
+AMEND_DATE = date(2027, 1, 1)
+ASRC = build_doc("rbi:md:6100",
+                 ["1. Short title and commencement of these directions.",
+                  "5. Every covered entity shall keep a reserve of five units of capital."],
+                 date(2026, 1, 1))
+ANEW = build_doc("rbi:nt:6200",
+                 ["1. These Amendment Directions are issued under the Act.",
+                  "(1) Para 5 shall be substituted by the following, namely:",
+                  "5. Every covered entity shall keep a reserve of nine units of capital."],
+                 AMEND_DATE)
+AMENDS_EDGE = amends_edge("rbi:nt:6200", "rbi:md:6100/0002",
+                          "(1) Para 5 shall be substituted by the following, namely:", AMEND_DATE)
+ASNAP = Snapshot(docs=[ASRC, ANEW], edges=[AMENDS_EDGE])
+AGRAPH = Graph(ASNAP, effects={AMENDS_EDGE.edge_id: {"rbi:md:6100/0002": "replaced"}})
+
+# A PARTIAL amendment (caveat a): the amended document comes into force on 2026-06-01 but was
+# drafted (version_date) 2026-01-01, and the amendment takes effect 2026-03-01 — between the two.
+# Para 5 stays IN FORCE (the change is "amended", not "replaced"), and its own "since" is the
+# document's 2026-06-01 start, by which the amendment is already effective, so _successor_citation
+# returns a citation at that date. Only the _GONE status filter keeps this in-force paragraph out
+# of the traps.
+PA_DATE = date(2026, 3, 1)
+PA_SRC = build_doc("rbi:md:6400",
+                   ["1. Short title and commencement of these directions.",
+                    "5. Every covered entity shall keep a reserve of five units of capital."],
+                   date(2026, 6, 1), version=date(2026, 1, 1))
+PA_AM = build_doc("rbi:nt:6500",
+                  ["1. These Amendment Directions are issued under the Act.",
+                   "(1) Para 5 shall be substituted by the following, namely:",
+                   "5. Every covered entity shall keep a reserve of nine units of capital."],
+                  PA_DATE)
+PA_EDGE = amends_edge("rbi:nt:6500", "rbi:md:6400/0002",
+                      "(1) Para 5 shall be substituted by the following, namely:", PA_DATE)
+PA_SNAP = Snapshot(docs=[PA_SRC, PA_AM], edges=[PA_EDGE])
+PA_GRAPH = Graph(PA_SNAP, effects={})  # effects={} -> the amendment is partial; para 5 stays in force
+
+# An amending document whose commencement clause ("3. … shall come into effect …") shares the
+# number of the amended paragraph. The new wording must be read from AFTER the amending clause, so
+# the commencement clause is never mistaken for it (Round-2 #3).
+CSRC = build_doc("rbi:md:7100",
+                 ["1. Short title and commencement of these directions.",
+                  "3. The older cap on a single-party exposure is five percent of owned funds."],
+                 date(2026, 1, 1))
+CNEW = build_doc("rbi:nt:7200",
+                 ["1. These Amendment Directions are issued under the Act.",
+                  "3. The Amendment Directions shall come into effect from January 01, 2027.",
+                  "(1) Para 3 shall be substituted by the following, namely:",
+                  "3. The revised cap on a single-party exposure is nine percent of owned funds."],
+                 AMEND_DATE)
+CEDGE = amends_edge("rbi:nt:7200", "rbi:md:7100/0002",
+                    "(1) Para 3 shall be substituted by the following, namely:", AMEND_DATE)
+CSNAP = Snapshot(docs=[CSRC, CNEW], edges=[CEDGE])
+CGRAPH = Graph(CSNAP, effects={CEDGE.edge_id: {"rbi:md:7100/0002": "replaced"}})
+
+# Two documents joined by a cross-reference (REFERS_TO): a clause of one cites a clause of the
+# other, so they make a real multi_hop pair.
+RDOC_A = build_doc("rbi:md:8100",
+                   ["1. Short title and commencement of these directions.",
+                    "4. A covered entity shall classify an exposure as specified in the risk norms."],
+                   date(2025, 1, 1))
+RDOC_B = build_doc("rbi:md:8200",
+                   ["1. Short title and commencement of these directions.",
+                    "7. The risk norms set the standard-asset provision at point four percent."],
+                   date(2025, 1, 1))
+REFERS = Edge(edge_id=edge_id("REFERS_TO", "rbi:md:8100/0002", "rbi:md:8200/0002", None),
+              type="REFERS_TO", src="rbi:md:8100/0002", dst="rbi:md:8200/0002",
+              effective=date(2025, 1, 1), observed=date(2025, 1, 1), audience=None,
+              provenance="explicit", evidence=Evidence("rbi:md:8100", "the risk norms"),
+              extractor="test", verified=True, review="none")
+RSNAP = Snapshot(docs=[RDOC_A, RDOC_B], edges=[REFERS])
+RGRAPH = Graph(RSNAP)
+# The same two documents with NO cross-reference between them: both in force, but unrelated, so
+# they must not be paired into a multi_hop item.
+RSNAP_NOREF = Snapshot(docs=[RDOC_A, RDOC_B], edges=[])
+RGRAPH_NOREF = Graph(RSNAP_NOREF)
 
 
 def envelope(backend: str, model: str, out: list[dict]) -> str:
@@ -266,72 +354,75 @@ def test_pick_quote_rejects_letterhead_and_cites_a_numbered_clause():
 # ------------------------------------------------------------------ generators (synthetic)
 
 
-def test_trap_candidate_uses_superseded_source(tmp_path):
+def test_trap_uses_amended_paragraph_as_source(tmp_path):
+    # The sound trap: a paragraph amended away is the trap_source, and the answer cites the wording
+    # that substituted it in the amending document.
     runner = fake_runner({"question": "Does the old five-unit reserve still apply?",
-                          "answer": "No, it was superseded; nine units now apply."})
-    cands = from_paragraphs([chunk_of(OLD)], "trap", 1, "claude", snap=SNAP, graph=GRAPH,
+                          "answer": "No, it was substituted; nine units now apply."})
+    cands = from_paragraphs([chunk_of(ASRC)], "trap", 1, "claude", snap=ASNAP, graph=AGRAPH,
                             runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
     assert len(cands) == 1
     c = cands[0]
     assert c.type == "trap"
-    assert c.trap_source is not None and c.trap_source.doc_id == "rbi:md:100"  # the superseded page
-    assert [cit.doc_id for cit in c.citations] == ["rbi:md:200"]  # answer from the successor
-    assert c.as_of == EDGE_DATE
-    assert code_precheck(c, SNAP, GRAPH) == []  # trap_source not in force, citation in force
+    assert c.trap_source is not None and c.trap_source.doc_id == "rbi:md:6100"  # the amended page
+    assert c.trap_source.quote.startswith("5.")
+    assert [cit.doc_id for cit in c.citations] == ["rbi:nt:6200"]  # answer from the new wording
+    assert c.as_of == AMEND_DATE
+    assert code_precheck(c, ASNAP, AGRAPH) == []  # trap_source not in force, citation in force
+
+
+def test_trap_skips_document_level_supersession(tmp_path):
+    # STRUCTURAL #1: a whole document superseded by another has no clause-level correspondence, so
+    # the trap is dropped rather than cited to some paragraph (often the letterhead/short title) of
+    # the new document. (At ec9c1ec this produced a trap citing md:200's first paragraph.)
+    assert C._successor_citation(SNAP, GRAPH, "rbi:md:100/0001", EDGE_DATE) is None
+    runner = fake_runner({"question": "q?", "answer": "a"})
+    cands = from_paragraphs([chunk_of(OLD)], "trap", 1, "claude", snap=SNAP, graph=GRAPH,
+                            runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    assert cands == []
 
 
 def test_trap_samples_a_superseded_paragraph_of_an_in_force_document(tmp_path):
-    # H9 on the trap SIDE: the document stays in force but one paragraph is superseded. A trap must
-    # still be sampled from it — the generator must use paragraph status, not document status
-    # (Strengthen: H9 skipped for trap sources; Important 8).
-    runner = fake_runner({"question": "Is the old five-crore minimum ticket size still current?",
-                          "answer": "No; one crore now applies."})
-    cands = from_paragraphs([chunk_of(PDOC)], "trap", 1, "claude", snap=PSNAP, graph=PGRAPH,
+    # H9 / Important 8: the document stays in force while one paragraph is amended away. A trap must
+    # still be sampled from that paragraph — paragraph status, not document status.
+    runner = fake_runner({"question": "Is the old five-unit reserve still current?",
+                          "answer": "No; nine units now apply."})
+    cands = from_paragraphs([chunk_of(ASRC)], "trap", 1, "claude", snap=ASNAP, graph=AGRAPH,
                             runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
     assert len(cands) == 1
     c = cands[0]
-    assert c.trap_source.doc_id == "rbi:md:700"
-    assert cited_para(c.trap_source, PSNAP).number == "26"  # the superseded paragraph itself
-    assert [cit.doc_id for cit in c.citations] == ["rbi:md:800"]
-    assert c.as_of == PARA_SUP_DATE
-    assert code_precheck(c, PSNAP, PGRAPH) == []
+    assert c.trap_source.doc_id == "rbi:md:6100"
+    assert cited_para(c.trap_source, ASNAP).number == "5"  # the superseded paragraph itself
+    assert AGRAPH.status_on("rbi:md:6100", c.as_of, None).status == "in_force"  # its document is not
+    assert code_precheck(c, ASNAP, AGRAPH) == []
 
 
 def test_trap_never_samples_an_in_force_paragraph(tmp_path):
-    # Strengthen: the superseded/withdrawn filter removed. PDOC/0001 is in force, so no trap may
+    # Strengthen: the superseded/withdrawn filter removed. ASRC/0001 is in force, so no trap may
     # cite it as a trap_source; only the superseded /0002 may be a trap_source.
     runner = fake_runner({"question": "q?", "answer": "a"})
-    cands = from_paragraphs([chunk_of(PDOC)], "trap", 5, "claude", snap=PSNAP, graph=PGRAPH,
+    cands = from_paragraphs([chunk_of(ASRC)], "trap", 5, "claude", snap=ASNAP, graph=AGRAPH,
                             runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
     sources = {c.trap_source.quote for c in cands}
-    assert all("minimum ticket size" in s for s in sources)  # the superseded /0002 only
-    assert not any("Preliminary clause" in s for s in sources)  # never the in-force /0001
+    assert all("reserve" in s for s in sources)  # the superseded /0002 only
+    assert not any("Short title" in s for s in sources)  # never the in-force /0001
 
 
-def test_trap_drops_when_successor_paragraph_not_in_force(tmp_path):
-    # Strengthen: the successor in-force check removed. The replacing document is in force on the
-    # trap's date, but the paragraph that would answer the question has itself been superseded by
-    # then (paragraph-level). There is no sound in-force answer, so the trap must be dropped — not
-    # cited to an out-of-force paragraph.
-    old = build_doc("rbi:md:1200", ["1. The original rule about the window."], date(2020, 1, 1))
-    succ = build_doc("rbi:md:1300", ["5. The replacement rule about the window."], date(2021, 1, 1))
-    newer = build_doc("rbi:md:1400", ["7. The newest rule about the window."], date(2022, 1, 1))
-    e1 = Edge(edge_id=edge_id("SUPERSEDES", "rbi:md:1300", "rbi:md:1200", None), type="SUPERSEDES",
-              src="rbi:md:1300", dst="rbi:md:1200", effective=date(2023, 1, 1),
-              observed=date(2023, 1, 1), audience=None, provenance="explicit",
-              evidence=Evidence("rbi:md:1300", "5. The replacement"), extractor="t",
-              verified=True, review="none")
-    e2 = Edge(edge_id=edge_id("SUPERSEDES", "rbi:md:1400", "rbi:md:1300/0001", None),
-              type="SUPERSEDES", src="rbi:md:1400", dst="rbi:md:1300/0001",
-              effective=date(2022, 1, 1), observed=date(2022, 1, 1), audience=None,
-              provenance="explicit", evidence=Evidence("rbi:md:1400", "7. The newest"),
-              extractor="t", verified=True, review="none")
-    snap = Snapshot(docs=[old, succ, newer], edges=[e1, e2])
-    graph = Graph(snap)
+def test_trap_drops_when_successor_wording_not_held(tmp_path):
+    # Strengthen: the successor check removed. The paragraph is amended away, but the substituted
+    # wording is not held in the amending document (only the amending clause is). There is no sound
+    # in-force answer, so the trap is dropped — not cited to an unrelated clause.
+    amend = build_doc("rbi:nt:6300",
+                      ["1. These Amendment Directions are issued under the Act.",
+                       "(1) Para 5 shall be substituted by the following, namely:"], AMEND_DATE)
+    edge = amends_edge("rbi:nt:6300", "rbi:md:6100/0002",
+                       "(1) Para 5 shall be substituted by the following, namely:", AMEND_DATE)
+    snap = Snapshot(docs=[ASRC, amend], edges=[edge])
+    graph = Graph(snap, effects={edge.edge_id: {"rbi:md:6100/0002": "replaced"}})
     runner = fake_runner({"question": "q?", "answer": "a"})
-    cands = from_paragraphs([chunk_of(old)], "trap", 3, "claude", snap=snap, graph=graph,
+    cands = from_paragraphs([chunk_of(ASRC)], "trap", 3, "claude", snap=snap, graph=graph,
                             runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
-    assert cands == []  # md:1300 is in force, but its cited paragraph is superseded by the trap date
+    assert cands == []  # amended away, but nothing citable now applies in its place
 
 
 def test_temporal_candidate_straddles_edge_date(tmp_path):
@@ -381,23 +472,146 @@ def test_temporal_prompt_shows_both_rules_and_the_effective_date(tmp_path):
 # ------------------------------------------------------------------ successor-citation helpers
 
 
+def _amends_edge_for(snap, para_id):
+    return next(e for e in snap.edges if e.type == "AMENDS" and e.dst == para_id)
+
+
 def test_new_rule_citation_finds_the_substituted_paragraph():
     # The amendment substitutes para 27 of md:12951; its new wording is held in nt:13755 as a
     # paragraph beginning "27." — that exact paragraph is the after-citation (Critical 1/2).
     snap = _fixture_snapshot()
     graph = Graph(snap)
-    cit = C._new_rule_citation(snap, graph, "rbi:md:12951/0012", "rbi:nt:13755", date(2027, 4, 1))
+    edge = _amends_edge_for(snap, "rbi:md:12951/0012")
+    cit = C._new_rule_citation(snap, graph, "rbi:md:12951/0012", edge, date(2027, 4, 1))
     assert cit is not None and cit.doc_id == "rbi:nt:13755"
     assert cit.quote.lstrip('"').startswith("27.")
 
 
 def test_new_rule_citation_none_when_new_wording_not_held():
-    # Para 26's substituted wording is not held in the fixture, so there is nothing to cite and the
-    # site is dropped rather than mis-cited to an unrelated clause.
+    # Para 26's substituted wording is not held in the fixture (the next clause follows directly),
+    # so there is nothing to cite and the site is dropped rather than mis-cited.
     snap = _fixture_snapshot()
     graph = Graph(snap)
-    assert C._new_rule_citation(snap, graph, "rbi:md:12951/0010", "rbi:nt:13755",
-                                date(2027, 4, 1)) is None
+    edge = _amends_edge_for(snap, "rbi:md:12951/0010")
+    assert C._new_rule_citation(snap, graph, "rbi:md:12951/0010", edge, date(2027, 4, 1)) is None
+
+
+def test_new_rule_citation_skips_commencement_clause():
+    # Round-2 #3: the amended paragraph is numbered 3, and the amending document also has a
+    # commencement clause numbered 3 ("3. … shall come into effect …"). The new wording must be
+    # read from AFTER the amending clause, so the commencement clause is never cited.
+    cit = C._new_rule_citation(CSNAP, CGRAPH, "rbi:md:7100/0002", CEDGE, AMEND_DATE)
+    assert cit is not None and cit.doc_id == "rbi:nt:7200"
+    assert cit.quote.startswith("3. The revised")
+    assert "come into effect" not in cit.quote
+
+
+# ------------------------------------------------------------- Round-2 structural coverage
+
+
+def test_span_takes_a_verbatim_sentence_when_the_paragraph_is_too_long():
+    # Round-2 #2: a paragraph longer than MAX_QUOTE_CHARS still yields a usable quote — the longest
+    # leading run of whole sentences that fits — not nothing. The span is verbatim and in the text.
+    snap = _fixture_snapshot()
+    doc = snap.doc("rbi:md:12951")
+    para27 = next(p for p in doc.paragraphs if p.para_id == "rbi:md:12951/0012")
+    assert len(para27.text) > 400 and not quote_ok(para27.text, doc)  # the whole thing is too long
+    span = C._span(para27.text, doc)
+    assert span is not None and span in para27.text and quote_ok(span, doc)
+    assert span.startswith("27.")
+
+
+def test_temporal_amendment_pair_restored_on_the_fixture():
+    # Round-2 #2 / caveat b: the fixture's AMENDS amendment (para 27, whose old wording is 459
+    # chars) yields a before/after pair again, because the before side is taken as a sentence span.
+    snap = _fixture_snapshot()
+    graph = Graph(snap)
+    chunks = _fixture_chunks(snap)
+    sites = C._temporal_sites(snap, graph, 4563, chunks)
+    amends = [s for s in sites if s[0].startswith("AMENDS")]
+    assert amends, "expected at least one AMENDS temporal site on the fixture"
+    _ref, before, after = next(s for s in amends if "rbi:md:12951/0012" in s[0])
+    assert before[0] == "rbi:md:12951" and before[2] < date(2027, 4, 1)  # old rule, before the date
+    assert after[0] == "rbi:nt:13755" and after[2] == date(2027, 4, 1)   # new rule, on the date
+    assert len(before[1]) <= 400 and len(after[1]) <= 400
+
+
+def test_amendment_temporal_pair_exists_and_before_precedes_change(tmp_path):
+    # Caveat b, on a snapshot with no WITHDRAWN_BY edge, so the pair can only come from the AMENDS
+    # branch: deleting that branch would leave no pair, and dating the "before" on the change date
+    # (instead of the day before) would make it cite a superseded paragraph and fail code_precheck.
+    runner = vary_runner({"answer_before": "Five units.", "answer_after": "Nine units."})
+    cands = from_paragraphs([chunk_of(ASRC)], "in_force_temporal", 2, "claude", snap=ASNAP,
+                            graph=AGRAPH, runner=runner, config=CONFIG, cache_dir=tmp_path,
+                            run_date=RUN_DATE)
+    assert len(cands) == 2  # one before/after pair from the amendment
+    asofs = sorted(c.as_of for c in cands)
+    assert asofs[0] < AMEND_DATE <= asofs[1]  # the "before" strictly precedes the change date
+    for c in cands:
+        assert code_precheck(c, ASNAP, AGRAPH) == []
+
+
+def test_gone_filter_keeps_in_force_partial_amendment_out_of_traps(tmp_path):
+    # Caveat a: para 5 is PARTIALLY amended, so it stays IN FORCE, yet it still has an AMENDS
+    # successor whose edge is already effective by the paragraph's own "since" date — so
+    # _successor_citation returns a citation. The _GONE status filter is the only thing keeping this
+    # in-force paragraph out of the traps; without it, it becomes a trap on a rule still in force.
+    pid = "rbi:md:6400/0002"
+    last = PA_GRAPH.status_on(pid, date.max, None)
+    assert last.status == "in_force" and last.since is not None
+    assert C._successor_citation(PA_SNAP, PA_GRAPH, pid, last.since) is not None  # would answer it
+    runner = fake_runner({"question": "q?", "answer": "a"})
+    cands = from_paragraphs([chunk_of(PA_SRC)], "trap", 5, "claude", snap=PA_SNAP, graph=PA_GRAPH,
+                            runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    assert cands == []  # para 5 is in force: the _GONE filter excludes it (remove it and it traps)
+
+
+def test_multi_hop_pairs_cross_referenced_documents(tmp_path):
+    # Round-2: multi_hop pairs two documents actually connected by a REFERS_TO edge and cites both,
+    # rather than two unrelated passages.
+    runner = fake_runner({"question": "How do the two provisions combine?",
+                          "answer": "Classify per the risk norms, which set the provision."})
+    cands = from_paragraphs([], "multi_hop", 3, "claude", snap=RSNAP, graph=RGRAPH, runner=runner,
+                            config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    assert len(cands) == 1
+    c = cands[0]
+    assert {cit.doc_id for cit in c.citations} == {"rbi:md:8100", "rbi:md:8200"}
+    assert code_precheck(c, RSNAP, RGRAPH) == []
+
+
+def test_multi_hop_needs_a_cross_reference(tmp_path):
+    # Strengthen: two unrelated documents are not a multi_hop. RDOC_A and RDOC_B are both in force
+    # but joined by no cross-reference, so no multi_hop pair may be drawn (the old distinct-document
+    # pairing would have paired them).
+    runner = fake_runner({"question": "q?", "answer": "a"})
+    cands = from_paragraphs([chunk_of(RDOC_A), chunk_of(RDOC_B)], "multi_hop", 3, "claude",
+                            snap=RSNAP_NOREF, graph=RGRAPH_NOREF, runner=runner, config=CONFIG,
+                            cache_dir=tmp_path, run_date=RUN_DATE)
+    assert cands == []
+
+
+def test_withdrawal_after_cites_the_withdrawing_clause(tmp_path):
+    # STRUCTURAL #1 for a withdrawal: the "after" side cites the clause of the withdrawing document
+    # that effects the withdrawal (its evidence paragraph), and the "before" side a sampled rule of
+    # the withdrawn document — neither is the document's letterhead.
+    sites = C._temporal_sites(WSNAP, WGRAPH, 4563, [chunk_of(OLD2)])
+    assert len(sites) == 1
+    _ref, before, after = sites[0]
+    assert before[0] == "rbi:md:300" and "earlier circular" in before[1]
+    assert after[0] == "rbi:md:400" and "This master direction" in after[1]
+
+
+def test_default_as_of_is_today(monkeypatch, tmp_path):
+    # Round-2: a timeless draft is dated today, not the latest effective date in the snapshot.
+    fixed = date(2026, 12, 24)
+    monkeypatch.setattr(C, "_today", lambda: fixed)
+    snap = _fixture_snapshot()
+    graph = Graph(snap)
+    chunks = _fixture_chunks(snap)
+    runner = vary_runner({"answer": "An answer."})
+    cands = from_paragraphs(chunks, "single_fact", 3, "claude", snap=snap, graph=graph,
+                            runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    assert cands and all(c.as_of == fixed for c in cands)
 
 
 # ------------------------------------------------------------------ generators (fixture corpus)
@@ -430,12 +644,9 @@ def test_generators_cite_relevant_paragraphs_on_the_fixture():
         assert cited_para(c.citations[0], snap).kind == "table_row"
         assert code_precheck(c, snap, graph) == []
 
-    multi = run("multi_hop", 3)
-    assert multi
-    for c in multi:  # Important 7: multi_hop cites more than one, distinct-document passage
-        assert len(c.citations) >= 2
-        assert len({cit.doc_id for cit in c.citations}) >= 2
-        assert code_precheck(c, snap, graph) == []
+    # multi_hop needs a cross-document REFERS_TO edge; the fixture has none, so it draws nothing
+    # here (the mechanism is covered by test_multi_hop_pairs_cross_referenced_documents).
+    assert run("multi_hop", 3) == []
 
     trap = run("trap", 5)
     assert trap
@@ -445,6 +656,9 @@ def test_generators_cite_relevant_paragraphs_on_the_fixture():
 
     temporal = run("in_force_temporal", 5)
     assert len(temporal) >= 2  # at least one before/after pair on a real edge
+    # the fixture's AMENDS amendment (para 27 of md:12951) must be among the sites, not only
+    # withdrawals (caveat b): at least one pair cites the amending notification nt:13755.
+    assert any(cit.doc_id == "rbi:nt:13755" for c in temporal for cit in c.citations)
     for c in temporal:
         assert code_precheck(c, snap, graph) == []
 
@@ -566,6 +780,56 @@ def test_precheck_flags_duplicate_candidates(tmp_path):
                    config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
     reasons = out[0].provenance["prechecks"]["code"]["reasons"]
     assert any("unique" in r for r in reasons), reasons
+
+
+def _reasons(cands, tmp_path):
+    runner = fake_runner({"supports": "yes", "answer_correct": "yes", "issue": ""})
+    out = precheck(cands, SNAP, GRAPH, backends=("claude", "ollama"), runner=runner,
+                   config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    return out[0].provenance["prechecks"]["code"]["reasons"]
+
+
+def test_precheck_flags_duplicate_id_only(tmp_path):
+    # Strengthen: the id-uniqueness check removed. Two drafts share an id but not a question — the
+    # id check fires, the question check does not.
+    a = single_fact(question="How much reserve under rule A?", id="shared-id")
+    b = single_fact(question="How much reserve under rule B?", id="shared-id")
+    reasons = _reasons([a, b], tmp_path)
+    assert any("id shared-id is not unique" in r for r in reasons), reasons
+    assert not any("question is not unique" in r for r in reasons), reasons
+
+
+def test_precheck_flags_duplicate_question_only(tmp_path):
+    # Strengthen: the question-uniqueness check removed. Two drafts share a question but not an id —
+    # the question check fires, the id check does not.
+    q = "How much reserve must a covered entity keep?"
+    a = single_fact(question=q, id="id-a")
+    b = single_fact(question=q, id="id-b")
+    reasons = _reasons([a, b], tmp_path)
+    assert any("question is not unique" in r for r in reasons), reasons
+    assert not any("is not unique among candidates" in r and r.startswith("id ") for r in reasons)
+
+
+def test_trap_dedupes_the_same_source_passage(tmp_path):
+    # Strengthen: the trap `seen` dedupe removed. The same amended paragraph, reached through two
+    # chunks, must yield only one trap.
+    runner = fake_runner({"question": "Does the old reserve still apply?", "answer": "No."})
+    cands = from_paragraphs([chunk_of(ASRC), chunk_of(ASRC)], "trap", 5, "claude", snap=ASNAP,
+                            graph=AGRAPH, runner=runner, config=CONFIG, cache_dir=tmp_path,
+                            run_date=RUN_DATE)
+    assert len(cands) == 1
+
+
+def test_temporal_pair_dropped_when_both_questions_are_identical(tmp_path):
+    # Strengthen: the before==after guard removed. If the model returns one question for both
+    # sides, the pair would collide on a single id, so the whole site is dropped.
+    runner = runner_for(lambda it: {"question_before": "Is the rule the same?",
+                                    "question_after": "Is the rule the same?",
+                                    "answer_before": "x", "answer_after": "y"})
+    cands = from_paragraphs([chunk_of(ASRC)], "in_force_temporal", 2, "claude", snap=ASNAP,
+                            graph=AGRAPH, runner=runner, config=CONFIG, cache_dir=tmp_path,
+                            run_date=RUN_DATE)
+    assert cands == []
 
 
 def test_precheck_flags_out_of_vocabulary_verdict(tmp_path):
@@ -785,3 +1049,26 @@ def test_from_faq_empty_page_raises(tmp_path):
     with pytest.raises(ValueError, match="no questions"):
         from_faq("<html><body>no questions here</body></html>", SNAP, "claude", graph=GRAPH,
                  runner=fake_runner({}), config=CONFIG, cache_dir=tmp_path)
+
+
+def test_from_faq_drops_citation_whose_paragraph_not_in_force(tmp_path):
+    # Round-2: the FAQ in-force check is load-bearing. The quote is verbatim and on the page, but
+    # the paragraph it sits in has been amended away by the drafted as_of — the draft is dropped.
+    # The control (a date before the amendment) keeps it, so the check, not the quote, is what cuts.
+    html = (FIX / "faq_nbfc.html").read_text(encoding="utf-8")
+    quote = "5. Every covered entity shall keep a reserve of five units of capital."
+
+    def retriever(question):
+        return [{"doc_id": "rbi:md:6100", "text": quote}]
+
+    def run(as_of, sub):
+        # a fresh cache dir per call: the as_of lives in the model's OUTPUT, not the cache key, so
+        # the two drafts would otherwise share one cached result.
+        runner = fake_runner({"question": "What reserve must a covered entity keep?", "answer": "x",
+                              "doc_id": "rbi:md:6100", "quote": quote, "entity": "nbfc",
+                              "as_of": as_of})
+        return from_faq(html, ASNAP, "claude", retriever=retriever, graph=AGRAPH, runner=runner,
+                        config=CONFIG, cache_dir=tmp_path / sub, run_date=RUN_DATE)
+
+    assert run(AMEND_DATE.isoformat(), "gone") == []        # para 5 is superseded by then: dropped
+    assert run((AMEND_DATE - timedelta(days=1)).isoformat(), "live")  # the day before: in force

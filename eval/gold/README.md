@@ -52,8 +52,10 @@ audience; `checker` is `owner` and `minutes` is a finite number above zero.
 **Paragraph-level in-force (H9).** The status is taken at the paragraph the quote sits in, not just
 its document: an `AMENDS` edge can supersede one paragraph while the document stays in force, so
 the paragraph's status is the precise one. It reduces to the document's status when nothing amends
-the paragraph. The gold set is deliberately held to this tighter bar than the system's own
-document-level rule — see `docs/decisions/0006-gold-paragraph-in-force.md`.
+the paragraph. Retrieval judges in force the same way (its `paragraph_status` in
+`inforce/pipeline/retrieve.py`), so the gold validator and the system agree; the document-level
+rule is only the design doc's prose, which the code supersedes — see
+`docs/decisions/0006-gold-paragraph-in-force.md`.
 
 Gold quotes reuse the one shared text normaliser (`inforce.textnorm`) — there is no second copy of
 it — to find a quote exactly once within one paragraph. This is **not** the same check the web

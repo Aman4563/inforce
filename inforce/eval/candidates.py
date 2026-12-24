@@ -282,26 +282,81 @@ def _entity_of(snap: Snapshot, doc_id: str) -> str | None:
 # coordinator review (Critical 1): the old "first usable paragraph" cited exactly that letterhead.
 _LEADING_NUM = re.compile(r'[\s"\u201c\u2018\'\[(]*\(?(\d{1,3}[A-Z]?)\)?[.)]')
 
+# Sentence boundary: a full stop after a letter/closing bracket (never after a digit, so a clause
+# number such as "27." is not a boundary), followed by whitespace. Used to take a verbatim span of
+# a paragraph that is too long to cite whole (an amended rule can run past MAX_QUOTE_CHARS).
+_SENT_END = re.compile(r'(?<=[A-Za-z)\]"\u201d\u2019])\.\s')
+
+# Numbered clauses that are still not a *substantive rule*: a short title / commencement, a
+# "comes into effect" or "Amendment Directions" preamble, or the repeal-and-saving clause. These
+# are the boilerplate the coordinator flagged ("These Directions shall be called…", "With the issue
+# of these Directions…"); they are never the rule a citation should point at.
+_BOILER = re.compile(
+    r"shall be (?:called|known as)"
+    r"|short title and commencement"
+    r"|shall come into (?:force|effect)"
+    r"|\bamendment directions\b"
+    r"|these (?:master )?directions (?:encompass|consolidate)"
+    r"|with the issue of these (?:directions|guidelines|master directions)",
+    re.IGNORECASE)
+
+# An amending clause inside an amending document: "(1) Para 26 shall be substituted…",
+# "(3) Paragraph 27A shall be inserted…". The new wording follows such a clause; the clause itself
+# is not the new rule, and the next amending clause bounds the search for it.
+_AMEND_CLAUSE = re.compile(r'^\s*\(?\d{1,3}\)?[.)]?\s+Para(?:graph)?\s+\d', re.IGNORECASE)
+
 
 def _is_substantive(p) -> bool:
     return p.kind != "heading" and (p.number is not None or p.kind == "table_row")
+
+
+def _is_boilerplate(p) -> bool:
+    return bool(_BOILER.search(p.text))
+
+
+def _is_amending_clause(p) -> bool:
+    return bool(_AMEND_CLAUSE.match(p.text))
+
+
+def _leading_num(text: str) -> str | None:
+    m = _LEADING_NUM.match(text)
+    return m.group(1) if m else None
 
 
 def _para_by_id(doc, para_id: str):
     return next((p for p in doc.paragraphs if p.para_id == para_id), None)
 
 
+def _span(text: str, doc) -> str | None:
+    """A verbatim quote of ``text`` that passes the shared quote check (``gold.quote_ok``) against
+    ``doc``: the whole paragraph when it already fits, else the longest leading run of whole
+    sentences that does — so an amended rule longer than ``MAX_QUOTE_CHARS`` still yields a usable
+    quote (Round-2 #2). ``None`` when even the first sentence cannot be used (too long, or not
+    unique in the document)."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    if gold.quote_ok(text, doc):
+        return text
+    for end in reversed([m.start() + 1 for m in _SENT_END.finditer(text)]):
+        cand = text[:end].strip()
+        if cand and gold.quote_ok(cand, doc):
+            return cand
+    return None
+
+
 def _pick_paragraph(snap: Snapshot, doc_id: str, prefer: list[str] | None = None,
                     *, table_only: bool = False):
-    """The first substantive rule paragraph of ``doc_id`` (``_is_substantive``) that passes the
-    shared quote check (``gold.quote_ok``), as ``(doc, paragraph)``. When ``prefer`` is given only
-    those paragraph ids are considered, in that order, so the quote comes from a known anchor (a
-    chunk's own paragraphs, or the one paragraph an amendment targets) — there is no document-wide
-    fallback to the letterhead. ``(doc, None)`` when none qualifies; ``(None, None)`` if not held."""
+    """The first substantive rule paragraph of ``doc_id`` (``_is_substantive``) for which ``_span``
+    yields a usable quote, as ``(doc, paragraph, quote)``. When ``prefer`` is given only those
+    paragraph ids are considered, in that order, so the quote comes from a known anchor (a chunk's
+    own paragraphs, or the one paragraph an amendment targets) — there is no document-wide fallback
+    to the letterhead. ``(doc, None, None)`` when none qualifies; ``(None, None, None)`` if not
+    held."""
     try:
         doc = snap.doc(doc_id)
     except KeyError:
-        return None, None
+        return None, None, None
     if prefer is not None:
         order = [p for pid in prefer for p in (_para_by_id(doc, pid),) if p is not None]
     else:
@@ -311,21 +366,25 @@ def _pick_paragraph(snap: Snapshot, doc_id: str, prefer: list[str] | None = None
             continue
         if not table_only and not _is_substantive(p):
             continue
-        if p.text.strip() and gold.quote_ok(p.text, doc):
-            return doc, p
-    return doc, None
+        quote = _span(p.text, doc)
+        if quote is not None:
+            return doc, p, quote
+    return doc, None, None
 
 
 def _pick_quote(snap: Snapshot, doc_id: str, prefer: list[str] | None = None) -> str | None:
-    """The text of the first substantive, usable paragraph of ``doc_id`` (see ``_pick_paragraph``);
+    """A usable quote of the first substantive paragraph of ``doc_id`` (see ``_pick_paragraph``);
     ``None`` when the document holds none."""
-    _doc, p = _pick_paragraph(snap, doc_id, prefer)
-    return p.text if p is not None else None
+    _doc, _p, quote = _pick_paragraph(snap, doc_id, prefer)
+    return quote
 
 
-def _reference_date(snap: Snapshot) -> date:
-    days = [d.effective or d.issued for d in snap.docs if (d.effective or d.issued)]
-    return max(days) if days else date.today()
+def _today() -> date:
+    """The current date (IST), the default ``as_of`` for a timeless draft. Monkeypatched in tests
+    so generation is deterministic; the owner never dates a draft in the future (Round-2)."""
+    from inforce.ingest.fetch import today_ist
+
+    return date.fromisoformat(today_ist())
 
 
 def _stratified(chunks: list[Chunk], seed: int, n: int | None = None) -> list[Chunk]:
@@ -385,7 +444,7 @@ def from_faq(html: str, snap: Snapshot, backend: str, *, retriever=None, graph: 
             continue
         q = str(o["question"])
         doc_id, quote = o.get("doc_id"), o.get("quote")
-        as_of = gold._parse_date(o.get("as_of"))
+        as_of = gold._parse_date(o.get("as_of")) or _today()  # a timeless FAQ answer is "as of today"
         entity = o.get("entity")
         # Keep the citation only when it is a usable in-force quote the model actually drew on.
         if not (isinstance(doc_id, str) and isinstance(quote, str)):
@@ -414,7 +473,7 @@ def _faq_retriever(snap: Snapshot, graph: Graph, cache_dir: Path):
     idx = build_index(snap, "breadcrumb", late_interaction=True,
                       cache_dir=Path(cache_dir).parent / "index")
     by_id = {c.chunk_id: c for c in idx.chunks}
-    day = _reference_date(snap)
+    day = _today()
 
     def find(question: str) -> list[dict]:
         res = retrieve(Query(question, day, None), FULL_CONFIG, idx, graph, {})
@@ -480,6 +539,8 @@ def _render_gen_context(context: list[dict]):
 
 
 def _status(graph, node, on, audience=None):
+    if not isinstance(on, date):
+        return None
     try:
         return graph.status_on(node, on, audience).status
     except KeyError:
@@ -498,54 +559,73 @@ def _para_in_force(graph, snap, doc_id, quote, on, entity):
 
 
 def _pick_in_force(snap, graph, doc_id, on, *, table_only=False):
-    """``(doc_id, quote)`` of the first substantive, usable paragraph of ``doc_id`` that is in
-    force on ``on`` for the document's audience, or ``None``."""
-    _doc, p = _pick_paragraph(snap, doc_id, table_only=table_only)
-    if p is None:
+    """A usable in-force ``Citation`` for the first substantive, non-boilerplate paragraph of
+    ``doc_id`` on ``on`` (for the document's audience), or ``None``. A utility for a stable
+    citation; it is **not** used to answer a trap or withdrawal successor, which must correspond to
+    its source rather than fall back to some paragraph of the new document (STRUCTURAL #1)."""
+    try:
+        doc = snap.doc(doc_id)
+    except KeyError:
         return None
-    if _para_in_force(graph, snap, doc_id, p.text, on, _entity_of(snap, doc_id)):
-        return Citation(doc_id, p.text)
+    ent = _entity_of(snap, doc_id)
+    for p in doc.paragraphs:
+        if table_only and p.kind != "table_row":
+            continue
+        if not table_only and (not _is_substantive(p) or _is_boilerplate(p)):
+            continue
+        quote = _span(p.text, doc)
+        if quote is not None and _para_in_force(graph, snap, doc_id, quote, on, ent):
+            return Citation(doc_id, quote)
     return None
 
 
-def _new_rule_citation(snap, graph, amended_para_id, succ_doc, on):
-    """The substituted new paragraph in ``succ_doc`` for an amended paragraph: the first paragraph
-    whose printed number matches the amended paragraph's, is usable, and is in force on ``on``.
-    ``None`` when the new wording is not held (so the site is dropped rather than mis-cited)."""
+def _new_rule_citation(snap, graph, amended_para_id, edge, on):
+    """The substituted new wording for an amended paragraph, read from the amending document itself.
+
+    Scan that document from just AFTER its amending clause (the paragraph that holds ``edge``'s
+    evidence quote, e.g. "(1) Para 26 shall be substituted by the following, namely:") up to the
+    next amending clause, skipping commencement/effective-date boilerplate, and take the first
+    paragraph whose leading number matches the amended paragraph's — as a usable span in force on
+    ``on`` (Round-2 #2/#3). Searching only after the clause, and matching the amended number, keeps
+    it off the commencement clause ("3. The Amendment Directions shall come into effect…") that a
+    whole-document number match would otherwise hit. ``None`` when the new wording is not held
+    there, so the site is dropped rather than mis-cited."""
     src_doc = snap.doc(graph.doc_of(amended_para_id))
     amended = _para_by_id(src_doc, amended_para_id)
     want = str(amended.number).strip("()") if amended and amended.number else None
     if not want:
         return None
+    adoc_id = edge.evidence.doc_id
     try:
-        doc = snap.doc(succ_doc)
+        adoc = snap.doc(adoc_id)
     except KeyError:
         return None
-    for p in doc.paragraphs:
-        m = _LEADING_NUM.match(p.text)
-        if m and m.group(1) == want and gold.quote_ok(p.text, doc) and \
-                _para_in_force(graph, snap, succ_doc, p.text, on, _entity_of(snap, succ_doc)):
-            return Citation(succ_doc, p.text)
+    quote = (edge.evidence.quote or "").strip()
+    clause_i = next((i for i, p in enumerate(adoc.paragraphs) if quote and quote in p.text), None)
+    if clause_i is None:
+        return None
+    ent = _entity_of(snap, adoc_id)
+    for p in adoc.paragraphs[clause_i + 1:]:
+        if _is_amending_clause(p):
+            break  # reached the next clause; the new text (if any) lay between the two
+        if _is_boilerplate(p) or _leading_num(p.text) != want:
+            continue
+        q = _span(p.text, adoc)
+        if q is not None and _para_in_force(graph, snap, adoc_id, q, on, ent):
+            return Citation(adoc_id, q)
     return None
 
 
 def _successor_citation(snap, graph, node_id, on):
-    """What now applies in place of ``node_id`` (a superseded/amended paragraph or document), as a
-    usable in-force ``Citation``. When the paragraph was amended, the only sound answer is the
-    paragraph that substituted it (``_new_rule_citation``); if its new wording is not held we drop
-    the site rather than cite an unrelated clause of the amending page. A paragraph/document
-    replaced wholesale (SUPERSEDES/CONSOLIDATES/REPEALS) is answered from the first substantive
-    in-force paragraph of a replacing document. ``None`` when nothing citable."""
-    edges = graph.successor_edges(node_id, on)
-    amends = [e for e in edges if e.type == "AMENDS"]
-    if amends:
-        for e in amends:
-            cit = _new_rule_citation(snap, graph, node_id, graph.doc_of(e.src), on)
-            if cit is not None:
-                return cit
-        return None  # amended, but the substituted wording is not held: no sound answer
-    for succ_doc in graph.successors(node_id, on):
-        cit = _pick_in_force(snap, graph, succ_doc, on)
+    """What substituted the amended paragraph ``node_id`` by ``on``, as a usable in-force
+    ``Citation``. Only an AMENDS substitution has a sound per-clause successor — the paragraph that
+    replaced it (``_new_rule_citation``). A document-level supersession, consolidation or
+    withdrawal has no clause-level correspondence, so it is dropped rather than cited to some
+    paragraph of the new document (STRUCTURAL #1). ``None`` when nothing citable."""
+    for e in graph.successor_edges(node_id, on):
+        if e.type != "AMENDS":
+            continue
+        cit = _new_rule_citation(snap, graph, node_id, e, on)
         if cit is not None:
             return cit
     return None
@@ -565,7 +645,10 @@ def _trap(chunks, n, *, backend, snap, graph, seed, runner, config, cache_dir, r
             continue
         for pid in c.para_ids:
             p = _para_by_id(doc, pid)
-            if p is None or not _is_substantive(p) or not gold.quote_ok(p.text, doc):
+            if p is None or not _is_substantive(p):
+                continue
+            tq = _span(p.text, doc)  # the old passage, as a usable <=400 span (Round-2 #2)
+            if tq is None:
                 continue
             try:
                 last = graph.status_on(pid, date.max, None)
@@ -573,14 +656,14 @@ def _trap(chunks, n, *, backend, snap, graph, seed, runner, config, cache_dir, r
                 continue
             if last.status not in _GONE or last.since is None:
                 continue
-            key = (c.doc_id, p.text)
+            key = (c.doc_id, tq)
             if key in seen:
                 continue
             cite = _successor_citation(snap, graph, pid, last.since)
             if cite is None:
                 continue  # superseded with no citable in-force successor passage: skip
             seen.add(key)
-            usable.append((c.doc_id, p.text, last.since, cite))
+            usable.append((c.doc_id, tq, last.since, cite))
             if len(usable) >= n:
                 break
         if len(usable) >= n:
@@ -605,32 +688,79 @@ def _trap(chunks, n, *, backend, snap, graph, seed, runner, config, cache_dir, r
     return out
 
 
-def _temporal_sites(snap, graph, seed):
+def _anchored_in_force(snap, graph, doc_id, pids, on):
+    """A usable in-force ``Citation`` for the first substantive, non-boilerplate paragraph of
+    ``doc_id`` among the sampled paragraph ids ``pids`` (in order), or ``None``. Anchoring the quote
+    on a passage the run actually sampled keeps the withdrawn-document "before" quote off the
+    document's letterhead (STRUCTURAL #1: no document-wide fallback)."""
+    try:
+        doc = snap.doc(doc_id)
+    except KeyError:
+        return None
+    ent = _entity_of(snap, doc_id)
+    for pid in pids:
+        p = _para_by_id(doc, pid)
+        if p is None or not _is_substantive(p) or _is_boilerplate(p):
+            continue
+        q = _span(p.text, doc)
+        if q is not None and _para_in_force(graph, snap, doc_id, q, on, ent):
+            return Citation(doc_id, q)
+    return None
+
+
+def _evidence_citation(snap, graph, edge, on):
+    """The clause that effects ``edge``: the paragraph of the evidence document that holds the
+    edge's evidence quote, as a usable span in force on ``on``. For a withdrawal this is the
+    paragraph that corresponds to the change (STRUCTURAL #1) — the clause or row that withdraws the
+    source — not the new document's first paragraph. ``None`` when it cannot be placed or held."""
+    adoc_id = edge.evidence.doc_id
+    try:
+        adoc = snap.doc(adoc_id)
+    except KeyError:
+        return None
+    quote = (edge.evidence.quote or "").strip()
+    p = next((x for x in adoc.paragraphs if quote and quote in x.text), None)
+    if p is None:
+        return None
+    q = _span(p.text, adoc)
+    if q is not None and _para_in_force(graph, snap, adoc_id, q, on, _entity_of(snap, adoc_id)):
+        return Citation(adoc_id, q)
+    return None
+
+
+def _temporal_sites(snap, graph, seed, chunks):
     """Clean before/after sites on AMENDS or WITHDRAWN_BY edges. Each is a reference string with a
     ``before`` and an ``after`` ``(doc_id, quote, date)``: the before quote is in force on the day
     before the change, the after quote on the change date, so a dated question has one answer each.
+    Every quote corresponds to its side of the change — none falls back to a document's letterhead
+    (STRUCTURAL #1).
 
     AMENDS sites come from ``graph.amendments()``: the before quote is the amended paragraph itself
-    (in force before, superseded on/after — H9), and the after quote is the paragraph that
-    substituted it in the amending document (``_new_rule_citation``); a site whose new wording is
-    not held is dropped. WITHDRAWN_BY sites cite the withdrawn document before and the withdrawing
-    document (the edge's evidence page) after; a list-sourced edge is dropped."""
+    (in force before, superseded on/after — H9), taken as a usable span, and the after quote is the
+    wording that substituted it in the amending document (``_new_rule_citation``); a site whose new
+    wording is not held is dropped. WITHDRAWN_BY sites cite, before, a sampled substantive paragraph
+    of the withdrawn document (``_anchored_in_force``) and, after, the clause of the withdrawing
+    document that effects the withdrawal (``_evidence_citation``); a list-sourced edge, or one with
+    neither side citable, is dropped."""
     docset = {d.doc_id for d in snap.docs}
+    sampled: dict[str, list[str]] = defaultdict(list)
+    for c in _stratified(chunks, seed):
+        sampled[c.doc_id].extend(c.para_ids)
     sites = []
     for para_id, e, when, _ended in graph.amendments():
         if e.audience is not None:
             continue
         before_day, after_day = when - timedelta(days=1), when
         src_doc = graph.doc_of(para_id)
-        _doc, bp = _pick_paragraph(snap, src_doc, prefer=[para_id])
-        if bp is None or not _para_in_force(graph, snap, src_doc, bp.text, before_day,
+        _doc, bp, bq = _pick_paragraph(snap, src_doc, prefer=[para_id])
+        if bp is None or not _para_in_force(graph, snap, src_doc, bq, before_day,
                                             _entity_of(snap, src_doc)):
             continue
-        after = _new_rule_citation(snap, graph, para_id, graph.doc_of(e.src), after_day)
+        after = _new_rule_citation(snap, graph, para_id, e, after_day)
         if after is None:
             continue
         sites.append((f"{e.type} {e.edge_id} @ {para_id}",
-                      (src_doc, bp.text, before_day), (after.doc_id, after.quote, after_day)))
+                      (src_doc, bq, before_day), (after.doc_id, after.quote, after_day)))
     for e in snap.edges:
         if e.type != "WITHDRAWN_BY" or not qualifies(e) or e.audience is not None:
             continue
@@ -640,18 +770,18 @@ def _temporal_sites(snap, graph, seed):
         after_doc = e.evidence.doc_id  # the withdrawing page, not successors() (it skips WITHDRAWN_BY)
         if dst not in docset or after_doc not in docset:
             continue  # a list-sourced withdrawal has no held before/after page to cite
-        before = _pick_in_force(snap, graph, dst, before_day)
-        after = _pick_in_force(snap, graph, after_doc, after_day)
+        before = _anchored_in_force(snap, graph, dst, sampled.get(dst, ()), before_day)
+        after = _evidence_citation(snap, graph, e, after_day)
         if before is None or after is None:
             continue
         sites.append((f"WITHDRAWN_BY {e.edge_id}",
-                      (dst, before.quote, before_day), (after_doc, after.quote, after_day)))
+                      (dst, before.quote, before_day), (after.doc_id, after.quote, after_day)))
     random.Random(seed).shuffle(sites)
     return sites
 
 
 def _temporal(chunks, n, *, backend, snap, graph, seed, runner, config, cache_dir, run_date):
-    sites = _temporal_sites(snap, graph, seed)[:n]
+    sites = _temporal_sites(snap, graph, seed, chunks)[:n]
     # The model sees BOTH the old and the new rule and the effective date, and writes a distinct
     # question and answer for each side (Critical 2). The two questions keep the pair's ids unique
     # without a mechanical "(as of ...)" suffix on a question the prompt asks to be dateless (Minor).
@@ -669,6 +799,8 @@ def _temporal(chunks, n, *, backend, snap, graph, seed, runner, config, cache_di
         qb, qa = o.get("question_before"), o.get("question_after")
         if not (isinstance(qb, str) and qb.strip() and isinstance(qa, str) and qa.strip()):
             continue
+        if qb.strip() == qa.strip():
+            continue  # a pair needs two distinct questions, or its two sides collide on one id
         for (doc_id, quote, day), q, ans_key in (
                 (before, str(qb), "answer_before"), (after, str(qa), "answer_after")):
             prov = _provenance("llm", f"{ref} ({ans_key.split('_')[1]})", _generator(backend, r))
@@ -691,7 +823,7 @@ def _unanswerable(chunks, n, *, as_of, backend, snap, graph, seed, runner, confi
              for i in range(n)]
     results = _batch(items, backend, snap, graph, seed, runner, config, cache_dir, run_date,
                      render=_render_gen_context(context))
-    day = as_of or _reference_date(snap)
+    day = as_of or _today()
     out: list[Candidate] = []
     for r in results:
         o = r.output
@@ -709,9 +841,10 @@ def _unanswerable(chunks, n, *, as_of, backend, snap, graph, seed, runner, confi
 
 
 def _passages(chunks, seed, snap, graph, day, *, table_only=False):
-    """Substantive, usable, in-force ``(doc, paragraph)`` pairs from the sampled chunks, stratified
-    by document, deduped. ``table_only`` keeps only table rows (for ``table_lookup``); otherwise
-    only numbered clauses (prose rules), so a single-fact passage is not a bare table row."""
+    """Substantive, usable, in-force ``(doc, paragraph, quote)`` triples from the sampled chunks,
+    stratified by document, deduped. ``quote`` is a usable span of the paragraph (``_span``).
+    ``table_only`` keeps only table rows (for ``table_lookup``); otherwise only numbered clauses
+    (prose rules), so a single-fact passage is not a bare table row."""
     seen = set()
     for c in _stratified(chunks, seed):
         try:
@@ -728,48 +861,70 @@ def _passages(chunks, seed, snap, graph, day, *, table_only=False):
                 continue
             if not table_only and p.number is None:
                 continue
-            if not gold.quote_ok(p.text, doc):
+            quote = _span(p.text, doc)
+            if quote is None:
                 continue
-            if not _para_in_force(graph, snap, c.doc_id, p.text, day, _entity_of(snap, c.doc_id)):
+            if not _para_in_force(graph, snap, c.doc_id, quote, day, _entity_of(snap, c.doc_id)):
                 continue
             seen.add((c.doc_id, pid))
-            yield doc, p
+            yield doc, p, quote
 
 
-def _pair_distinct(pool, n):
-    """Up to ``n`` pairs of passages from distinct documents, for ``multi_hop`` (each item must
-    rest on more than one passage)."""
-    pairs, pending = [], None
-    for doc, p in pool:
-        if pending is None:
-            pending = (doc, p)
-        elif pending[0].doc_id != doc.doc_id:
-            pairs.append((pending, (doc, p)))
-            pending = None
-            if len(pairs) >= n:
-                break
+def _reference_pairs(snap, graph, day, n):
+    """Up to ``n`` ``[Citation, Citation]`` pairs for ``multi_hop``: a paragraph and a paragraph in
+    a **different** held document that it cites, connected by a verified REFERS_TO edge, each in
+    force on ``day`` and quoted as a span. A real cross-reference, not two unrelated passages
+    (Round-2); the pair is skipped unless both sides resolve to held, in-force paragraphs."""
+    docset = {d.doc_id for d in snap.docs}
+    pairs: list[list[Citation]] = []
+    seen: set[tuple[str, str]] = set()
+    for e in sorted(snap.edges, key=lambda x: x.edge_id):
+        if e.type != "REFERS_TO" or not qualifies(e) or e.audience is not None:
+            continue
+        src, dst = graph.resolve(e.src), graph.resolve(e.dst)
+        if src is None or dst is None or "/" not in src or "/" not in dst:
+            continue
+        sdoc, ddoc = graph.doc_of(src), graph.doc_of(dst)
+        if sdoc == ddoc or sdoc not in docset or ddoc not in docset:
+            continue  # a cross-reference between two documents (not an intra-document pointer)
+        key = (src, dst)
+        if key in seen:
+            continue
+        sp, dp = _para_by_id(snap.doc(sdoc), src), _para_by_id(snap.doc(ddoc), dst)
+        if sp is None or dp is None:
+            continue
+        sq, dq = _span(sp.text, snap.doc(sdoc)), _span(dp.text, snap.doc(ddoc))
+        if sq is None or dq is None:
+            continue
+        if not _para_in_force(graph, snap, sdoc, sq, day, _entity_of(snap, sdoc)):
+            continue
+        if not _para_in_force(graph, snap, ddoc, dq, day, _entity_of(snap, ddoc)):
+            continue
+        seen.add(key)
+        pairs.append([Citation(sdoc, sq), Citation(ddoc, dq)])
+        if len(pairs) >= n:
+            break
     return pairs
 
 
 def _generic(chunks, type, n, *, as_of, backend, snap, graph, seed, runner, config, cache_dir,
              run_date):
-    day = as_of or _reference_date(snap)
-    pool = _passages(chunks, seed, snap, graph, day, table_only=(type == "table_lookup"))
+    day = as_of or _today()
     picks: list[list[Citation]] = []
     items: list[dict] = []
     if type == "multi_hop":
-        for i, (a, b) in enumerate(_pair_distinct(pool, n)):
-            items.append({"id": str(i), "type": type, "passages": [
-                {"doc_id": a[0].doc_id, "text": a[1].text},
-                {"doc_id": b[0].doc_id, "text": b[1].text}]})
-            picks.append([Citation(a[0].doc_id, a[1].text), Citation(b[0].doc_id, b[1].text)])
+        for i, cites in enumerate(_reference_pairs(snap, graph, day, n)):
+            items.append({"id": str(i), "type": type,
+                          "passages": [{"doc_id": c.doc_id, "text": c.quote} for c in cites]})
+            picks.append(cites)
     else:
-        for i, (doc, p) in enumerate(pool):
+        pool = _passages(chunks, seed, snap, graph, day, table_only=(type == "table_lookup"))
+        for i, (doc, _p, quote) in enumerate(pool):
             if i >= n:
                 break
             items.append({"id": str(i), "type": type,
-                          "source": {"doc_id": doc.doc_id, "text": p.text}})
-            picks.append([Citation(doc.doc_id, p.text)])
+                          "source": {"doc_id": doc.doc_id, "text": quote}})
+            picks.append([Citation(doc.doc_id, quote)])
     results = _batch(items, backend, snap, graph, seed, runner, config, cache_dir, run_date)
     out: list[Candidate] = []
     for cites, r in zip(picks, results, strict=True):
@@ -810,7 +965,7 @@ def _default_retriever(snap: Snapshot, graph: Graph, cache_dir: str | Path):
     by_id = {c.chunk_id: c for c in idx.chunks}
 
     def retrieve_top(cand: Candidate) -> list[str]:
-        res = retrieve(Query(cand.question, cand.as_of or _reference_date(snap), cand.entity),
+        res = retrieve(Query(cand.question, cand.as_of or _today(), cand.entity),
                        FULL_CONFIG, idx, graph, {})
         return [by_id[cid].text for cid in res.ranked[:10] if cid in by_id]
 

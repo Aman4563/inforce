@@ -12,9 +12,11 @@ Each cited quote must be in force on the item's ``as_of`` **for the item's audie
 — the status is taken at the *paragraph* the quote sits in, not merely its document (H9): an
 AMENDS edge can supersede one paragraph while the document stays in force, so the paragraph's
 status is the precise one to judge, reducing to the document's when nothing amends it (see
-``_quote_para`` and docs/decisions). This is deliberately more precise than the system's
-document-level in-force rule; the gold set is held to the tighter bar. A trap's ``trap_source``
-must likewise *not* be in force for that audience, by the same paragraph-level status.
+``_quote_para`` and docs/decisions). The retrieval pipeline judges in force the same way — its
+``paragraph_status`` (``inforce/pipeline/retrieve.py``) takes a paragraph's own status, reducing
+to its document's — so the gold validator and the system agree; only the design doc's prose states
+a document-level rule, which the code supersedes (H9). A trap's ``trap_source`` must likewise
+*not* be in force for that audience, by the same paragraph-level status.
 ``validate`` never raises: it returns a list of
 human-readable errors, empty when the set is clean, so the CLI and CI can report them all at once.
 The real 100 items are confirmed by the owner in a later task; ``eval/gold/items.jsonl`` ships
