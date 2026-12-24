@@ -130,9 +130,10 @@ The first line says how many are accepted and how many are left to 60. One key a
 - The answers are the owner's own, so the command runs only in a terminal, with nothing piped in or
   redirected. Only one session can be open at a time. After a crash there is nothing to clean up.
 
-`uv run inforce gold reopen <ID>` takes back an answer from an earlier session, once the owner has
-seen it and said yes; the draft is then the first of the next review. For an item that was rechecked
-it takes back the recheck first.
+`uv run inforce gold answers` lists every question accepted and turned down, with its ID; a session
+ends with the same list. `uv run inforce gold reopen <ID>` takes back an answer from an earlier
+session, once the owner has seen it and said yes; the draft is then the first of the next review. For
+an item that was rechecked it takes back the recheck first.
 
 A week or more later, `uv run inforce gold recheck` shows a fifth of the checked items again, without
 the readers' verdicts or anything from the first check, and records whether the owner still agrees.

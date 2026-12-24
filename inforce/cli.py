@@ -1057,6 +1057,19 @@ def gold_reopen(
         reopen(ref, candidates_path, accepted_path, rejected_path, copy_to=copy_to)
 
 
+@gold_app.command("answers")
+def gold_answers(accepted_path: str = ACCEPTED_OPT, rejected_path: str = REJECTED_OPT) -> None:
+    """List every question that the owner has accepted or turned down, with the ID that `gold
+    reopen` takes."""
+    from rich.console import Console
+
+    from inforce.eval.review import answers
+
+    with _gold_session():
+        for part in answers(accepted_path, rejected_path) or ["no question has an answer yet"]:
+            Console(highlight=False).print(part)
+
+
 @gold_app.command("recheck")
 def gold_recheck(
     accepted_path: str = ACCEPTED_OPT,

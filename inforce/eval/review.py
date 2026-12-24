@@ -672,9 +672,27 @@ class _Review(_Sitting):
             "`inforce gold reopen <ID>` takes back an answer later."
             if s.accepted or s.rejected else ""]
         self.console.rule()
+        for part in answers(self.items_path, self.rejected_path):
+            self.console.print(part)
         for line in filter(None, lines):
             self.console.print(Text(visible(line)))
         return s
+
+
+def answers(items_path: str | Path, rejected_path: str | Path) -> list[Text | Table]:
+    """What the owner has accepted and what turned down, in the order of the answers, ready to be
+    printed: each with its ID, its question and the reason."""
+    out: list[Text | Table] = []
+    for how, records in (("Accepted", read_records(items_path)),
+                         ("Turned down", read_records(rejected_path))):
+        table = Table.grid(padding=(0, 2, 0, 0))
+        table.add_column(no_wrap=True)
+        table.add_column(overflow="fold")
+        for r in records:
+            why = f" ({r['reason']})" if r.get("reason") else ""
+            table.add_row(Text(f"  {visible(r.get('id'))}"), Text(visible(f"{r.get('question')}{why}")))
+        out += [Text(f"{how}, {len(records)}:"), table] if records else []
+    return out
 
 
 def review(cands_path: str | Path, items_path: str | Path, rejected_path: str | Path, *,
@@ -911,5 +929,5 @@ class _Recheck(_Sitting):
         return True
 
 
-__all__ = ["MAX_QUOTE_CHARS", "NoAnswer", "NoTerminal", "RecheckStats", "ReviewStats", "read_key",
-           "recheck", "recheck_sample", "reopen", "review", "visible"]
+__all__ = ["MAX_QUOTE_CHARS", "NoAnswer", "NoTerminal", "RecheckStats", "ReviewStats", "answers",
+           "read_key", "recheck", "recheck_sample", "reopen", "review", "visible"]

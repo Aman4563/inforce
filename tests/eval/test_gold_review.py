@@ -30,6 +30,7 @@ import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
+from inforce.cli import app
 from inforce.eval import files as F
 from inforce.eval import readers
 from inforce.eval import review as R
@@ -190,6 +191,11 @@ def go(files: Files, *keys, clock=None, **kw):
     return stats, " ".join(out.getvalue().split()), out.getvalue()
 
 
+def asked(text: str) -> str:
+    """What a session showed before its end, where the questions that have an answer are listed."""
+    return re.split(r"(?:Accepted|Turned down), \d", text)[0]
+
+
 # ------------------------------------------------------------------ accept and reject
 
 
@@ -292,7 +298,7 @@ def test_a_later_session_does_not_ask_again(tmp_path):
     go(files, "y", "n", "3", "q")
     stats, text, _ = go(files, "q")
     assert stats.shown == 1 and cands[2].question in text
-    assert cands[0].question not in text and cands[1].question not in text
+    assert cands[0].question not in asked(text) and cands[1].question not in asked(text)
 
 
 def test_quit_and_end_of_input_stop_quietly(tmp_path):
@@ -662,7 +668,7 @@ def test_an_edit_is_saved_and_keeps_its_place(tmp_path, monkeypatch):
     assert it.provenance["cand_id"] == c.cand_id and it.provenance["edited"] is True
     assert validate([it], SNAP, GRAPH) == []
     stats, text, _ = go(files, "q")
-    assert better not in text and stats.shown == 1  # answered: not asked again under its new id
+    assert better not in asked(text) and stats.shown == 1  # answered: not asked again under its new id
 
 
 def test_an_edit_into_a_question_already_held_is_refused(tmp_path, monkeypatch):
@@ -914,6 +920,48 @@ def test_the_id_is_shown_with_every_answer_that_is_saved(tmp_path):
     assert text.index(cands[1].question) < text.index(cands[0].id) < text.index(cands[2].question)
 
 
+def answers(files: Files, *args: str):
+    return CliRunner().invoke(app, ["gold", "answers", "--accepted", str(files.items), "--rejected",
+                                    str(files.rejected), *args])
+
+
+def test_the_end_screen_and_a_command_list_every_answer_with_its_id(tmp_path):
+    a, b, c, d, e = (cand(f"Question {i} on the reserve?") for i in range(5))
+    files = Files(tmp_path, [a, b, c, d, e])
+    go(files, "y", "n", "1", "q")
+    _, text, _ = go(files, "y", "n", "2", "q")
+    listed = (f"Accepted, 2: {a.id} {a.question} {c.id} {c.question} "
+              f"Turned down, 2: {b.id} {b.question} (unclear) {d.id} {d.question} (wrong)")
+    end = text[text.rindex(e.question) :]
+    assert listed in end and end.index(listed) < end.index("This time: 1 accepted, 1 rejected")
+    res = answers(files)
+    assert res.exit_code == 0 and listed == " ".join(res.output.split())
+    assert f"  {a.id}  {a.question}" in res.output.splitlines()
+    for ref in re.findall(r"g-\w+", res.output):  # each is what ``gold reopen`` takes
+        assert reopen(files, ref, "y")[0]
+    assert "no question has an answer yet" in answers(files).output
+    _, text, _ = go(files, "q")
+    assert "Accepted, " not in text and "Turned down, " not in text
+
+
+def test_the_list_of_answers_shows_every_word_and_obeys_no_character(tmp_path):
+    long = "What is the limit, " + "and what else is there to know, " * 12 + "in the end?"
+    odd = "How big\x1b[2J is the reserve?"
+    files = Files(tmp_path, [cand(long), cand(odd)])
+    _, _, raw = go(files, "y", "n", "1")
+    for out in (raw[raw.rindex("Accepted, 1:") :], answers(files).output):
+        assert long in " ".join(out.split()) and "\\x1b[2J" in out and "\x1b" not in out
+        # what does not fit in the line goes on below the question, not below the ID
+        assert re.search(r"\n {16}\S", out)
+
+
+def test_the_list_of_answers_needs_the_two_files_whole(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    files.rejected.write_text('{"id": \n')
+    res = answers(files)
+    assert res.exit_code == 1 and "rejected.jsonl" in res.output
+
+
 @pytest.mark.parametrize("keys", [("y",), ("n", "2")])
 def test_an_answer_can_be_reopened_in_a_later_session(tmp_path, keys):
     cands = [cand(f"Question {i} on the reserve?") for i in range(3)]
@@ -1006,7 +1054,7 @@ def test_a_reopening_killed_between_its_two_files_loses_nothing(tmp_path, keys):
     assert (files.kept(), files.refused()) == answer
     assert read_candidates(files.cands)[0].provenance["reopened"]
     _, text, _ = go(files, "q")
-    assert c.question not in text
+    assert c.question not in asked(text)
     assert reopen(files, c.id, "y")[0] and (files.kept(), files.refused()) == ([], [])
     assert sorted(x.cand_id for x in read_candidates(files.cands)) == sorted(
         x.cand_id for x in (c, cand("How big is the reserve?")))
