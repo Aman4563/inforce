@@ -61,18 +61,26 @@ them, and also writes the code of this tool.
    was turned down all the same, because the pages answer it in part. A passage that the search
    missed would have escaped the readers too, so all pages were also searched for words that an
    answer would hold, which brought up no further one.
+6. **A second look.** A review of the drafts then found an answer that left out a cap, which stands
+   in the next numbered rule. So the builder held all 66 answers against the rest of their rule and
+   the rule after it, found a limit left out in 2 more, and completed the 3. Six drafts, one of
+   these 3 among them, had 8 words in a row from a page of RBI's, because only the rules that a
+   draft cites had been compared until then. They were reworded. Both readers read these 8 drafts
+   again, and 4 more whose rule is now shown at greater length, and accepted all 12.
 
 The readers are language models too, from the same maker as the one that drafted. That both agree is
 a filter and no proof.
 
-That leaves 75 drafts for the 60 places, all accepted by both readers: 66 with an answer, 45 of them as
-they were first written, and 9 without one. Each draft records who wrote it, who read it, and every
-change with its reason; the owner sees the reasons on the screen.
+That leaves 75 drafts for the 60 places, all accepted by both readers: 66 with an answer, 40 of them as
+they were first written, and 9 without one. On 3 of the 75 a reader had a remark that changed nothing.
+Each draft records who wrote it, who read it, and every change with its reason; the owner sees the
+reasons on the screen.
 
 **What an answer has to state.** An exception that stands in the same numbered rule, or in another
 rule that names this one by its number, belongs in the answer, or the question is worded so that it
-cannot apply. An exemption of some companies from a whole set of Directions does not belong in it.
-An answer that mentions one is right all the same.
+cannot apply. So does a limit on the same quantity, such as a cap on the total, also when it stands in
+the next numbered rule. An exemption of some companies from a whole set of Directions does not belong
+in the answer. One that mentions it is right all the same.
 
 ## Development and test
 
@@ -86,7 +94,7 @@ Two questions share a rule if
 - both rest on the same numbered rule, by a quote, by the old rule of a trap, or by an exception that
   the question leaves out, or
 - quotes of theirs have 8 words in a row in common, as an older and a newer version of a rule often
-  have. In the 75 drafts this ties 12 more pairs: 10 are versions of one rule, 2 only share a phrase.
+  have. In the 75 drafts this ties 13 more pairs: 11 are versions of one rule, 2 only share a phrase.
 
 A question without an answer rests on no rule and stands by itself. A group goes to development if
 there is room for all of it, otherwise to the test. **So the parts can be a few questions off 20 and
