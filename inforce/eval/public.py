@@ -1,0 +1,206 @@
+"""The public form of the gold set: where each answer stands, and none of RBI's text.
+
+The owner's answers hold quotes from RBI's pages, so they stay in ``data/gold/``, which git
+ignores. ``export`` writes ``eval/gold/items.jsonl`` from them: the question, the answer and, for
+each quote, its document and paragraph, where it starts and ends there, and its SHA-256.
+
+- ``pinned`` gives an item its places and its seal at the moment the owner accepts it. The seal is
+  the SHA-256 of what will be published, so a later change of the answer shows.
+- ``unsound`` says which accepted answers do not count, and why: the file was damaged, a page has
+  changed, or the item breaks a rule of the set. One of them stops the whole export.
+- ``check_public`` is what CI can check without the pages: every field, and no field too many.
+- ``read_public`` is for the evaluation. It puts the quotes back from the pages and leaves out, by
+  name, every item whose page no longer says the same.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import replace
+from operator import itemgetter
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from inforce.eval.files import Record, read_records, write_records
+from inforce.eval.gold import (
+    Citation,
+    GoldItem,
+    _check_item,
+    _quote_para,
+    check_set,
+    places,
+    sha256,
+    text_at,
+)
+from inforce.eval.passages import paragraph
+from inforce.llm import canonical_json
+
+if TYPE_CHECKING:
+    from inforce.graph.status import Graph
+    from inforce.models import Doc
+    from inforce.store import Snapshot
+
+KEYS = ("id", "question", "answer", "type", "as_of", "entity", "split", "citations", "trap_source")
+PLACE = ("doc_id", "para_id", "start", "end", "sha256")
+BESIDE = "beside"  # the paragraphs an answer may cite too, neither right nor wrong; not every item
+
+
+class Unsound(ValueError):
+    """The set cannot be published or used as it is; ``args`` holds every reason."""
+
+
+def _docs(snap: Snapshot) -> dict[str, Doc]:
+    return {d.doc_id: d for d in snap.docs}
+
+
+# ------------------------------------------------------------------ from the owner's answer
+
+
+def _pinned(c: Citation, docs: Mapping[str, Doc]) -> Citation:
+    doc = docs[c.doc_id]
+    pid = _quote_para(c.quote, doc)
+    if pid is None:
+        raise ValueError(f"{c.doc_id}: the quote is not found exactly once in one paragraph")
+    _, p = paragraph(pid, docs)
+    ((start, end),) = places(c.quote, doc)
+    text = doc.text[start:end]
+    return Citation(c.doc_id, text, pid, start - p.start, end - p.start, sha256(text))
+
+
+def pinned(it: GoldItem, docs: Mapping[str, Doc]) -> GoldItem:
+    """``it`` as it goes into the owner's file: each quote as its page has it, with its place, and
+    the seal. Raises when a quote is not on its page."""
+    it = replace(it, citations=[_pinned(c, docs) for c in it.citations or []],
+                 trap_source=_pinned(it.trap_source, docs) if it.trap_source else None)
+    return replace(it, provenance={**(it.provenance or {}), "seal": seal(it)})
+
+
+def _place(c: Citation) -> Record:
+    return {k: getattr(c, k) for k in PLACE}
+
+
+def record(it: GoldItem) -> Record:
+    """What is published of ``it``."""
+    d = it.to_dict()
+    beside = (it.provenance or {}).get(BESIDE)
+    return {**{k: d[k] for k in KEYS}, "citations": [_place(c) for c in it.citations or []],
+            "trap_source": _place(it.trap_source) if it.trap_source else None,
+            **({BESIDE: beside} if beside else {})}
+
+
+def seal(it: GoldItem) -> str:
+    return sha256(canonical_json(record(it)))
+
+
+def unsound(items: Iterable[GoldItem], snap: Snapshot, graph: Graph) -> dict[str, list[str]]:
+    """What is wrong with each accepted answer that does not count, by its id."""
+    docs, out = _docs(snap), {}
+    for it in items:
+        errors: list[str] = []
+        _check_item(it, docs, graph, errors)
+        quotes = [*(it.citations or []), *([it.trap_source] if it.trap_source else [])]
+        if not errors and any(c.sha256 is None for c in quotes):
+            errors.append(f"{it.id}: a quote has no place on record")
+        if not errors and it.provenance.get("seal") != seal(it):
+            errors.append(f"{it.id}: this is not as the owner accepted it, so the file was damaged "
+                          "or changed by hand")
+        if errors:
+            out.setdefault(str(it.id), []).extend(errors)
+    return out
+
+
+def export(accepted: str | Path, rejected: str | Path, path: str | Path, snap: Snapshot,
+           graph: Graph) -> list[Record]:
+    """Write the public file ``path`` from the owner's answers, sorted by id, and return what it
+    holds. ``Unsound`` when any of them does not count: then nothing is written."""
+    items = [GoldItem.from_dict(r) for r in read_records(accepted)]
+    wrong = check_set(items, read_records(rejected))
+    wrong += [e for errors in unsound(items, snap, graph).values() for e in errors]
+    records = [] if wrong else sorted(map(record, items), key=itemgetter("id"))
+    if wrong := wrong or check_public(records):
+        raise Unsound(*wrong)
+    write_records(path, records)
+    return records
+
+
+# ------------------------------------------------------------------ the public file by itself
+
+
+def _keys(label: str, r: Any, keys: Iterable[str], errors: list[str]) -> bool:
+    """Whether ``r`` is an object with ``keys`` and no other; what is wrong goes to ``errors``."""
+    if not isinstance(r, dict):
+        errors.append(f"{label} is not an object")
+        return False
+    errors += [f"{label}: {k} is missing" for k in keys if k not in r]
+    errors += [f"{label}: {k!r} does not belong in the public file" for k in r if k not in keys]
+    return True
+
+
+def check_public(records: Iterable[Any]) -> list[str]:
+    """Every problem that the public file shows by itself."""
+    errors: list[str] = []
+    items = []
+    for n, r in enumerate(records, 1):
+        label = str(r["id"]) if isinstance(r, dict) and "id" in r else f"line {n}"
+        beside = [BESIDE] if isinstance(r, dict) and BESIDE in r else []
+        if not _keys(label, r, (*KEYS, *beside), errors):
+            continue
+        it = GoldItem.from_dict(r)
+        items.append(it)
+        _check_item(it, None, None, errors, public=True)
+        cited = r.get("citations") if isinstance(r.get("citations"), list) else []
+        for c in [*cited, *([r["trap_source"]] if r.get("trap_source") is not None else [])]:
+            _keys(f"{label}: a citation", c, PLACE, errors)
+        if beside and not (isinstance(r[BESIDE], list) and r[BESIDE] and all(
+                isinstance(x, str) and re.fullmatch(r"\S+/\d+", x) for x in r[BESIDE])):
+            errors.append(f"{label}: beside is not a list of paragraphs")
+    return check_set(items) + errors
+
+
+# ------------------------------------------------------------------ the public file with the pages
+
+
+def _quoted(c: Citation, docs: Mapping[str, Doc]) -> Citation:
+    if c.doc_id not in docs:
+        raise LookupError(f"{c.doc_id} is not held")
+    text = text_at(c, docs[c.doc_id])
+    if text is None or sha256(text) != c.sha256:
+        raise LookupError(f"the page has changed since: {c.para_id} no longer holds the quote")
+    return replace(c, quote=text)
+
+
+def read_public(path: str | Path, snap: Snapshot) -> tuple[list[GoldItem], list[str]]:
+    """The items of the public file with their quotes put back from the pages, and one line for each
+    that is left out because its page no longer says the same. ``Unsound`` when the file is not a
+    public set at all (``check_public``)."""
+    records = read_records(path)
+    if wrong := check_public(records):
+        raise Unsound(*wrong)
+    docs, items, left = _docs(snap), [], []
+    for r in records:
+        it = GoldItem.from_dict(r)
+        try:
+            items.append(replace(
+                it, citations=[_quoted(c, docs) for c in it.citations or []],
+                trap_source=_quoted(it.trap_source, docs) if it.trap_source else None,
+                provenance={BESIDE: r[BESIDE]} if BESIDE in r else {}))
+        except LookupError as exc:
+            left.append(f"{it.id}: {exc}")
+    return items, left
+
+
+def problems(items: Iterable[GoldItem], snap: Snapshot, graph: Graph) -> dict[str, list[str]]:
+    """What the pages say against items that ``read_public`` returned, by id: a rule not in force on
+    the item's date, or an answer in RBI's words."""
+    docs, out = _docs(snap), {}
+    for it in items:
+        errors: list[str] = []
+        _check_item(it, docs, graph, errors, public=True)
+        if errors:
+            out[it.id] = errors
+    return out
+
+
+__all__ = ["Unsound", "check_public", "export", "pinned", "problems", "read_public", "record",
+           "seal", "unsound"]
