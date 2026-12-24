@@ -347,7 +347,7 @@ def test_pairs_are_resampled_together():
     x = np.array([0.0, 0.5, 0.25, 0.75, 0.1])
     got = paired_bootstrap(x + 0.25, x)
     assert (got["delta"], got["lo"], got["hi"]) == pytest.approx((0.25, 0.25, 0.25))
-    a = [(1, 2), (5, 10), (2, 4), (3, 6)]
+    a = [(1, 2), (9, 10), (0, 4), (3, 6)]
     got = paired_ratio_ci(a, a)
     assert (got["delta"], got["lo"], got["hi"]) == (0.0, 0.0, 0.0)
 
