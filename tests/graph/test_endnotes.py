@@ -143,6 +143,34 @@ def test_a_note_dates_the_rules_it_says_are_new(words, dated):
     assert sorted(ids(doc)) == dated
 
 
+def test_a_table_s_own_notes_are_not_the_page_s():
+    table = [("| Blue tokens^ | 5", "1"), "| Notes:", "| 1 | Includes the light ones"]
+    assert ids(page(*table, INSERTED)) == {}
+    assert sorted(ids(page(*table[:2], "The fee is small.", INSERTED))) == [1]
+
+
+def test_a_note_ends_where_the_next_begins():
+    notes = "^ Inserted vide X dated May 2, 2025. ^Inserted vide Y dated March 10, 2026."
+    doc = page(("A ^token rule.", "1"), ("B ^token rule.", "2"), (notes, "1", "2"))
+    assert ids(doc) == {1: date(2025, 5, 2), 2: date(2026, 3, 10)}
+    doc = page(("A ^token rule.", "1"), ("B ^token rule.", "2"), (notes.replace(" ^", " 2. "), "1"))
+    assert ids(doc) == {1: date(2025, 5, 2), 2: date(2026, 3, 10)}
+
+
+@pytest.mark.parametrize("note", [
+    "^ Inserted vide X dated May 2, 2025 and substituted vide Y dated March 10, 2026.",
+    "^ Substituted with effect from March 10, 2026, and in part with effect from May 2, 2025."])
+def test_of_several_dates_in_a_note_the_latest_counts(note):
+    assert ids(page(("A ^token rule.", "1"), (note, "1"))) == {1: date(2026, 3, 10)}
+
+
+@pytest.mark.parametrize("marks", [("1", "2"), ("2", "1")])
+def test_of_several_marks_on_a_paragraph_the_latest_counts(marks):
+    doc = page(("A ^token ^rule.", *marks), INSERTED,
+               ("^ Substituted with effect from May 2, 2025.", "2"))
+    assert ids(doc) == {1: date(2026, 3, 10)}
+
+
 def test_the_status_follows_the_endnote():
     doc = page(("A ^token rule.", "1"), ("^ Inserted with effect from March 10, 2026.", "1"))
     graph = Graph(Snapshot(docs=[doc]))

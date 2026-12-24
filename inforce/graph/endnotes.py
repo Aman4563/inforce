@@ -11,10 +11,11 @@ a date before which its held wording was certainly not in force.
 - "Ibid." is the note directly above it, if that one is a dated note on a change.
 
 A note with neither gives nothing, and the passage is then like any other: all that can be said of
-it on an earlier date is that the wording of that date is not held. A mark finds its note by number
-alone, so where a page has two notes of one number, one of them undated or not on a change, the
-number gives nothing; where both are dated, the earlier date is taken, so that both say at least
-that much.
+it on an earlier date is that the wording of that date is not held. A paragraph may hold several
+notes; each ends where the next begins. A mark finds its note by number alone, so where a page has
+two notes of one number, one of them undated or not on a change, the number gives nothing; where
+both are dated, the earlier date is taken, so that both say at least that much. A table may have
+notes of its own: a mark that they explain is not the page's.
 
 **The wording** a mark stands for is the paragraph holding it, and more where the page says so:
 
@@ -30,8 +31,10 @@ that much.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
+from itertools import dropwhile, takewhile
 
 from inforce.graph.outline import last_under, rule_number
 from inforce.ingest.rbi_pages import DATE, parse_date
@@ -49,6 +52,7 @@ _RULES = re.compile(r"\b[Pp]ara(?:graph)?s?\s+(\d+[A-Z]*(?:(?:,\s*(?:and\s+)?|\s
 _IBID = re.compile(r"\s*Ibid\b", re.IGNORECASE)
 _FROM = re.compile(rf"\b(?:with\s+effect\s+from|w\.\s?e\.\s?f\.?)\s+({DATE})", re.IGNORECASE)
 _DATED = re.compile(rf"\bdated\s+(?:the\s+)?({DATE})", re.IGNORECASE)
+_UNMARKED = re.compile(rf"(?<=\s)(\d{{1,3}})\.\s*(?={_VERB})")
 
 
 @dataclass(frozen=True)
@@ -79,6 +83,17 @@ def _is_note(p: Paragraph) -> bool:
     return rest[:1].isspace() or bool(_CHANGE.match(rest) or _IBID.match(rest))
 
 
+def _split(p: Paragraph) -> Iterator[tuple[str, str]]:
+    """The notes in ``p``, each with its number. The page may have left a later number unmarked:
+    "... dated May 2, 2025 13. Inserted vide ..."."""
+    begins = {m.start: (m.text, m.end) for m in p.footnotes}
+    begins |= {m.start(): (m[1], m.end()) for m in _UNMARKED.finditer(p.text)}
+    starts = sorted(begins)
+    for start, end in zip(starts, [*starts[1:], len(p.text)]):
+        label, text = begins[start]
+        yield label, p.text[text:end]
+
+
 def _read(text: str) -> _Note | None:
     change = _CHANGE.match(text)
     day = (_latest(_FROM, text) or _latest(_DATED, text)) if change else None
@@ -98,16 +113,24 @@ def _notes(paragraphs: list[Paragraph]) -> dict[str, _Note]:
         if not _is_note(p):
             above = None
             continue
-        label, text = p.footnotes[0].text, p.text[p.footnotes[0].end :]
-        note = above if _IBID.match(text) else _read(text)
-        above = note
-        if note is None:
-            unread.add(label)
-        elif (other := out.get(label)) is None:
-            out[label] = note
-        else:
-            out[label] = _Note(min(note.day, other.day), note.new and other.new, ())
+        for label, text in _split(p):
+            note = above if _IBID.match(text) else _read(text)
+            above = note
+            if note is None:
+                unread.add(label)
+            elif (other := out.get(label)) is None:
+                out[label] = note
+            else:
+                out[label] = _Note(min(note.day, other.day), note.new and other.new, ())
     return {k: v for k, v in out.items() if k not in unread}
+
+
+def _of_table(body: list[Paragraph], at: int, label: str) -> bool:
+    """True if ``body[at]`` is a row of a table that has its own note ``label``, below a row that
+    says "Notes"."""
+    rows = takewhile(lambda p: p.kind == "table_row", body[at:])
+    notes = dropwhile(lambda p: not re.fullmatch(r"Notes?\W*", p.text), rows)
+    return any(re.match(rf"{re.escape(label)}(?!\w)", p.text) for p in notes)
 
 
 def _brackets(body: list[Paragraph]) -> tuple[dict[tuple[int, int], int], list[tuple[int, int]]]:
@@ -149,7 +172,7 @@ def added_later(doc: Doc) -> dict[str, date]:
     body = [p for p in doc.paragraphs if not _is_note(p)]
     closed, lone = _brackets(body)
     marked = [(at, mark, notes[mark.text]) for at, p in enumerate(body) for mark in p.footnotes
-              if mark.text in notes]
+              if mark.text in notes and not _of_table(body, at, mark.text)]
     spans = [(at, _last(body, at, mark, note.new, closed), note.day) for at, mark, note in marked]
     for i, k in lone:
         above = [(at, note.day) for at, mark, note in marked if (at, mark.end) <= (i, k)]
