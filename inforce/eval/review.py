@@ -582,6 +582,7 @@ class _Review(_Sitting):
         c = self.cands[c.cand_id] = Candidate.from_dict(new)
         self.problems[c.cand_id] = self.check(c)
         self.read[c.cand_id] = verdicts(c, self.snap, self.graph)
+        self.screen.open()  # another text, or other marks in it: no page of it was seen yet
         self.stats.edited += 1
         if self.problems[c.cand_id]:
             self.tell("Edited. The code check fails, as shown above.", "red")

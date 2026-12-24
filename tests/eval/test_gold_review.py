@@ -1200,6 +1200,20 @@ def test_yes_counts_once_every_page_was_shown(tmp_path):
     assert len(files.kept()) == 1
 
 
+def test_after_an_edit_every_page_has_to_be_seen_again(tmp_path, monkeypatch):
+    files = long_files(tmp_path)
+    other = "This does not apply to a new entity."
+    editor(tmp_path, monkeypatch, f"it['citations'][0]['quote'] = {other!r}; {SAVE}")
+    screens, asked = pages(files, " ", " ", " ", "e", "y", "q")
+    before, after = ("\n".join(screens[n]) for n in (3, 4))
+    assert "page 4 of 4 · marked text on page 2" in before and "y accept" in asked.prompts[3]
+    assert "page 1 of 4 · marked text on page 3" in after and "y accept" not in asked.prompts[4]
+    assert files.kept() == []
+    editor(tmp_path, monkeypatch, "")  # nothing is changed, so what was seen was seen
+    screens, asked = pages(files, " ", " ", " ", "e", "q")
+    assert "page 4 of 4" in "\n".join(screens[4]) and "y accept" in asked.prompts[4]
+
+
 def test_a_draft_can_be_rejected_from_its_first_page(tmp_path):
     files = long_files(tmp_path)
     pages(files, "n", "1", "q")
