@@ -50,6 +50,7 @@ from inforce.eval.candidates import (
     add_candidates,
     cand_id,
     code_precheck,
+    draft_of,
     refuse_hosted,
 )
 from inforce.eval.files import Record, read_records, update
@@ -595,7 +596,10 @@ def _corrected(d: Draft, a: Record, old: Record, r: llm.LLMResult, note: str | N
         "why": _flat(a.get("skip") or a["why"]), "changed": changed,
         "was": {**was, "generator": prov.get("generator") or old.get("generator")}})
     if c is not None:
-        c = dataclasses.replace(c, provenance={**c.provenance, "changes": list(changes)})
+        # what the readers said is gone with the old text; the search was for the question alone
+        found = (prov.get("prechecks") or {}).get("found") if c.question == old["question"] else None
+        c = dataclasses.replace(c, provenance={
+            **c.provenance, "prechecks": {"found": found} if found else {}, "changes": list(changes)})
     return dataclasses.replace(d, candidate=c, changes=changes)
 
 
@@ -626,6 +630,50 @@ def answered(sources: Iterable[Source], answers: Iterable[Any], model: str, snap
         out.append(d)
         if on_draft is not None:
             on_draft(d)
+    return out
+
+
+def _passage(record: Record) -> str:
+    """The ``Source.ref`` that a draft was made from."""
+    return str((record.get("provenance") or {}).get("source_ref")).split(" | topic given", 1)[0]
+
+
+def taken(sources: Iterable[Source], answers: Iterable[Any], drafts: Iterable[Record],
+          accepted: Iterable[Record], rejected: Iterable[Record]) -> list[str]:
+    """Why some of ``answers`` may not be imported, each with how to go on. What the owner has
+    answered or edited stays as it is; no passage gets a second question unless that is said; and a
+    correction is made once. An answer that fits no task is left to ``answered``."""
+    by_id, out = {s.id: s for s in sources}, []
+    waiting, accepted = {draft_of(r): r for r in drafts}, list(accepted)
+    owned = {draft_of(r): (how, r["id"]) for how, records in (("rejected", rejected),
+                                                              ("accepted", accepted)) for r in records}
+    became = {c["was"]["cand_id"]: i for i, r in waiting.items()
+              for c in (r.get("provenance") or {}).get("changes") or []}
+    for a in answers:
+        s = by_id.get(str(a.get("id"))) if isinstance(a, dict) else None
+        if s is None:
+            continue
+        old, first = a.get("instead_of"), None
+        if old is None:  # a new question; one from this passage may be there already
+            first = next((r for r in [*accepted, *waiting.values()] if _passage(r) == s.ref), None)
+        how, id = owned.get(draft_of(first) if first else old, ("", ""))
+        now = waiting.get(old) or {}
+        if how:
+            out.append(f"{id} was {how} by the owner: `inforce gold reopen {id}` takes that answer "
+                       "back, and then it can be changed")
+        elif first is not None:
+            out.append(f"a draft from this passage is waiting already: {first['id']}. An answer that "
+                       f"is to take its place has instead_of, {draft_of(first)}, and why")
+        elif (now.get("provenance") or {}).get("edited"):
+            out.append(f"{now['id']} was edited by the owner, and no file takes its place: in "
+                       "`inforce gold review` e edits it again, and n turns it down")
+        elif old is not None and not now and old in became:
+            out.append(f"{old} was corrected already, and is {became[old]} now")
+        elif now and "skip" not in a and (
+                a.get("question"), outside(s.law or "") if s.law else a.get("answer"),
+                [c.to_dict() for c in s.citations]) == (
+                now["question"], now["answer"], now["citations"]):
+            out.append(f"{now['id']} says the same already")
     return out
 
 

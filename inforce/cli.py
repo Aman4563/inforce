@@ -1101,13 +1101,16 @@ def gold_draft(
     candidates_path: str = CAND_OPT,
     log_path: str = typer.Option("data/gold/drafts.jsonl", "--log", help="Every draft, with what is "
                                  "wrong with it (gitignored)."),
+    accepted_path: str = ACCEPTED_OPT,
+    rejected_path: str = REJECTED_OPT,
     allow_hosted: str | None = HOSTED_OPT,
 ) -> None:
     """Draft gold questions from the passages in config/gold_sources.json, one way of three: export
     the tasks for a model run elsewhere, take its answers, or ask a model on this machine. Every
     draft goes through the same check in code, and the ones that pass wait for the owner. Passages
     that have a sound draft are not exported again. Exit 1 when the list does not fit the snapshot,
-    or the answers do not fit the tasks."""
+    the answers do not fit the tasks, or one is to change what the owner has answered or edited.
+    --answers waits until no review is open."""
     from inforce.eval import handover
     from inforce.eval.candidates import refuse_hosted
     from inforce.eval.drafting import (
@@ -1120,9 +1123,10 @@ def gold_draft(
         keep,
         load,
         settled,
+        taken,
         tasks,
     )
-    from inforce.eval.files import BadFile
+    from inforce.eval.files import BadFile, Busy, read_records, session
     from inforce.llm import HOSTED, LOCAL, LLMConfigError
 
     def stop(why: object) -> typer.Exit:
@@ -1162,12 +1166,16 @@ def gold_draft(
                        + (f"; {len(left)} are drafted or skipped already" if left else ""))
             return
         if answers is not None:
-            done = answered(listed, given, model or "", snap, graph, on_draft=saved, note=note,
-                            earlier={**earlier(log_path), **earlier(candidates_path)})
+            with session(accepted_path, "gold draft"):
+                if wrong := taken(listed, given, *map(read_records, (
+                        candidates_path, accepted_path, rejected_path))):
+                    raise ValueError("; ".join(wrong))
+                done = answered(listed, given, model or "", snap, graph, on_draft=saved, note=note,
+                                earlier={**earlier(log_path), **earlier(candidates_path)})
         else:
             done = draft(picked, backend or "", snap, graph, on_draft=saved, cache_dir=cache_dir,
                          allow_hosted=allow_hosted)
-    except (ValueError, LLMConfigError, BadFile) as exc:
+    except (ValueError, LLMConfigError, BadFile, Busy) as exc:
         raise stop(exc) from None
     typer.echo(f"{sum(not d.problems for d in done)} of {len(done)} drafts passed the check in code; "
                f"they are in {candidates_path}, and all of them in {log_path}")

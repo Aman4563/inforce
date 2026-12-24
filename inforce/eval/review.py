@@ -56,7 +56,13 @@ from zoneinfo import ZoneInfo
 from rich.console import Console
 from rich.text import Text
 
-from inforce.eval.candidates import Candidate, _today, code_precheck, read_candidates
+from inforce.eval.candidates import (
+    Candidate,
+    _today,
+    code_precheck,
+    draft_of,
+    read_candidates,
+)
 from inforce.eval.files import Record, read_records, second_copy, session, update
 from inforce.eval.gold import (
     MAX_QUOTE_CHARS,
@@ -149,11 +155,6 @@ def _ask(ask: Callable[..., str], prompt: str) -> str:
         return ">" if answer == " " else answer.strip().lower()
     except (EOFError, KeyboardInterrupt, OSError):
         return "q"
-
-
-def _cand_id(record: Record) -> str | None:
-    prov = record.get("provenance")
-    return record.get("cand_id") or (prov.get("cand_id") if isinstance(prov, dict) else None)
 
 
 # ------------------------------------------------------------------ editing
@@ -405,7 +406,7 @@ class _Review(_Sitting):
         held = read_records(self.items_path)
         answers = [*held, *read_records(self.rejected_path)]
         self.count = Counter(r.get("type") for r in held)
-        self.answered = {_cand_id(r) for r in answers}
+        self.answered = {draft_of(r) for r in answers}
         self.asked = {question_key(str(r.get("question"))) for r in answers}
 
     def held(self) -> int:
@@ -548,7 +549,7 @@ class _Review(_Sitting):
         c, how = self.history[-1]
         path = {"accepted": self.items_path, "rejected": self.rejected_path}.get(how)
         if path is not None and not self.save(
-                path, lambda held: [r for r in held if _cand_id(r) != c.cand_id]):
+                path, lambda held: [r for r in held if draft_of(r) != c.cand_id]):
             return False
         self.history.pop()
         self.skipped.discard(c.cand_id)
@@ -684,7 +685,7 @@ def reopen(ref: str, cands_path: str | Path, items_path: str | Path, rejected_pa
 
     with _hold("gold reopen", items_path, copy_to, console):
         path, record = next(((p, r) for p in (items_path, rejected_path) for r in read_records(p)
-                             if ref in (r.get("id"), _cand_id(r))), (None, None))
+                             if ref in (r.get("id"), draft_of(r))), (None, None))
         if record is None:
             raise NoAnswer(f"no question with the ID {ref} has an answer")
         prov = record.get("provenance") or {}
@@ -704,7 +705,7 @@ def reopen(ref: str, cands_path: str | Path, items_path: str | Path, rejected_pa
             update(items_path, _with_recheck(record["id"], None))
             say("The recheck is taken back. `inforce gold recheck` asks this one again.", "green")
             return True
-        cid = _cand_id(record) or f"c-{record.get('id')}"
+        cid = draft_of(record) or f"c-{record.get('id')}"
         owners = {"cand_id", "checker", "checked_on", "minutes", "seal"}
         draft = {**{k: record.get(k) for k in ("id", *FIELDS)}, "cand_id": cid,
                  "citations": [_bare(c) for c in record.get("citations") or []],

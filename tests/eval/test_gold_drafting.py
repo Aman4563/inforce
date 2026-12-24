@@ -18,7 +18,7 @@ from inforce.eval import candidates as C
 from inforce.eval import drafting as G
 from inforce.eval import gold
 from inforce.eval.candidates import read_candidates
-from inforce.eval.files import read_records
+from inforce.eval.files import read_records, session, write_records
 from inforce.graph.status import Graph
 from inforce.store import Snapshot, read_snapshot, write_graph, write_snapshot
 
@@ -745,7 +745,8 @@ def command(listed, tmp_path, monkeypatch):
         res = CliRunner().invoke(app, [
             "gold", "draft", "--snapshot", str(tmp_path / "snap"), "--cache-dir",
             str(tmp_path / "llm"), "--candidates", str(out / "candidates.jsonl"), "--log",
-            str(out / "drafts.jsonl"), *args])
+            str(out / "drafts.jsonl"), "--accepted", str(out / "accepted.jsonl"), "--rejected",
+            str(out / "rejected.jsonl"), *args])
         return res, calls, out
 
     return run_it
@@ -808,6 +809,121 @@ def test_the_command_takes_a_correction_and_a_draft_turned_down(command, sources
     assert change["was"]["answer"] == fact.answer
     assert change["was"]["generator"]["model"] == "drafter"
     assert all(after[t] == before[t] for t in after if t != "single_fact")
+
+
+@pytest.fixture
+def owned(command, sources, tmp_path):
+    """The owner's folder with a sound draft of each type, and ``take``, which imports one more
+    answer and returns what the command said, less its line breaks, if it changed nothing."""
+    path, out = tmp_path / "answers.json", tmp_path / "out"
+
+    def files() -> dict[str, bytes]:
+        return {p.name: p.read_bytes() for p in out.glob("*.jsonl")}
+
+    def take(*answers: dict, refused: bool = True) -> str:
+        path.write_text(json.dumps(answers), encoding="utf-8")
+        before = files()
+        res = command("--answers", str(path), "--model", "corrector")[0]
+        assert (res.exit_code, files() == before) == ((1, True) if refused else (0, False)), res.output
+        return " ".join(res.output.split())
+
+    take(*given(sources), refused=False)
+    return out, {c.type: c for c in read_candidates(out / "candidates.jsonl")}, take
+
+
+def fixes(id: str, c) -> list[dict]:
+    """A correction of the answer, one of the question, and a draft turned down."""
+    asked = {"id": id, "instead_of": c.cand_id, "question": c.question, "answer": c.answer}
+    return [{**asked, "answer": "At least 18 months, in all.", "why": "clearer"},
+            {**asked, "question": c.question.replace("must", "does"), "why": "clearer"},
+            {"id": id, "instead_of": c.cand_id, "skip": "nobody asks this"}]
+
+
+def test_answers_from_a_file_wait_until_the_review_is_closed(owned, command, sources, tmp_path):
+    out, drafts, take = owned
+    fix = fixes(sources["single_fact"].id, drafts["single_fact"])[0]
+    with session(out / "accepted.jsonl", "gold review"):
+        said = take(fix)
+        assert "open in another window (gold review, since" in said and "close it first" in said
+        # what changes nothing does not wait
+        assert command("--export-tasks", str(tmp_path / "tasks.md"))[0].exit_code == 0
+    take(fix, refused=False)
+    with session(out / "accepted.jsonl", "gold review"):  # and the command has let go of it
+        pass
+
+
+@pytest.mark.parametrize("n", range(3))
+@pytest.mark.parametrize("how", ["accepted", "rejected"])
+def test_what_the_owner_has_answered_stays(owned, sources, how, n):
+    out, drafts, take = owned
+    c = drafts["single_fact"]
+    record = c.to_dict()
+    if how == "accepted":  # where the draft's own id is among the provenance
+        record["provenance"] = {**record["provenance"], "cand_id": record.pop("cand_id")}
+    write_records(out / f"{how}.jsonl", [record])
+    said = take(fixes(sources["single_fact"].id, c)[n], *fixes(sources["trap"].id, drafts["trap"])[2:])
+    assert f"{c.id} was {how} by the owner" in said and f"`inforce gold reopen {c.id}`" in said
+
+
+@pytest.mark.parametrize("n", range(3))
+def test_what_the_owner_has_edited_stays(owned, sources, n):
+    out, drafts, take = owned
+    c, pool = drafts["single_fact"], out / "candidates.jsonl"
+    write_records(pool, [{**r, "provenance": {**r["provenance"], "edited": True}}
+                         if r["cand_id"] == c.cand_id else r for r in read_records(pool)])
+    said = take(fixes(sources["single_fact"].id, c)[n])
+    assert f"{c.id} was edited by the owner" in said and "`inforce gold review`" in said
+
+
+def test_a_passage_does_not_get_a_second_question_by_accident(owned, sources):
+    out, drafts, take = owned
+    s, c = sources["single_fact"], drafts["single_fact"]
+    fix = fixes(s.id, c)[1]
+    new = {k: v for k, v in fix.items() if k in ("id", "question", "answer")}  # as if it were new
+    said = take(new)
+    assert f"a draft from this passage is waiting already: {c.id}" in said
+    assert "instead_of" in said and c.cand_id in said
+    write_records(out / "accepted.jsonl", [r for r in read_records(out / "candidates.jsonl")
+                                           if r["cand_id"] == c.cand_id])
+    write_records(out / "candidates.jsonl", [r for r in read_records(out / "candidates.jsonl")
+                                             if r["cand_id"] != c.cand_id])
+    assert f"{c.id} was accepted by the owner" in take(new)
+    (out / "accepted.jsonl").rename(out / "rejected.jsonl")  # but of one that was turned down it can
+    take(new, refused=False)
+
+
+def test_what_the_search_found_stays_as_long_as_the_question_does(owned, sources):
+    out, drafts, take = owned
+    pool, s, old = out / "candidates.jsonl", sources["unanswerable"], drafts["unanswerable"]
+    found = [{"doc_id": "md:200", "para_ids": ["md:200/0001"]}]
+    checks = {"code": {"ok": True, "reasons": []}, "found": found, "model_a": {"supports": "no"}}
+    # as a draft from before the sentence for such answers was worded anew
+    write_records(pool, [{**r, "answer": "The documents held do not say.", "provenance": {
+        **r["provenance"], "prechecks": checks}} if r["cand_id"] == old.cand_id else r
+        for r in read_records(pool)])
+
+    def now():
+        return next(c for c in read_candidates(pool) if c.type == "unanswerable")
+
+    fix = {"id": s.id, "instead_of": old.cand_id, "why": "the new sentence"}
+    take({**fix, "question": old.question}, refused=False)
+    assert now().answer == old.answer and now().provenance["changes"][0]["changed"] == ["answer"]
+    assert now().provenance["prechecks"] == {"found": found}  # and nothing that a reader said
+    take({**fix, "question": old.question.replace("What", "Which")}, refused=False)
+    assert now().question != old.question and now().provenance["prechecks"] == {}
+
+
+def test_the_same_correction_is_not_taken_twice(owned, sources):
+    out, drafts, take = owned
+    for type, n in (("single_fact", 0), ("trap", 1)):
+        c = drafts[type]
+        fix = {**fixes(sources[type].id, c)[n], "question": c.question.replace("has to", "must")}
+        fix["answer"] = fix["answer"] if n == 0 else c.answer
+        take(fix, refused=False)
+        now = next(x for x in read_candidates(out / "candidates.jsonl") if x.type == type)
+        said = take(fix)
+        assert (f"{now.id} says the same already" if n == 0 else
+                f"{c.cand_id} was corrected already, and is {now.cand_id} now") in said
 
 
 def test_the_command_shares_the_tasks_out(command, tmp_path):

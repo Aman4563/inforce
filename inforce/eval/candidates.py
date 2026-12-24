@@ -143,6 +143,12 @@ def cand_id(prefix: str, question: str, as_of: date | None = None) -> str:
     return f"c-{prefix}-{digest}"
 
 
+def draft_of(record: dict[str, Any]) -> str | None:
+    """The ``cand_id`` of the draft that a record is, or that an answer of the owner was given to."""
+    prov = record.get("provenance")
+    return record.get("cand_id") or (prov.get("cand_id") if isinstance(prov, dict) else None)
+
+
 def read_candidates(path: str | Path = CANDIDATES_PATH) -> list[Candidate]:
     return [Candidate.from_dict(r) for r in read_records(path)]
 
