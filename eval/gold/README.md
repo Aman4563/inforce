@@ -27,8 +27,8 @@ Each item is a JSON object:
 - `citations` — a list of `{doc_id, quote}`. An `unanswerable` item has none; every other item has
   at least one. Each quote, normalised, occurs exactly once in its document, lies within one
   paragraph, and is at most 400 characters.
-- `trap_source` — `{doc_id, quote}` for a `trap`, otherwise null. Its document's status on `as_of`
-  is not in force.
+- `trap_source` — `{doc_id, quote}` for a `trap`, otherwise null. The paragraph its quote sits in
+  is not in force on `as_of` (paragraph-level, H9 — see below).
 - `split` — `dev` or `test`, assigned deterministically so the full set is 33 dev / 67 test.
 - `provenance` — how the item was produced and checked:
   - `source` — where the question came from: `rbi_faq`, `llm` or `owner`.
@@ -45,9 +45,17 @@ Each item is a JSON object:
 ## What the validator checks
 
 Ids and questions are each unique and `id` equals `"g-" + sha1(question)[:10]`; the citation rules
-above; every cited document is in force on `as_of` **for the item's `entity`** (the same audience
-retrieval uses), and a `trap`'s `trap_source` is not in force for that audience; `checker` is
-`owner` and `minutes` is a finite number above zero.
+above; the paragraph each cited quote sits in is in force on `as_of` **for the item's `entity`**
+(the same audience retrieval uses), and a `trap`'s `trap_source` paragraph is not in force for that
+audience; `checker` is `owner` and `minutes` is a finite number above zero.
+
+**Paragraph-level in-force (H9).** The status is taken at the paragraph the quote sits in, not just
+its document: an `AMENDS` edge can supersede one paragraph while the document stays in force, so
+the paragraph's status is the precise one. It reduces to the document's status when nothing amends
+the paragraph. Retrieval judges in force the same way (its `paragraph_status` in
+`inforce/pipeline/retrieve.py`), so the gold validator and the system agree; the document-level
+rule is only the design doc's prose, which the code supersedes — see
+`docs/decisions/0006-gold-paragraph-in-force.md`.
 
 Gold quotes reuse the one shared text normaliser (`inforce.textnorm`) — there is no second copy of
 it — to find a quote exactly once within one paragraph. This is **not** the same check the web

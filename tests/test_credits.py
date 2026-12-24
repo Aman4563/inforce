@@ -31,6 +31,7 @@ HELD = ("tests/fixtures/", "tests/golden/", "tests/shared/")
 NO_RBI_TEXT = {
     "tests/fixtures/llm/claude_result.json": "a model's reply to a made-up question",
     "tests/fixtures/rbi/challenge.html": "the head of a bot challenge, no rule or notice",
+    "tests/fixtures/rbi/faq_nbfc.html": "a clearly synthetic FAQ page, invented, not RBI text",
     "tests/fixtures/snapshot/unread.jsonl": "empty",
     "tests/shared/bm25_cases.json": "made-up texts",
     "tests/shared/bm25_top10.json": "our questions, passage ids and scores",
@@ -78,8 +79,8 @@ def test_the_list_of_files_without_rbi_text_is_current():
 
 @pytest.mark.parametrize("path", sorted(RBI.glob("*.*ml")), ids=lambda p: p.name)
 def test_a_cut_page_gives_its_own_address(path):
-    if path.name == "challenge.html":
-        return
+    if path.name in ("challenge.html", "faq_nbfc.html"):
+        return  # not a cut RBI page: challenge head, or the synthetic FAQ stand-in
     m = re.match(r"(md|nt?)(\d+)", path.stem)
     own = (RBI_LISTINGS[LISTINGS[path.name]] if path.name in LISTINGS
            else address(f"rbi:{'md' if m[1] == 'md' else 'nt'}:{m[2]}"))

@@ -8,9 +8,16 @@ most 400 characters once normalised. This is *not* the published-bundle quote ch
 (``inforce.index.bundle_check._verbatim``), which matches raw text on whole-sentence bounds with
 cut marks: the two share only the repository's notion of a quote, not the check.
 
-Each cited document must be in force on the item's ``as_of`` **for the item's audience**
-(``entity``), the same way retrieval asks (``pipeline.retrieve``); a trap's ``trap_source`` must
-not be in force for that audience. ``validate`` never raises: it returns a list of
+Each cited quote must be in force on the item's ``as_of`` **for the item's audience** (``entity``)
+— the status is taken at the *paragraph* the quote sits in, not merely its document (H9): an
+AMENDS edge can supersede one paragraph while the document stays in force, so the paragraph's
+status is the precise one to judge, reducing to the document's when nothing amends it (see
+``_quote_para`` and docs/decisions). The retrieval pipeline judges in force the same way — its
+``paragraph_status`` (``inforce/pipeline/retrieve.py``) takes a paragraph's own status, reducing
+to its document's — so the gold validator and the system agree; only the design doc's prose states
+a document-level rule, which the code supersedes (H9). A trap's ``trap_source`` must likewise
+*not* be in force for that audience, by the same paragraph-level status.
+``validate`` never raises: it returns a list of
 human-readable errors, empty when the set is clean, so the CLI and CI can report them all at once.
 The real 100 items are confirmed by the owner in a later task; ``eval/gold/items.jsonl`` ships
 empty.
@@ -58,6 +65,10 @@ _MISSING = object()
 PROVENANCE_KEYS = frozenset({
     "source", "source_ref", "generator", "prechecks", "checker", "checked_on", "minutes", "recheck",
 })
+# The provenance a candidate carries before the owner checks it: everything but the three fields
+# the owner fills in (``checker``, ``checked_on``, ``minutes``). The code pre-check (Task 17) is
+# ``validate``'s rules over these keys, so it never fails only because the owner has not acted yet.
+CODE_PRECHECK_KEYS = PROVENANCE_KEYS - {"checker", "checked_on", "minutes"}
 
 
 # ------------------------------------------------------------------ schema
@@ -234,6 +245,15 @@ def _check_quote(label: str, quote: Any, doc, errors: list[str]) -> None:
         errors.append(f"{label}: quote is {n} characters, over {MAX_QUOTE_CHARS}")
 
 
+def quote_ok(quote: Any, doc) -> bool:
+    """True iff ``quote`` passes the shared quote check against ``doc``: found exactly once within
+    one paragraph and at most ``MAX_QUOTE_CHARS`` normalised. Reuses ``_check_quote`` so candidate
+    generation and validation agree on what a usable quote is."""
+    scratch: list[str] = []
+    _check_quote("q", quote, doc, scratch)
+    return not scratch
+
+
 def _status(graph: Graph, doc_id: str, on: date | None, audience: Any) -> str | None:
     if not isinstance(on, date):
         return None
@@ -244,11 +264,29 @@ def _status(graph: Graph, doc_id: str, on: date | None, audience: Any) -> str | 
         return None
 
 
+def _quote_para(quote: Any, doc) -> str | None:
+    """The id of the single paragraph that wholly contains ``quote`` (normalised), or None if the
+    quote is not found exactly once within one paragraph. The status check follows the paragraph,
+    not just the document (an AMENDS edge supersedes a paragraph without changing its document's
+    status), reducing to the document's status when nothing amends the paragraph (H9)."""
+    if not isinstance(quote, str):
+        return None
+    spans = find_normalized(quote, doc.text)
+    if len(spans) != 1:
+        return None
+    start, end = spans[0]
+    for p in doc.paragraphs:
+        if p.start <= start and end <= p.end:
+            return p.para_id
+    return None
+
+
 def _check_document(label: str, citation: Citation, docs: dict, graph: Graph, on: date | None,
                     audience: Any, errors: list[str], *, must_be_in_force: bool) -> None:
-    """One citation (or trap_source): the document must be held; its quote is checked; and its
-    status on ``on`` for ``audience`` must (or must not) be in force. A not-held document is one
-    error, not two."""
+    """One citation (or trap_source): the document must be held; its quote is checked; and the
+    status on ``on`` for ``audience`` of the paragraph the quote sits in (its document's, when the
+    quote cannot be placed) must (or must not) be in force. A not-held document is one error, not
+    two."""
     if not isinstance(citation.doc_id, str):
         errors.append(f"{label}: doc_id is not text")
         return
@@ -257,36 +295,98 @@ def _check_document(label: str, citation: Citation, docs: dict, graph: Graph, on
         errors.append(f"{label}: {citation.doc_id} is not held")
         return
     _check_quote(label, citation.quote, doc, errors)
-    status = _status(graph, citation.doc_id, on, audience)
+    node = _quote_para(citation.quote, doc) or citation.doc_id
+    where = node if node != citation.doc_id else citation.doc_id  # the paragraph, when placed (H9)
+    status = _status(graph, node, on, audience)
     if status is None:
         return  # as_of is missing/invalid (reported once per item) — no status to judge
     if must_be_in_force and status != "in_force":
-        errors.append(f"{label}: {citation.doc_id} is not in force on {on.isoformat()} "
+        errors.append(f"{label}: {where} is not in force on {on.isoformat()} "
                       f"for {audience!r} ({status})")
     if not must_be_in_force and status == "in_force":
-        errors.append(f"{label}: trap_source {citation.doc_id} is still in force on "
+        errors.append(f"{label}: trap_source {where} is still in force on "
                       f"{on.isoformat()} for {audience!r}")
 
 
-def _check_provenance(item_id: str, prov: Any, errors: list[str]) -> None:
+def _check_provenance(item_id: str, prov: Any, errors: list[str], *,
+                      required_keys: frozenset = PROVENANCE_KEYS, check_owner: bool = True) -> None:
+    """Provenance checks. ``required_keys`` and ``check_owner`` are relaxed for the code
+    pre-check, which runs before the owner fills in ``checker``, ``checked_on`` and ``minutes``."""
     if not isinstance(prov, dict):
         errors.append(f"{item_id}: provenance is not an object")
         return
-    missing = PROVENANCE_KEYS - prov.keys()
+    missing = required_keys - prov.keys()
     if missing:
         errors.append(f"{item_id}: provenance is missing {', '.join(sorted(missing))}")
     source = prov.get("source")
     if not (isinstance(source, str) and source in SOURCES):
         errors.append(f"{item_id}: provenance source is {source!r}, "
                       f"must be one of {', '.join(sorted(SOURCES))}")
-    if prov.get("checker") != "owner":
-        errors.append(f"{item_id}: checker is {prov.get('checker')!r}, must be 'owner'")
-    if not _finite_positive(prov.get("minutes")):
-        errors.append(f"{item_id}: minutes is {prov.get('minutes')!r}, must be a number above 0")
+    if check_owner:
+        if prov.get("checker") != "owner":
+            errors.append(f"{item_id}: checker is {prov.get('checker')!r}, must be 'owner'")
+        if not _finite_positive(prov.get("minutes")):
+            errors.append(f"{item_id}: minutes is {prov.get('minutes')!r}, must be a number above 0")
     recheck = prov.get("recheck")
     if recheck is not None and (
             not isinstance(recheck, dict) or not isinstance(recheck.get("agrees"), bool)):
         errors.append(f"{item_id}: recheck.agrees must be true or false")
+
+
+def _check_item(it: GoldItem, docs: dict, graph: Graph, errors: list[str], *,
+                code: bool = False) -> None:
+    """Append every problem with one item. With ``code=True`` (the Task 17 code pre-check) the
+    ``split`` and owner-provenance checks are skipped; everything else is ``validate``'s per-item
+    rules, so the two share one implementation."""
+    if not isinstance(it.id, str):
+        errors.append(f"{it.id!r}: id is not text")
+    if not (isinstance(it.question, str) and it.question.strip()):
+        errors.append(f"{it.id}: question is missing or not text")
+    elif isinstance(it.id, str) and it.id != make_id(it.question):
+        errors.append(f"{it.id}: id does not match its question (expected "
+                      f"{make_id(it.question)})")
+    if not (isinstance(it.answer, str) and it.answer.strip()):
+        errors.append(f"{it.id}: answer is missing or not text")
+    if it.entity is _MISSING:
+        errors.append(f"{it.id}: entity is missing (use null for no audience, or one of "
+                      f"{', '.join(sorted(ENTITIES))})")
+    elif it.entity is not None and not (isinstance(it.entity, str) and it.entity in ENTITIES):
+        errors.append(f"{it.id}: entity {it.entity!r} is not one of "
+                      f"{', '.join(sorted(ENTITIES))} or null")
+    if not (isinstance(it.type, str) and it.type in TYPES):
+        errors.append(f"{it.id}: unknown type {it.type!r}")
+    if not code and not (isinstance(it.split, str) and it.split in SPLITS):
+        errors.append(f"{it.id}: split is {it.split!r}, must be 'dev' or 'test'")
+    if it.as_of is None:
+        errors.append(f"{it.id}: as_of is missing or not a date")
+
+    if it.citations is None:
+        errors.append(f"{it.id}: citations field is missing")
+        cites: list[Citation] = []
+    else:
+        cites = it.citations
+        if it.type == "unanswerable" and cites:
+            errors.append(f"{it.id}: unanswerable item has {len(cites)} citations")
+        elif it.type != "unanswerable" and not cites:
+            errors.append(f"{it.id}: {it.type} item has no citation")
+    for c in cites:
+        _check_document(f"{it.id} citation {c.doc_id}", c, docs, graph, it.as_of, it.entity,
+                        errors, must_be_in_force=True)
+
+    if it.type == "trap":
+        if it.trap_source is None:
+            errors.append(f"{it.id}: trap item has no trap_source")
+        else:
+            _check_document(f"{it.id} trap_source", it.trap_source, docs, graph, it.as_of,
+                            it.entity, errors, must_be_in_force=False)
+    elif it.trap_source is not None:
+        errors.append(f"{it.id}: only a trap item may carry a trap_source")
+
+    if code:
+        _check_provenance(it.id, it.provenance, errors, required_keys=CODE_PRECHECK_KEYS,
+                          check_owner=False)
+    else:
+        _check_provenance(it.id, it.provenance, errors)
 
 
 def validate(items: list[GoldItem], snap: Snapshot, graph: Graph) -> list[str]:
@@ -296,8 +396,9 @@ def validate(items: list[GoldItem], snap: Snapshot, graph: Graph) -> list[str]:
     ``make_id(question)``; ``type`` and ``split`` are from their fixed sets; an ``unanswerable``
     item has no citations and every other item has at least one; only a ``trap`` carries a
     ``trap_source``; each quote (citations **and** ``trap_source``), normalised, occurs exactly
-    once within one paragraph and is at most 400 characters; every cited document is in force on
-    ``as_of`` for the item's ``entity``; a ``trap``'s ``trap_source`` is not in force for it;
+    once within one paragraph and is at most 400 characters; the paragraph each quote sits in is in
+    force on ``as_of`` for the item's ``entity`` (H9: paragraph-level, reducing to the document when
+    nothing amends it); a ``trap``'s ``trap_source`` paragraph is not in force for it;
     provenance is well-formed with ``source`` known, ``checker == "owner"`` and ``minutes`` a
     finite number above 0. ``validate`` never raises: malformed input is reported.
     """
@@ -314,51 +415,7 @@ def validate(items: list[GoldItem], snap: Snapshot, graph: Graph) -> list[str]:
         errors.append(f"question is not unique ({questions[dup]} items): {dup!r}")
 
     for it in items:
-        if not isinstance(it.id, str):
-            errors.append(f"{it.id!r}: id is not text")
-        if not (isinstance(it.question, str) and it.question.strip()):
-            errors.append(f"{it.id}: question is missing or not text")
-        elif isinstance(it.id, str) and it.id != make_id(it.question):
-            errors.append(f"{it.id}: id does not match its question (expected "
-                          f"{make_id(it.question)})")
-        if not (isinstance(it.answer, str) and it.answer.strip()):
-            errors.append(f"{it.id}: answer is missing or not text")
-        if it.entity is _MISSING:
-            errors.append(f"{it.id}: entity is missing (use null for no audience, or one of "
-                          f"{', '.join(sorted(ENTITIES))})")
-        elif it.entity is not None and not (isinstance(it.entity, str) and it.entity in ENTITIES):
-            errors.append(f"{it.id}: entity {it.entity!r} is not one of "
-                          f"{', '.join(sorted(ENTITIES))} or null")
-        if not (isinstance(it.type, str) and it.type in TYPES):
-            errors.append(f"{it.id}: unknown type {it.type!r}")
-        if not (isinstance(it.split, str) and it.split in SPLITS):
-            errors.append(f"{it.id}: split is {it.split!r}, must be 'dev' or 'test'")
-        if it.as_of is None:
-            errors.append(f"{it.id}: as_of is missing or not a date")
-
-        if it.citations is None:
-            errors.append(f"{it.id}: citations field is missing")
-            cites: list[Citation] = []
-        else:
-            cites = it.citations
-            if it.type == "unanswerable" and cites:
-                errors.append(f"{it.id}: unanswerable item has {len(cites)} citations")
-            elif it.type != "unanswerable" and not cites:
-                errors.append(f"{it.id}: {it.type} item has no citation")
-        for c in cites:
-            _check_document(f"{it.id} citation {c.doc_id}", c, docs, graph, it.as_of, it.entity,
-                            errors, must_be_in_force=True)
-
-        if it.type == "trap":
-            if it.trap_source is None:
-                errors.append(f"{it.id}: trap item has no trap_source")
-            else:
-                _check_document(f"{it.id} trap_source", it.trap_source, docs, graph, it.as_of,
-                                it.entity, errors, must_be_in_force=False)
-        elif it.trap_source is not None:
-            errors.append(f"{it.id}: only a trap item may carry a trap_source")
-
-        _check_provenance(it.id, it.provenance, errors)
+        _check_item(it, docs, graph, errors)
 
     return errors
 
