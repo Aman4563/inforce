@@ -146,7 +146,8 @@ answers will come. It writes all accepted answers or none: if one was damaged, o
 since, that item is named and nothing is written. Each line is one item:
 
 - `id` — `"g-" + sha1(question)[:10]`.
-- `question`, `answer` — in our own words. Neither has 8 words in a row from a rule it rests on.
+- `question`, `answer` — in our own words. Neither has 8 words in a row from any page or list we
+  hold, the footnote numbers inside RBI's sentences left out.
 - `type` — one of the six above; `as_of` — the date the question is asked about.
 - `entity` — who it concerns: `nbfc`, `payments`, or null for anyone.
 - `split` — `dev` or `test`; `group` — the first ID of the questions that share a rule with this one,

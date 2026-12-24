@@ -100,10 +100,10 @@ def seal(it: GoldItem) -> str:
 
 def unsound(items: Iterable[GoldItem], snap: Snapshot, graph: Graph) -> dict[str, list[str]]:
     """What is wrong with each accepted answer that does not count, by its id."""
-    docs, out = _docs(snap), {}
+    out: dict[str, list[str]] = {}
     for it in items:
         errors: list[str] = []
-        _check_item(it, docs, graph, errors)
+        _check_item(it, snap, graph, errors)
         quotes = [*(it.citations or []), *([it.trap_source] if it.trap_source else [])]
         if not errors and any(c.sha256 is None for c in quotes):
             errors.append(f"{it.id}: a quote has no place on record")
@@ -235,10 +235,10 @@ def read_public(path: str | Path, snap: Snapshot) -> tuple[list[GoldItem], list[
 def problems(items: Iterable[GoldItem], snap: Snapshot, graph: Graph) -> dict[str, list[str]]:
     """What the pages say against items that ``read_public`` returned, by id: a rule not in force on
     the item's date, or an answer in RBI's words."""
-    docs, out = _docs(snap), {}
+    out: dict[str, list[str]] = {}
     for it in items:
         errors: list[str] = []
-        _check_item(it, docs, graph, errors, public=True)
+        _check_item(it, snap, graph, errors, public=True)
         if errors:
             out[it.id] = errors
     return out

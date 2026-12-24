@@ -28,7 +28,7 @@ from inforce.eval.files import read_records, write_records
 from inforce.eval.gold import QUOTAS, Citation, GoldItem, make_id, quote_span, read_items, validate
 from inforce.graph.edges import edge_id
 from inforce.graph.status import Graph
-from inforce.models import Doc, Edge, Evidence, Paragraph
+from inforce.models import Doc, Edge, Evidence, ListSnapshot, Paragraph, UnreadDoc
 from inforce.store import Snapshot, write_graph, write_snapshot
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -378,6 +378,38 @@ def test_eight_of_the_pages_words_in_a_row_are_refused(tmp_path):
     s.change(answer=bad)
     res = s.run("export")
     assert res.exit_code == 1 and "8 words in a row" in res.output and s.public.read_text() == ""
+
+
+# What the drafts do not rest on: a page with the numbers of two footnotes, a list, and a page with
+# a title and no text.
+OTHERS = Snapshot(
+    docs=[*SNAP.docs, build("rbi:md:701", [
+        ("1", "1. A bell shall be rung 12[at noon] and again at dusk by the11 keeper on duty.")],
+        CHANGED)], edges=SNAP.edges,
+    lists=[ListSnapshot("rbi:list:md", None, [], ["Upkeep of horns, buoys and ropes on the pier"])],
+    unread=[UnreadDoc("rbi:nt:71", "empty", "Painting of doors and stairs in towers by the sea", "")])
+
+
+@pytest.mark.parametrize("draft", [DRAFTS[0], DRAFTS[4]], ids=["with a rule", "unanswerable"])
+@pytest.mark.parametrize(("answer", "ok"), [
+    ("At noon and again at dusk by someone.", True),  # seven of them
+    ("It is rung at noon and again at dusk by someone.", False),
+    ("Yes, again at dusk by the keeper on duty.", False),
+    ("The upkeep of horns, buoys and ropes on the quay.", False),
+    ("The painting of doors and stairs in towers.", True),
+    ("The painting of doors and stairs in towers by day.", False),
+])
+def test_nor_may_they_come_from_a_page_that_the_item_does_not_rest_on(tmp_path, draft, answer, ok):
+    draft = dataclasses.replace(draft, answer=answer)
+    s = Set(tmp_path / "shown", [draft], accept=False)
+    s.pages(OTHERS)
+    text = s.review("y", show_failed=True)
+    assert (len(read_items(s.accepted)) if s.accepted.exists() else 0) == ok
+    assert ("the answer has 8 words in a row" in text) != ok
+    s = Set(tmp_path / "changed", [dataclasses.replace(draft, answer="Six hours.")])
+    s.pages(OTHERS)
+    s.change(answer=answer)
+    assert ("the answer has 8 words in a row" in s.run("export").output) != ok
 
 
 # ------------------------------------------------------------------ what CI can check

@@ -250,17 +250,43 @@ def test_the_question_does_not_say_where_the_rule_stands(sources, named):
 
 
 def test_a_draft_uses_its_own_words(sources):
-    s, (question, answer) = sources["single_fact"], GOOD["single_fact"]
+    def wrong(type: str, question: str, answer: str) -> list[str]:
+        s = sources[type]
+        d, = G.answered([s], [{"id": s.id, "question": question, "answer": answer}], "one", SNAP, GRAPH)
+        return [p for p in d.problems if "words in a row" in p]
+
+    question, answer = GOOD["single_fact"]
     seven = "keep the passenger list of a sailing"  # seven of the passage's words in a row are fine
-    assert G.problems(s, f"How long must a ferry operator {seven}?", answer) == []
-    copied = G.problems(s, question, "It shall keep the passenger list of a sailing, for eighteen months.")
-    assert copied == ["the answer copies 8 words in a row: 'shall keep the passenger list of a sailing'"]
-    copied = G.problems(s, "For how long must the ferry operator keep the passenger list of a sailing?",
-                        answer)
-    assert copied == []  # "ferry operator" and "keep" do not follow each other in the passage
-    trap = sources["trap"]
+    assert wrong("single_fact", f"How long must a ferry operator {seven}?", answer) == []
+    said, = wrong("single_fact", question, "It shall keep the passenger list of a sailing for 18 months.")
+    assert "the answer has 8 words in a row" in said
+    assert "'shall keep the passenger list of a sailing'" in said
+    # "ferry operator" and "keep" do not follow each other in the passage
+    assert wrong("single_fact", "How long must the ferry operator keep the passenger list of a sailing?",
+                 answer) == []
     old = "What fee for the renewal of a mooring permit shall be paid by a boat owner?"
-    assert any("the question copies" in p for p in G.problems(trap, old, "₹500."))
+    said, = wrong("trap", old, "₹500.")
+    assert "the question has 8 words in a row" in said
+
+
+def test_the_answer_to_an_unanswerable_question_can_name_a_law_of_seven_words(listed):
+    law = "Inland Vessels (Insurance and Safety) Act, 2003"  # eight with the "the" before it
+    page = doc("rbi:md:200", [p.cells or p.text.replace("Inland Vessels Insurance Act, 2003", law)
+                              for p in HARBOUR.paragraphs], TODAY, "Harbour Directions, 2026")
+    snap = Snapshot(docs=[page])
+    s, = G.load(snap, Graph(snap), listed(
+        **{**{t: [] for t in G.TYPES}, **entry("unanswerable", law=law)}))
+    d, = G.answered([s], [{"id": s.id, "question": GOOD["unanswerable"][0]}], "one", snap, Graph(snap))
+    assert d.problems == () and law in d.candidate.answer
+
+
+def test_a_law_whose_name_is_too_long_to_be_published_is_not_listed(listed):
+    law = "Inland Vessels (Insurance, Safety and Crew) Act, 2003"
+    page = doc("rbi:md:200", [f"6. Every ferry shall be insured as the {law} requires."], TODAY, "Harbour")
+    snap = Snapshot(docs=[page])
+    with pytest.raises(G.BadSources, match="unanswerable 1: .* cannot be named"):
+        G.load(snap, Graph(snap), listed(**{
+            **{t: [] for t in G.TYPES}, **entry("unanswerable", near="md:200/0001", law=law)}))
 
 
 @pytest.mark.parametrize("written", ["On 3 May 2015,", "On May 3, 2015,", "On the 3rd of May 2015,",
@@ -335,8 +361,8 @@ def test_a_draft_becomes_a_candidate_the_owner_can_check(sources, tmp_path):
     assert drafts["in_force_temporal"].candidate.as_of == date(2015, 5, 3)
     assert drafts["single_fact"].candidate.as_of == TODAY
     outside = drafts["unanswerable"].candidate
-    assert outside.answer == ("The documents held do not answer this. They point to the Inland "
-                              "Vessels Insurance Act, 2003, which is not among them.")
+    assert outside.answer == ("The documents held do not answer this. They point to a text that is "
+                              "not among them: Inland Vessels Insurance Act, 2003.")
     assert outside.citations == []
 
 
@@ -650,7 +676,7 @@ def test_the_examples_in_the_prompt_keep_its_rules():
         passages += [p["passage"] for p in given.get("passages", ())]
         passages.append(" ".join(f"{k} {v}" for k, v in given.get("row", {}).items()))
         for text in written.values():
-            assert not any(gold.copied(text, p) for p in passages), text
+            assert not any({*gold.word_runs(text)} & {*gold.word_runs(p)} for p in passages), text
         assert 8 <= len(written["question"].split()) <= 35
 
 

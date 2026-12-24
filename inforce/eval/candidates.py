@@ -1218,7 +1218,6 @@ def _generic(chunks, type, n, *, as_of, backend, snap, graph, seed, runner, conf
 def code_precheck(cand: Candidate, snap: Snapshot, graph: Graph) -> list[str]:
     """``validate``'s per-item rules minus the owner's ``checker``/``minutes`` checks and the
     ``split`` check, by reusing the shared ``gold._check_item(code=True)``."""
-    docs = {d.doc_id: d for d in snap.docs}
     errors: list[str] = []
-    gold._check_item(cand.to_gold_item(), docs, graph, errors, code=True)
+    gold._check_item(cand.to_gold_item(), snap, graph, errors, code=True)
     return errors

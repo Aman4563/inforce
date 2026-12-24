@@ -115,7 +115,6 @@
     {"near": "md:12957/0277", "law": "Income Tax Act, 1961", "about": "the penalty for taking a loan in cash above the amount that income tax law permits"},
     {"near": "md:13588/0054", "law": "Chartered Accountants Act, 1949", "about": "when a chartered accountant is deemed to be in practice"},
     {"near": "md:12898/0045", "law": "Digital Personal Data Protection Act, 2023", "about": "the highest penalty for a card issuer that fails to protect customers' personal data"},
-    {"near": "md:12936/0044", "law": "Securities and Exchange Board of India Act, 1992", "about": "the penalty for acting as a depository participant without being registered"},
     {"near": "md:13588/0035", "law": "Companies (Audit and Auditors) Rules, 2014", "about": "when two audit firms count as being under the same network"}
   ]
 }

@@ -14,8 +14,8 @@ The list holds ids and topics only, never text from the pages.
 - ``draft`` asks a model on this machine instead, one source at a time, and hands over each answer as
   soon as it arrives. Answers are cached by ``inforce.llm``, so a run that was stopped goes on.
 - ``problems`` is the check in code that every draft has to pass, whoever wrote it: the question
-  stands alone and does not hold its own answer, every figure in the answer can be read off the
-  passages, and both are in the model's own words.
+  stands alone and does not hold its own answer, and every figure in the answer can be read off the
+  passages. ``inforce.eval.gold`` checks that both are in the model's own words.
 - An answer may take the place of an earlier draft (``instead_of`` and ``why``), or turn it down
   (``skip``). It goes through the same checks, and ``provenance.changes`` says who changed what, why,
   and what it was before.
@@ -173,6 +173,8 @@ def _source(type: str, e: dict[str, Any], as_of: date, docs: dict[str, Doc], sna
         doc, p, quote = _find(e["near"], docs)
         if e["law"].split(",")[0].lower() not in _flat(p.text).lower():
             wrong(f"{e['near']} does not name the {e['law']}")
+        if gold.copied(outside(e["law"]), snap):
+            wrong(f"the {e['law']} cannot be named: its name alone has {gold.COPIED_WORDS} words")
         given |= {"law": e["law"], "near": _flat(quote)}
         return Source(f"{type} {e['near']}", type, e["about"], who, day, _entity_of(snap, doc.doc_id),
                       (), None, given, "", law=e["law"])
@@ -431,11 +433,6 @@ def problems(s: Source, question: Any, answer: Any) -> list[str]:
         if not _names_date(s.as_of, question):
             out.append(f"the question does not name {_long_date(s.as_of)}")
         asked -= {float(s.as_of.day), float(s.as_of.year)}
-    passages = [s.shown, s.given.get("near", ""), s.trap_source.quote if s.trap_source else ""]
-    for what, text in (("question", question), ("answer", answer)):
-        run = next((r for p in passages if (r := gold.copied(text, p))), None)
-        if run and not (s.type == "unanswerable" and what == "answer"):  # it names the law, no more
-            out.append(f"the {what} copies {gold.COPIED_WORDS} words in a row: {run!r}")
     if s.type == "unanswerable":
         return out
 
@@ -527,7 +524,8 @@ def tasks(sources: Iterable[Source], files: int | None = None) -> list[str]:
 
 def outside(law: str) -> str:
     """The answer to a question that only a law we do not hold could settle."""
-    return f"The documents held do not answer this. They point to the {law}, which is not among them."
+    return ("The documents held do not answer this. They point to a text that is not among them: "
+            f"{law}.")
 
 
 def _finish(s: Source, backend: str, r: llm.LLMResult, snap: Snapshot, graph: Graph,

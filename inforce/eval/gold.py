@@ -14,7 +14,7 @@ its document stays in force. The retrieval pipeline judges in the same way (see
 in force.
 
 Questions and answers are published, and RBI's text is not ours to publish. So neither may have 8
-words in a row from a rule that the item rests on.
+words in a row from any page or list we hold, whether the item rests on it or not.
 
 ``validate`` never raises: it returns a list of human-readable errors, empty when the set is clean.
 The owner's answers, with their quotes, stay in ``data/gold/``, which git ignores.
@@ -28,7 +28,7 @@ import hashlib
 import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
@@ -183,16 +183,40 @@ def sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+# The number of a footnote, which on RBI's pages stands right against a word or a bracket.
+_MARK = re.compile(r"\d{1,3}(?=\[)|(?<=[a-z])\d{1,3}\b|\b\d{1,2}(?=[a-z])")
+_latest: tuple[Snapshot, Any] | None = None
+
+
 def word_runs(text: str, run: int = COPIED_WORDS) -> list[tuple[str, ...]]:
-    """Every ``run`` words in a row of ``text``."""
-    words = re.findall(r"[a-z0-9]+", text.lower())
+    """Every ``run`` words in a row of ``text``, the numbers of footnotes left out."""
+    words = re.findall(r"[a-z0-9]+", _MARK.sub(" ", text.lower()))
     return [tuple(words[i : i + run]) for i in range(len(words) - run + 1)]
 
 
-def copied(text: str, passage: str, run: int = COPIED_WORDS) -> str | None:
-    """The first ``run`` words in a row that ``text`` takes from ``passage``, or None."""
-    held = set(word_runs(passage, run))
-    return next((" ".join(r) for r in word_runs(text, run) if r in held), None)
+def _held_runs(snap: Snapshot) -> Any:
+    """The hash of every ``COPIED_WORDS`` words in a row on the pages and lists of ``snap``, sorted.
+    They take a second to make and a review needs them for every question, so the latest are kept."""
+    import numpy as np
+
+    from inforce.index.bundle_check import held_texts
+
+    global _latest
+    if _latest is None or _latest[0] is not snap:
+        runs = (hash(r) for _, text in held_texts(snap) for r in word_runs(text))
+        _latest = snap, np.unique(np.fromiter(runs, dtype=np.int64))
+    return _latest[1]
+
+
+def copied(text: str, snap: Snapshot) -> str | None:
+    """The first ``COPIED_WORDS`` words in a row that ``text`` has from a page or list, or None."""
+    held = _held_runs(snap)
+    for r in word_runs(text):
+        h = hash(r)
+        at = held.searchsorted(h)
+        if at < len(held) and held[at] == h:
+            return " ".join(r)
+    return None
 
 
 # ------------------------------------------------------------------ relevance spans
@@ -406,37 +430,20 @@ def _check_provenance(item_id: str, prov: Any, errors: list[str], *,
         errors.append(f"{item_id}: recheck.agrees must be true or false")
 
 
-def _rules(it: GoldItem, docs: dict) -> Iterator[str]:
-    """The text of every paragraph of the rules that ``it`` rests on or was shown with."""
-    from inforce.eval.passages import paragraph, rule_around
-
-    ids = [_quote_para(c.quote, docs[c.doc_id]) for c in [*(it.citations or []), it.trap_source]
-           if c is not None and isinstance(c.doc_id, str) and c.doc_id in docs]
-    beside = it.provenance.get("beside") if isinstance(it.provenance, dict) else None
-    for pid in dict.fromkeys(i for i in [*ids, *(beside or [])] if i):
-        try:
-            doc, p = paragraph(pid, docs)
-        except KeyError:
-            continue
-        above, below = rule_around(doc, p)
-        yield from (x.text for x in [*above, p, *below])
-
-
-def _check_own_words(it: GoldItem, docs: dict, errors: list[str]) -> None:
+def _check_own_words(it: GoldItem, snap: Snapshot, errors: list[str]) -> None:
     for name, text in (("question", it.question), ("answer", it.answer)):
-        if isinstance(text, str):
-            run = next((r for rule in _rules(it, docs) if (r := copied(text, rule))), None)
-            if run:
-                errors.append(f"{it.id}: the {name} has {COPIED_WORDS} words in a row from the page, "
-                              f"which cannot be published: {run!r}")
+        if isinstance(text, str) and (run := copied(text, snap)):
+            errors.append(f"{it.id}: the {name} has {COPIED_WORDS} words in a row from a page of "
+                          f"RBI's, which cannot be published: {run!r}")
 
 
-def _check_item(it: GoldItem, docs: dict | None, graph: Graph | None, errors: list[str], *,
+def _check_item(it: GoldItem, snap: Snapshot | None, graph: Graph | None, errors: list[str], *,
                 code: bool = False, public: bool = False) -> None:
     """Append every problem with one item. With ``code`` (a draft) what only the owner fills in is
     left out, with ``public`` all of the provenance, which is not published; only a public item has a
     ``split``. Everything else is ``validate``'s per-item rules, so all three share one
     implementation."""
+    docs = None if snap is None else {d.doc_id: d for d in snap.docs}
     if not isinstance(it.id, str):
         errors.append(f"{it.id!r}: id is not text")
     if not (isinstance(it.question, str) and it.question.strip()):
@@ -485,8 +492,8 @@ def _check_item(it: GoldItem, docs: dict | None, graph: Graph | None, errors: li
             check(f"{it.id} trap_source", it.trap_source, False)
     elif it.trap_source is not None:
         errors.append(f"{it.id}: only a trap item may carry a trap_source")
-    if docs is not None:
-        _check_own_words(it, docs, errors)
+    if snap is not None:
+        _check_own_words(it, snap, errors)
 
     if public:
         return
@@ -540,10 +547,8 @@ def validate(items: list[GoldItem], snap: Snapshot | None, graph: Graph | None,
     never raises: malformed input is reported.
     """
     errors = check_set(items, rejected)
-    docs = None if snap is None else {d.doc_id: d for d in snap.docs}
     for it in items:
-        _check_item(it, docs, graph, errors)
-
+        _check_item(it, snap, graph, errors)
     return errors
 
 
