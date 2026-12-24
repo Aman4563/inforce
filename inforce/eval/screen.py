@@ -6,7 +6,7 @@ question leaves out; for a question that should have no answer, the passages a s
 the two readers said, in plain words; and what there is to judge.
 
 Nothing is shortened. What the window has no room for goes on further pages, and
-``Screen.seen_all`` says whether every page that the decision needs has been shown.
+``Screen.unseen`` says how many of them have not been shown.
 
 Text from a draft or a page is drawn with its control characters written out, so what is judged is
 what is there.
@@ -39,7 +39,6 @@ if TYPE_CHECKING:
     from inforce.eval.candidates import Candidate
 
 SHORT = 5  # lines
-CLOSEST = 3  # passages that an unanswerable draft is judged by; the rest are on further pages
 AUDIENCES = {"nbfc": "for NBFCs", "payments": "for payment companies", None: "for any company"}
 _WHOLE = "with every condition and exception that matters"
 CHECKS = {
@@ -157,24 +156,20 @@ class Screen:
         self._shape: tuple[int, int] | None = None
         self._top: list[str] = []  # the lines that every page begins with
         self._foot = 1  # room kept for the notes, so that a page stays the same without them
-        self._must: list[set[str]] = []  # the lines of each page that the decision needs
+        self._pages: list[set[str]] = []  # the lines of each page
         self._shown: set[str] = set()  # the lines that have been on the screen
 
     @property
     def unseen(self) -> int:
-        """How many pages that the decision needs have not been shown in a window of this width."""
-        return sum(not lines <= self._shown for lines in self._must)
-
-    @property
-    def seen_all(self) -> bool:
-        return bool(self._must) and not self.unseen
+        """How many pages have not been shown in a window of this width."""
+        return sum(not lines <= self._shown for lines in self._pages)
 
     def turn(self, by: int | None) -> bool:
         """Go ``by`` pages on, or with None to the next one that is still to be seen. Drawing it is
         left to the caller. False when there is no such page."""
         n = self._shape[1] if self._shape else 1
         at = self.page + by if by is not None else next(
-            (i for i, lines in enumerate(self._must) if not lines <= self._shown), -1)
+            (i for i, lines in enumerate(self._pages) if not lines <= self._shown), -1)
         if not 0 <= at < n or at == self.page:
             return False
         self.page = at
@@ -187,7 +182,7 @@ class Screen:
         ``keys`` is how long the line may be that the caller asks for a key on. A note of up to
         ``said`` characters can be shown later without a change to the pages. Without ``read``
         nothing is said of the readers. True when a key pressed before cannot be meant for this
-        page: the question has just appeared, or the last of what the decision needs."""
+        page: the question has just appeared, or the last of its pages."""
         c = self.console
         about = f"{name_of(it.type)}{so_far} · as of {_day(it.as_of)} · " \
                 f"{AUDIENCES.get(it.entity, it.entity)}"
@@ -195,19 +190,17 @@ class Screen:
                           self._line("Answer", it.answer, "bold"))
         foot = self._lines(*note)
         self._foot = max(self._foot, len(foot), math.ceil(said / c.width))
-        needed, more = self._body(it, problems, read)
+        body = self._body(it, problems, read)
         window = c.height if c.is_terminal else math.inf  # less the heading and an empty line
         room = max(window - 2 - len(top) - self._foot - math.ceil(keys / c.width), 4)
-        pages, must = _pages([*needed, *more], room), 1
+        pages = _pages(body, room)
         if len(pages) > 1:  # a line then says which page this is
-            pages = _pages(needed, room - 1)
-            must = len(pages)
-            pages += _pages(more, room - 1) if more else []
+            pages = _pages(body, room - 1)
         shape = (c.width, len(pages))
         if self._shape not in (None, shape):
             self.page = 0
         self._shape = shape
-        self._must = [{_text(line) for line in page} for page in pages[:must]]
+        self._pages = [{_text(line) for line in page} for page in pages]
         new = {_text(line) for line in pages[self.page]} - self._shown
         self._shown |= new
         first, self._top = self._top != (now := [_text(line) for line in top]), now
@@ -222,7 +215,7 @@ class Screen:
             c.print(Text(f"page {self.page + 1} of {len(pages)} · {text if marks else ''}"
                          "space next page · b back", style="yellow"))
         self._print(foot)
-        return first or (bool(new) and self.seen_all)
+        return first or (bool(new) and not self.unseen)
 
     def _print(self, lines: list[Line]) -> None:
         flat = [s for line in lines for s in (*line, Segment.line())]
@@ -245,19 +238,15 @@ class Screen:
                     value if isinstance(value, Text) else Text(visible(value), style=style))
         return row
 
-    def _body(self, it, problems: Iterable[str],
-              read: Read | None) -> tuple[list[_Block], list[_Block]]:
-        """What the decision needs, and the passages found that are further from the question."""
-        needed, more = self._rules(it) + self._old_rule(it) + self._left_out(it), []
+    def _body(self, it, problems: Iterable[str], read: Read | None) -> list[_Block]:
+        """What the decision needs, below the question and the answer."""
+        out = self._rules(it) + self._old_rule(it) + self._left_out(it)
         if it.type == "unanswerable":
-            found = ((it.provenance or {}).get("prechecks") or {}).get("found")
-            closest, more = self._found(found)
-            needed += closest
+            out += self._found(((it.provenance or {}).get("prechecks") or {}).get("found"))
         if read is not None:
-            needed += self._changes(it) + self._readers(read)
-        needed += [self._block(self._line("Fails", p, "red")) for p in problems]
-        needed.append(self._block(Text(""), self._line("Check", CHECKS.get(it.type, ""), "cyan")))
-        return needed, more
+            out += self._changes(it) + self._readers(read)
+        out += [self._block(self._line("Fails", p, "red")) for p in problems]
+        return [*out, self._block(Text(""), self._line("Check", CHECKS.get(it.type, ""), "cyan"))]
 
     # -------------------------------------------------- the rules
 
@@ -383,27 +372,22 @@ class Screen:
                 out.append((doc, ps))
         return out
 
-    def _found(self, found: Any) -> tuple[list[_Block], list[_Block]]:
-        """The passages closest to the question, and the others, each whole."""
+    def _found(self, found: Any) -> list[_Block]:
+        """The passages found, closest to the question first, each whole."""
         if not found:
             return [self._block(self._line("Found", "no passage is recorded for this question",
-                                           "red"))], []
-        near, far = found[:CLOSEST], found[CLOSEST:]
-        which = f", the {len(near)} closest of {len(found)}" if far else ""
-
-        def drawn(title: str, passages: list) -> list[_Block]:
-            out = [self._block(Text(""), self._line("Found", title), title=True)]
-            for f in passages:
-                if not (held := self.held([f])):
-                    out.append(self._block(self._line("", f"{f.get('doc_id')} is not held", "red")))
-                for doc, ps in held:
-                    out.append(self._block(self._line(
-                        "", f"{title_of(doc)} · {_dates(doc)}", "cyan"), title=True))
-                    out += [self._paragraph(p) for p in ps]
-            return out
-
-        return (drawn(f"the passages a search returns for this question{which}", near),
-                drawn("the other passages, further from the question", far) if far else [])
+                                           "red"))]
+        out = [self._block(Text(""), self._line(
+            "Found", "the passages that a search returns for this question, closest first"),
+            title=True)]
+        for f in found:
+            if not (held := self.held([f])):
+                out.append(self._block(self._line("", f"{f.get('doc_id')} is not held", "red")))
+            for doc, ps in held:
+                out.append(self._block(self._line("", f"{title_of(doc)} · {_dates(doc)}", "cyan"),
+                                       title=True))
+                out += [self._paragraph(p) for p in ps]
+        return out
 
     def _changes(self, it) -> list[_Block]:
         """Why the draft is not as the drafting model left it."""
@@ -431,4 +415,4 @@ class Screen:
                 for n, (text, style) in enumerate(lines)]
 
 
-__all__ = ["CLOSEST", "Screen", "name_of", "visible"]
+__all__ = ["Screen", "name_of", "visible"]

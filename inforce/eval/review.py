@@ -21,8 +21,8 @@ What keeps the answers the owner's own, and all of them:
 - one session has the question set at a time, and every save starts from the files as they are at
   that moment and changes one record (``inforce.eval.files``);
 - a session leaves a second copy of the answers in another place, also when its window is closed;
-- a yes counts only once every page that the decision needs has been shown, the last of them for a
-  moment, and every save is confirmed on the screen;
+- a yes counts only once every page of the question has been shown, the last of them for a moment,
+  and every save is confirmed on the screen;
 - text from a draft or a page is shown whole, with its control characters written out.
 
 No model is called here, and nothing answers for the owner.
@@ -44,7 +44,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -54,6 +54,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from rich.console import Console
+from rich.table import Table
 from rich.text import Text
 
 from inforce.eval.candidates import (
@@ -88,12 +89,28 @@ FIELDS = ("question", "answer", "type", "as_of", "entity", "citations", "trap_so
 NEXT = "space next page"  # takes the place of the first key until every page was shown
 UNREAD = "Not saved: {} more page{} to read first. The space key shows the next one."
 KEYS = "y accept · n reject · e edit · s skip · u undo · q quit > "
+ABOUT = ("Each draft is a question and its answer, with the whole of the rule behind it and what two "
+         "models that read it said. You decide which of them are right and worth asking.")
+REVIEW_KEYS = (("y", "accept; it counts once you have seen every page of the draft"),
+               ("n", "reject, with a reason"), ("e", "edit the draft in your editor"),
+               ("s", "skip; it comes last the next time"), ("u", "undo the last answer"),
+               ("space", "next page; b goes back"))
 WHY = ("why?  1 unclear · 2 wrong or incomplete · 3 quote does not support it · 4 not in force · "
        "5 wrong type · 6 trivial · 7 duplicate · 8 another word · Enter back > ")
 AGAIN = "y yes · n no · u undo · q quit > "
+ABOUT_AGAIN = ("These questions were drawn by lot from those checked a while ago. What was said of them "
+               "then is not shown. Is each a good question with a right answer?")
+AGAIN_KEYS = (("y", "yes; it counts once you have seen every page of the question"), ("n", "no"),
+              ("u", "undo the last answer"), ("space", "next page; b goes back"))
 NO_PASSAGE = "there is no passage to judge this by: run `inforce gold precheck` first"
 NO_UNDO = "Nothing to undo in this session. `inforce gold reopen <ID>` takes back an earlier answer."
 LAST = "That was the last one. u undo · any other key to finish > "
+START = "q quit · any other key to start > "
+SAVED = "Every answer is saved at once. q stops, and the same command goes on from there."
+WINDOW = (120, 40)  # in a window of this size most drafts fit on one page
+SMALL = ("This window is {} by {}. Please make it at least {} by {} before you start: most drafts "
+         "then fit on one page. In a small window a long rule takes many pages, and y counts only "
+         "after the last of them.")
 
 
 # ------------------------------------------------------------------ keys
@@ -289,22 +306,37 @@ class _Sitting:
         notes, self.notes = self.notes, []
         return notes
 
+    def start(self, head: str, about: str, keys: Iterable[tuple[str, str]]) -> bool:
+        """The page before the first question: what it is ``about``, and what each key does. False
+        when the owner stops there."""
+        c = self.console
+        table = Table.grid(padding=(0, 2))
+        for key, what in keys:
+            table.add_row(Text(f"  {key}", style="bold"), Text(what))
+        if c.is_terminal:
+            c.clear()
+        c.rule(Text(head))
+        small = c.is_terminal and (c.width < WINDOW[0] or c.height < WINDOW[1])
+        for part in ("", Text(about), "", table, "", Text(SAVED), *self.told(), "", *([Text(
+                SMALL.format(c.width, c.height, *WINDOW), style="yellow"), ""] if small else [])):
+            c.print(part)
+        return _ask(self.ask, START)[:1] != "q"
+
     def key(self, draw: Callable[[], bool], keys: str) -> str:
         """The answer to the question that ``draw`` shows (see ``Screen.draw``). Its pages are
         turned here, by the space key and ``b``. A yes is given back only once the owner has seen
         them all; before that it does nothing but say how many are left."""
         while True:
             ask = self.first_ask if draw() else self.ask
-            seen = self.screen.seen_all
-            key = _ask(ask, keys if seen else NEXT + keys[keys.index(" · "):])[:1]
+            unseen = self.screen.unseen
+            key = _ask(ask, NEXT + keys[keys.index(" · "):] if unseen else keys)[:1]
             if key == ">":
                 if not (self.screen.turn(1) or self.screen.turn(None)):
                     self.tell("There is no further page.", "yellow")
             elif key == "b":
                 self.screen.turn(-1)
-            elif key == "y" and not seen:
-                n = self.screen.unseen
-                self.tell(UNREAD.format(n, "s" * (n != 1)), "yellow")
+            elif key == "y" and unseen:
+                self.tell(UNREAD.format(unseen, "s" * (unseen != 1)), "yellow")
             else:
                 return key
 
@@ -383,8 +415,6 @@ class _Review(_Sitting):
         self.cands_path, self.items_path, self.rejected_path = cands_path, items_path, rejected_path
         self.snap, self.graph, self.today, self.clock = snap, graph, today, clock
         self.stats = ReviewStats()
-        self.tell("Every answer is saved at once. q stops, and the same command goes on from "
-                  "there.", "cyan")
         self.recount()
         self.lost = unsound(map(GoldItem.from_dict, read_records(items_path)), snap, graph)
         for i, why in self.lost.items():
@@ -438,6 +468,27 @@ class _Review(_Sitting):
     def next(self) -> Candidate | None:
         return next((c for c in self.open() if not self.is_full(c)), None)
 
+    # -------------------------------------------------- the session
+
+    def run(self) -> None:
+        if self.next() is not None and not self.start(self.so_far(), ABOUT, REVIEW_KEYS):
+            self.stats.quit = True
+            return
+        while True:
+            c = self.next()
+            if c is not None:
+                if not self.judge(c):
+                    return
+            elif not self.history or not self.last():
+                return
+            else:
+                self.undo()
+
+    def so_far(self) -> str:
+        held, left = self.held(), sum(not self.is_full(x) for x in self.open())
+        return f"{held} of {GOAL} accepted, {max(GOAL - held, 0)} to go · " \
+               f"{left} draft{'s' * (left != 1)} left"
+
     # -------------------------------------------------- one draft
 
     def judge(self, c: Candidate) -> bool:
@@ -459,13 +510,10 @@ class _Review(_Sitting):
                 c = self.change(c)
 
     def draw(self, c: Candidate) -> bool:
-        held, left = self.held(), sum(not self.is_full(x) for x in self.open())
         so_far = f", {self.count[c.type]} of {QUOTAS[c.type]} so far" if c.type in QUOTAS else ""
         return self.screen.draw(
-            c, f"{held} of {GOAL} accepted, {max(GOAL - held, 0)} to go · "
-               f"{left} draft{'s' * (left != 1)} left", so_far=so_far, note=self.told(),
-            keys=len(KEYS), said=len(UNREAD), problems=self.problems[c.cand_id],
-            read=self.read[c.cand_id])
+            c, self.so_far(), so_far=so_far, note=self.told(), keys=len(KEYS), said=len(UNREAD),
+            problems=self.problems[c.cand_id], read=self.read[c.cand_id])
 
     def minutes(self, started: float) -> float:
         return max(round((self.clock() - started) / 60, 2), 0.01)
@@ -646,15 +694,7 @@ def review(cands_path: str | Path, items_path: str | Path, rejected_path: str | 
         s = _Review(cands_path, items_path, rejected_path, snap, Graph(snap), show_failed,
                     today or _today(), input, console, clock)
         try:
-            while True:
-                c = s.next()
-                if c is not None:
-                    if not s.judge(c):
-                        break
-                elif not s.history or not s.last():
-                    break
-                else:
-                    s.undo()
+            s.run()
         except KeyboardInterrupt:  # Ctrl-C outside a prompt; what was saved is saved
             s.stats.quit = True
         return s.finish()
@@ -818,6 +858,9 @@ class _Recheck(_Sitting):
         self.quit = False
 
     def run(self) -> None:
+        if not self.start(f"recheck · {len(self.sample)} left", ABOUT_AGAIN, AGAIN_KEYS):
+            self.quit = True
+            return
         while True:
             waiting = [i for i in self.sample if i not in self.answers]
             if waiting:

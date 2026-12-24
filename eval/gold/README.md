@@ -114,10 +114,11 @@ The first line says how many are accepted and how many are left to 60. One key a
 | `u` | take back the last answer |
 | `q` | quit |
 
+- The first page says what the keys do, and asks for a window of at least 120 by 40: most drafts then
+  fit on one page.
 - Nothing is shortened. What has no room in the window goes on further pages, and `y` counts only
-  once all of them were shown. Until then it turns no page and saves nothing: it only says how many
-  are left. For a question that the pages should not answer, the three closest
-  passages are enough; the others are on the pages after them.
+  once all of them were shown, all the passages found included. Until then it turns no page and saves
+  nothing: it only says how many are left.
 - Every answer is on the disk before the next draft appears, and the next screen says what was saved
   and under which ID. Keys pressed before a draft appears, or in its first second, do not count.
   Quitting loses nothing, and the same command goes on from there. Closing the window does the same

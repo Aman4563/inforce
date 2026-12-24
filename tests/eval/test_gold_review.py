@@ -153,12 +153,16 @@ class Files:
 
 
 class Keys:
-    """Scripted keys; ``at_prompt`` runs before each is given, to see what is already saved."""
+    """Scripted keys; ``at_prompt`` runs before each is given, to see what is already saved. The
+    page before the first question is left with a key of its own."""
 
     def __init__(self, *keys: str, at_prompt=None):
-        self.keys, self.prompts, self.at_prompt = list(keys), [], at_prompt
+        self.keys, self.prompts, self.at_prompt, self.starts = list(keys), [], at_prompt, 0
 
     def __call__(self, prompt: str) -> str:
+        if prompt == R.START:
+            self.starts += 1
+            return ""
         self.prompts.append(prompt)
         if self.at_prompt is not None:
             self.at_prompt(len(self.prompts))
@@ -1122,7 +1126,8 @@ def long_files(tmp_path, **over) -> Files:
 
 
 class Window(Console):
-    """A terminal of a fixed size whose screens are kept: what was drawn since it was cleared."""
+    """A terminal of a fixed size whose screens are kept: what was drawn since it was cleared. The
+    first is the page before the questions."""
 
     def __init__(self, width: int = 80, height: int = 24):
         super().__init__(file=io.StringIO(), width=width, height=height, force_terminal=True,
@@ -1137,7 +1142,7 @@ def pages(files: Files, *keys, start=None, **size) -> tuple[list[list[str]], Key
     start = start or (lambda f, k, w: R.review(f.cands, f.items, f.rejected, snapshot=f.snap,
                                                today=TODAY, input=k, console=w, clock=Clock()))
     start(files, asked, window)
-    return window.screens(), asked
+    return window.screens()[1:], asked
 
 
 def test_no_text_is_cut_whatever_its_length(tmp_path):
@@ -1259,7 +1264,7 @@ def test_the_pages_start_again_when_the_window_changes(tmp_path):
     asked = Keys(" ", " ", *[" ", "y"] * 2, "q", at_prompt=smaller)
     R.review(files.cands, files.items, files.rejected, snapshot=files.snap, today=TODAY,
              input=asked, console=window, clock=Clock())
-    screens = window.screens()
+    screens = window.screens()[1:]
     assert (page(screens[2]), page(screens[3])[0]) == ((3, 4), 1)
     assert files.kept() == [] and "Not saved: " in "\n".join(screens[-1])
 
@@ -1328,25 +1333,79 @@ def test_the_passages_found_are_shown_whole_and_a_missing_one_is_named(tmp_path)
     assert stats.accepted == 1
 
 
-def test_the_closest_three_are_enough_and_the_rest_are_on_further_pages(tmp_path):
+def test_every_passage_found_has_to_be_seen_before_a_yes_counts(tmp_path):
     found = [{"doc_id": "rbi:md:100", "para_ids": [f"rbi:md:100/{n:04d}"]} for n in (2, 3, 4, 6, 7)]
     files = Files(tmp_path, [unanswerable(found)])
-    screens, asked = pages(files, " ", "y")
-    first, second = ("\n".join(s) for s in screens[:2])
-    assert "the 3 closest of 5" in first and "1. Every covered entity" in first
-    assert "leave this question without an answer" in first and "y accept" in asked.prompts[0]
-    assert "Class two | 6" not in first and "Class one | 4" in second and "Class two | 6" in second
+    _, n = page(pages(files, "q", height=16)[0][0])
+    screens, asked = pages(files, "y", *[" "] * (n - 1), "y", height=16)
+    first, *_, last = ("\n".join(s) for s in screens[: n + 1])
+    assert n > 1 and "closest first" in first and "1. Every covered entity" in first
+    assert "Class two | 6" not in first and "leave this question without an answer" in last
+    assert ["y accept" in p for p in asked.prompts[: n + 1]] == [False] * n + [True]
     assert len(files.kept()) == 1
 
 
 # ------------------------------------------------------------------ what the owner is told
 
 
-def test_the_first_screen_says_that_answers_are_saved_and_how_to_go_on(tmp_path):
-    files = Files(tmp_path, [cand(f"Question {i} on the reserve?") for i in range(2)])
-    _, text, _ = go(files, "y", "q")
-    assert text.count("Every answer is saved at once") == 1
-    assert "goes on from there" in text
+def begin(files: Files, key: str, start=None, **size) -> tuple[list[str], R.ReviewStats, list[str]]:
+    """The page before the first question, on which ``key`` is pressed."""
+    window, asked = Window(**size), []
+
+    def give(prompt: str) -> str:
+        asked.append(prompt)
+        return key if prompt == R.START else "q"
+
+    start = start or (lambda f, k, w: R.review(f.cands, f.items, f.rejected, snapshot=f.snap,
+                                               today=TODAY, input=k, console=w, clock=Clock()))
+    stats = start(files, give, window)
+    return window.screens()[0], stats, asked
+
+
+def test_the_first_page_says_what_is_asked_and_how(tmp_path):
+    total = sum(QUOTAS.values())
+    files = Files(tmp_path, [cand(f"Question {i} on the reserve?") for i in range(3)])
+    go(files, "y", "q")
+    lines, stats, asked = begin(files, " ")
+    text = " ".join(" ".join(lines).split())
+    assert f"1 of {total} accepted, {total - 1} to go · 2 drafts left" in lines[0]
+    assert "Every answer is saved at once. q stops, and the same command goes on from there." in text
+    for key in ("y accept", "n reject", "e edit", "s skip", "u undo", "space next page"):
+        assert f" {key}" in f" {text}", key
+    assert "on the reserve?" not in text and len(lines) <= 24
+    assert asked[0] == R.START and stats.shown == 1
+    _, stats, asked = begin(files, "q")
+    assert asked == [R.START] and stats.shown == 0 and stats.quit
+
+
+def test_the_first_page_asks_for_a_larger_window_and_says_why(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    for size, small in (((80, 24), True), ((119, 40), True), ((120, 39), True), ((120, 40), False)):
+        lines, _, _ = begin(files, "q", width=size[0], height=size[1])
+        text = " ".join(" ".join(lines).split())
+        assert (f"This window is {size[0]} by {size[1]}. Please make it at least 120 by 40" in text) \
+            == ("y counts only after the last" in text) == small, size
+
+
+def test_with_nothing_left_to_ask_there_is_no_first_page(tmp_path):
+    files, asked = Files(tmp_path, [cand("How large is the reserve?")]), Keys()
+    _, text, _ = go(files, "y", ".")
+    _, text, _ = go(files, asked)
+    assert asked.starts == 0 and "no draft left" in text
+
+
+def test_a_recheck_has_a_first_page_too(tmp_path):
+    files = Files(tmp_path, [], items=[checked(i, date(2020, 1, 1)) for i in range(10)])
+
+    def start(f, keys, window):
+        return R.recheck(f.items, snapshot=f.snap, today=TODAY, input=keys, console=window)
+
+    lines, stats, asked = begin(files, "", start)
+    text = " ".join(" ".join(lines).split())
+    assert "recheck · 2 left" in lines[0] and "saved at once" in text and "120 by 40" in text
+    assert "y yes" in text and "accepted" not in text and asked[0] == R.START
+    lines, stats, asked = begin(files, "q", start)
+    assert asked == [R.START] and stats.quit and stats.shown == 0
 
 
 def test_a_save_that_fails_is_said_and_can_be_tried_again(tmp_path, monkeypatch):
@@ -1399,11 +1458,8 @@ def test_saved_is_said_only_once_the_answer_is_on_the_disk(tmp_path, monkeypatch
     ([("quit > ", b"y")], "kept"), ([("quit > ", b"n"), ("back > ", b"2")], "refused")])
 def test_a_kill_right_after_saved_loses_nothing(tmp_path, keys, name):
     files = Files(tmp_path, [cand("How large is the reserve?"), cand("How big is the reserve?")])
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.chdir(ROOT)
-        os.execv(sys.executable, [sys.executable, "-c", command(files, "review")])
-    for prompt, key in keys:
+    pid, fd = started(command(files, "review"))
+    for prompt, key in (("start > ", b" "), *keys):
         wait_for(fd, prompt)
         time.sleep(1.3)
         os.write(fd, key)
@@ -1515,6 +1571,9 @@ def test_odd_characters_are_visible_in_the_editor_and_survive_it(tmp_path, monke
 
 
 PATIENCE = 20  # seconds without a key sent after which a program is stuck
+
+
+BEGIN = ("start > ", 0.1, b" ")
 
 
 def on_a_terminal(body: str, *steps: tuple[str, float, bytes], rows: int = 24,
@@ -1632,7 +1691,7 @@ def command(files: Files, *args: str, copies: bool = True) -> str:
 def test_a_whole_session_on_a_terminal(tmp_path):
     files = Files(tmp_path, [cand("How large is the reserve?"), cand("How big is the reserve?")])
     out = on_a_terminal(
-        command(files, "review"),
+        command(files, "review"), BEGIN,
         ("quit > ", 1.3, b"y"), ("quit > ", 1.3, b"n"), ("back > ", 0.2, b"8"),
         ("one word > ", 0.2, b"boring\n"), ("finish > ", 1.3, b"."))
     assert len(files.kept()) == 1 and files.refused()[0]["reason"] == "boring"
@@ -1656,7 +1715,7 @@ def test_a_whole_review_in_a_window_of_80_by_24(tmp_path, monkeypatch):
     editor(tmp_path, monkeypatch, f"it['answer'] = 'Four per cent.'; {SAVE}")
     total, ready = sum(QUOTAS.values()), 1.3
     first = on_a_terminal(
-        command(files, "review"),
+        command(files, "review"), BEGIN,
         ("quit > ", ready, b"y"),  # the reserve
         ("quit > ", ready, b" "), ("quit > ", 0.1, b"\x1b[B"), ("quit > ", 0.1, b"b"),
         ("quit > ", 0.1, b"y"),  # the pages of the limit: on, on, back, and a yes that is too early
@@ -1670,10 +1729,10 @@ def test_a_whole_review_in_a_window_of_80_by_24(tmp_path, monkeypatch):
     assert "The same command goes on from here." in first
 
     second = on_a_terminal(
-        command(files, "review"),
+        command(files, "review"), BEGIN,
         ("quit > ", ready, b"e"), ("quit > ", ready, b"y"),  # the rate, with a better answer
-        ("quit > ", ready, b"y"),  # what has no answer: the closest three are enough
-        ("quit > ", ready, b"u"), ("quit > ", ready, b"y"),  # taken back, and given again
+        ("quit > ", ready, b" "), ("quit > ", ready, b"y"),  # what has no answer, on two pages
+        ("quit > ", ready, b"u"), ("quit > ", ready, b" "), ("quit > ", ready, b"y"),  # and again
         ("quit > ", ready, b"y"),  # the boats, which come last now
         ("finish > ", ready, b"."))
     assert f"2 of {total} accepted, {total - 2} to go · 3 drafts left" in second  # the first screen
@@ -1682,30 +1741,38 @@ def test_a_whole_review_in_a_window_of_80_by_24(tmp_path, monkeypatch):
     assert f"In all: 5 of {total} accepted, {total - 5} to go, no draft left." in second
 
     screens = [s for out in (first, second) for s in out.split("\x1b[2J\x1b[H")[1:]]
-    assert len(screens) == 17
+    assert len(screens) == 21
     for s in screens:
         lines = re.sub(r"\x1b\[[0-9;]*m", "", s[: s.index("> ") + 2]).split("\r\n")
         assert len(lines) <= 24 and max(map(len, lines)) <= 80, s
-        assert "to go" in lines[0] and lines[1].startswith("Question  ")
+        assert "to go" in lines[0] and lines[1].startswith("Question  ") == ("start > " not in s)
 
 
 def test_a_key_held_down_accepts_nothing(tmp_path):
     files = long_files(tmp_path)
     held = [("quit > ", 0.1, b"y")] * 6
-    out = on_a_terminal(command(files, "review"), ("quit > ", 1.3, b"y"), *held, ("quit > ", 0.1, b"q"))
+    out = on_a_terminal(command(files, "review"), ("start > ", 0.1, b"y"), ("quit > ", 1.3, b"y"), *held,
+                        ("quit > ", 0.1, b"q"))
     assert set(re.findall(r"page (\d) of 4", out)) == {"1"} and files.kept() == []
     # nor does a yes that comes with the last page: it was meant for the one before
     turned = [("quit > ", 0.1, b" ")] * 2
-    out = on_a_terminal(command(files, "review"), ("quit > ", 1.3, b" "), *turned,
+    out = on_a_terminal(command(files, "review"), BEGIN, ("quit > ", 1.3, b" "), *turned,
                         ("quit > ", 0.0, b"y"), ("", 2.0, b"q"))
     assert "page 4 of 4" in out and files.kept() == []
 
 
 def test_a_second_press_does_not_answer_the_next_draft(tmp_path):
     files = Files(tmp_path, [cand(f"Question {i} on the reserve?") for i in range(3)])
-    on_a_terminal(command(files, "review"),
+    on_a_terminal(command(files, "review"), BEGIN,
                   ("quit > ", 1.3, b"y"), ("quit > ", 0.2, b"y"), ("", 2.0, b"q"))
     assert len(files.kept()) == 1
+
+
+def test_the_key_that_starts_answers_nothing(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    on_a_terminal(command(files, "review"),
+                  ("start > ", 0.0, b"y"), ("quit > ", 0.2, b"y"), ("", 2.0, b"q"))
+    assert files.kept() == []
 
 
 @pytest.mark.parametrize("name", ["review", "recheck", "reopen"])
@@ -1743,6 +1810,15 @@ def started(code: str) -> tuple[int, int]:
     return pid, fd
 
 
+def at_the_first_question(code: str) -> tuple[int, int]:
+    """``started``, with a key pressed on the page before the first question."""
+    pid, fd = started(code)
+    wait_for(fd, "start > ")
+    os.write(fd, b" ")
+    wait_for(fd, "quit > ")
+    return pid, fd
+
+
 def test_a_closed_window_counts_as_quitting(tmp_path):
     said = tmp_path / "said"
     pid, fd = started("import signal; from inforce.eval import review as R\n"
@@ -1770,8 +1846,7 @@ files._to_disk = slow
 def test_a_window_closed_in_the_middle_of_a_save_ends_the_session_properly(tmp_path):
     first = cand("How large is the reserve?")
     files = Files(tmp_path, [first, cand("How big is the reserve?")], items=held("trap", 3))
-    pid, fd = started(SLOW + command(files, "review"))
-    wait_for(fd, "quit > ")
+    pid, fd = at_the_first_question(SLOW + command(files, "review"))
     time.sleep(1.3)
     os.write(fd, b"y")
     wait_for(fd, "saving")
@@ -1785,15 +1860,16 @@ def test_a_window_closed_in_the_middle_of_a_save_ends_the_session_properly(tmp_p
     assert not list(files.items.parent.glob("*.tmp"))
 
 
-@pytest.mark.parametrize("args, there", [(["review"], "quit > "), (["recheck"], "quit > "),
-                                         (["reopen"], "key no > ")])
+@pytest.mark.parametrize("args, there", [
+    (["review"], ""), (["review"], "start > "), (["recheck"], ""), (["reopen"], "key no > ")])
 def test_a_window_closed_at_a_question_ends_the_session_properly(tmp_path, args, there):
     old = [checked(i, date(2020, 1, 1)) for i in range(5)]
     files = Files(tmp_path, [cand("How large is the reserve?")], items=old)
     before = files.items.read_bytes()
     args += [old[0].id] if args == ["reopen"] else []
-    pid, fd = started(command(files, *args))
-    wait_for(fd, there)
+    pid, fd = (started if there else at_the_first_question)(command(files, *args))
+    if there:
+        wait_for(fd, there)
     os.close(fd)
     os.waitpid(pid, 0)
     assert len(files.copied()) == 1 and files.items.read_bytes() == before
@@ -1803,8 +1879,7 @@ def test_a_kill_in_the_middle_of_a_save_leaves_the_file_as_it_was(tmp_path):
     first = cand("How large is the reserve?")
     files = Files(tmp_path, [first, cand("How big is the reserve?")], items=held("trap", 3))
     before = files.items.read_bytes()
-    pid, fd = started(SLOW + command(files, "review"))
-    wait_for(fd, "quit > ")
+    pid, fd = at_the_first_question(SLOW + command(files, "review"))
     time.sleep(1.3)
     os.write(fd, b"y")
     wait_for(fd, "saving")
@@ -1825,10 +1900,11 @@ def test_every_session_leaves_a_second_copy_and_says_where(tmp_path):
     old = [checked(i, date(2020, 1, 1)) for i in range(5)]
     files = Files(tmp_path, [cand("How large is the reserve?")], items=old)
     for n, (args, *steps) in enumerate([
-            (["review"], ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b".")),
-            (["recheck"], ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b".")),
+            (["review"], BEGIN, ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b".")),
+            (["recheck"], BEGIN, ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b".")),
             (["reopen", cand("How large is the reserve?").id], ("key no > ", 1.3, b"y")),
-            (["review"], ("quit > ", 1.3, b"n"), ("back > ", 0.2, b"1"), ("finish > ", 1.3, b"."))], 1):
+            (["review"], BEGIN, ("quit > ", 1.3, b"n"), ("back > ", 0.2, b"1"),
+             ("finish > ", 1.3, b"."))], 1):
         out = on_a_terminal(command(files, *args), *steps)
         places = files.copied()
         assert len(places) == n
@@ -1842,7 +1918,8 @@ def test_every_session_leaves_a_second_copy_and_says_where(tmp_path):
 def test_a_copy_that_fails_is_said_and_no_answer_is_lost(tmp_path):
     files = Files(tmp_path, [cand("How large is the reserve?")])
     files.copies.write_text("a file, where the folder should be")
-    out = on_a_terminal(command(files, "review"), ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b"."))
+    out = on_a_terminal(command(files, "review"), BEGIN, ("quit > ", 1.3, b"y"),
+                        ("finish > ", 1.3, b"."))
     said = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", out).split())
     assert "There is no second copy of this session" in said and "File exists" in said
     assert "Traceback" not in said and "1 accepted" in said
@@ -1854,7 +1931,7 @@ def test_the_second_copy_is_outside_the_project_unless_told_otherwise(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     out = on_a_terminal(f"import os; os.environ['HOME'] = {str(home)!r}\n"
-                        + command(files, "review", copies=False),
+                        + command(files, "review", copies=False), BEGIN,
                         ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b"."))
     files.copies = home / "inforce-answers"
     (place,) = files.copied()

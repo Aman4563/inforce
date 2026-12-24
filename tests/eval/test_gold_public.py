@@ -113,7 +113,7 @@ class Set:
     def review(self, *keys: str, **kw) -> str:
         left, out = list(keys), io.StringIO()
         R.review(self.cands, self.accepted, self.rejected, snapshot=self.snap, today=TODAY,
-                 input=lambda prompt: left.pop(0) if left else "q",
+                 input=lambda prompt: "" if prompt == R.START else left.pop(0) if left else "q",
                  console=Console(file=out, width=200), **kw)
         return " ".join(out.getvalue().split())
 
