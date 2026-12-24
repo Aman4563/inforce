@@ -280,6 +280,14 @@ def test_an_export_that_changes_a_question_waits_for_a_word(tmp_path):
     assert s.run("export").exit_code == 0
 
 
+def test_a_field_that_only_one_of_two_exports_has_is_a_change():
+    """``beside`` is on some items only, and scoring reads it."""
+    plain = {"id": "g-1", "question": "Why?", "split": "dev"}
+    more = {**plain, "beside": ["rbi:md:1/0001"]}
+    assert P.changes([plain], [more]) == P.changes([more], [plain]) == ["g-1: another beside"]
+    assert P.changes([more], [more]) == []
+
+
 def test_an_answer_that_is_gone_is_named_and_not_dropped_in_silence(tmp_path):
     s, records = exported(tmp_path)
     lost = next(r for r in records if r["type"] == "unanswerable")

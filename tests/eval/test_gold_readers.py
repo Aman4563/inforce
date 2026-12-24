@@ -313,6 +313,21 @@ def test_the_reason_why_a_draft_stays_as_it_is_is_kept_with_the_remark(searched,
     assert "reason" not in read_candidates(path)[0].provenance["prechecks"]["model_a"]
 
 
+def test_both_readers_can_have_a_remark_on_one_draft(searched, tmp_path):
+    path = tmp_path / "candidates.jsonl"
+    held = remarked(searched, path)
+    say = {held[0].type: {**YES, "issue": "another doubt"}}
+    R.save(held, R.answered(held, given(held, say, "model_b"), "model-three", "model_b", SNAP, GRAPH),
+           path)
+    held = read_candidates(path)
+    why = {"a": "it changes nothing", "b": "nor does this"}
+    new = R.explained(held, [{"id": held[0].id, "reader": r, "why": w} for r, w in why.items()],
+                      "model-one", SNAP, GRAPH)
+    R.save(held, new, path)
+    checks = read_candidates(path)[0].provenance["prechecks"]
+    assert {r: checks[f"model_{r}"]["reason"]["why"] for r in why} == why
+
+
 @pytest.mark.parametrize(("over", "said"), [
     ({"id": "g-none"}, "reason 2 is for the draft 'g-none', which is not there"),
     ({"id": ["g-none"]}, "which is not there"),
