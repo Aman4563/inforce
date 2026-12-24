@@ -7,8 +7,9 @@ a date before which its held wording was certainly not in force.
 **The date** is taken only where it can be read for certain:
 
 - "with effect from <date>" (or "w.e.f."): that date;
-- else "dated <date>", the date of the amending instrument, which the wording cannot be older than;
-  this may be all that a note says ("Vide circular ... dated ...");
+- else "dated <date>", or just the date behind the instrument's number: the date of the amending
+  instrument, which the wording cannot be older than. This may be all that a note says ("Vide
+  circular ... dated ...");
 - "Ibid." is the note directly above it, if that one is a dated note on a change.
 
 A note with neither gives nothing, and the passage is then like any other: all that can be said of
@@ -54,7 +55,7 @@ _NEW = re.compile(r"nserted|dded|ntroduced")
 _RULES = re.compile(r"\b[Pp]ara(?:graph)?s?\s+(\d+[A-Z]*(?:(?:,\s*(?:and\s+)?|\s+and\s+)\d+[A-Z]*)*)")
 _IBID = re.compile(r"\s*Ibid\b", re.IGNORECASE)
 _FROM = re.compile(rf"\b(?:with\s+effect\s+from|w\.\s?e\.\s?f\.?)\s+({DATE})", re.IGNORECASE)
-_DATED = re.compile(rf"\bdated\s+(?:the\s+)?({DATE})", re.IGNORECASE)
+_DATED = re.compile(rf"(?:\bdated(?:\s+the)?|\d(?:dated)?)\s+({DATE})", re.IGNORECASE)
 _UNMARKED = re.compile(rf"(?<=\s)(\d{{1,3}})\.\s*(?={_VERB})")
 
 
@@ -100,6 +101,7 @@ def _split(p: Paragraph) -> Iterator[tuple[str, str]]:
 
 def _read(text: str) -> _Note | None:
     change = _CHANGE.match(text)
+    text = re.sub(r"\s*,\s*(?=\d{4}\b)", ", ", text)  # "October 29,2008"
     day = (_latest(_FROM, text) or _latest(_DATED, text)) if change else None
     if day is None:
         return None
@@ -162,7 +164,8 @@ def _last(body: list[Paragraph], at: int, mark: FootnoteMark, new: bool | None,
     behind = mark.end + len(p.text[mark.end :]) - len(p.text[mark.end :].lstrip())
     if (at, behind) in closed:
         return closed[at, behind]
-    whole = p.kind == "heading" or " " not in p.text[: mark.start].strip(" |")
+    before = p.text[: mark.start].strip(" |.")
+    whole = p.kind == "heading" or " " not in before or before.replace(" ", "") == rule_number(p)
     if new is None:
         new = put_in_between(p)
     if whole and (new or p.text[behind : behind + 1] == "["):

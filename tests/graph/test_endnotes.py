@@ -55,10 +55,20 @@ def test_without_it_the_instrument_s_date_is_the_earliest():
     assert ids(doc) == {1: date(2026, 6, 24)}
 
 
-def test_a_note_with_no_date_marks_nothing():
-    doc = page(("A ^token rule.", "1"), ("^ Inserted vide Notification No. 12.", "1"),
-               ("B ^token rule.", "2"), ("^ See circular X dated May 1, 2026.", "2"))
-    assert ids(doc) == {}
+@pytest.mark.parametrize("note", [
+    "^ Inserted vide X No. 12 dated March 10,2026", "^ Inserted vide X No. 12 dated March 10 ,2026",
+    "^ Inserted with effect from March 10,2026, vide X dated January 5, 2026.",
+    "^ Inserted vide X (AB)-2026dated March 10, 2026", "^ Inserted vide X/2025-26 March 10, 2026",
+])
+def test_a_date_counts_as_the_page_prints_it(note):
+    assert ids(page(("A ^token rule.", "1"), (note, "1"))) == {1: date(2026, 3, 10)}
+
+
+@pytest.mark.parametrize("note", [
+    "^ Inserted vide Notification No. 12.", "^ See circular X dated May 1, 2026.",
+    "^ Inserted vide Notification No. 12, for tokens held since May 1, 2026."])
+def test_a_note_with_no_date_of_a_change_marks_nothing(note):
+    assert ids(page(("A ^token rule.", "1"), (note, "1"))) == {}
 
 
 def test_ibid_is_the_note_before():
@@ -104,6 +114,10 @@ RULE = ["(a) limits;", "(b) terms.", "14. Another rule."]
 
 @pytest.mark.parametrize("blocks, dated", [
     pytest.param([("^13A. The policy shall include:", "1"), *RULE, INSERTED], [1, 2, 3], id="rule"),
+    pytest.param([("13 A. ^The policy shall include:", "1"), *RULE, INSERTED], [1, 2, 3],
+                 id="rule with a space in its number"),
+    pytest.param([("13 A^. The policy shall include:", "1"), *RULE, INSERTED], [1, 2, 3],
+                 id="rule with the mark in its number"),
     pytest.param([("# ^Token files", "1"), "13A. A file is kept.", "It is then closed.",
                   "# Books", INSERTED], [1, 2, 3], id="title"),
     pytest.param([("# Token files^", "1"), "13A. A file is kept.", "# Books", INSERTED],

@@ -31,8 +31,8 @@ from inforce.models import Paragraph
 # the lists an item may belong to, each named by its first marker, and its place in it
 Marker = dict[str, float]
 
-# "13A.", also written "13 A.", or "6.2"
-_NUMBER = re.compile(r"(\d+[A-Z]*(?:\.\d+[A-Z]*)+|\d+(?: ?[A-Z]+)?(?=\.))\.?(?=\s|\(|$)")
+# "13A.", also written "13 A." and with a footnote mark before its stop, or "6.2"
+_NUMBER = re.compile(r"(\d+[A-Z]*(?:\.\d+[A-Z]*)+|\d+(?: ?[A-Z]+)?(?=\s*\.))\s*\.?(?=\s|\(|$)")
 # "(1)", "(iv)", "(a)", "(3A)", "1)", "ii)", "b."; a "9." is a rule's number
 _MARKER = re.compile(
     r"\s*\[?\s*(?:\(\s*(\d{1,3}|[ivxl]+|[a-z]|[IVXL]+|[A-Z])([a-zA-Z]?)\s*\)"
