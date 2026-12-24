@@ -173,26 +173,28 @@ def _read_stamp(dir: Path, name: str) -> dict[str, str] | None:
     return value if isinstance(value, dict) else None
 
 
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    """The records of a file of JSON lines. A line ends at "\\n" only: ``splitlines`` would also break
+    one at U+2028, U+0085 and others, which the text of a page may hold."""
     text = path.read_text(encoding="utf-8")
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
+    return [json.loads(line) for line in text.split("\n") if line.strip()]
 
 
 def read_snapshot(dir: str | Path = SNAPSHOT_DIR) -> Snapshot:
     src = Path(dir)
     by_doc: dict[str, list[Paragraph]] = {}
-    for row in _read_jsonl(src / "paragraphs.jsonl"):
+    for row in read_jsonl(src / "paragraphs.jsonl"):
         p = Paragraph.from_dict(row)
         by_doc.setdefault(p.doc_id, []).append(p)
     docs = []
-    for row in _read_jsonl(src / "docs.jsonl"):
+    for row in read_jsonl(src / "docs.jsonl"):
         paras = sorted(by_doc.pop(row["doc_id"], []), key=lambda p: p.ordinal)
         docs.append(Doc.from_dict(row, paragraphs=paras))
     if by_doc:
         raise ValueError(f"paragraphs without a document: {sorted(by_doc)[:5]}")
 
     def optional(name: str) -> list[dict[str, Any]]:
-        return _read_jsonl(src / name) if (src / name).exists() else []
+        return read_jsonl(src / name) if (src / name).exists() else []
 
     return Snapshot(
         docs=docs,

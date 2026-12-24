@@ -31,7 +31,8 @@ def read_decisions(path: str | Path, held: Container[str]) -> dict[str, list[str
     if not p.exists():
         return out
     nothing: set[str] = set()
-    for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+    # not splitlines: a title may hold U+2028, and what follows it is not a line the owner ticked
+    for n, line in enumerate(p.read_text(encoding="utf-8").split("\n"), 1):
         if not _TICKED.match(line):
             continue
         m = _LINE.match(line)

@@ -64,6 +64,7 @@ from inforce.graph.status import Graph, qualifies
 from inforce.graph.verify import Verifier
 from inforce.ingest.scope import title_entities
 from inforce.models import Edge, Evidence
+from inforce.store import read_jsonl
 from inforce.textnorm import find_normalized, normalize
 
 TASK = "infer_successor"
@@ -377,7 +378,7 @@ def read_proposals(snapshot_dir: str | Path) -> list[dict[str, Any]]:
     path = Path(snapshot_dir) / PROPOSALS
     if not path.exists():
         return []
-    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+    return read_jsonl(path)
 
 
 def write_proposals(snapshot_dir: str | Path, records: list[dict[str, Any]]) -> None:

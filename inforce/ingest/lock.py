@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from inforce.models import LockEntry
+from inforce.store import read_jsonl
 
 DEFAULT_RAW_DIR = Path("data/raw")
 
@@ -39,10 +40,9 @@ class Lock:
         path = Path(path)
         entries: dict[str, LockEntry] = {}
         if path.exists():
-            for line in path.read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    entry = LockEntry.from_dict(json.loads(line))
-                    entries[entry.doc_key] = entry
+            for row in read_jsonl(path):
+                entry = LockEntry.from_dict(row)
+                entries[entry.doc_key] = entry
         return cls(path, Path(raw_dir), entries)
 
     def raw_path(self, doc_key: str) -> Path:

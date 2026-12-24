@@ -20,7 +20,7 @@ import pytest
 
 from inforce.index.chunker import _spaced_headings, chunk_doc, count_tokens, load_tokenizer
 from inforce.models import Doc
-from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot, write_snapshot
+from inforce.store import SNAPSHOT_DIR, Snapshot, read_jsonl, read_snapshot, write_snapshot
 
 ROOT = Path(__file__).resolve().parent.parent
 GOLDEN = ROOT / "tests" / "golden"
@@ -47,8 +47,7 @@ def check_snapshot(dir: Path, tok) -> int:
     snap = read_snapshot(dir)
     assert snap.docs, dir
     stored: dict[str, list[dict]] = {}
-    for line in (dir / "paragraphs.jsonl").read_text(encoding="utf-8").splitlines():
-        row = json.loads(line)
+    for row in read_jsonl(dir / "paragraphs.jsonl"):
         stored.setdefault(row["doc_id"], []).append(row)
     n = 0
     for doc in snap.docs:
@@ -100,7 +99,7 @@ def test_every_breadcrumb_is_whole_and_leaves_room_for_its_passage(tok):
 def test_check_snapshot_catches_a_shifted_offset(tmp_path, tok):
     snap = golden_snapshot(tmp_path / "snap")
     path = snap / "paragraphs.jsonl"
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    rows = read_jsonl(path)
     rows[3]["start"] += 1
     path.write_text(
         "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows),
