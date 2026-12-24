@@ -272,3 +272,9 @@ def test_the_trace_records_the_model_steps_and_leaves_the_result_s_alone():
     got = ask(Model("x", reply(GOOD)), res)
     assert [s.name for s in got.trace.spans] == ["generate", "verify"] * 2
     assert res.trace.spans == []
+
+
+def test_a_match_that_cuts_a_word_is_passed_over_for_a_whole_one():
+    text = "Unlisted entities list is long. A listed entities list is kept."
+    start, end = verify_quote("listed entities list", text)
+    assert (start, end) == (text.rindex("listed"), text.rindex("listed") + 20)

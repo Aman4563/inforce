@@ -78,16 +78,22 @@
   "expected": "The cap is 500"
  },
  {
-  "note": "second occurrence is a whole word",
-  "text": "Unlisted entities pay. A listed entities list is kept.",
+  "note": "first match cuts a word, the second does not",
+  "text": "Unlisted entities list is long. A listed entities list is kept.",
   "quote": "listed entities list",
   "expected": "listed entities list"
  },
  {
   "note": "exactly twelve characters",
   "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
-  "quote": "waive the fee.",
-  "expected": "waive the fee."
+  "quote": "A lender may",
+  "expected": "A lender may"
+ },
+ {
+  "note": "eleven characters",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "A waiver is",
+  "expected": null
  },
  {
   "note": "whole figure with separators",
