@@ -50,6 +50,7 @@ from graph_fixtures import (
 
 from inforce.graph.changes import edge_effects
 from inforce.graph.edges import edge_id
+from inforce.graph.endnotes import added_later
 from inforce.graph.status import Graph
 from inforce.graph.stubs import wd_stub_id
 from inforce.models import Doc, Edge, Evidence, Paragraph, Stub
@@ -69,15 +70,17 @@ GRAPH_DESCRIPTION = (
     "node and 'dst' the affected or older one. 'effects' says, by edge_id, what an AMENDS edge "
     "of a paragraph does to that paragraph and to each one that belongs to it, read from the "
     "texts (inforce/graph/changes.py): 'deleted', 'replaced' or 'amended' (changed in part, or "
-    "not clearly said). Dates are ISO YYYY-MM-DD. Lists are sorted by "
-    "id."
+    "not clearly said). 'added_later' gives, by paragraph, the date from which the page's own "
+    "endnotes show its wording (inforce/graph/endnotes.py). Dates are ISO YYYY-MM-DD. Lists are "
+    "sorted by id."
 )
 
 CASES_DESCRIPTION = (
     "Shared contract for the in-force calculator: inforce/graph/status.py and any later port "
     "must pass every case. Load graph_fixture.json; add the case's 'extra_stubs' to its "
-    "stubs, and its 'extra_edges' to its edges (an extra edge replaces the edge with its "
-    "edge_id); then status_on(node, on, audience) must equal 'expected' without "
+    "stubs, its 'extra_edges' to its edges (an extra edge replaces the edge with its "
+    "edge_id) and its 'added_later', if it has one, to the graph's; then "
+    "status_on(node, on, audience) must equal 'expected' without "
     "'successors' and 'amendments', successors(node, on) must equal 'expected.successors', and "
     "document_amendments(<the node's document>, on) must equal 'expected.amendments'. "
     "NODES: a held document's id names it, and it wins over a stub with the same id; a stub "
@@ -148,11 +151,15 @@ CASES_DESCRIPTION = (
     "all, if that is repealed, withdrawn or superseded. If in step 2 every edge dated on or "
     "before 'on' is an AMENDS edge whose source ended on or before 'on', the status is "
     "'unknown', 'since' null and 'by' all of them, with the note 'the amendment that ended it "
-    "was withdrawn or replaced from <the latest such date>; what applies since is not known'. If 'on' is before a held document's "
-    "version_date and the status is not 'not_yet_effective', add the note 'wording as "
-    "updated on <version_date>; we don't have the text that applied on <on>; it may differ'. "
-    "Notes keep this order: "
-    "audience notes, date notes, the wording note. "
+    "was withdrawn or replaced from <the latest such date>; what applies since is not known'. "
+    "ENDNOTES: a paragraph that would be 'in_force' or 'unknown', and to which 'added_later' gives "
+    "a date after 'on', is 'not_yet_effective', with 'since' null, 'by' empty and the note 'added "
+    "or changed later: by the page's endnote, not in force before <that date>'. "
+    "THE WORDING NOTE: a held document was last updated on its version_date, or on the latest date "
+    "that 'added_later' gives any of its paragraphs, if that is later. If 'on' is before that day "
+    "and the status is not 'not_yet_effective', add the note 'wording as updated on <that day>; "
+    "we don't have the text that applied on <on>; it may differ'. Notes keep this order: "
+    "audience notes, date notes, the endnote's, the wording note. "
     "RESULT: 'since' is the deciding edge's date, the start for 'in_force' (null for a stub "
     "with no date), null for 'not_yet_effective' and 'unknown'. 'by' is the deciding edge, "
     "or for 'unknown' the undated edges after 'on' and the MAY_REPEAL edges, by edge_id. 'pending' is the qualifying "
@@ -209,6 +216,7 @@ def graph_json(snap: Snapshot) -> dict[str, Any]:
         "stubs": [s.to_dict() for s in sorted(snap.stubs, key=lambda s: s.doc_id)],
         "edges": [e.to_dict() for e in sorted(snap.edges, key=lambda e: e.edge_id)],
         "effects": effects_json(snap),
+        "added_later": {k: v.isoformat() for d in snap.docs for k, v in added_later(d).items()},
     }
 
 
@@ -228,7 +236,7 @@ def _paragraph(para_id: str, doc_id: str) -> Paragraph:
 
 
 def graph_from_fixture(graph: dict[str, Any], case: dict[str, Any]) -> Graph:
-    """The Graph of a case: graph_fixture.json plus the case's extra stubs and edges."""
+    """The Graph of a case: graph_fixture.json plus the case's extra stubs, edges and dates."""
     docs = [
         Doc.from_dict({k: v for k, v in row.items() if k != "para_ids"},
                       paragraphs=[_paragraph(p, row["doc_id"]) for p in row["para_ids"]])
@@ -238,7 +246,10 @@ def graph_from_fixture(graph: dict[str, Any], case: dict[str, Any]) -> Graph:
     extra = [Edge.from_dict(e) for e in case["extra_edges"]]
     replaced = {e.edge_id for e in extra}
     edges = [Edge.from_dict(e) for e in graph["edges"] if e["edge_id"] not in replaced]
-    return Graph(Snapshot(docs=docs, stubs=stubs, edges=edges + extra), graph["effects"])
+    g = Graph(Snapshot(docs=docs, stubs=stubs, edges=edges + extra), graph["effects"])
+    dates = graph["added_later"] | case.get("added_later", {})
+    g.added_later = {k: date.fromisoformat(v) for k, v in dates.items()}
+    return g
 
 
 # ------------------------------------------------------------------ the cases
@@ -259,8 +270,9 @@ def _expected(status: str, since: date | None = None, by=(), pending=(), possibl
 
 
 def _case(name: str, node: str, on: date, expected: dict[str, Any], audience: str | None = None,
-          extra_edges=(), extra_stubs=(), constructed: bool = False) -> dict[str, Any]:
-    return {
+          extra_edges=(), extra_stubs=(), constructed: bool = False,
+          added_later: dict[str, str] | None = None) -> dict[str, Any]:
+    return ({"added_later": added_later} if added_later else {}) | {
         "name": name,
         "node": node,
         "on": on.isoformat(),
@@ -356,8 +368,11 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
                                       None, observed=LISTED_ON)
     by_ref = constructed_list_stub("DOR.STR.REC.272/21.04.177/2025-26", date(2025, 12, 1),
                                    "A row naming md12951 by ref", source="wd_dor")
-    sec_note = ("wording as updated on 2026-07-01; we don't have the text that applied on "
-                "2026-01-15; it may differ")
+    def wording(updated: str, on: str) -> str:
+        return (f"wording as updated on {updated}; we don't have the text that applied on {on}; "
+                "it may differ")
+
+    sec_note = wording("2026-07-01", "2026-01-15")
 
     sec_start, dl_start = date(2025, 11, 28), date(2025, 5, 8)
     not_held = "known only from a citation; RBI's page or list entry for it is not held"
@@ -444,6 +459,14 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         # dates and notes
         _case("dates: wording held is a later version", "rbi:md:12951", d(2026, 1, 15),
               _expected("in_force", sec_start, notes=[sec_note])),
+        _case("endnote: the day before the paragraph's wording came", "rbi:md:12957/0009",
+              d(2026, 3, 31), _expected("not_yet_effective", notes=[
+                  "added or changed later: by the page's endnote, not in force before 2026-04-01"])),
+        _case("endnote: from that day", "rbi:md:12957/0009", d(2026, 4, 1),
+              _expected("in_force", sec_start, notes=[wording("2026-07-15", "2026-04-01")])),
+        _case("endnote: the wording note runs to the last one", "rbi:md:12951", d(2026, 8, 31),
+              _expected("in_force", sec_start, notes=[wording("2026-09-01", "2026-08-31")]),
+              constructed=True, added_later={para26: "2026-09-01"}),
         _case("dates: before its issue date", "rbi:md:12957", d(2025, 11, 27),
               _expected("not_yet_effective")),
         _case("dates: undated withdrawal, before the list was seen", rra, d(2026, 12, 21),

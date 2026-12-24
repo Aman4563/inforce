@@ -463,6 +463,20 @@ def test_shared_cases_run_from_the_json_alone():
         assert got == case["expected"], case["name"]
 
 
+def test_the_shared_cases_catch_a_port_that_leaves_out_the_endnotes():
+    graph_data = json.loads(export.GRAPH_PATH.read_text(encoding="utf-8"))
+    caught = set()
+    for case in json.loads(export.CASES_PATH.read_text(encoding="utf-8"))["cases"]:
+        g = export.graph_from_fixture(graph_data, case)
+        g.added_later = {}
+        got = g.status_on(case["node"], date.fromisoformat(case["on"]), case["audience"])
+        if got.status != case["expected"]["status"]:
+            caught.add("status")
+        elif got.notes != case["expected"]["notes"]:
+            caught.add("note")
+    assert caught == {"status", "note"}
+
+
 def test_shared_cases_cover_every_case_above():
     cases = json.loads(export.CASES_PATH.read_text(encoding="utf-8"))["cases"]
     seen = {(c["node"], c["on"], c["expected"]["status"]) for c in cases}
