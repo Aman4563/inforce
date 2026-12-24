@@ -19,6 +19,7 @@ a document-level rule, which the code supersedes (H9). A trap's ``trap_source`` 
 *not* be in force for that audience, by the same paragraph-level status.
 ``validate`` never raises: it returns a list of
 human-readable errors, empty when the set is clean, so the CLI and CI can report them all at once.
+Without a snapshot, which CI does not hold, it still checks what the answer files show by themselves.
 The real 100 items are confirmed by the owner in a later task; ``eval/gold/items.jsonl`` ships
 empty.
 """
@@ -26,14 +27,15 @@ empty.
 from __future__ import annotations
 
 import hashlib
-import json
 import math
-from collections import Counter
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from inforce.eval.files import read_records
 from inforce.textnorm import find_normalized, normalize
 
 if TYPE_CHECKING:
@@ -160,6 +162,11 @@ def make_id(question: str) -> str:
     return "g-" + hashlib.sha1(question.encode("utf-8")).hexdigest()[:10]
 
 
+def question_key(question: str) -> str:
+    """What makes two questions one: the text, whatever its case, spacing or invisible characters."""
+    return normalize(question).casefold()
+
+
 # ------------------------------------------------------------------ the dev/test split
 
 
@@ -227,19 +234,21 @@ def _hashable(x: Any) -> bool:
 
 def _check_quote(label: str, quote: Any, doc, errors: list[str]) -> None:
     """Append every problem with ``quote`` against a held document ``doc``: the quote, normalised,
-    must occur once, within one paragraph, and be at most ``MAX_QUOTE_CHARS``."""
+    must occur once, within one paragraph, and be at most ``MAX_QUOTE_CHARS``. With no ``doc``
+    only its length is checked."""
     if not isinstance(quote, str):
         errors.append(f"{label}: quote is not text")
         return
-    spans = find_normalized(quote, doc.text)
-    if not spans:
-        errors.append(f"{label}: quote not found in {doc.doc_id}")
-    elif len(spans) > 1:
-        errors.append(f"{label}: quote occurs {len(spans)} times in {doc.doc_id}, not once")
-    else:
-        start, end = spans[0]
-        if not any(p.start <= start and end <= p.end for p in doc.paragraphs):
-            errors.append(f"{label}: quote is not within one paragraph of {doc.doc_id}")
+    if doc is not None:
+        spans = find_normalized(quote, doc.text)
+        if not spans:
+            errors.append(f"{label}: quote not found in {doc.doc_id}")
+        elif len(spans) > 1:
+            errors.append(f"{label}: quote occurs {len(spans)} times in {doc.doc_id}, not once")
+        else:
+            start, end = spans[0]
+            if not any(p.start <= start and end <= p.end for p in doc.paragraphs):
+                errors.append(f"{label}: quote is not within one paragraph of {doc.doc_id}")
     n = len(normalize(quote))
     if n > MAX_QUOTE_CHARS:
         errors.append(f"{label}: quote is {n} characters, over {MAX_QUOTE_CHARS}")
@@ -281,14 +290,18 @@ def _quote_para(quote: Any, doc) -> str | None:
     return None
 
 
-def _check_document(label: str, citation: Citation, docs: dict, graph: Graph, on: date | None,
-                    audience: Any, errors: list[str], *, must_be_in_force: bool) -> None:
+def _check_document(label: str, citation: Citation, docs: dict | None, graph: Graph | None,
+                    on: date | None, audience: Any, errors: list[str], *,
+                    must_be_in_force: bool) -> None:
     """One citation (or trap_source): the document must be held; its quote is checked; and the
     status on ``on`` for ``audience`` of the paragraph the quote sits in (its document's, when the
     quote cannot be placed) must (or must not) be in force. A not-held document is one error, not
-    two."""
+    two. With no ``docs`` there is only the citation itself to check."""
     if not isinstance(citation.doc_id, str):
         errors.append(f"{label}: doc_id is not text")
+        return
+    if docs is None:
+        _check_quote(label, citation.quote, None, errors)
         return
     doc = docs.get(citation.doc_id)
     if doc is None:
@@ -333,7 +346,7 @@ def _check_provenance(item_id: str, prov: Any, errors: list[str], *,
         errors.append(f"{item_id}: recheck.agrees must be true or false")
 
 
-def _check_item(it: GoldItem, docs: dict, graph: Graph, errors: list[str], *,
+def _check_item(it: GoldItem, docs: dict | None, graph: Graph | None, errors: list[str], *,
                 code: bool = False) -> None:
     """Append every problem with one item. With ``code=True`` (the Task 17 code pre-check) the
     ``split`` and owner-provenance checks are skipped; everything else is ``validate``'s per-item
@@ -389,10 +402,39 @@ def _check_item(it: GoldItem, docs: dict, graph: Graph, errors: list[str], *,
         _check_provenance(it.id, it.provenance, errors)
 
 
-def validate(items: list[GoldItem], snap: Snapshot, graph: Graph) -> list[str]:
+def check_set(items: list[GoldItem], rejected: Iterable[Any] = ()) -> list[str]:
+    """The problems of the two answer files taken together: an id used twice, a question answered
+    more than once (accepted, rejected or both) and a type over its quota."""
+    errors: list[str] = []
+    # Count only hashable string ids/questions, so an unhashable (list) value cannot crash the
+    # Counter; a non-string id or question is reported per item below.
+    ids = Counter(it.id for it in items if isinstance(it.id, str))
+    for dup in sorted(i for i, n in ids.items() if n > 1):
+        errors.append(f"id {dup} is not unique ({ids[dup]} items)")
+    answers: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    refused = [r.get("question") for r in rejected if isinstance(r, dict)]
+    for how, questions in (("accepted", [it.question for it in items]), ("rejected", refused)):
+        for q in questions:
+            if isinstance(q, str):
+                answers[question_key(q)].append((how, q))
+    for given in answers.values():
+        if len(given) > 1:
+            n = Counter(how for how, _ in given)
+            errors.append(f"question is not unique ({n['accepted']} accepted, {n['rejected']} "
+                          f"rejected): {given[0][1]!r}")
+    for kind, quota in QUOTAS.items():
+        n_kind = sum(it.type == kind for it in items)
+        if n_kind > quota:
+            errors.append(f"{n_kind} {kind} items, over the quota of {quota}")
+    return errors
+
+
+def validate(items: list[GoldItem], snap: Snapshot | None, graph: Graph | None,
+             rejected: Iterable[Any] = ()) -> list[str]:
     """Every problem with ``items``, as error strings; an empty list when the set is clean.
 
-    The checks (the brief, plus the fix round): ids and questions are each unique; ``id`` equals
+    The checks (the brief, plus the fix round): the set as a whole (``check_set``, which also reads
+    the ``rejected`` drafts), so ids and questions are each unique; ``id`` equals
     ``make_id(question)``; ``type`` and ``split`` are from their fixed sets; an ``unanswerable``
     item has no citations and every other item has at least one; only a ``trap`` carries a
     ``trap_source``; each quote (citations **and** ``trap_source``), normalised, occurs exactly
@@ -400,20 +442,12 @@ def validate(items: list[GoldItem], snap: Snapshot, graph: Graph) -> list[str]:
     force on ``as_of`` for the item's ``entity`` (H9: paragraph-level, reducing to the document when
     nothing amends it); a ``trap``'s ``trap_source`` paragraph is not in force for it;
     provenance is well-formed with ``source`` known, ``checker == "owner"`` and ``minutes`` a
-    finite number above 0. ``validate`` never raises: malformed input is reported.
+    finite number above 0. With no ``snap`` the checks that need a document are left out: whether
+    a quote is on its page, and whether it is in force. ``validate`` never raises: malformed input
+    is reported.
     """
-    errors: list[str] = []
-    docs = {d.doc_id: d for d in snap.docs}
-
-    # Count only hashable string ids/questions, so an unhashable (list) value cannot crash the
-    # Counter; a non-string id or question is reported per item below.
-    ids = Counter(it.id for it in items if isinstance(it.id, str))
-    for dup in sorted(i for i, n in ids.items() if n > 1):
-        errors.append(f"id {dup} is not unique ({ids[dup]} items)")
-    questions = Counter(it.question for it in items if isinstance(it.question, str))
-    for dup in sorted(q for q, n in questions.items() if n > 1):
-        errors.append(f"question is not unique ({questions[dup]} items): {dup!r}")
-
+    errors = check_set(items, rejected)
+    docs = None if snap is None else {d.doc_id: d for d in snap.docs}
     for it in items:
         _check_item(it, docs, graph, errors)
 
@@ -429,8 +463,7 @@ def read_items(path: str | Path) -> list[GoldItem]:
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(p)
-    return [GoldItem.from_dict(json.loads(line))
-            for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [GoldItem.from_dict(r) for r in read_records(p)]
 
 
 def stats(items: list[GoldItem]) -> dict[str, Any]:

@@ -34,7 +34,7 @@ jobs:
           node-version-file: .nvmrc
       - run: uv run ruff check .
       - run: uv run pytest -m "not raw and not live and not llm"
-      - run: uv run inforce gold validate
+      - run: uv run inforce gold validate --files-only
 
   authors:
     if: github.event_name == 'pull_request'

@@ -8,6 +8,7 @@ driven through a mocked transport, and ``fetch_faq`` records under a temp corpus
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 import sys
@@ -878,19 +879,63 @@ def test_precheck_unanswerable_uses_injected_retriever(tmp_path):
                    type="unanswerable", as_of=date(2026, 6, 1), entity="nbfc",
                    answer="Not covered by the held RBI pages.", citations=[],
                    provenance=generator_prov("claude"))
-    seen: list = []
+    seen, prompts = [], []
+    passages = [{"doc_id": "rbi:md:200", "para_ids": ["rbi:md:200/0002"],
+                 "text": "a passage about reserves"},
+                {"doc_id": "rbi:md:200", "para_ids": ["rbi:md:200/0003", "rbi:md:200/0004"],
+                 "text": "a passage about processing windows"}]
 
     def retriever(cand):
         seen.append(cand.question)
-        return ["a passage about reserves", "a passage about processing windows"]
+        return passages
 
-    runner = fake_runner({"answerable_from_these": "no"})
-    out = precheck([ua], SNAP, GRAPH, backends=("claude", "ollama"), runner=runner, config=CONFIG,
-                   retriever=retriever, cache_dir=tmp_path, run_date=RUN_DATE)
+    answer = fake_runner({"answerable_from_these": "no"})
+
+    def runner(backend, model, prompt):
+        prompts.append(prompt)
+        return answer(backend, model, prompt)
+
+    out = precheck([ua, single_fact()], SNAP, GRAPH, backends=("claude", "ollama"), runner=runner,
+                   config=CONFIG, retriever=retriever, cache_dir=tmp_path, run_date=RUN_DATE)
     pre = out[0].provenance["prechecks"]
-    assert seen == [q, q]  # both checkers saw the retrieved passages
+    assert seen == [q]  # one search, and both checkers read what it found
+    assert sum(all(p["text"] in prompt for p in passages) for prompt in prompts) == 2
     assert pre["model_a"]["answerable_from_these"] == "no"
     assert "supports" not in pre["model_a"]
+    # the owner is shown the same passages, so the draft says which they were, and not their text
+    assert pre["found"] == [{"doc_id": p["doc_id"], "para_ids": p["para_ids"]} for p in passages]
+    assert "found" not in out[1].provenance["prechecks"]
+
+
+# ------------------------------------------------------------------ writing the candidate file
+
+
+def test_new_drafts_are_added_to_the_file_as_it_is_now(tmp_path):
+    a, b, late = (single_fact(question=f"Question {i} about reserves?", cand_id=f"c-{i}")
+                  for i in range(3))
+    path = tmp_path / "gold" / "candidates.jsonl"
+    assert C.add_candidates([a], path) == 1
+    write_candidates([a, late], path)  # another program, while the model was drafting
+    assert C.add_candidates([a, b], path) == 1  # the one already there is not added again
+    assert read_candidates(path) == [a, late, b]
+
+
+def test_verdicts_go_only_to_the_drafts_the_models_read(tmp_path):
+    a, b, late = (single_fact(question=f"Question {i} about reserves?", cand_id=f"c-{i}")
+                  for i in range(3))
+    path = tmp_path / "candidates.jsonl"
+    write_candidates([a, b], path)
+    runner = fake_runner({"supports": "yes", "answer_correct": "yes", "issue": ""})
+    read = precheck(read_candidates(path), SNAP, GRAPH, backends=("claude", "ollama"),
+                    runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    # meanwhile the owner skipped the first draft, edited the second, and a third was added
+    edited = dataclasses.replace(b, answer="Another answer.",
+                                 provenance={**b.provenance, "edited": True})
+    write_candidates([edited, late, a], path)
+    assert C.save_prechecks(read, path) == 1
+    held = read_candidates(path)
+    assert held[:2] == [edited, late] and held[2].question == a.question
+    assert held[2].provenance["prechecks"]["model_b"]["supports"] == "yes"
 
 
 # ------------------------------------------------------------------ unanswerable context sharing
@@ -999,6 +1044,7 @@ def test_cli_gold_add_writes_candidate(tmp_path):
         "every covered entity shall keep a reserve of nine units",
     ))
     res = CliRunner().invoke(app, ["gold", "add", "--candidates", str(path),
+                                   "--items", str(tmp_path / "items.jsonl"),
                                    "--snapshot", str(snap_dir)], input=answers)
     assert res.exit_code == 0, res.output
     cands = read_candidates(path)
@@ -1015,7 +1061,8 @@ def test_cli_gold_add_rejects_unknown_type(tmp_path):
     from inforce.cli import app
 
     path = tmp_path / "candidates.jsonl"
-    res = CliRunner().invoke(app, ["gold", "add", "--candidates", str(path)],
+    res = CliRunner().invoke(app, ["gold", "add", "--candidates", str(path),
+                                   "--items", str(tmp_path / "items.jsonl")],
                              input="A question?\nnot_a_type\n")
     assert res.exit_code == 1
     assert read_candidates(path) == []
@@ -1036,6 +1083,7 @@ def test_cli_gold_add_runs_the_code_precheck(tmp_path):
         "rbi:md:200", "a quote that is not present on the page at all",
     ))
     res = CliRunner().invoke(app, ["gold", "add", "--candidates", str(path),
+                                   "--items", str(tmp_path / "items.jsonl"),
                                    "--snapshot", str(snap_dir)], input=answers)
     assert res.exit_code == 0, res.output  # still written; the pre-check is advisory
     assert "code pre-check" in res.output and "not found" in res.output
