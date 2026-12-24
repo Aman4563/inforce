@@ -32,7 +32,6 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from ranx import Qrels, Run, evaluate
 
 from inforce.eval.gold import GoldItem, quote_span, relevant
 
@@ -86,6 +85,8 @@ def retrieval_metrics(
     The items measured are those with a relevant chunk in ``qrels``; other ``runs`` are left out.
     An item measured that has no run, or an empty one, scores 0. ``runs`` lists are best first.
     """
+    from ranx import Qrels, Run, evaluate  # a dev dependency, slow to import; only used here
+
     ids = [i for i, relevant_ids in qrels.items() if relevant_ids]
     if not ids:
         return {"per_item": {}, "mean": dict.fromkeys(RETRIEVAL_METRICS), "n": 0}
