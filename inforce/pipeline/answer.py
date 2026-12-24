@@ -10,13 +10,21 @@ found in "the limit is ₹10,00,000". ``tests/shared/quote_cases.json`` is the c
 
 Only the quote is checked: a claim's ``text`` is the model's own words.
 
+**In force.** A quote that is found is still dropped, as "replaced_paragraph", unless its document
+and every paragraph it touches is in force on the date asked about (inforce.pipeline.in_force). So
+a replaced paragraph, or a rule not yet effective, never comes back as current. A kept claim names
+the whole paragraphs around its quote, which are what to show: a quote alone can leave out a
+"not" before it or an "except" after it.
+
 **A reply** that is not that object is one dropped entry, "bad_json", holding the reply itself.
 In a reply that is, each claim is kept or dropped on its own.
 
-**answer** shows the model ``result.in_force[:max_chunks]`` and at most ``UPCOMING_CHUNKS``
-upcoming passages, marked "not yet effective". If no claim survives and the model did not refuse,
+**answer** shows the model at most ``MAX_CHUNKS`` passages, at most ``UPCOMING_CHUNKS`` of them
+upcoming ones, marked "not yet effective"; those are there to be read, not quoted. Each list keeps
+retrieval's order, and the upcoming never take the last place from the rules in force. A question
+that retrieval marked ``out_of_scope`` is refused without asking the model. If no claim survives and the model did not refuse,
 it is asked once more, told what failed. With still none, the answer is refused. ``passages`` is
-always the hits the model was shown, plus any among them that have no text.
+always the hits that were, or would have been, shown, including any with no text.
 """
 
 from __future__ import annotations
@@ -25,19 +33,26 @@ import json
 import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from inforce import llm as offline_llm
+from inforce.pipeline.in_force import quote_in_force
 from inforce.pipeline.retrieve import Hit, Query, Result
 from inforce.pipeline.trace import Trace
 from inforce.textnorm import find_normalized, normalize, normalize_with_map
+
+if TYPE_CHECKING:
+    from inforce.graph.status import Graph
+    from inforce.models import Chunk
 
 PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / "answer.md"
 MIN_QUOTE_CHARS = 12
 MAX_CLAIM_QUOTE_CHARS = 400
 MAX_TEXT_CHARS = 300
 MAX_CLAIMS = 6
+MAX_CHUNKS = 6
 UPCOMING_CHUNKS = 2
 _JOINERS = ".,/\u2044"  # what holds the parts of one figure together: 12.5, 1,000, 1/2
 _STATUS = {"in_force": "in force", "not_yet_effective": "not yet effective"}
@@ -46,18 +61,24 @@ _STATUS = {"in_force": "in force", "not_yet_effective": "not yet effective"}
 @dataclass(frozen=True)
 class VerifiedClaim:
     """``quote`` is the passage's own characters, ``chunk_text[span[0]:span[1]]``, not the
-    model's copy of them."""
+    model's copy of them. The other offsets are into the document's ``Doc.text``: ``doc_span`` is
+    the quote, and ``paragraph_span`` runs from the start of the first paragraph it touches to the
+    end of the last, which may be beyond the passage."""
 
     text: str
     chunk_id: str
     quote: str
     span: tuple[int, int]
+    doc_id: str
+    doc_span: tuple[int, int]
+    para_ids: list[str]
+    paragraph_span: tuple[int, int]
 
 
 @dataclass(frozen=True)
 class ClaimsCheck:
     """``dropped`` holds ``{"claim", "reason"}``; the reason is "bad_json", "unknown_chunk",
-    "quote_not_found" or "too_short"."""
+    "quote_not_found", "too_short" or "replaced_paragraph"."""
 
     kept: list[VerifiedClaim]
     dropped: list[dict[str, Any]]
@@ -67,8 +88,9 @@ class ClaimsCheck:
 
 @dataclass(frozen=True)
 class Answer:
-    """``dropped`` counts the claims that failed the check, over both tries. A reply that was not
-    the JSON asked for holds no claim to count. ``need_more`` is the last reply's."""
+    """``dropped`` counts the claims that failed the quote check, and ``not_in_force`` those that
+    passed it and were dropped as "replaced_paragraph", both over both tries. A reply that was
+    not the JSON asked for holds no claim to count. ``need_more`` is the last reply's."""
 
     claims: list[VerifiedClaim]
     refused: bool
@@ -77,6 +99,7 @@ class Answer:
     retries: int
     trace: Trace
     need_more: str | None = None
+    not_in_force: int = 0
 
 
 # ------------------------------------------------------------------ the quote check
@@ -145,10 +168,29 @@ def _well_formed(claim: Any) -> bool:
     )
 
 
-def check_claims(raw: str, chunks: Mapping[str, str]) -> ClaimsCheck:
+def _claim(
+    claim: dict[str, str], chunk: Chunk, span: tuple[int, int], graph: Graph, as_of: date,
+    entity: str | None,
+) -> VerifiedClaim | None:
+    """The claim with its paragraphs, or None if they are not all in force."""
+    doc = graph.docs.get(chunk.doc_id)
+    if doc is None or doc.text[chunk.start : chunk.end] != chunk.text:
+        raise ValueError(f"{chunk.chunk_id}: the chunk and the graph are not of the same snapshot")
+    paragraphs, in_force = quote_in_force(graph, chunk, span, as_of, entity)
+    if not in_force:
+        return None
+    return VerifiedClaim(
+        claim["text"], chunk.chunk_id, chunk.text[span[0] : span[1]], span, chunk.doc_id,
+        (chunk.start + span[0], chunk.start + span[1]), [p.para_id for p in paragraphs],
+        (paragraphs[0].start, paragraphs[-1].end))
+
+
+def check_claims(
+    raw: str, chunks: Mapping[str, Chunk], graph: Graph, as_of: date, entity: str | None
+) -> ClaimsCheck:
     """Each claim of the reply ``raw``, kept or dropped. ``chunks`` maps the id of each passage
-    the model was shown to its text; a claim is looked for in the passage it names and nowhere
-    else."""
+    the model was shown to its chunk; a claim is looked for in the passage it names and nowhere
+    else. ``graph`` must be of the snapshot the chunks were cut from."""
     data = _reply(raw)
     if data is None:
         return ClaimsCheck([], [{"claim": raw, "reason": "bad_json"}])
@@ -162,13 +204,16 @@ def check_claims(raw: str, chunks: Mapping[str, str]) -> ClaimsCheck:
         elif len(normalize(claim["quote"])) < MIN_QUOTE_CHARS:
             reason = "too_short"
         else:
-            text = chunks[claim["chunk_id"]]
-            span = verify_quote(claim["quote"], text)
-            if span is not None:
-                kept.append(VerifiedClaim(
-                    claim["text"], claim["chunk_id"], text[span[0] : span[1]], span))
-                continue
-            reason = "quote_not_found"
+            chunk = chunks[claim["chunk_id"]]
+            span = verify_quote(claim["quote"], chunk.text)
+            if span is None:
+                reason = "quote_not_found"
+            else:
+                verified = _claim(claim, chunk, span, graph, as_of, entity)
+                if verified is not None:
+                    kept.append(verified)
+                    continue
+                reason = "replaced_paragraph"
         dropped.append({"claim": claim, "reason": reason})
     return ClaimsCheck(kept, dropped, data["refuse"], data["need_more"])
 
@@ -205,30 +250,39 @@ def _again(prompt: str, check: ClaimsCheck) -> str:
 
 
 def answer(
-    q: Query, result: Result, llm: Callable[[str], str], chunks: Mapping[str, str],
-    max_chunks: int = 6,
+    q: Query, result: Result, llm: Callable[[str], str], chunks: Mapping[str, Chunk],
+    graph: Graph, max_chunks: int = MAX_CHUNKS,
 ) -> Answer:
-    """See the module docstring. ``chunks`` maps chunk ids to their text, and must hold every
-    passage of ``result`` that is shown. With no passage to show, the model is not asked."""
-    hits = [*result.in_force[:max_chunks], *result.upcoming[:UPCOMING_CHUNKS]]
+    """See the module docstring. ``chunks`` maps chunk ids to chunks, and must hold every
+    passage of ``result`` that is shown; ``graph`` is the one ``result`` was retrieved with.
+    ``max_chunks`` can lower ``MAX_CHUNKS``, not raise it. With no passage to show, the model is
+    not asked."""
+    total = min(max_chunks, MAX_CHUNKS)
+    room = total - 1 if result.in_force else total  # the last place is a rule in force's
+    upcoming = result.upcoming[: max(0, min(UPCOMING_CHUNKS, room))]
+    hits = [*result.in_force[: total - len(upcoming)], *upcoming]
     shown = {h.chunk_id: chunks[h.chunk_id] for h in hits if h.chunk_id is not None}
     trace = Trace(spans=list(result.trace.spans))
-    if not shown:
+    if result.out_of_scope or not shown:
         return Answer([], True, hits, 0, 0, trace)
     prompt = first = _prompt(
-        q, [_passage(h, shown[h.chunk_id]) for h in hits if h.chunk_id is not None])
-    dropped = 0
+        q, [_passage(h, shown[h.chunk_id].text) for h in hits if h.chunk_id is not None])
+    dropped = not_in_force = 0
     for retries in (0, 1):
         with trace.span("generate"):
             raw = llm(prompt)
         with trace.span("verify") as span:
-            check = check_claims(raw, shown)
+            check = check_claims(raw, shown, graph, q.as_of, q.entity)
             bad_reply = _reply(raw) is None
-            failed = 0 if bad_reply else len(check.dropped)
-            span.counts.update(kept=len(check.kept), dropped=failed, bad_reply=int(bad_reply))
+            stale = sum(d["reason"] == "replaced_paragraph" for d in check.dropped)
+            failed = 0 if bad_reply else len(check.dropped) - stale
+            span.counts.update(kept=len(check.kept), dropped=failed, not_in_force=stale,
+                               bad_reply=int(bad_reply))
         dropped += failed
+        not_in_force += stale
         if check.kept or check.refuse:
             break
         prompt = _again(first, check)
     claims = [] if check.refuse else check.kept
-    return Answer(claims, not claims, hits, dropped, retries, trace, check.need_more)
+    return Answer(
+        claims, not claims, hits, dropped, retries, trace, check.need_more, not_in_force)

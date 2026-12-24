@@ -14,8 +14,9 @@ Reply with one JSON object and nothing else: no code fence, no text before or af
 - "refuse": true if the passages do not answer the question. Then give no claims.
 - "need_more": what else you would need to search for, or null.
 
-A claim whose quote is not in its passage is thrown away.
+A claim whose quote is not in its passage is thrown away. So is one that quotes anything not in
+force on the date asked about.
 
-A passage marked "not yet effective" is not a rule on the date asked about. If you use one, say in
-the claim's text that it is not yet in effect. A passage with a "note" may hold wording that no
-longer applies.
+A passage marked "not yet effective" is not a rule on the date asked about. Read it, but do not
+quote it. A passage with a "note" may hold wording that no longer applies; do not quote that
+wording.
