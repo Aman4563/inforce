@@ -30,10 +30,13 @@ By type:
   passage you used, `quote` is a verbatim span from it that supports the answer, `entity` is
   `nbfc`, `payments` or null, and `as_of` is an ISO date on which the cited rule is in force.
 
-- **trap**: `source` is a passage that *used to* apply but has been superseded or amended, and
-  `successor` is what applies now. Write a question whose wording matches the old passage, so a
-  reader who retrieves the old text would answer wrongly. Answer it correctly from the `successor`.
-  Return `{"id", "question", "answer"}`.
+- **trap**: `source` is a passage that *used to* apply but no longer does; `change` says how it
+  stopped applying (`amended`, `superseded` or `withdrawn`/`repealed`), and `answer_source` is the
+  passage to answer from. Write a question whose wording matches the old `source`, so a reader who
+  retrieves the old text would answer wrongly. When `change` is `amended` or `superseded`, answer
+  with what applies now, taken from `answer_source`. When `change` is `withdrawn` or `repealed`,
+  the correct answer is that the old rule no longer applies — it was withdrawn/repealed — citing
+  `answer_source` (the instruction that withdrew it). Return `{"id", "question", "answer"}`.
 
 - **in_force_temporal**: `old_rule` is the rule before it changed, `new_rule` is the rule from
   `changed_on` onward. Write **two** self-contained questions about the same point of regulation —

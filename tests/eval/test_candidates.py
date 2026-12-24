@@ -112,7 +112,8 @@ GRAPH = Graph(SNAP)
 
 # A document (OLD2) withdrawn by a held, still in-force document (NEW2).
 OLD2 = build_doc("rbi:md:300",
-                 ["1. The earlier circular set the processing window at thirty calendar days."],
+                 [("1. A covered entity shall complete the processing of an application within "
+                  "thirty calendar days.")],
                  date(2023, 1, 1))
 NEW2 = build_doc("rbi:md:400",
                  ["1. This master direction governs the processing window for covered entities."],
@@ -170,7 +171,7 @@ AGRAPH = Graph(ASNAP, effects={AMENDS_EDGE.edge_id: {"rbi:md:6100/0002": "replac
 # A PARTIAL amendment (caveat a): the amended document comes into force on 2026-06-01 but was
 # drafted (version_date) 2026-01-01, and the amendment takes effect 2026-03-01 — between the two.
 # Para 5 stays IN FORCE (the change is "amended", not "replaced"), and its own "since" is the
-# document's 2026-06-01 start, by which the amendment is already effective, so _successor_citation
+# document's 2026-06-01 start, by which the amendment is already effective, so _new_rule_citation
 # returns a citation at that date. Only the _GONE status filter keeps this in-force paragraph out
 # of the traps.
 PA_DATE = date(2026, 3, 1)
@@ -199,7 +200,8 @@ CNEW = build_doc("rbi:nt:7200",
                  ["1. These Amendment Directions are issued under the Act.",
                   "3. The Amendment Directions shall come into effect from January 01, 2027.",
                   "(1) Para 3 shall be substituted by the following, namely:",
-                  "3. The revised cap on a single-party exposure is nine percent of owned funds."],
+                  ("3. The revised cap on a single-party exposure shall be nine percent of owned "
+                  "funds.")],
                  AMEND_DATE)
 CEDGE = amends_edge("rbi:nt:7200", "rbi:md:7100/0002",
                     "(1) Para 3 shall be substituted by the following, namely:", AMEND_DATE)
@@ -371,15 +373,43 @@ def test_trap_uses_amended_paragraph_as_source(tmp_path):
     assert code_precheck(c, ASNAP, AGRAPH) == []  # trap_source not in force, citation in force
 
 
-def test_trap_skips_document_level_supersession(tmp_path):
-    # STRUCTURAL #1: a whole document superseded by another has no clause-level correspondence, so
-    # the trap is dropped rather than cited to some paragraph (often the letterhead/short title) of
-    # the new document. (At ec9c1ec this produced a trap citing md:200's first paragraph.)
-    assert C._successor_citation(SNAP, GRAPH, "rbi:md:100/0001", EDGE_DATE) is None
-    runner = fake_runner({"question": "q?", "answer": "a"})
+def test_trap_supersession_cites_the_corresponding_successor_passage(tmp_path):
+    # Round-3 #2 (supersession): a document superseded by a held successor yields a trap whose
+    # answer is the closest corresponding passage in the SUCCESSOR document (highest normalised
+    # word overlap), not the successor's letterhead. md:100's five-unit rule corresponds to
+    # md:200's nine-unit rule. (The corpus holds no such case; this is the synthetic cover.)
+    cit = C._corresponding_passage(SNAP, GRAPH, "rbi:md:100/0001", "rbi:md:200", EDGE_DATE)
+    assert cit is not None and cit.doc_id == "rbi:md:200" and "nine units" in cit.quote
+    runner = fake_runner({"question": "Is the old five-unit reserve still correct?",
+                          "answer": "No; nine units now apply under the new framework."})
     cands = from_paragraphs([chunk_of(OLD)], "trap", 1, "claude", snap=SNAP, graph=GRAPH,
                             runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
-    assert cands == []
+    assert len(cands) == 1
+    c = cands[0]
+    assert c.trap_source.doc_id == "rbi:md:100" and "five units" in c.trap_source.quote
+    assert c.citations[0].doc_id == "rbi:md:200" and "nine units" in c.citations[0].quote
+    assert code_precheck(c, SNAP, GRAPH) == []
+
+
+def test_corresponding_passage_is_not_the_successors_letterhead():
+    # Fail-first (Round-3 #2): the correspondence must be chosen by content overlap, not by taking
+    # the first substantive paragraph of the successor. A successor whose first rule is unrelated
+    # and whose later rule corresponds must yield the later rule.
+    old = build_doc("rbi:md:910", ["5. Every covered entity shall keep a reserve of five units."],
+                    date(2024, 1, 1))
+    new = build_doc("rbi:md:920",
+                    ["1. This direction shall apply to every covered entity from the stated date.",
+                     "9. Every covered entity shall keep a reserve of nine units henceforth."],
+                    date(2025, 1, 1))
+    sup = Edge(edge_id=edge_id("SUPERSEDES", "rbi:md:920", "rbi:md:910", None), type="SUPERSEDES",
+               src="rbi:md:920", dst="rbi:md:910", effective=date(2025, 1, 1),
+               observed=date(2025, 1, 1), audience=None, provenance="explicit",
+               evidence=Evidence("rbi:md:920", "nine units"), extractor="test", verified=True,
+               review="none")
+    snap = Snapshot(docs=[old, new], edges=[sup])
+    graph = Graph(snap)
+    cit = C._corresponding_passage(snap, graph, "rbi:md:910/0001", "rbi:md:920", date(2025, 1, 1))
+    assert cit is not None and "nine units" in cit.quote  # the corresponding rule, not para 1
 
 
 def test_trap_samples_a_superseded_paragraph_of_an_in_force_document(tmp_path):
@@ -559,7 +589,7 @@ def test_gone_filter_keeps_in_force_partial_amendment_out_of_traps(tmp_path):
     pid = "rbi:md:6400/0002"
     last = PA_GRAPH.status_on(pid, date.max, None)
     assert last.status == "in_force" and last.since is not None
-    assert C._successor_citation(PA_SNAP, PA_GRAPH, pid, last.since) is not None  # would answer it
+    assert C._new_rule_citation(PA_SNAP, PA_GRAPH, pid, PA_EDGE, last.since) is not None  # answerable
     runner = fake_runner({"question": "q?", "answer": "a"})
     cands = from_paragraphs([chunk_of(PA_SRC)], "trap", 5, "claude", snap=PA_SNAP, graph=PA_GRAPH,
                             runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
@@ -597,7 +627,7 @@ def test_withdrawal_after_cites_the_withdrawing_clause(tmp_path):
     sites = C._temporal_sites(WSNAP, WGRAPH, 4563, [chunk_of(OLD2)])
     assert len(sites) == 1
     _ref, before, after = sites[0]
-    assert before[0] == "rbi:md:300" and "earlier circular" in before[1]
+    assert before[0] == "rbi:md:300" and "thirty calendar days" in before[1]
     assert after[0] == "rbi:md:400" and "This master direction" in after[1]
 
 
@@ -645,15 +675,16 @@ def test_generators_cite_relevant_paragraphs_on_the_fixture():
         assert cited_para(c.citations[0], snap).kind == "table_row"
         assert code_precheck(c, snap, graph) == []
 
-    # multi_hop needs a cross-document REFERS_TO edge; the fixture has none, so it draws nothing
-    # here (the mechanism is covered by test_multi_hop_pairs_cross_referenced_documents).
+    # multi_hop needs a REFERS_TO edge; the fixture has none, so it draws nothing here (the
+    # mechanism is covered by the REFERS_TO snapshot tests above).
     assert run("multi_hop", 3) == []
 
-    trap = run("trap", 5)
-    assert trap
-    for c in trap:  # superseded source, in-force successor
-        assert c.trap_source is not None
-        assert code_precheck(c, snap, graph) == []
+    # The fixture's only amended paragraphs are para 26 (whose substituted wording is not held, so
+    # no answer) and para 27 (a non-binding "recommended, though not mandatory" statement the rule
+    # predicate declines as a trap source), and it has no withdrawn/repealed/superseded document
+    # with a held successor — so it draws no trap. Trap coverage by kind is in the synthetic tests
+    # (amendment, withdrawal, repeal, supersession) and the corpus dry-run (see task-17-report.md).
+    assert run("trap", 5) == []
 
     temporal = run("in_force_temporal", 5)
     assert len(temporal) >= 2  # at least one before/after pair on a real edge
@@ -1073,3 +1104,208 @@ def test_from_faq_drops_citation_whose_paragraph_not_in_force(tmp_path):
 
     assert run(AMEND_DATE.isoformat(), "gone") == []        # para 5 is superseded by then: dropped
     assert run((AMEND_DATE - timedelta(days=1)).isoformat(), "live")  # the day before: in force
+
+
+# ------------------------------------------------------------- Round-3 coverage (M6 re-review)
+
+
+def test_trap_withdrawal_answers_from_the_withdrawing_clause(tmp_path):
+    # Round-3 #1/#2: a withdrawn document yields a trap whose source is a substantive rule of the
+    # withdrawn document and whose answer is the clause of the withdrawing document that effects the
+    # withdrawal (the edge's evidence) — the old rule "no longer applies". Dropping all non-AMENDS
+    # traps (the round-2 over-correction) lost exactly this; restoring it is the point of round 3.
+    runner = fake_runner({"question": "Must processing still finish within thirty calendar days?",
+                          "answer": "No; that circular was withdrawn by the master direction."})
+    cands = from_paragraphs([chunk_of(OLD2)], "trap", 1, "claude", snap=WSNAP, graph=WGRAPH,
+                            runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    assert len(cands) == 1
+    c = cands[0]
+    assert c.trap_source.doc_id == "rbi:md:300" and "thirty calendar days" in c.trap_source.quote
+    assert c.citations[0].doc_id == "rbi:md:400"  # the withdrawing clause, not a successor passage
+    assert "This master direction" in c.citations[0].quote
+    assert code_precheck(c, WSNAP, WGRAPH) == []  # source not in force on as_of, clause in force
+
+
+# A document (REP_OLD) repealed by a held, in-force direction (REP_NEW).
+REP_OLD = build_doc("rbi:nt:500",
+                    ["1. A covered entity shall file the prescribed return on a quarterly basis."],
+                    date(2022, 1, 1))
+REP_NEW = build_doc("rbi:md:600",
+                    [("1. This master direction repeals the earlier quarterly-return circular with "
+                     "effect from the stated date.")], date(2025, 1, 1))
+REPEALS_EDGE = Edge(edge_id=edge_id("REPEALS", "rbi:md:600", "rbi:nt:500", None), type="REPEALS",
+                    src="rbi:md:600", dst="rbi:nt:500", effective=EDGE_DATE, observed=EDGE_DATE,
+                    audience=None, provenance="explicit",
+                    evidence=Evidence("rbi:md:600", "This master direction repeals"),
+                    extractor="test", verified=True, review="none")
+REPSNAP = Snapshot(docs=[REP_OLD, REP_NEW], edges=[REPEALS_EDGE])
+REPGRAPH = Graph(REPSNAP)
+
+
+def test_trap_repeal_answers_from_the_repealing_clause(tmp_path):
+    # Round-3 #1/#2 (repeal shares the withdrawal evidence path): a repealed document's trap answer
+    # is the repealing clause.
+    if REPGRAPH.status_on("rbi:nt:500", date.max, None).status not in C._GONE:
+        pytest.skip("graph does not mark this synthetic repeal target as gone")
+    runner = fake_runner({"question": "Is the quarterly return still required?",
+                          "answer": "No; that requirement was repealed."})
+    cands = from_paragraphs([chunk_of(REP_OLD)], "trap", 1, "claude", snap=REPSNAP, graph=REPGRAPH,
+                            runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    assert len(cands) == 1
+    assert cands[0].citations[0].doc_id == "rbi:md:600"
+    assert "repeals" in cands[0].citations[0].quote
+    assert code_precheck(cands[0], REPSNAP, REPGRAPH) == []
+
+
+# A single document whose paragraph 4 cites its own paragraph 7 (an intra-document REFERS_TO).
+IDOC = build_doc("rbi:md:8300",
+                 ["1. Short title and commencement of these directions.",
+                  ("4. A covered entity shall classify an exposure as specified in paragraph 7 of "
+                  "these directions."),
+                  ("7. The standard-asset provision under these directions shall be point four "
+                  "percent.")], date(2025, 1, 1))
+IREF = Edge(edge_id=edge_id("REFERS_TO", "rbi:md:8300/0002", "rbi:md:8300/0003", None),
+            type="REFERS_TO", src="rbi:md:8300/0002", dst="rbi:md:8300/0003",
+            effective=date(2025, 1, 1), observed=date(2025, 1, 1), audience=None,
+            provenance="explicit", evidence=Evidence("rbi:md:8300", "paragraph 7"),
+            extractor="test", verified=True, review="none")
+ISNAP = Snapshot(docs=[IDOC], edges=[IREF])
+IGRAPH = Graph(ISNAP)
+
+
+def test_multi_hop_pairs_within_one_document(tmp_path):
+    # Round-3 #2: nothing requires a cross-DOCUMENT reference — two distinct paragraphs of the SAME
+    # document joined by a REFERS_TO edge make a multi_hop pair. (Fail-first: re-adding the old
+    # ``sdoc == ddoc`` skip to _reference_pairs drops this pair, so multi_hop returns [].)
+    runner = fake_runner({"question": "How do paragraphs 4 and 7 combine?",
+                          "answer": "Classify per paragraph 7, which sets the provision at 0.4%."})
+    cands = from_paragraphs([], "multi_hop", 3, "claude", snap=ISNAP, graph=IGRAPH, runner=runner,
+                            config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
+    assert len(cands) == 1
+    c = cands[0]
+    assert {cit.doc_id for cit in c.citations} == {"rbi:md:8300"}  # both sides in one document
+    assert len(c.citations) == 2 and c.citations[0].quote != c.citations[1].quote
+    assert code_precheck(c, ISNAP, IGRAPH) == []
+
+
+# One amendment plus many withdrawals that all share a single withdrawing clause.
+WMANY_NEW = build_doc("rbi:md:9000",
+                      [("1. This master direction withdraws the circulars listed in the annex with "
+                       "immediate effect.")], date(2025, 1, 1))
+WMANY_OLDS = [build_doc(f"rbi:nt:95{i:02d}",
+                        [(f"1. A covered entity shall observe prudential requirement {i} at all "
+                         f"times.")], date(2023, 1, 1)) for i in range(8)]
+WMANY_EDGES = [Edge(edge_id=edge_id("WITHDRAWN_BY", "rbi:md:9000", o.doc_id, None),
+                    type="WITHDRAWN_BY", src="rbi:md:9000", dst=o.doc_id, effective=EDGE_DATE,
+                    observed=EDGE_DATE, audience=None, provenance="explicit",
+                    evidence=Evidence("rbi:md:9000", "This master direction withdraws the "
+                                      "circulars listed in the annex"),
+                    extractor="test", verified=True, review="none") for o in WMANY_OLDS]
+TSNAP = Snapshot(docs=[ASRC, ANEW, WMANY_NEW, *WMANY_OLDS], edges=[AMENDS_EDGE, *WMANY_EDGES])
+TGRAPH = Graph(TSNAP, effects={AMENDS_EDGE.edge_id: {"rbi:md:6100/0002": "replaced"}})
+
+
+def test_temporal_orders_amendments_first_and_caps_withdrawals(tmp_path):
+    # Round-3 #3: amendment sites are drawn FIRST and withdrawals are capped per identical "after"
+    # clause, so an --n cut-off never drops the (few) amendment sites under the many same-clause
+    # withdrawals. (Fail-first: a plain shuffle of all sites, or no cap, buries the amendment.)
+    chunks = [chunk_of(ASRC)] + [chunk_of(o) for o in WMANY_OLDS]
+    sites = C._temporal_sites(TSNAP, TGRAPH, 4563, chunks)
+    refs = [s[0] for s in sites]
+    amends = [r for r in refs if r.startswith("AMENDS")]
+    withdrawn = [r for r in refs if r.startswith("WITHDRAWN")]
+    assert amends, "the amendment site must be present"
+    assert refs[:len(amends)] == amends, "amendment sites must come first"
+    assert len(withdrawn) <= C._WITHDRAWAL_CLAUSE_CAP, "withdrawals capped per identical clause"
+    # at n == the cap, the amendment still appears (the before/after pair cites nt:6200)
+    runner = vary_runner({"answer_before": "x", "answer_after": "y"})
+    cands = from_paragraphs(chunks, "in_force_temporal", C._WITHDRAWAL_CLAUSE_CAP, "claude",
+                            snap=TSNAP, graph=TGRAPH, runner=runner, config=CONFIG,
+                            cache_dir=tmp_path, run_date=RUN_DATE)
+    assert any(cit.doc_id == "rbi:nt:6200" for c in cands for cit in c.citations)
+
+
+# A withdrawn document whose first paragraph is a lead-in; the substantive rule follows.
+LEAD_OLD = build_doc("rbi:md:9100",
+                     ["1. On a review, it has been decided that:",
+                      "2. A covered entity shall submit the statement within fifteen days."],
+                     date(2023, 1, 1))
+LEAD_NEW = build_doc("rbi:md:9200",
+                     [("1. This master direction supersedes the earlier review circular from the "
+                      "stated date.")], date(2025, 1, 1))
+LEAD_WD = Edge(edge_id=edge_id("WITHDRAWN_BY", "rbi:md:9200", "rbi:md:9100", None),
+               type="WITHDRAWN_BY", src="rbi:md:9200", dst="rbi:md:9100", effective=EDGE_DATE,
+               observed=EDGE_DATE, audience=None, provenance="explicit",
+               evidence=Evidence("rbi:md:9200", "This master direction"), extractor="test",
+               verified=True, review="none")
+LSNAP = Snapshot(docs=[LEAD_OLD, LEAD_NEW], edges=[LEAD_WD])
+LGRAPH = Graph(LSNAP)
+
+
+def test_withdrawal_before_skips_a_lead_in_for_a_substantive_rule():
+    # Round-3 #4: the withdrawal "before" citation must be a substantive rule, not a lead-in /
+    # fragment / address list. Para 1 ("On a review, it has been decided that:") is a lead-in; the
+    # before side must take para 2 instead. (Fail-first: the old _is_substantive-only test picks
+    # para 1.)
+    sites = C._temporal_sites(LSNAP, LGRAPH, 4563, [chunk_of(LEAD_OLD)])
+    assert len(sites) == 1
+    _ref, before, _after = sites[0]
+    assert "fifteen days" in before[1] and "On a review" not in before[1]
+
+
+def test_new_rule_citation_none_for_a_deletion():
+    # Round-3 #5: a deletion ("(1) Para 3 shall be deleted.") has no substituted wording, so no new
+    # rule is cited — even though the amending document holds its own clause numbered 3. (Fail-first:
+    # without the deletion gate the unrelated "3. A regulated entity shall report…" is mis-cited.)
+    src = build_doc("rbi:md:9300",
+                    ["1. Short title and commencement of these directions.",
+                     "3. A covered entity shall maintain the old register in the prescribed form."],
+                    date(2026, 1, 1))
+    amd = build_doc("rbi:nt:9400",
+                    ["1. These Amendment Directions are issued under the Act.",
+                     "(1) Para 3 shall be deleted.",
+                     "3. A regulated entity shall report incidents to the Reserve Bank promptly."],
+                    AMEND_DATE)
+    edge = amends_edge("rbi:nt:9400", "rbi:md:9300/0002", "(1) Para 3 shall be deleted.", AMEND_DATE)
+    snap = Snapshot(docs=[src, amd], edges=[edge])
+    graph = Graph(snap, effects={edge.edge_id: {"rbi:md:9300/0002": "replaced"}})
+    assert C._new_rule_citation(snap, graph, "rbi:md:9300/0002", edge, AMEND_DATE) is None
+
+
+def test_sentence_ends_skips_abbreviations_and_initials():
+    # Round-3 #6: "viz.", "e.g." and single initials ("A.", "B.") are not sentence ends, so a span
+    # does not stop mid-sentence at them. (Fail-first: the plain "." boundary splits at each.)
+    text = ("A covered entity shall hold instruments, viz. bonds and debentures. "
+            "It shall value them, e.g. daily, as A. B. Rao directs. The rule ends here.")
+    ends = C._sentence_ends(text)
+    tails = [text[:e].rstrip() for e in ends]
+    assert all(not t.endswith(("viz.", "e.g.", "A.", "B.")) for t in tails)
+    assert any(t.endswith("debentures.") for t in tails)  # a real boundary is still found
+    assert any(t.endswith("directs.") for t in tails)     # not cut at the "A. B." initials
+
+
+def test_span_does_not_cut_a_long_sentence_at_viz():
+    # Round-3 #6 (integration): a single sentence longer than MAX_QUOTE_CHARS containing "viz."
+    # must not be truncated at "viz." to a lead-in. (Fail-first: the old boundary returned the
+    # text up to "viz." as the span.)
+    enum = ", ".join(f"approved instrument category number {i}" for i in range(1, 30))
+    text = (f"5. A covered entity shall hold several eligible instruments, viz. {enum}, "
+            f"and shall value each of them at the close of every business day.")
+    assert len(text) > 400
+    doc = build_doc("rbi:md:9600", [text], date(2025, 1, 1))
+    span = C._span(text, doc)
+    assert span is None or "viz." not in span  # never a span ending at "viz."
+
+
+def test_quote_is_rule_accepts_rules_and_rejects_lead_ins():
+    # Round-3 #1/#4/#7: the shared quote-level predicate.
+    assert C._quote_is_rule("A covered entity shall maintain a reserve of nine units of capital.")
+    assert C._quote_is_rule('"public deposit" means an amount accepted from the public.')
+    assert C._quote_is_rule("A covered entity may hold the surplus in any approved instrument.")
+    # a lead-in to an enumeration (para 92), a fragment, an address-list item, an amendment
+    # instruction, and a date with the month "May" — none is a self-contained rule.
+    assert not C._quote_is_rule("An SPD shall compute the charge as per the following method.")
+    assert not C._quote_is_rule("2. On a review, it has been decided that")
+    assert not C._quote_is_rule("i. All Commercial Banks,")
+    assert not C._quote_is_rule("In paragraph 3, for clause (d) the words shall be substituted.")
+    assert not C._quote_is_rule("The circular dated May 7, 2015 was issued by the Reserve Bank.")
