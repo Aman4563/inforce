@@ -433,7 +433,7 @@ def test_answer_names_a_replaced_paragraph_in_its_retry():
 def later_page() -> Doc:
     """Two rules, the second added with effect from 2026-03-10 by the page's endnote, on a page
     whose held wording is of 2026-06-01."""
-    note = "1 Inserted with effect from March 10, 2026."
+    note = "1 Added with effect from March 10, 2026."
     d = doc("rbi:md:1", date(2024, 1, 1), ONE, "1[" + TWO + "]", note)
     one, two, foot = d.paragraphs
     mark = [FootnoteMark("1", 0, 1)]

@@ -46,7 +46,7 @@ def ids(doc: Doc) -> dict[int, date]:
 
 def test_with_effect_from_beats_the_date_of_the_instrument():
     doc = page(("A ^token rule.", "1"), "Other rule.",
-               ("^ Inserted with effect from March 10, 2026, vide X dated January 5, 2026.", "1"))
+               ("^ Added with effect from March 10, 2026, vide X dated January 5, 2026.", "1"))
     assert ids(doc) == {1: date(2026, 3, 10)}
 
 
@@ -57,7 +57,7 @@ def test_without_it_the_instrument_s_date_is_the_earliest():
 
 @pytest.mark.parametrize("note", [
     "^ Inserted vide X No. 12 dated March 10,2026", "^ Inserted vide X No. 12 dated March 10 ,2026",
-    "^ Inserted with effect from March 10,2026, vide X dated January 5, 2026.",
+    "^ Added with effect from March 10,2026, vide X dated January 5, 2026.",
     "^ Inserted vide X (AB)-2026dated March 10, 2026", "^ Inserted vide X/2025-26 March 10, 2026",
 ])
 def test_a_date_counts_as_the_page_prints_it(note):
@@ -73,14 +73,14 @@ def test_a_note_with_no_date_of_a_change_marks_nothing(note):
 
 def test_ibid_is_the_note_before():
     doc = page(("A ^token rule.", "1"), ("B ^token rule.", "2"),
-               ("^ Inserted with effect from March 10, 2026.", "1"), ("^ Ibid.", "2"))
+               ("^ Added with effect from March 10, 2026.", "1"), ("^ Ibid.", "2"))
     assert ids(doc) == {1: date(2026, 3, 10), 2: date(2026, 3, 10)}
 
 
 @pytest.mark.parametrize("between", [
     "Some other line of the page.", ("^ See circular X dated May 1, 2020.", "3")])
 def test_ibid_takes_a_date_only_from_the_note_directly_above(between):
-    doc = page(("B ^token rule.", "2"), ("^ Inserted with effect from March 10, 2026.", "1"),
+    doc = page(("B ^token rule.", "2"), ("^ Added with effect from March 10, 2026.", "1"),
                between, ("^ Ibid.", "2"))
     assert ids(doc) == {}
 
@@ -89,13 +89,13 @@ def test_ibid_takes_a_date_only_from_the_note_directly_above(between):
     "^ Inserted vide Notification No. 12.", "^ See circular X dated May 1, 2026.",
     "^ For example, a token."])
 def test_a_number_with_a_second_note_that_cannot_be_read_gives_nothing(other):
-    doc = page(("A ^token rule.", "1"), ("^ Inserted with effect from March 10, 2026.", "1"),
+    doc = page(("A ^token rule.", "1"), ("^ Added with effect from March 10, 2026.", "1"),
                (other, "1"))
     assert ids(doc) == {}
 
 
 def test_two_notes_of_one_number_give_the_earlier():
-    doc = page(("A ^token rule.", "1"), ("^ Inserted with effect from March 10, 2026.", "1"),
+    doc = page(("A ^token rule.", "1"), ("^ Added with effect from March 10, 2026.", "1"),
                ("^ Inserted with effect from April 10, 2026.", "1"))
     assert ids(doc) == {1: date(2026, 3, 10)}
 
@@ -103,11 +103,11 @@ def test_two_notes_of_one_number_give_the_earlier():
 def test_a_bracket_marks_every_paragraph_to_its_close():
     doc = page(("^[13A. The policy shall [at least] include:", "1"), "(a) limits;",
                "(b) terms.]", "14. Not marked.",
-               ("^ Inserted with effect from March 10, 2026.", "1"))
+               ("^ Added with effect from March 10, 2026.", "1"))
     assert sorted(ids(doc)) == [1, 2, 3]
 
 
-INSERTED = ("^ Inserted with effect from March 10, 2026.", "1")
+INSERTED = ("^ Added with effect from March 10, 2026.", "1")
 SUBSTITUTED = ("^ Substituted with effect from March 10, 2026.", "1")
 RULE = ["(a) limits;", "(b) terms.", "14. Another rule."]
 
@@ -204,7 +204,7 @@ def test_of_several_marks_on_a_paragraph_the_latest_counts(marks):
 
 
 def test_the_status_follows_the_endnote():
-    doc = page(("A ^token rule.", "1"), ("^ Inserted with effect from March 10, 2026.", "1"))
+    doc = page(("A ^token rule.", "1"), ("^ Added with effect from March 10, 2026.", "1"))
     graph = Graph(Snapshot(docs=[doc]))
     before = graph.status_on("rbi:md:1/0001", date(2026, 3, 9))
     assert before.status == "not_yet_effective"
