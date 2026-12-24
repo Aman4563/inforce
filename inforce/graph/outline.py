@@ -31,8 +31,8 @@ from inforce.models import Paragraph
 # the lists an item may belong to, each named by its first marker, and its place in it
 Marker = dict[str, float]
 
-# "13A." or "6.2"
-_NUMBER = re.compile(r"(\d+[A-Z]*(?:\.\d+[A-Z]*)+|\d+[A-Z]*(?=\.))\.?(?=\s|\(|$)")
+# "13A.", also written "13 A.", or "6.2"
+_NUMBER = re.compile(r"(\d+[A-Z]*(?:\.\d+[A-Z]*)+|\d+(?: ?[A-Z]+)?(?=\.))\.?(?=\s|\(|$)")
 # "(1)", "(iv)", "(a)", "(3A)", "1)", "ii)", "b."; a "9." is a rule's number
 _MARKER = re.compile(
     r"\s*\[?\s*(?:\(\s*(\d{1,3}|[ivxl]+|[a-z]|[IVXL]+|[A-Z])([a-zA-Z]?)\s*\)"
@@ -53,7 +53,7 @@ def rule_number(p: Paragraph) -> str | None:
     """The number of the rule that begins with ``p``. A new rule that an amendment quotes ("13A.
     ...) begins none here."""
     m = _NUMBER.match(_bare(p).lstrip(" [")) if p.kind != "table_row" else None
-    return m[1] if m else None
+    return m[1].replace(" ", "") if m else None
 
 
 def _places(label: str, late: str) -> Marker:

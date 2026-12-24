@@ -102,6 +102,9 @@ def test_what_opens_a_list(texts, at, opened_by):
          "7. The next rule."],
         0, 3, id="a rule, to the next one"),
     pytest.param(
+        ["21. The lender keeps a book.", "It is closed at night.", "21 A. The fee is small."],
+        0, 1, id="which the page may write with a space"),
+    pytest.param(
         ["6A. The key facts", "6A.1 The lender gives them.", "6A.2 They are short.", "6B. Letters"],
         0, 2, id="with its numbered parts"),
     pytest.param(
