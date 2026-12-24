@@ -6,6 +6,7 @@ one built from the committed fixture pages (``tests/graph/graph_fixtures.py``).
 
 from __future__ import annotations
 
+import dataclasses
 import sys
 from dataclasses import dataclass, field
 from datetime import date
@@ -17,14 +18,16 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "graph"))
 
-from graph_fixtures import ALL, DL, build, numbered, parse
+from graph_fixtures import ALL, DL, build, constructed_edge, numbered, parse
 
 from inforce.eval.gold import Citation, GoldItem
 from inforce.eval.metrics import (
     answer_metrics,
     bootstrap_ci,
     paired_bootstrap,
+    paired_ratio_ci,
     qrels_for,
+    ratio_ci,
     retrieval_metrics,
 )
 from inforce.graph.status import Graph
@@ -87,6 +90,7 @@ class Answer:
     passages: list = field(default_factory=list)
     dropped: int = 0
     not_in_force: int = 0
+    bad_replies: int = 0
 
 
 def cite(c: Chunk) -> Claim:
@@ -187,7 +191,7 @@ def test_undefined_ratios_are_none_with_their_counts():
     got = answer_metrics({"q": Answer()}, [item("q", ALPHA)], graph(), CHUNKS)
     nothing = {"value": None, "num": 0, "den": 0}
     for name in ("citation_precision", "quote_verification_rate", "in_force_correctness",
-                 "not_in_force_rate",
+                 "not_in_force_rate", "noted_rate",
                  "refusal_precision", "refusal_recall"):
         assert got[name] == nothing, name
     assert got["citation_recall"] == {"value": 0.0, "num": 0, "den": 1}
@@ -272,3 +276,102 @@ def test_each_item_keeps_its_own_score_whatever_the_order():
     got = retrieval_metrics(runs, qrels)["per_item"]
     assert {i: row["mrr"] for i, row in got.items()} == pytest.approx(
         {"a": 1.0, "b": 0.5, "c10": 1 / 3, "c2": 0.0})
+
+
+# ------------------------------------------------------------------ what the figures must tell apart
+
+
+def withdrawn_graph(audience: str | None = None) -> Graph:
+    """Two invented documents; the second ends the first from 2024-06-01."""
+    other = doc("rbi:md:2", ALPHA)
+    kind = "RESCINDS_FOR" if audience else "WITHDRAWN_BY"
+    edge = constructed_edge(kind, "rbi:md:2", "rbi:md:1", date(2024, 6, 1), audience=audience)
+    return Graph(Snapshot(docs=[D1, other], edges=[edge]))
+
+
+def test_in_force_is_asked_for_the_item_s_kind_of_firm():
+    answers = {"u": Answer(claims=[cite(A)])}
+    for entity, want in (("nbfc", 0.0), (None, 1.0)):
+        one = dataclasses.replace(item("u"), entity=entity)
+        got = answer_metrics(answers, [one], withdrawn_graph("nbfc"), CHUNKS)
+        assert got["in_force_correctness"]["value"] == want, entity
+
+
+def test_one_current_citation_is_not_enough():
+    old = chunk("rbi:md:2", 1, ALPHA)
+    got = answer_metrics({"u": Answer(claims=[cite(A), cite(old)])}, [item("u")],
+                         withdrawn_graph(), {**CHUNKS, old.chunk_id: old})
+    assert got["in_force_correctness"] == {"value": 0.0, "num": 0, "den": 1}
+
+
+def test_a_highlight_in_another_document_is_no_hit():
+    other = chunk("rbi:md:2", 1, ALPHA)
+    answers = {"q": Answer(passages=[hit(other, (0, len(ALPHA)))])}
+    got = answer_metrics(answers, [item("q", ALPHA)], withdrawn_graph(),
+                         {**CHUNKS, other.chunk_id: other})
+    assert got["highlight_hit"] == {"value": 0.0, "num": 0, "den": 1}
+
+
+def test_only_an_in_force_passage_can_be_the_top_one():
+    upcoming = hit(B, (0, len(BETA)), "not_yet_effective")
+    answers = {"q": Answer(passages=[upcoming, hit(A, (0, 10))])}
+    got = answer_metrics(answers, [item("q", BETA)], graph(), CHUNKS)
+    assert got["highlight_hit"]["value"] == 0.0
+
+
+def test_claims_kept_with_a_note_and_dropped_as_out_of_date_are_shares_of_all_claims():
+    answers = {"u": Answer(claims=[cite(A)], dropped=1, not_in_force=2)}
+    edge = constructed_edge("AMENDS", "rbi:md:2", "rbi:md:1", date(2024, 6, 1))
+    amended = Graph(Snapshot(docs=[D1, doc("rbi:md:2", ALPHA)], edges=[edge]))
+    for day, noted in ((date(2025, 1, 1), 1), (date(2024, 3, 1), 0)):
+        got = answer_metrics(answers, [item("u", as_of=day)], amended, CHUNKS)
+        assert got["noted_rate"] == {"value": noted / 4, "num": noted, "den": 4}, day
+        assert got["not_in_force_rate"] == {"value": 0.5, "num": 2, "den": 4}
+
+
+def test_bad_replies_are_reported():
+    answers = {"a": Answer(refused=True, bad_replies=2), "b": Answer(bad_replies=1),
+               "c": Answer()}
+    got = answer_metrics(answers, [item("a"), item("b"), item("c")], graph(), CHUNKS)
+    assert got["bad_replies"] == {"replies": 3, "items": 2}
+    assert got["counts"]["a"]["refusal_recall"] == (1, 1)
+
+
+def test_the_interval_is_95_percent():
+    # three draws are all 1 with chance 1/27: above 2.5%, below 5%
+    assert bootstrap_ci([1, 0, 0])["hi"] == 1.0
+    assert bootstrap_ci([0, 1, 1])["lo"] == 0.0
+
+
+def test_pairs_are_resampled_together():
+    x = np.array([0.0, 0.5, 0.25, 0.75, 0.1])
+    got = paired_bootstrap(x + 0.25, x)
+    assert (got["delta"], got["lo"], got["hi"]) == pytest.approx((0.25, 0.25, 0.25))
+    a = [(1, 2), (5, 10), (2, 4), (3, 6)]
+    got = paired_ratio_ci(a, a)
+    assert (got["delta"], got["lo"], got["hi"]) == (0.0, 0.0, 0.0)
+
+
+def test_an_undefined_item_is_dropped_from_both_sides():
+    got = paired_bootstrap([1.0, None, 1.0, 0.5], [0.5, 0.0, None, 0.0])
+    assert (got["n"], got["delta"]) == (2, 0.5)
+    assert paired_bootstrap([None], [1.0]) == {"delta": None, "lo": None, "hi": None, "n": 0}
+
+
+def test_the_interval_is_of_the_pooled_ratio():
+    counts = [(10, 10), (0, 11)]  # items' own values 1 and 0, but 10 of 21 pooled
+    got = ratio_ci(counts)
+    assert got["value"] == pytest.approx(10 / 21)
+    assert (got["lo"], got["hi"]) == (0.0, 1.0)
+    assert got["lo"] <= got["value"] <= got["hi"]
+    many = ratio_ci([(1, 1)] * 30 + [(0, 9)] * 3)
+    assert many["value"] == pytest.approx(30 / 57)
+    assert many["lo"] < many["value"] < many["hi"] < 1.0
+
+
+def test_resamples_with_nothing_to_divide_by_are_counted():
+    got = ratio_ci([(1, 1), (0, 0)])
+    assert (got["value"], got["lo"], got["hi"]) == (1.0, 1.0, 1.0)
+    assert 2_000 < got["undefined"] < 3_000  # a quarter pick the second item twice
+    assert ratio_ci([(0, 0)]) == {"value": None, "lo": None, "hi": None, "undefined": 0}
+    assert paired_ratio_ci([(1, 1)], [(0, 0)])["delta"] is None
