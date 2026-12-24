@@ -86,6 +86,7 @@ REASONS = {"1": "unclear", "2": "wrong", "3": "quote", "4": "status", "5": "type
            "6": "trivial", "7": "duplicate"}
 FIELDS = ("question", "answer", "type", "as_of", "entity", "citations", "trap_source")
 NEXT = "space next page"  # takes the place of the first key until every page was shown
+UNREAD = "Not saved: {} more page{} to read first. The space key shows the next one."
 KEYS = "y accept · n reject · e edit · s skip · u undo · q quit > "
 WHY = ("why?  1 unclear · 2 wrong or incomplete · 3 quote does not support it · 4 not in force · "
        "5 wrong type · 6 trivial · 7 duplicate · 8 another word · Enter back > ")
@@ -290,7 +291,8 @@ class _Sitting:
 
     def key(self, draw: Callable[[], bool], keys: str) -> str:
         """The answer to the question that ``draw`` shows (see ``Screen.draw``). Its pages are
-        turned here. A yes is given back only once the owner has seen them all."""
+        turned here, by the space key and ``b``. A yes is given back only once the owner has seen
+        them all; before that it does nothing but say how many are left."""
         while True:
             ask = self.first_ask if draw() else self.ask
             seen = self.screen.seen_all
@@ -301,8 +303,8 @@ class _Sitting:
             elif key == "b":
                 self.screen.turn(-1)
             elif key == "y" and not seen:
-                self.screen.turn(None)
-                self.tell("Not saved yet: there was more to see. Here it is.", "yellow")
+                n = self.screen.unseen
+                self.tell(UNREAD.format(n, "s" * (n != 1)), "yellow")
             else:
                 return key
 
@@ -462,7 +464,8 @@ class _Review(_Sitting):
         return self.screen.draw(
             c, f"{held} of {GOAL} accepted, {max(GOAL - held, 0)} to go · "
                f"{left} draft{'s' * (left != 1)} left", so_far=so_far, note=self.told(),
-            keys=len(KEYS), problems=self.problems[c.cand_id], read=self.read[c.cand_id])
+            keys=len(KEYS), said=len(UNREAD), problems=self.problems[c.cand_id],
+            read=self.read[c.cand_id])
 
     def minutes(self, started: float) -> float:
         return max(round((self.clock() - started) / 60, 2), 0.01)
@@ -850,6 +853,7 @@ class _Recheck(_Sitting):
     def draw(self, record: Record, left: int) -> bool:
         return self.screen.draw(
             GoldItem.from_dict(record), f"recheck · {left} left", keys=len(AGAIN),
+            said=len(UNREAD) + self.console.width,  # above the line that is always there
             note=[*self.told(), Text("Is this a good question with a right answer?")])
 
     def undo(self) -> bool:

@@ -115,7 +115,8 @@ The first line says how many are accepted and how many are left to 60. One key a
 | `q` | quit |
 
 - Nothing is shortened. What has no room in the window goes on further pages, and `y` counts only
-  once all of them were shown. For a question that the pages should not answer, the three closest
+  once all of them were shown. Until then it turns no page and saves nothing: it only says how many
+  are left. For a question that the pages should not answer, the three closest
   passages are enough; the others are on the pages after them.
 - Every answer is on the disk before the next draft appears, and the next screen says what was saved
   and under which ID. Keys pressed before a draft appears, or in its first second, do not count.

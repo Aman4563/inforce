@@ -1186,17 +1186,46 @@ def test_the_line_with_the_page_says_where_the_marked_text_is(tmp_path):
     assert "marked text on pages 1, 3 ·" in "\n".join(screens[0])
 
 
+def page(screen: list[str]) -> tuple[int, int]:
+    """Which page a screen shows, and of how many."""
+    n, of = re.search(r"page (\d+) of (\d+)", "\n".join(screen)).groups()
+    return int(n), int(of)
+
+
+def test_yes_never_turns_a_page(tmp_path):
+    files = long_files(tmp_path)
+    screens, asked = pages(files, "y", "y", " ", "y", " ", "b", "y", " ", " ", "b", "q")
+    assert [page(s) for s in screens] == [(n, 4) for n in (1, 1, 1, 2, 2, 3, 2, 2, 3, 4, 3)]
+    said = {n: re.findall("Not saved: .*", "\n".join(s)) for n, s in enumerate(screens)}
+    assert {n: x for n, x in said.items() if x} == {
+        1: ["Not saved: 3 more pages to read first. The space key shows the next one."],
+        2: ["Not saved: 3 more pages to read first. The space key shows the next one."],
+        4: ["Not saved: 2 more pages to read first. The space key shows the next one."],
+        7: ["Not saved: 1 more page to read first. The space key shows the next one."]}
+    assert files.kept() == []
+    for n, prompt in enumerate(asked.prompts):  # and it is offered only once it counts
+        assert ("y accept" in prompt) == (n > 8) != ("space next page" in prompt)
+        assert "n reject" in prompt
+
+
+@pytest.mark.parametrize("width", [50, 60, 73, 80])
+def test_yes_turns_no_page_in_any_window(tmp_path, width):
+    doc = build("rbi:md:300", "Long Directions", [("text", "1", LONG)], CHANGED)
+    limit = Citation("rbi:md:300", "The limit is seven units exactly.")
+    for height in range(14, 26):  # the note above the keys can take two lines
+        files = Files(tmp_path / str(height), [
+            cand("How large is the reserve?"), cand("What is the limit?", citations=[limit])],
+            snap=Snapshot(docs=[NEW, doc], edges=[]))
+        screens, _ = pages(files, "s", " ", "y", "y", "q", width=width, height=height)
+        assert "What is the limit?" in screens[2][1]
+        assert len({page(s) for s in screens[2:]}) == 1 and page(screens[2])[0] == 2, height
+
+
 def test_yes_counts_once_every_page_was_shown(tmp_path):
     files = long_files(tmp_path)
-    screens, _ = pages(files, "q")
-    n = int(re.search(r"page 1 of (\d+)", "\n".join(screens[0]))[1])
-    screens, asked = pages(files, *["y"] * (n - 1), "q")
-    assert files.kept() == [] and f"page {n} of {n}" in "\n".join(screens[n - 1])
-    assert "Not saved yet: there was more to see. Here it is." in "\n".join(screens[1])
-    for prompt in asked.prompts[: n - 1]:
-        assert "y accept" not in prompt and "space next page" in prompt and "n reject" in prompt
-    assert "y accept" in asked.prompts[n - 1]
-    pages(files, *["y"] * n)
+    pages(files, " ", " ", "y", "q")
+    assert files.kept() == []
+    pages(files, " ", " ", " ", "b", "y")  # from any page then
     assert len(files.kept()) == 1
 
 
@@ -1227,12 +1256,12 @@ def test_the_pages_start_again_when_the_window_changes(tmp_path):
         if n == 3:
             window.size = (60, 20)
 
-    asked = Keys(" ", " ", *["y"] * 3, "q", at_prompt=smaller)
+    asked = Keys(" ", " ", *[" ", "y"] * 2, "q", at_prompt=smaller)
     R.review(files.cands, files.items, files.rejected, snapshot=files.snap, today=TODAY,
              input=asked, console=window, clock=Clock())
-    assert "page 3 of" in "\n".join(window.screens()[2])
-    assert "page 1 of" in "\n".join(window.screens()[3])
-    assert files.kept() == []
+    screens = window.screens()
+    assert (page(screens[2]), page(screens[3])[0]) == ((3, 4), 1)
+    assert files.kept() == [] and "Not saved: " in "\n".join(screens[-1])
 
 
 def test_a_recheck_has_pages_too(tmp_path):
@@ -1241,10 +1270,10 @@ def test_a_recheck_has_pages_too(tmp_path):
     def start(f, keys, window):
         R.recheck(f.items, snapshot=f.snap, today=TODAY, input=keys, console=window)
 
-    screens, asked = pages(files, "y", "y", "q", start=start)
-    assert "page 1 of" in "\n".join(screens[0]) and "y yes" not in asked.prompts[0]
+    screens, asked = pages(files, "y", " ", "y", "q", start=start)
+    assert [page(s)[0] for s in screens] == [1, 1, 2, 2] and "y yes" not in asked.prompts[0]
     assert files.kept()[0].provenance["recheck"] is None
-    pages(files, *["y"] * 40, start=start)
+    pages(files, *[" "] * page(screens[0])[1], "y", start=start)
     assert files.kept()[0].provenance["recheck"]["agrees"] is True
 
 
@@ -1630,8 +1659,8 @@ def test_a_whole_review_in_a_window_of_80_by_24(tmp_path, monkeypatch):
         command(files, "review"),
         ("quit > ", ready, b"y"),  # the reserve
         ("quit > ", ready, b" "), ("quit > ", 0.1, b"\x1b[B"), ("quit > ", 0.1, b"b"),
-        ("quit > ", 0.1, b"y"),  # the pages of the limit: on, on, back, to the one not seen yet
-        ("quit > ", ready, b"y"),  # the limit
+        ("quit > ", 0.1, b"y"),  # the pages of the limit: on, on, back, and a yes that is too early
+        ("quit > ", 0.1, b" "), ("quit > ", 0.1, b" "), ("quit > ", ready, b"y"),  # the limit
         ("quit > ", ready, b"n"), ("back > ", 0.1, b"1"),  # the trap
         ("quit > ", ready, b"s"),  # the boats
         ("quit > ", ready, b"q"))
@@ -1653,17 +1682,22 @@ def test_a_whole_review_in_a_window_of_80_by_24(tmp_path, monkeypatch):
     assert f"In all: 5 of {total} accepted, {total - 5} to go, no draft left." in second
 
     screens = [s for out in (first, second) for s in out.split("\x1b[2J\x1b[H")[1:]]
-    assert len(screens) == 15
+    assert len(screens) == 17
     for s in screens:
         lines = re.sub(r"\x1b\[[0-9;]*m", "", s[: s.index("> ") + 2]).split("\r\n")
         assert len(lines) <= 24 and max(map(len, lines)) <= 80, s
         assert "to go" in lines[0] and lines[1].startswith("Question  ")
 
 
-def test_a_yes_held_down_through_the_pages_accepts_nothing(tmp_path):
+def test_a_key_held_down_accepts_nothing(tmp_path):
     files = long_files(tmp_path)
-    out = on_a_terminal(command(files, "review"), ("quit > ", 1.3, b"y"), ("quit > ", 0.0, b"y"),
-                        ("quit > ", 0.0, b"y"), ("quit > ", 0.1, b"y"), ("", 2.0, b"q"))
+    held = [("quit > ", 0.1, b"y")] * 6
+    out = on_a_terminal(command(files, "review"), ("quit > ", 1.3, b"y"), *held, ("quit > ", 0.1, b"q"))
+    assert set(re.findall(r"page (\d) of 4", out)) == {"1"} and files.kept() == []
+    # nor does a yes that comes with the last page: it was meant for the one before
+    turned = [("quit > ", 0.1, b" ")] * 2
+    out = on_a_terminal(command(files, "review"), ("quit > ", 1.3, b" "), *turned,
+                        ("quit > ", 0.0, b"y"), ("", 2.0, b"q"))
     assert "page 4 of 4" in out and files.kept() == []
 
 

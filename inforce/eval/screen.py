@@ -161,9 +161,13 @@ class Screen:
         self._shown: set[str] = set()  # the lines that have been on the screen
 
     @property
+    def unseen(self) -> int:
+        """How many pages that the decision needs have not been shown in a window of this width."""
+        return sum(not lines <= self._shown for lines in self._must)
+
+    @property
     def seen_all(self) -> bool:
-        """Whether every page that the decision needs has been shown, in a window of this width."""
-        return bool(self._must) and all(lines <= self._shown for lines in self._must)
+        return bool(self._must) and not self.unseen
 
     def turn(self, by: int | None) -> bool:
         """Go ``by`` pages on, or with None to the next one that is still to be seen. Drawing it is
@@ -177,10 +181,11 @@ class Screen:
         return True
 
     def draw(self, it: Candidate | GoldItem, head: str, *, so_far: str = "",
-             note: Sequence[Text] = (), keys: int = 80, problems: Iterable[str] = (),
-             read: Read | None = None) -> bool:
+             note: Sequence[Text] = (), keys: int = 80, said: int = 0,
+             problems: Iterable[str] = (), read: Read | None = None) -> bool:
         """Show the current page. ``so_far`` follows the type, ``note`` stands at the foot, and
-        ``keys`` is how long the line may be that the caller asks for a key on. Without ``read``
+        ``keys`` is how long the line may be that the caller asks for a key on. A note of up to
+        ``said`` characters can be shown later without a change to the pages. Without ``read``
         nothing is said of the readers. True when a key pressed before cannot be meant for this
         page: the question has just appeared, or the last of what the decision needs."""
         c = self.console
@@ -189,7 +194,7 @@ class Screen:
         top = self._lines(self._line("Question", it.question, "bold"), self._line("", about, "cyan"),
                           self._line("Answer", it.answer, "bold"))
         foot = self._lines(*note)
-        self._foot = max(self._foot, len(foot))
+        self._foot = max(self._foot, len(foot), math.ceil(said / c.width))
         needed, more = self._body(it, problems, read)
         window = c.height if c.is_terminal else math.inf  # less the heading and an empty line
         room = max(window - 2 - len(top) - self._foot - math.ceil(keys / c.width), 4)
