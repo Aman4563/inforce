@@ -106,8 +106,7 @@ def fetch_faq_cmd(
 ) -> None:
     """Fetch the "All you wanted to know about NBFCs" FAQ page once and save it to data/raw/.
 
-    One polite GET with the challenge check (Task 4), recorded in corpus.lock like every other RBI
-    page. If the lock already holds the FAQ and its save is present, nothing is fetched. This
+    One polite GET with the challenge check, recorded in corpus.lock like every other RBI page. If the lock already holds the FAQ and its save is present, nothing is fetched. This
     spends the capped, owner-approved download budget: run it only with the owner's go-ahead. Exit
     3 if RBI blocks, 1 otherwise.
     """
@@ -765,86 +764,138 @@ def bundle_build(
     }, indent=2))
 
 
-gold_app = typer.Typer(help="The gold question set: its schema and CI validation.",
+gold_app = typer.Typer(help="The gold question set: drafting, the owner's review and its checks.",
                        no_args_is_help=True)
 app.add_typer(gold_app, name="gold")
 
-GOLD_ITEMS_OPT = typer.Option(
-    "eval/gold/items.jsonl", "--items", help="The gold items (JSONL); ships empty.")
+# The owner's folder holds RBI's text, so git ignores it. The public file is made from it.
+GOLD_ITEMS_OPT = typer.Option("eval/gold/items.jsonl", "--items", help="The public question set.")
+ACCEPTED_OPT = typer.Option("data/gold/accepted.jsonl", "--accepted",
+                            help="The answers the owner accepted (gitignored).")
+REJECTED_OPT = typer.Option("data/gold/rejected.jsonl", "--rejected", help="The drafts the owner "
+                            "rejected, with the reason (gitignored).")
+
+
+@contextmanager
+def _gold_session():
+    """Say in one line why a command on the gold set cannot start or go on, and stop there."""
+    from inforce.eval.files import BadFile, Busy
+    from inforce.eval.review import NoAnswer, NoTerminal
+
+    try:
+        yield
+    except (BadFile, Busy, NoAnswer, NoTerminal, OSError) as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
 
 
 @gold_app.command("validate")
 def gold_validate(
     items_path: str = GOLD_ITEMS_OPT,
-    rejected_path: str = typer.Option(
-        None, "--rejected", help="The rejected drafts; rejected.jsonl beside the items if not "
-        "given."),
+    accepted_path: str = ACCEPTED_OPT,
+    rejected_path: str = REJECTED_OPT,
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
     files_only: bool = typer.Option(
-        False, "--files-only", help="Leave out what needs the documents (is each quote on its "
-        "page and in force), for a machine that does not hold them."),
+        False, "--files-only", help="Check the public file by itself, on a machine that holds no "
+        "pages."),
 ) -> None:
-    """Check the owner's answers: the schema, no question answered twice or both accepted and
-    rejected, no type over its quota, and every quote on its page and in force on its date. Exit 1
-    on any error. Without items no snapshot is needed."""
+    """Check the question set. The public file: its form, no question twice, no type over its quota.
+    With the pages at hand also that every quote still stands where the file says, was in force on
+    its date and is in no question or answer. And where the owner's answers are: that they are
+    undamaged, and that what is public is what the owner accepted. Exit 1 on any error."""
     from pathlib import Path
 
+    from inforce.eval import public
     from inforce.eval.files import read_records
-    from inforce.eval.gold import read_items, validate
+    from inforce.eval.gold import GoldItem, check_set
 
-    try:
-        items = read_items(items_path)
-        rejected = read_records(rejected_path or Path(items_path).with_name("rejected.jsonl"))
-    except FileNotFoundError:
-        typer.echo(f"stopped: no gold items file at {items_path}", err=True)
-        raise typer.Exit(1) from None
-    except ValueError as exc:  # a line that is not JSON
-        typer.echo(f"stopped: {exc}", err=True)
-        raise typer.Exit(1) from None
-    if not items and not rejected:
-        typer.echo("0 gold items: nothing to validate")
-        return
-    snap = graph = None
-    if items and not files_only:
-        src = Path(snapshot)
-        if not (src / "docs.jsonl").exists() or not (src / "edges.jsonl").exists():
-            typer.echo(f"stopped: {len(items)} gold items but no snapshot with edges at "
-                       f"{snapshot}; run `inforce parse` and `inforce graph build` first, or check "
-                       "the files alone with --files-only", err=True)
+    with _gold_session():
+        if not Path(items_path).exists():
+            typer.echo(f"stopped: no gold items file at {items_path}", err=True)
             raise typer.Exit(1)
-
-        from inforce.graph.status import Graph
-        from inforce.store import read_snapshot
-
-        snap = read_snapshot(snapshot)
-        graph = Graph(snap)
-    errors = validate(items, snap, graph, rejected)
+        own = not files_only and any(Path(p).exists() for p in (accepted_path, rejected_path))
+        records = read_records(items_path)
+        accepted = [GoldItem.from_dict(r) for r in read_records(accepted_path)] if own else []
+        errors = public.check_public(records)
+        if own:
+            errors += check_set(accepted, read_records(rejected_path))
+    said = [f"{len(records)} questions in {items_path}"]
+    if (records or accepted) and not files_only:
+        snap, graph = _snap_and_graph(snapshot)
+        if not errors:
+            items, left = public.read_public(items_path, snap)
+            errors += left
+            errors += [e for es in public.problems(items, snap, graph).values() for e in es]
+        lost = public.unsound(accepted, snap, graph)
+        errors += [e for es in lost.values() for e in es]
+        if own:
+            sound = {it.id: it for it in accepted if it.id not in lost}
+            published = {r.get("id"): r for r in records if isinstance(r, dict)}
+            errors += [f"{i}: not an answer the owner accepted, as it stands in {items_path}"
+                       for i, r in published.items() if i not in lost
+                       and (i not in sound or public.record(sound[i]) != r)]
+            said.append(f"{len(accepted)} accepted, {len(sound)} of them count")
+            if waiting := sound.keys() - published.keys():
+                said.append(f"{len(waiting)} are not in the public file: `inforce gold export` writes "
+                            "them")
+        else:
+            said.append("not compared with the owner's answers, which are not here")
+    elif records:
+        said.append("the pages were not read")
     for e in errors:
         typer.echo(e, err=True)
-    left_out = "; quotes and dates not checked, no documents read" if items and files_only else ""
-    typer.echo(f"{len(items)} gold items, {len(errors)} errors{left_out}")
+    typer.echo("; ".join(said) + f"; {len(errors)} errors")
     if errors:
         raise typer.Exit(1)
 
 
+@gold_app.command("export")
+def gold_export(
+    items_path: str = GOLD_ITEMS_OPT,
+    accepted_path: str = ACCEPTED_OPT,
+    rejected_path: str = REJECTED_OPT,
+    snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+) -> None:
+    """Write the public question set from the answers the owner accepted: each question and answer,
+    and for each quote its place on the page and its SHA-256, never the text. All of them or none:
+    when one does not count, it is named and nothing is written."""
+    from inforce.eval.files import read_records, session
+    from inforce.eval.gold import QUOTAS
+    from inforce.eval.public import Unsound, export
+
+    with _gold_session(), session(accepted_path, "gold export"):
+        if not read_records(accepted_path):
+            typer.echo(f"stopped: there is no accepted question at {accepted_path}", err=True)
+            raise typer.Exit(1)
+        try:
+            records = export(accepted_path, rejected_path, items_path, *_snap_and_graph(snapshot))
+        except Unsound as exc:
+            for e in exc.args:
+                typer.echo(e, err=True)
+            typer.echo(f"stopped: {len(exc.args)} errors, so nothing was written", err=True)
+            raise typer.Exit(1) from None
+    dev = sum(r["split"] == "dev" for r in records)
+    typer.echo(f"{len(records)} of {sum(QUOTAS.values())} questions written to {items_path}: {dev} for "
+               f"development and {len(records) - dev} for the test")
+
+
 @gold_app.command("stats")
-def gold_stats(items_path: str = GOLD_ITEMS_OPT) -> None:
-    """Print gold-set counts by type, split and source, the owner's minutes and recheck
-    agreement, as JSON. No snapshot needed."""
+def gold_stats(accepted_path: str = ACCEPTED_OPT) -> None:
+    """Print how many answers the owner accepted by type, split and source, the minutes they took
+    and how often a recheck agreed, as JSON."""
     import json
 
     from inforce.eval.gold import read_items, stats
 
     try:
-        items = read_items(items_path)
+        items = read_items(accepted_path)
     except FileNotFoundError:
-        typer.echo(f"stopped: no gold items file at {items_path}", err=True)
+        typer.echo(f"stopped: no accepted answers at {accepted_path}", err=True)
         raise typer.Exit(1) from None
     typer.echo(json.dumps(stats(items), indent=2, sort_keys=True))
 
 
-CAND_OPT = typer.Option(
-    "data/cache/gold/candidates.jsonl", "--candidates", help="Candidate file (gitignored).")
+CAND_OPT = typer.Option("data/gold/candidates.jsonl", "--candidates", help="The drafts (gitignored).")
 
 
 def _edges_or_exit(snapshot: str) -> None:
@@ -866,27 +917,10 @@ def _snap_and_graph(snapshot: str):
     return snap, Graph(snap)
 
 
-REJECTED_OPT = typer.Option(
-    "eval/gold/rejected.jsonl", "--rejected", help="Where rejected drafts go, with the reason.")
-
-
-@contextmanager
-def _gold_session():
-    """Say in one line why a session on the gold set cannot start or go on, and stop there."""
-    from inforce.eval.files import BadFile, Busy
-    from inforce.eval.review import NoAnswer, NoTerminal
-
-    try:
-        yield
-    except (BadFile, Busy, NoAnswer, NoTerminal, OSError) as exc:
-        typer.echo(f"stopped: {exc}", err=True)
-        raise typer.Exit(1) from None
-
-
 @gold_app.command("add")
 def gold_add(
     candidates_path: str = CAND_OPT,
-    items_path: str = GOLD_ITEMS_OPT,
+    accepted_path: str = ACCEPTED_OPT,
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder, for "
                                  "the code pre-check (skipped when absent)."),
 ) -> None:
@@ -897,7 +931,7 @@ def gold_add(
     a review, recheck or reopen is open: they share one session lock."""
     from inforce.eval.files import session
 
-    with _gold_session(), session(items_path, "gold add"):
+    with _gold_session(), session(accepted_path, "gold add"):
         _add_by_hand(candidates_path, snapshot)
 
 
@@ -958,13 +992,14 @@ def gold_review(
     show_failed: bool = typer.Option(
         False, "--show-failed", help="Also show drafts that fail the code check, last."),
     candidates_path: str = CAND_OPT,
-    items_path: str = GOLD_ITEMS_OPT,
+    accepted_path: str = ACCEPTED_OPT,
     rejected_path: str = REJECTED_OPT,
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
 ) -> None:
     """Show the drafted questions one at a time for the owner's decision, one key each: y accept,
-    n reject, e edit, s skip, f full text, u undo, q quit. Every answer is saved at once, and the
-    next session goes on where this one stopped. Runs only in a terminal. Calls no model."""
+    n reject, e edit, s skip, u undo, q quit. Space and b turn the pages of a long one. Every answer
+    is saved at once, and the next session goes on where this one stopped. Runs only in a terminal.
+    Calls no model."""
     from inforce.eval.candidates import read_candidates
     from inforce.eval.review import review
 
@@ -973,7 +1008,7 @@ def gold_review(
             typer.echo(f"stopped: no drafted questions at {candidates_path}", err=True)
             raise typer.Exit(1)
         _edges_or_exit(snapshot)
-        review(candidates_path, items_path, rejected_path, snapshot=snapshot,
+        review(candidates_path, accepted_path, rejected_path, snapshot=snapshot,
                show_failed=show_failed)
 
 
@@ -982,7 +1017,7 @@ def gold_reopen(
     ref: str = typer.Argument(..., metavar="ID", help="The question's ID, such as g-1a2b3c4d5e: "
                               "it is shown when an answer is saved."),
     candidates_path: str = CAND_OPT,
-    items_path: str = GOLD_ITEMS_OPT,
+    accepted_path: str = ACCEPTED_OPT,
     rejected_path: str = REJECTED_OPT,
 ) -> None:
     """Take back the answer to one question, given in this session or any earlier one, after
@@ -991,12 +1026,12 @@ def gold_reopen(
     from inforce.eval.review import reopen
 
     with _gold_session():
-        reopen(ref, candidates_path, items_path, rejected_path)
+        reopen(ref, candidates_path, accepted_path, rejected_path)
 
 
 @gold_app.command("recheck")
 def gold_recheck(
-    items_path: str = GOLD_ITEMS_OPT,
+    accepted_path: str = ACCEPTED_OPT,
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
 ) -> None:
     """Show a fifth of the items checked at least 7 days ago again, without the earlier check, and
@@ -1005,7 +1040,108 @@ def gold_recheck(
 
     with _gold_session():
         _edges_or_exit(snapshot)
-        recheck(items_path, snapshot=snapshot)
+        recheck(accepted_path, snapshot=snapshot)
+
+
+HOSTED_OPT = typer.Option(None, "--allow-hosted", help="Name of a hosted backend this run may use. "
+                          "It needs a paid plan, so none is used unless it is named.")
+
+
+@gold_app.command("draft")
+def gold_draft(
+    export_tasks: str | None = typer.Option(None, "--export-tasks", metavar="FILE", help="Write the "
+                                            "chosen passages with the prompt, exactly what a model "
+                                            "would get, for a model that is not run from here."),
+    answers: str | None = typer.Option(None, "--answers", metavar="FILE", help="Take the answers to "
+                                       "exported tasks: a JSON array of objects with id, question "
+                                       "and answer, or skip. One with instead_of (the ID of a "
+                                       "draft) and why corrects that draft."),
+    model: str | None = typer.Option(None, "--model", metavar="ID", help="Which model gave the "
+                                     "--answers; it is recorded in every draft."),
+    note: str | None = typer.Option(None, "--note", help="Anything else to record of how the "
+                                    "--answers were made."),
+    backend: str | None = typer.Option(None, "--backend", help="Ask a model from here instead: "
+                                       "ollama or ollama_b, on this machine."),
+    type: str = typer.Option("all", "--type", help="One type only."),
+    n: int | None = typer.Option(None, "--n", help="How many of each type, in the order of the "
+                                 "list. A third more than the set holds, if not given."),
+    files: int | None = typer.Option(None, "--files", min=1, help="Share the exported tasks out over "
+                                     "this many files, for as many models side by side."),
+    snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+    cache_dir: str = typer.Option("data/cache/llm", "--cache-dir", help="LLM answer cache."),
+    candidates_path: str = CAND_OPT,
+    log_path: str = typer.Option("data/gold/drafts.jsonl", "--log", help="Every draft, with what is "
+                                 "wrong with it (gitignored)."),
+    allow_hosted: str | None = HOSTED_OPT,
+) -> None:
+    """Draft gold questions from the passages in config/gold_sources.json, one way of three: export
+    the tasks for a model run elsewhere, take its answers, or ask a model on this machine. Every
+    draft goes through the same check in code, and the ones that pass wait for the owner. Passages
+    that have a sound draft are not exported again. Exit 1 when the list does not fit the snapshot,
+    or the answers do not fit the tasks."""
+    from inforce.eval import handover
+    from inforce.eval.candidates import refuse_hosted
+    from inforce.eval.drafting import (
+        TYPES,
+        Draft,
+        answered,
+        draft,
+        earlier,
+        first,
+        keep,
+        load,
+        settled,
+        tasks,
+    )
+    from inforce.eval.files import BadFile
+    from inforce.llm import HOSTED, LOCAL, LLMConfigError
+
+    def stop(why: object) -> typer.Exit:
+        typer.echo(f"stopped: {why}; nothing written", err=True)
+        return typer.Exit(1)
+
+    if sum(x is not None for x in (export_tasks, answers, backend)) != 1:
+        raise stop("give one of --export-tasks, --answers or --backend")
+    if answers is not None and not model:
+        raise stop("say with --model which model gave the answers")
+    if backend is not None and backend not in (*LOCAL, *HOSTED):
+        raise stop(f"--backend must be one of {', '.join((*LOCAL, *sorted(HOSTED)))}")
+    if type not in (*TYPES, "all"):
+        raise stop(f"--type must be one of {', '.join(TYPES)}")
+
+    def saved(d: Draft) -> None:
+        keep(d, candidates_path, log_path)
+        typer.echo(f"{'ok ' if not d.problems else 'no '} {d.source.ref}"
+                   + (f", in place of {d.changes[-1]['was']['cand_id']}" if d.changes else "")
+                   + "".join(f"\n      {p}" for p in d.problems))
+
+    try:
+        given = handover.read(answers) if answers is not None else []
+        refuse_hosted([backend] if backend else [], allow_hosted)
+        snap, graph = _snap_and_graph(snapshot)
+        listed = load(snap, graph)
+        picked = [s for s in first(listed, n) if type in (s.type, "all")]
+        if export_tasks is not None:
+            left = settled(log_path) & {s.ref for s in picked}
+            picked = [s for s in picked if s.ref not in left]
+            if not picked:
+                typer.echo(f"all {len(left)} passages are drafted or skipped: nothing to export")
+                return
+            written = handover.write(tasks(picked, files), export_tasks)
+            typer.echo(f"{len(picked)} passage{'s' * (len(picked) != 1)} in "
+                       f"{', '.join(map(str, written))}"
+                       + (f"; {len(left)} are drafted or skipped already" if left else ""))
+            return
+        if answers is not None:
+            done = answered(listed, given, model or "", snap, graph, on_draft=saved, note=note,
+                            earlier={**earlier(log_path), **earlier(candidates_path)})
+        else:
+            done = draft(picked, backend or "", snap, graph, on_draft=saved, cache_dir=cache_dir,
+                         allow_hosted=allow_hosted)
+    except (ValueError, LLMConfigError, BadFile) as exc:
+        raise stop(exc) from None
+    typer.echo(f"{sum(not d.problems for d in done)} of {len(done)} drafts passed the check in code; "
+               f"they are in {candidates_path}, and all of them in {log_path}")
 
 
 @gold_app.command("propose")
@@ -1013,15 +1149,17 @@ def gold_propose(
     type: str = typer.Option("single_fact", "--type", help="single_fact, table_lookup, multi_hop, "
                              "trap, in_force_temporal or unanswerable."),
     n: int = typer.Option(5, "--n", help="How many candidates to draft (paragraphs source)."),
-    backend: str = typer.Option("claude", "--backend", help="claude or ollama."),
+    backend: str = typer.Option("ollama", "--backend", help="ollama, ollama_b or claude."),
     source: str = typer.Option("paragraphs", "--source", help="faq or paragraphs."),
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
     raw_dir: str = typer.Option("data/raw", "--raw-dir", help="Raw page folder (for the FAQ)."),
     cache_dir: str = typer.Option("data/cache/llm", "--cache-dir", help="LLM answer cache."),
     candidates_path: str = CAND_OPT,
+    allow_hosted: str | None = HOSTED_OPT,
 ) -> None:
-    """Draft candidates with a model and append them to the candidate file. Exit 1 if the backend
-    is not configured, the snapshot is missing, or the FAQ page has not been fetched."""
+    """Draft candidates from paragraphs drawn at random, or from the FAQ page, and append them to
+    the candidate file. `inforce gold draft` works from passages chosen by reading instead. Exit 1 if
+    the backend is not configured, the snapshot is missing, or the FAQ page has not been fetched."""
     from pathlib import Path
 
     from inforce.eval.candidates import (
@@ -1030,30 +1168,32 @@ def gold_propose(
         from_faq,
         from_paragraphs,
         read_candidates,
+        refuse_hosted,
     )
     from inforce.index.chunker import load_tokenizer
     from inforce.index.passages import index_chunks
-    from inforce.llm import LLMConfigError
+    from inforce.llm import HOSTED, LOCAL, LLMConfigError
 
-    if backend not in ("claude", "ollama"):
-        typer.echo("--backend must be claude or ollama", err=True)
+    if backend not in (*LOCAL, *HOSTED):
+        typer.echo(f"--backend must be one of {', '.join((*LOCAL, *sorted(HOSTED)))}", err=True)
         raise typer.Exit(1)
     if source not in ("faq", "paragraphs"):
         typer.echo("--source must be faq or paragraphs", err=True)
         raise typer.Exit(1)
-    snap, graph = _snap_and_graph(snapshot)
     try:
+        refuse_hosted([backend], allow_hosted)
+        snap, graph = _snap_and_graph(snapshot)
         if source == "faq":
             faq = Path(raw_dir) / FAQ_RAW_NAME
             if not faq.exists():
                 typer.echo(f"stopped: no FAQ page at {faq}; run `inforce fetch faq` first", err=True)
                 raise typer.Exit(1)
             new = from_faq(faq.read_text(encoding="utf-8"), snap, backend,  # type: ignore[arg-type]
-                           graph=graph, cache_dir=cache_dir)
+                           graph=graph, cache_dir=cache_dir, allow_hosted=allow_hosted)
         else:
             chunks = index_chunks(snap, load_tokenizer())
             new = from_paragraphs(chunks, type, n, backend, snap=snap, graph=graph,  # type: ignore[arg-type]
-                                  cache_dir=cache_dir)
+                                  cache_dir=cache_dir, allow_hosted=allow_hosted)
     except LLMConfigError as exc:
         typer.echo(f"{exc}; nothing written", err=True)
         raise typer.Exit(1) from None
@@ -1067,30 +1207,99 @@ def gold_propose(
 
 @gold_app.command("precheck")
 def gold_precheck_cmd(
-    backend_a: str = typer.Option("claude", "--backend-a", help="First checker backend."),
-    backend_b: str = typer.Option("ollama", "--backend-b", help="Second checker backend."),
+    export_tasks: str | None = typer.Option(None, "--export-tasks", metavar="FILE", help="Write the "
+                                            "drafts that a reader has still to read, with the "
+                                            "prompt, for models that are not run from here. Both "
+                                            "readers can be given the same file."),
+    answers: str | None = typer.Option(None, "--answers", metavar="FILE", help="Take one reader's "
+                                       "answers to exported tasks: a JSON array."),
+    model: str | None = typer.Option(None, "--model", metavar="ID", help="Which model gave the "
+                                     "--answers; it is recorded with every verdict."),
+    reader: str | None = typer.Option(None, "--reader", metavar="a|b", help="Which of the two "
+                                      "readers gave the --answers."),
+    files: int | None = typer.Option(None, "--files", min=1, help="Share the exported tasks out over "
+                                     "this many files."),
+    no_search: bool = typer.Option(False, "--no-search", help="Leave out the unanswerable drafts "
+                                   "that our own search has not been run for yet: it loads the "
+                                   "search models."),
+    backend_a: str = typer.Option("ollama", "--backend-a", help="The first reader on this machine."),
+    backend_b: str = typer.Option("ollama_b", "--backend-b", help="The second one."),
     snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
     cache_dir: str = typer.Option("data/cache/llm", "--cache-dir", help="LLM answer cache."),
     candidates_path: str = CAND_OPT,
+    allow_hosted: str | None = HOSTED_OPT,
 ) -> None:
-    """Pre-check every candidate by code and two models, writing the verdicts back into the
-    candidate file. Exit 1 if a checker backend is not configured or the snapshot is missing."""
-    from inforce.eval.candidates import precheck, read_candidates, save_prechecks
+    """Check every draft by code, find the passages closest to each question that should have no
+    answer, and have two models read the drafts: export the tasks for models run elsewhere, take the
+    answers of one, or, with neither, ask two models on this machine. Each verdict goes into the
+    draft and orders the owner's review; none accepts anything. Exit 1 when the answers do not fit
+    the drafts, a model is not configured or the snapshot is missing."""
+    from inforce.eval import handover, readers
+    from inforce.eval.candidates import read_candidates, refuse_hosted
+    from inforce.eval.files import BadFile
     from inforce.llm import LLMConfigError
 
-    cands = read_candidates(candidates_path)
-    if not cands:
-        typer.echo(f"0 candidates in {candidates_path}: nothing to pre-check")
-        return
-    snap, graph = _snap_and_graph(snapshot)
+    def stop(why: object) -> typer.Exit:
+        typer.echo(f"stopped: {why}", err=True)
+        return typer.Exit(1)
+
+    def drafts(n: int) -> str:
+        return f"{n} draft{'s' * (n != 1)}"
+
+    if export_tasks is not None and answers is not None:
+        raise stop("give one of --export-tasks and --answers, or neither")
+    if answers is not None and not model:
+        raise stop("say with --model which model gave the answers")
+    if answers is not None and reader not in ("a", "b"):
+        raise stop("say with --reader whether these are the answers of reader a or b")
     try:
-        out = precheck(cands, snap, graph, backends=(backend_a, backend_b), cache_dir=cache_dir)
-    except LLMConfigError as exc:
-        typer.echo(f"{exc}; nothing written", err=True)
-        raise typer.Exit(1) from None
-    saved = save_prechecks(out, candidates_path)
-    passed = sum(1 for c in out if c.provenance["prechecks"]["code"]["ok"])
-    typer.echo(f"pre-checked {len(out)} candidates; {passed} pass the code check")
-    if saved < len(out):
-        typer.echo(f"{len(out) - saved} were edited or removed meanwhile and keep no verdict: run "
-                   "this again for those")
+        said = handover.read(answers) if answers is not None else []
+        if answers is None and export_tasks is None:
+            refuse_hosted((backend_a, backend_b), allow_hosted)
+        cands = read_candidates(candidates_path)
+        if not cands:
+            typer.echo(f"no drafts in {candidates_path}: nothing to read")
+            return
+        snap, graph = _snap_and_graph(snapshot)
+        checked = readers.check(cands, snap, graph)
+        readers.save(cands, checked, candidates_path)
+        if answers is None and not no_search:
+            readers.save(cands, readers.search(cands, snap, graph, cache_dir=cache_dir),
+                         candidates_path)
+        cands = read_candidates(candidates_path)
+        sound = [c for c in cands if checked.get(c.cand_id, {}).get("code", {}).get("ok")]
+        ready = [c for c in sound if c.type != "unanswerable" or readers.has_passages(c)]
+
+        notes = [f"{drafts(n)} fail{'s' * (n == 1)} the check in code" for n in [len(cands) - len(sound)]
+                 if n] + [f"{n} wait{'s' * (n == 1)} for the search" for n in [len(sound) - len(ready)] if n]
+        if answers is not None:
+            key = f"model_{reader}"
+            new = readers.answered(ready, said, model or "", key, snap, graph)
+            readers.save(cands, new, candidates_path)
+            good = sum(readers.supported(v[key]) for v in new.values())
+            typer.echo(f"{model} supports {good} of {drafts(len(new))}")
+            ready = [c for c in ready if c.cand_id not in new]
+            if n := len(readers.unread(ready, key, snap, graph)):
+                notes.append(f"{drafts(n)} ha{'s' if n == 1 else 've'} no verdict from this reader yet")
+        elif export_tasks is not None:
+            left = {c.cand_id for k in readers.READERS for c in readers.unread(ready, k, snap, graph)}
+            if waiting := [c for c in ready if c.cand_id in left]:
+                written = handover.write(readers.tasks(waiting, snap, graph, files), export_tasks)
+                typer.echo(f"{drafts(len(waiting))} in {', '.join(map(str, written))}")
+            else:
+                typer.echo("both readers have read every draft: nothing to export")
+        else:
+            for key, backend in zip(readers.READERS, (backend_a, backend_b), strict=True):
+                todo = readers.unread(ready, key, snap, graph)
+
+                def arrived(cid: str, v: dict, key: str = key, todo: list = todo) -> None:
+                    readers.save(todo, {cid: {key: v}}, candidates_path)
+
+                new = readers.read_by(todo, backend, key, snap, graph, on_verdict=arrived,
+                                      allow_hosted=allow_hosted, cache_dir=cache_dir)
+                good = sum(readers.supported(v[key]) for v in new.values())
+                typer.echo(f"{backend} supports {good} of {drafts(len(new))}")
+    except (ValueError, LLMConfigError, BadFile) as exc:
+        raise stop(exc) from None
+    for n in notes:
+        typer.echo(n)

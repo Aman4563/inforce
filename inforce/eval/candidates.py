@@ -1,39 +1,37 @@
-"""Gold candidates and their pre-checks (M6).
+"""Gold candidates and their pre-checks.
 
 A *candidate* is a draft gold item before the owner has seen it: a ``GoldItem`` without ``split``
 or the owner's ``checker``/``checked_on``/``minutes``, plus a ``cand_id``. Candidates are drafted by
-a model and pre-checked automatically — by code and by two models — so the owner reviews fewer, and
-better, items. Nothing here is the gold set: candidates live in ``data/cache/gold/candidates.jsonl``
-(gitignored) and are promoted to ``eval/gold/items.jsonl`` only after the owner checks them.
+a model and checked automatically — by code here, and by two models that only read
+(``inforce.eval.readers``) — so the owner reviews fewer, and better, items. Nothing here is the gold
+set: candidates live in ``data/gold/candidates.jsonl``, which git ignores, and become items only when
+the owner accepts them.
 
-Generators (``from_faq``, ``from_paragraphs``) and the two model pre-checks all go through
-``inforce.llm.run_batch`` (cached, logged, batched, with the web text wrapped as untrusted data).
-The backend runner is injectable so tests pass a fake one; no real model is ever called in tests.
+This module drafts from the FAQ page (``from_faq``) or from passages drawn at random
+(``from_paragraphs``); ``inforce.eval.drafting`` drafts from passages chosen by reading. Both go
+through ``inforce.llm.run_batch`` (cached, logged, batched, with the web text wrapped as untrusted
+data). The backend runner is injectable so tests pass a fake one; no real model is ever called in
+tests.
 
 ``from_faq`` drafts questions from RBI's own "All you wanted to know about NBFCs" FAQ page. That
 page is fetched once, by the owner, with ``inforce fetch faq`` (``fetch_faq`` below): a single
-polite GET with Task 4's challenge check, saved to ``data/raw/``. The real page is never committed;
+polite GET with the challenge check, saved to ``data/raw/``. The real page is never committed;
 ``tests/fixtures/rbi/faq_nbfc.html`` is a clearly synthetic stand-in in the same HTML shape.
 
-The ``code`` pre-check is exactly ``validate``'s per-item rules minus the owner fields (it reuses
-``inforce.eval.gold._check_item(code=True)`` — there is no second copy). The two model pre-checks
-read each draft and its citations and return a verdict; for an ``unanswerable`` draft they instead
-see the top-10 passages a full-strength search returns and say whether those answer it. Which
-passages those were is kept in ``prechecks.found``, since the owner judges the draft by them too.
-When the generator and a checker share a backend, that checker's verdict is flagged
-``same_as_generator``.
+The check in code is exactly ``validate``'s per-item rules minus the owner fields (it reuses
+``inforce.eval.gold._check_item(code=True)`` — there is no second copy).
 
 Drafting takes a while, and the owner may be reviewing the same file meanwhile: ``add_candidates``
-and ``save_prechecks`` change the file as it is when they write, and only their own part of it.
+changes the file as it is when it writes, and only its own part of it.
 """
 
 from __future__ import annotations
 
-import dataclasses
 import hashlib
 import random
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -53,13 +51,11 @@ if TYPE_CHECKING:
 
 # ------------------------------------------------------------------ constants
 
-GEN_TASK, GEN_VERSION = "gold_generate", "v2"  # v2: trap items carry a `change` kind (M6 round 3)
-PRE_TASK, PRE_VERSION = "gold_precheck", "v1"
+GEN_TASK, GEN_VERSION = "gold_generate", "v2"  # v2: trap items carry a `change` kind
 _PROMPTS = Path(__file__).resolve().parents[2] / "prompts"
 GEN_PROMPT = _PROMPTS / "gold_generate.md"
-PRE_PROMPT = _PROMPTS / "gold_precheck.md"
 
-CANDIDATES_PATH = Path("data/cache/gold/candidates.jsonl")
+CANDIDATES_PATH = Path("data/gold/candidates.jsonl")  # ignored by git, as they quote RBI's pages
 LLM_CACHE_DIR = Path("data/cache/llm")
 
 # The "All you wanted to know about NBFCs" FAQ (dated Nov 11, 2026), as the research FAQ index
@@ -73,9 +69,6 @@ FAQ_LIMIT = 8  # trimmed to the first eight questions
 ENTITIES = ("nbfc", "payments")
 _GONE = ("superseded", "withdrawn", "repealed")
 _WITHDRAWAL_CLAUSE_CAP = 3  # temporal: at most this many withdrawal sites per identical "after" clause
-_SUPPORTS = frozenset({"yes", "no", "partial"})
-_CORRECT = frozenset({"yes", "no"})
-_ANSWERABLE = frozenset({"yes", "no"})
 
 
 # ------------------------------------------------------------------ Candidate
@@ -171,28 +164,6 @@ def add_candidates(new: list[Candidate], path: str | Path = CANDIDATES_PATH) -> 
     return len(added)
 
 
-def save_prechecks(checked: list[Candidate], path: str | Path = CANDIDATES_PATH) -> int:
-    """Write the verdicts of ``precheck`` into the file, and say how many drafts got theirs. One
-    that was edited or removed since the models read it is left as it is: the verdicts are not
-    about its text."""
-    read = {c.cand_id: c.to_dict() for c in checked}
-    text = ("question", "answer", "type", "as_of", "entity", "citations", "trap_source")
-    saved = 0
-
-    def note(held: list[Record]) -> list[Record]:
-        nonlocal saved
-        for r in held:
-            c = read.get(r.get("cand_id"))
-            if c is not None and all(r.get(k) == c[k] for k in text):
-                r["provenance"] = {**(r.get("provenance") or {}),
-                                   "prechecks": c["provenance"]["prechecks"]}
-                saved += 1
-        return held
-
-    update(path, note)
-    return saved
-
-
 # ------------------------------------------------------------------ FAQ page
 
 
@@ -238,7 +209,7 @@ def _strip_number(text: str) -> str:
 
 
 def fetch_faq(client, lock, *, url: str = FAQ_URL, today: date) -> Path:
-    """One polite GET of the FAQ page, with Task 4's challenge check, recorded in corpus.lock and
+    """One polite GET of the FAQ page, with the challenge check, recorded in corpus.lock and
     saved to the lock's raw folder (``data/raw/rbi_faq_nbfc.html``).
 
     The fetch runs under the lock like every other RBI page, so it is recorded and the capped
@@ -277,15 +248,24 @@ def fetch_faq(client, lock, *, url: str = FAQ_URL, today: date) -> Path:
     return path
 
 
+# ------------------------------------------------------------------ free and local
+
+
+def refuse_hosted(backends: Iterable[str], allow_hosted: str | None,
+                  runner: llm.Runner | None = None) -> None:
+    """What is asked from here goes to a model on this machine and is free. A hosted model needs a
+    paid plan, so it is called only when the caller names it. A ``runner`` calls no model."""
+    for b in backends:
+        if runner is None and b in llm.HOSTED and b != allow_hosted:
+            raise llm.LLMConfigError(f"{b} is a hosted model and uses a paid plan: it runs only "
+                                     f"with --allow-hosted {b}")
+
+
 # ------------------------------------------------------------------ prompt rendering
 
 
 def _render_gen(items: list[dict]) -> str:
     return f"{GEN_PROMPT.read_text(encoding='utf-8').strip()}\n\n{llm.untrusted_block(items)}"
-
-
-def _render_pre(items: list[dict]) -> str:
-    return f"{PRE_PROMPT.read_text(encoding='utf-8').strip()}\n\n{llm.untrusted_block(items)}"
 
 
 def _generator(backend: str, r: llm.LLMResult) -> dict[str, Any]:
@@ -314,15 +294,15 @@ def _entity_of(snap: Snapshot, doc_id: str) -> str | None:
 # A paragraph is a *substantive rule* we may cite only if it is not a heading and is either a
 # numbered clause or a table row. On RBI pages the unnumbered text blocks at the top are the
 # letterhead (a "RBI/..." ref line), the date, the addressee and salutation, and the title/preamble
-# — never the rule — so requiring a number (or a table row) rejects that boilerplate. See the
-# coordinator review (Critical 1): the old "first usable paragraph" cited exactly that letterhead.
+# — never the rule — so requiring a number (or a table row) rejects that boilerplate. The first
+# usable paragraph of a document is usually exactly that letterhead.
 _LEADING_NUM = re.compile(r'[\s"\u201c\u2018\'\[(]*\(?(\d{1,3}[A-Z]?)\)?[.)]')
 
 # Sentence boundary: a full stop after a letter/closing bracket (never after a digit, so a clause
 # number such as "27." is not a boundary), followed by whitespace. Used to take a verbatim span of
 # a paragraph that is too long to cite whole (an amended rule can run past MAX_QUOTE_CHARS). The
 # abbreviation guard (``_sentence_ends``) stops the span from ending mid-sentence at "viz.", "i.e.",
-# "No.", a single initial, etc. (Round-3 #6).
+# "No.", a single initial, etc.
 _SENT_END = re.compile(r'(?<=[A-Za-z)\]"\u201d\u2019])\.\s')
 _ABBREV = frozenset({
     "viz", "eg", "ie", "etc", "no", "nos", "rs", "vs", "mr", "mrs", "ms", "dr", "sr", "prof",
@@ -333,7 +313,7 @@ _ABBREV = frozenset({
 def _sentence_ends(text: str) -> list[int]:
     """Indices just past each real sentence-ending full stop in ``text``. A full stop whose word is
     a known abbreviation ("viz.", "No.") or a single initial ("A.") is not a boundary, so a span
-    does not end mid-sentence there (Round-3 #6)."""
+    does not end mid-sentence there."""
     ends = []
     for m in _SENT_END.finditer(text):
         dot = m.start()  # the '.'
@@ -352,10 +332,9 @@ def _sentence_ends(text: str) -> list[int]:
 # must be present ("shall", "may", "means", "shall apply", …); "may" is matched case-sensitively so
 # a date ("dated May 7, 2015") is not read as a rule. A quote that ends in a forward pointer to an
 # enumeration ("…as per the following method.", "…as under:", a bare trailing colon) is a lead-in,
-# not a rule (Round-3 #7, para 92). A quote that ``read_clause`` parses as an amendment instruction
-# ("In paragraph 3, sub-paragraph (ii)…") is an instruction, not a standalone rule. See the
-# coordinator review (Round-3 #1/#4/#7): one predicate for trap sources, withdrawal "before"
-# citations, the new wording, and single-fact passages.
+# not a rule. A quote that ``read_clause`` parses as an amendment instruction ("In paragraph 3,
+# sub-paragraph (ii)…") is an instruction, not a standalone rule. This is the one predicate for trap
+# sources, withdrawal "before" citations, the new wording, and single-fact passages.
 _RULE_VERB = re.compile(
     r'\b(?:shall|must|means?|includes?|is\s+required|are\s+required|is\s+to\b|are\s+to\b'
     r'|is\s+permitted|are\s+permitted|is\s+prohibited|are\s+prohibited|applies|apply|applicable'
@@ -377,17 +356,16 @@ _FWD_POINTER = re.compile(
 # exclamation, question mark or semicolon (a semicolon terminates a complete numbered list clause —
 # e.g. "…paragraph 25(2) of these Directions;"), optionally followed by one closing bracket or
 # quote. This rejects a lead-in ending in a comma or colon and a bare numbered title (no terminal
-# punctuation) without needing the full rule-verb predicate. Including the semicolon reproduces the
-# reviewer's measured yield (~30 pairs across 18 documents); a comma or colon is still a lead-in.
+# punctuation) without needing the full rule-verb predicate. With the semicolon there are about 30
+# pairs across 18 documents; a comma or colon is still a lead-in.
 _SENTENCE_END = re.compile(r'[.!?;][)\]"\'\u201d\u2019]?$')
 
 
 def _citable_reference(p, quote: str) -> bool:
     """A multi_hop hop (source **and** target are both checked). Unlike a rule citation, a reference
     may be a definition or a list item, so the full rule predicate is too strict; but it must not be
-    a bare heading, a lead-in ending in a comma or colon, or a numbered title with no sentence end
-    (Round-3 re-review #2 follow-up). A table row is exempt from the sentence-punctuation rule (its
-    cells are not a sentence)."""
+    a bare heading, a lead-in ending in a comma or colon, or a numbered title with no sentence end.
+    A table row is exempt from the sentence-punctuation rule (its cells are not a sentence)."""
     if p.kind == "heading":
         return False
     if p.kind == "table_row":
@@ -397,7 +375,7 @@ def _citable_reference(p, quote: str) -> bool:
 
 def _quote_is_rule(quote: str) -> bool:
     """True when ``quote`` reads as a self-contained rule: it carries a rule verb, does not end in a
-    forward pointer to an enumeration, and is not an amendment instruction (Round-3 #1/#4/#7)."""
+    forward pointer to an enumeration, and is not an amendment instruction."""
     q = (quote or "").strip()
     if not q:
         return False
@@ -409,8 +387,8 @@ def _quote_is_rule(quote: str) -> bool:
 
 # Numbered clauses that are still not a *substantive rule*: a short title / commencement, a
 # "comes into effect" or "Amendment Directions" preamble, or the repeal-and-saving clause. These
-# are the boilerplate the coordinator flagged ("These Directions shall be called…", "With the issue
-# of these Directions…"); they are never the rule a citation should point at.
+# are boilerplate ("These Directions shall be called…", "With the issue of these Directions…"); they
+# are never the rule a citation should point at.
 _BOILER = re.compile(
     r"shall be (?:called|known as)"
     r"|short title and commencement"
@@ -434,7 +412,7 @@ def _is_rule_para(p) -> bool:
     """A *numbered rule* paragraph: a numbered clause (not a heading, a change-note, boilerplate, or
     an unnumbered/table row) that may carry a rule. Shared by the trap source and the withdrawal
     "before" citation, which both require a numbered clause — a signature/table row such as
-    "Place : | For and on behalf of" (number None) is rejected here (Round-3 #1/#4)."""
+    "Place : | For and on behalf of" (number None) is rejected here."""
     return (p.kind != "heading" and p.number is not None and is_rule(p)
             and not _is_boilerplate(p))
 
@@ -460,8 +438,8 @@ def _span(text: str, doc) -> str | None:
     """A verbatim quote of ``text`` that passes the shared quote check (``gold.quote_ok``) against
     ``doc``: the whole paragraph when it already fits, else the longest leading run of whole
     sentences that does — so an amended rule longer than ``MAX_QUOTE_CHARS`` still yields a usable
-    quote (Round-2 #2). ``None`` when even the first sentence cannot be used (too long, or not
-    unique in the document)."""
+    quote. ``None`` when even the first sentence cannot be used (too long, or not unique in the
+    document)."""
     text = (text or "").strip()
     if not text:
         return None
@@ -476,7 +454,7 @@ def _span(text: str, doc) -> str | None:
 
 def _rule_span(text: str, doc) -> str | None:
     """A verbatim span of ``text`` (``_span``) that *itself* carries a rule (``_quote_is_rule``), so
-    truncating a long rule to a lead-in first sentence is caught (Round-3 #7). ``None`` otherwise."""
+    truncating a long rule to a lead-in first sentence is caught. ``None`` otherwise."""
     q = _span(text, doc)
     return q if q is not None and _quote_is_rule(q) else None
 
@@ -517,7 +495,7 @@ def _pick_quote(snap: Snapshot, doc_id: str, prefer: list[str] | None = None) ->
 
 def _today() -> date:
     """The current date (IST), the default ``as_of`` for a timeless draft. Monkeypatched in tests
-    so generation is deterministic; the owner never dates a draft in the future (Round-2)."""
+    so generation is deterministic; the owner never dates a draft in the future."""
     from inforce.ingest.fetch import today_ist
 
     return date.fromisoformat(today_ist())
@@ -552,16 +530,17 @@ def _stratified(chunks: list[Chunk], seed: int, n: int | None = None) -> list[Ch
 
 def from_faq(html: str, snap: Snapshot, backend: str, *, retriever=None, graph: Graph | None = None,
              runner: llm.Runner | None = None, config: dict | None = None,
-             cache_dir: str | Path = LLM_CACHE_DIR,
-             run_date: str | None = None) -> list[Candidate]:
+             cache_dir: str | Path = LLM_CACHE_DIR, run_date: str | None = None,
+             allow_hosted: str | None = None) -> list[Candidate]:
     """Draft one ``single_fact`` candidate per FAQ question. The model proposes the in-force
     answer and a verbatim quote from a held page; the page's own answer is kept in ``source_ref``
     for the owner but is never the gold answer. ``retriever(question) -> list[{doc_id, text}]``
     supplies the in-force passages shown for that question; the default runs the full-strength
-    search per question (not a dump of every document's first paragraph — see Critical 3). A
-    drafted citation is kept only when its quote passes the shared check and the cited paragraph is
-    in force on the drafted ``as_of``; a question the model cannot ground that way is dropped.
+    search per question, not a dump of every document's first paragraph. A drafted citation is kept
+    only when its quote passes the shared check and the cited paragraph is in force on the drafted
+    ``as_of``; a question the model cannot ground that way is dropped.
     Raises ``ValueError`` if the page yields no questions."""
+    refuse_hosted([backend], allow_hosted, runner)
     pairs = faq_items(html)
     if not pairs:
         raise ValueError("no questions parsed from the FAQ page; check the page or the parser")
@@ -631,8 +610,8 @@ _GENERIC = frozenset({"single_fact", "table_lookup", "multi_hop"})
 def from_paragraphs(chunks: list[Chunk], type: str, n: int, backend: str, *, snap: Snapshot,
                     graph: Graph, seed: int = 4563, as_of: date | None = None,
                     runner: llm.Runner | None = None, config: dict | None = None,
-                    cache_dir: str | Path = LLM_CACHE_DIR,
-                    run_date: str | None = None) -> list[Candidate]:
+                    cache_dir: str | Path = LLM_CACHE_DIR, run_date: str | None = None,
+                    allow_hosted: str | None = None) -> list[Candidate]:
     """Draft up to ``n`` candidates of ``type`` from passages sampled stratified by document.
 
     - ``trap``: from a rule paragraph that no longer applies (``trap_source`` cites the old
@@ -649,6 +628,7 @@ def from_paragraphs(chunks: list[Chunk], type: str, n: int, backend: str, *, sna
       cites. ``multi_hop``: two distinct paragraphs (same or different document) joined by a
       REFERS_TO cross-reference, both cited.
     """
+    refuse_hosted([backend], allow_hosted, runner)
     kw = {"backend": backend, "snap": snap, "graph": graph, "seed": seed, "runner": runner,
           "config": config, "cache_dir": Path(cache_dir), "run_date": run_date}
     if type == "trap":
@@ -704,7 +684,7 @@ def _pick_in_force(snap, graph, doc_id, on, *, table_only=False):
     """A usable in-force ``Citation`` for the first substantive, non-boilerplate paragraph of
     ``doc_id`` on ``on`` (for the document's audience), or ``None``. A utility for a stable
     citation; it is **not** used to answer a trap or withdrawal successor, which must correspond to
-    its source rather than fall back to some paragraph of the new document (STRUCTURAL #1)."""
+    its source rather than fall back to some paragraph of the new document."""
     try:
         doc = snap.doc(doc_id)
     except KeyError:
@@ -731,11 +711,11 @@ def _new_rule_citation(snap, graph, amended_para_id, edge, on):
     evidence quote, e.g. "(1) Para 26 shall be substituted by the following, namely:") up to the
     next amending clause, skipping commencement/effective-date boilerplate, and take the first
     paragraph whose leading number matches the amended paragraph's — as a usable span in force on
-    ``on`` (Round-2 #2/#3). Searching only after the clause, and matching the amended number, keeps
+    ``on``. Searching only after the clause, and matching the amended number, keeps
     it off the commencement clause ("3. The Amendment Directions shall come into effect…") that a
     whole-document number match would otherwise hit. A clause that *deletes* the paragraph
     ("(1) Para 3 shall be deleted.") has no substituted wording, so it yields no citation even when
-    the amending document happens to hold its own clause of the same number (Round-3 #5): only a
+    the amending document happens to hold its own clause of the same number: only a
     ``replaced`` effect is followed. ``None`` when the new wording is not held there, so the site is
     dropped rather than mis-cited."""
     src_doc = snap.doc(graph.doc_of(amended_para_id))
@@ -766,7 +746,7 @@ def _new_rule_citation(snap, graph, amended_para_id, edge, on):
     return None
 
 
-_CORRESPOND_FLOOR = 0.25  # normalised word-overlap a corresponding passage must clear (Round-3 #2)
+_CORRESPOND_FLOOR = 0.25  # normalised word-overlap a corresponding passage must clear
 
 
 def _words(text: str) -> set[str]:
@@ -794,9 +774,9 @@ def _edges_into(graph, snap):
 def _corresponding_passage(snap, graph, src_para_id, succ_doc_id, on):
     """The passage of the successor document ``succ_doc_id`` that corresponds most closely to the
     superseded paragraph ``src_para_id`` — the substantive rule paragraph with the highest
-    normalised word overlap, in force on ``on`` and above ``_CORRESPOND_FLOOR`` (Round-3 #2,
-    supersession). ``None`` when nothing clears the floor. The corpus holds no superseded document
-    with a held successor, so this floor is uncalibrated and kept conservative (see the report)."""
+    normalised word overlap, in force on ``on`` and above ``_CORRESPOND_FLOOR``. ``None`` when
+    nothing clears the floor. The corpus holds no superseded document with a held successor, so this
+    floor is uncalibrated and kept conservative."""
     try:
         sdoc = snap.doc(graph.doc_of(src_para_id))
         ddoc = snap.doc(succ_doc_id)
@@ -839,7 +819,7 @@ def _trap_answer(snap, graph, doc_id, pid, into, on):
 
 
 def _trap(chunks, n, *, backend, snap, graph, seed, runner, config, cache_dir, run_date):
-    # Traps are drawn by *kind* so one kind never crowds out the others (Round-3 #1): AMENDS
+    # Traps are drawn by *kind* so one kind never crowds out the others: AMENDS
     # paragraph substitutions first (two of which, paras 26 and 27, share one document — so no
     # one-per-document cap here), then gone whole documents taken round-robin across distinct
     # answer clauses so repeals (distinct clauses) are not buried under the one mass-withdrawal
@@ -944,7 +924,7 @@ def _anchored_in_force(snap, graph, doc_id, pids, on):
     """A usable in-force ``Citation`` for the first substantive, non-boilerplate paragraph of
     ``doc_id`` among the sampled paragraph ids ``pids`` (in order), or ``None``. Anchoring the quote
     on a passage the run actually sampled keeps the withdrawn-document "before" quote off the
-    document's letterhead (STRUCTURAL #1: no document-wide fallback)."""
+    document's letterhead: there is no document-wide fallback."""
     try:
         doc = snap.doc(doc_id)
     except KeyError:
@@ -953,7 +933,7 @@ def _anchored_in_force(snap, graph, doc_id, pids, on):
     for pid in pids:
         p = _para_by_id(doc, pid)
         if p is None or not _is_rule_para(p):
-            continue  # a numbered rule clause, not a lead-in / address list / signature (Round-3 #4)
+            continue  # a numbered rule clause, not a lead-in / address list / signature
         q = _rule_span(p.text, doc)
         if q is not None and _para_in_force(graph, snap, doc_id, q, on, ent):
             return Citation(doc_id, q)
@@ -963,8 +943,8 @@ def _anchored_in_force(snap, graph, doc_id, pids, on):
 def _evidence_citation(snap, graph, edge, on):
     """The clause that effects ``edge``: the paragraph of the evidence document that holds the
     edge's evidence quote, as a usable span in force on ``on``. For a withdrawal this is the
-    paragraph that corresponds to the change (STRUCTURAL #1) — the clause or row that withdraws the
-    source — not the new document's first paragraph. ``None`` when it cannot be placed or held."""
+    paragraph that corresponds to the change — the clause or row that withdraws the source — not the
+    new document's first paragraph. ``None`` when it cannot be placed or held."""
     adoc_id = edge.evidence.doc_id
     try:
         adoc = snap.doc(adoc_id)
@@ -986,11 +966,10 @@ def _temporal_sites(snap, graph, seed, chunks):
     """Clean before/after sites on AMENDS or WITHDRAWN_BY edges. Each is a reference string with a
     ``before`` and an ``after`` ``(doc_id, quote, date)``: the before quote is in force on the day
     before the change, the after quote on the change date, so a dated question has one answer each.
-    Every quote corresponds to its side of the change — none falls back to a document's letterhead
-    (STRUCTURAL #1).
+    Every quote corresponds to its side of the change — none falls back to a document's letterhead.
 
     AMENDS sites come from ``graph.amendments()``: the before quote is the amended paragraph itself
-    (in force before, superseded on/after — H9), taken as a usable span, and the after quote is the
+    (in force before, superseded on/after), taken as a usable span, and the after quote is the
     wording that substituted it in the amending document (``_new_rule_citation``); a site whose new
     wording is not held is dropped. WITHDRAWN_BY sites cite, before, a sampled substantive paragraph
     of the withdrawn document (``_anchored_in_force``) and, after, the clause of the withdrawing
@@ -999,10 +978,9 @@ def _temporal_sites(snap, graph, seed, chunks):
 
     Amendment sites are ordered **first**; withdrawal sites follow, reordered so the first
     ``_WITHDRAWAL_CLAUSE_CAP`` with each identical "after" clause come before the rest and the
-    overflow is **appended, not dropped** (Round-3 re-review #1). On the corpus almost every
-    withdrawal shares the one mass-withdrawal clause; ordering amendments first already keeps them
-    from being crowded out at a small ``--n``, and keeping the overflow lets the quota (and Task
-    18's larger draw) fill."""
+    overflow is **appended, not dropped**. On the corpus almost every withdrawal shares the one
+    mass-withdrawal clause; ordering amendments first already keeps them from being crowded out at a
+    small ``--n``, and keeping the overflow lets the quota (and a larger draw) fill."""
     docset = {d.doc_id for d in snap.docs}
     sampled: dict[str, list[str]] = defaultdict(list)
     for c in _stratified(chunks, seed):
@@ -1057,8 +1035,8 @@ def _temporal_sites(snap, graph, seed, chunks):
 def _temporal(chunks, n, *, backend, snap, graph, seed, runner, config, cache_dir, run_date):
     sites = _temporal_sites(snap, graph, seed, chunks)[:n]
     # The model sees BOTH the old and the new rule and the effective date, and writes a distinct
-    # question and answer for each side (Critical 2). The two questions keep the pair's ids unique
-    # without a mechanical "(as of ...)" suffix on a question the prompt asks to be dateless (Minor).
+    # question and answer for each side. The two questions keep the pair's ids unique without a
+    # mechanical "(as of ...)" suffix on a question the prompt asks to be dateless.
     items = [{"id": str(i), "type": "in_force_temporal",
               "old_rule": {"doc_id": b[0], "text": b[1]},
               "new_rule": {"doc_id": a[0], "text": a[1]},
@@ -1119,7 +1097,7 @@ def _passages(chunks, seed, snap, graph, day, *, table_only=False):
     stratified by document, deduped. ``quote`` is a usable span of the paragraph (``_span``).
     ``table_only`` keeps only table rows (for ``table_lookup``); otherwise only numbered clauses
     whose quote itself reads as a rule (``_quote_is_rule``), so a single-fact passage is neither a
-    bare table row nor a lead-in such as para 92's "…as per the following method." (Round-3 #7)."""
+    bare table row nor a lead-in such as "…as per the following method.\""""
     seen = set()
     for c in _stratified(chunks, seed):
         try:
@@ -1152,11 +1130,10 @@ def _reference_pairs(snap, graph, day, n):
     """Up to ``n`` ``[Citation, Citation]`` pairs for ``multi_hop``: two **distinct** paragraphs
     joined by a verified REFERS_TO edge — one pointing at the other — each in force on ``day`` and
     quoted as a span. The two paragraphs may be in the same document: nothing requires a
-    cross-*document* reference, and the corpus's usable cross-references are all intra-document
-    (Round-3 #2, correcting the Round-2 "different documents" rule). A self-reference (``src ==
-    dst``) is skipped, and pairs are spread across source documents (round-robin) rather than taken
-    in edge-id order, so one document does not fill the quota. A pair is kept only when both sides
-    resolve to held, in-force paragraphs."""
+    cross-*document* reference, and the corpus's usable cross-references are all intra-document.
+    A self-reference (``src == dst``) is skipped, and pairs are spread across source documents
+    (round-robin) rather than taken in edge-id order, so one document does not fill the quota. A pair
+    is kept only when both sides resolve to held, in-force paragraphs."""
     docset = {d.doc_id for d in snap.docs}
     by_src: dict[str, list[list[Citation]]] = defaultdict(list)
     seen: set[tuple[str, str]] = set()
@@ -1235,7 +1212,7 @@ def _generic(chunks, type, n, *, as_of, backend, snap, graph, seed, runner, conf
     return out
 
 
-# ------------------------------------------------------------------ pre-checks
+# ------------------------------------------------------------------ the check in code
 
 
 def code_precheck(cand: Candidate, snap: Snapshot, graph: Graph) -> list[str]:
@@ -1245,107 +1222,3 @@ def code_precheck(cand: Candidate, snap: Snapshot, graph: Graph) -> list[str]:
     errors: list[str] = []
     gold._check_item(cand.to_gold_item(), docs, graph, errors, code=True)
     return errors
-
-
-def _default_retriever(snap: Snapshot, graph: Graph, cache_dir: str | Path):
-    """A retriever that runs the full-strength search and returns a draft's top-10 passages,
-    closest first, each as ``{doc_id, para_ids, text}``. Built lazily (and once) only when an
-    unanswerable candidate needs it; the index uses the real models, so tests inject a stub."""
-    from inforce.index.build import build_index
-    from inforce.pipeline.retrieve import FULL_CONFIG, Query, retrieve
-
-    idx = build_index(snap, "breadcrumb", late_interaction=True,
-                      cache_dir=Path(cache_dir).parent / "index")
-    by_id = {c.chunk_id: c for c in idx.chunks}
-
-    def retrieve_top(cand: Candidate) -> list[dict]:
-        res = retrieve(Query(cand.question, cand.as_of or _today(), cand.entity),
-                       FULL_CONFIG, idx, graph, {})
-        top = [by_id[cid] for cid in res.ranked[:10] if cid in by_id]
-        return [{"doc_id": c.doc_id, "para_ids": c.para_ids, "text": c.text} for c in top]
-
-    return retrieve_top
-
-
-def precheck(cands: list[Candidate], snap: Snapshot, graph: Graph,
-             backends: tuple[str, str] = ("claude", "ollama"), *, runner: llm.Runner | None = None,
-             config: dict | None = None, retriever=None, cache_dir: str | Path = LLM_CACHE_DIR,
-             run_date: str | None = None) -> list[Candidate]:
-    """Run the code pre-check and two model pre-checks over ``cands`` and return copies whose
-    ``provenance.prechecks`` holds ``code``, ``model_a`` and ``model_b``. ``backends`` names the
-    two checker backends; a checker that shares the generator's backend is flagged
-    ``same_as_generator``. ``retriever`` supplies the top-10 passages for an unanswerable draft
-    (see ``_default_retriever``); both models read them, and ``found`` names them."""
-    cfg = config or llm.load_config()
-    # Confirm both checker backends are configured before any model call, so an unset ollama
-    # fails before (not after) running the first backend.
-    for b in backends:
-        llm._backend_settings(b, cfg)
-    ids = Counter(c.id for c in cands if isinstance(c.id, str))
-    questions = Counter(c.question for c in cands if isinstance(c.question, str))
-    code = []
-    for c in cands:
-        errs = code_precheck(c, snap, graph)
-        # validate's id/question uniqueness, across the candidate set (the owner must not promote
-        # two drafts with one id or one question).
-        if isinstance(c.id, str) and ids[c.id] > 1:
-            errs.append(f"id {c.id} is not unique among candidates ({ids[c.id]})")
-        if isinstance(c.question, str) and questions[c.question] > 1:
-            errs.append(f"question is not unique among candidates ({questions[c.question]})")
-        code.append({"ok": not errs, "reasons": errs})
-    if retriever is None and any(c.type == "unanswerable" for c in cands):
-        retriever = _default_retriever(snap, graph, cache_dir)
-    passages = {i: retriever(c) for i, c in enumerate(cands) if c.type == "unanswerable"}
-    verdicts = [
-        _run_precheck(cands, passages, b, runner, cfg, Path(cache_dir), run_date) for b in backends
-    ]
-    out: list[Candidate] = []
-    for i, c in enumerate(cands):
-        checks = {"code": code[i], "model_a": verdicts[0][i], "model_b": verdicts[1][i]}
-        if i in passages:
-            checks["found"] = [{"doc_id": p["doc_id"], "para_ids": list(p["para_ids"])}
-                               for p in passages[i]]
-        out.append(dataclasses.replace(c, provenance={**(c.provenance or {}), "prechecks": checks}))
-    return out
-
-
-def _run_precheck(cands, passages, backend, runner, cfg, cache_dir, run_date):
-    model_id = (cfg.get(backend) or {}).get("model")
-    reg_items, reg_idx, ua_items, ua_idx = [], [], [], []
-    for i, c in enumerate(cands):
-        if i in passages:
-            ua_items.append({"id": str(i), "question": c.question,
-                             "chunks": [p["text"] for p in passages[i]]})
-            ua_idx.append(i)
-        else:
-            reg_items.append({"id": str(i), "question": c.question, "answer": c.answer,
-                              "citations": [cit.to_dict() for cit in (c.citations or [])]})
-            reg_idx.append(i)
-
-    verdicts: list[dict | None] = [None] * len(cands)
-
-    def base(i: int) -> dict:
-        gen = (cands[i].provenance or {}).get("generator") or {}
-        return {"model": model_id, "same_as_generator": gen.get("backend") == backend}
-
-    def run(items, idxs, keys, allowed):
-        if not items:
-            return
-        results = llm.run_batch(PRE_TASK, PRE_VERSION, items, _render_pre, backend,
-                                cache_dir=cache_dir, runner=runner, config=cfg, run_date=run_date)
-        for i, r in zip(idxs, results, strict=True):
-            v = base(i)
-            if not isinstance(r.output, dict):
-                v["error"] = r.error or "no answer"
-            else:
-                for k in keys:
-                    v[k] = r.output.get(k)
-                bad = [k for k, ok in allowed.items() if v.get(k) not in ok]
-                if bad:
-                    v["error"] = f"verdict out of vocabulary: {', '.join(sorted(bad))}"
-            verdicts[i] = v
-
-    run(reg_items, reg_idx, ("supports", "answer_correct", "issue"),
-        {"supports": _SUPPORTS, "answer_correct": _CORRECT})
-    run(ua_items, ua_idx, ("answerable_from_these",), {"answerable_from_these": _ANSWERABLE})
-    return verdicts

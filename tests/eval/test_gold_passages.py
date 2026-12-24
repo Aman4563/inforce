@@ -81,3 +81,50 @@ def test_no_header_where_the_cells_do_not_match_or_the_row_names_the_columns():
 def test_title_and_place():
     assert P.title_of(NESTED) == "Test Directions, 2025"
     assert P.where(NESTED.paragraphs[1]) == "Chapter I"
+
+
+def whole(d: Doc, n: int) -> tuple[list[str], list[str]]:
+    before, after = P.rule_around(d, d.paragraphs[n - 1])
+    return [p.text for p in before], [p.text for p in after]
+
+
+def test_a_rule_runs_from_its_number_to_the_next_one():
+    seven = [p.text for p in NESTED.paragraphs[1:9]]
+    for n in range(2, 10):
+        assert whole(NESTED, n) == (seven[: n - 2], seven[n - 1 :])
+    assert seven[-1] == "Provided that ten is enough."
+    assert whole(NESTED, 10) == ([], [])  # the heading ends rule 8, which has one paragraph
+    assert whole(NESTED, 12) == ([], [])
+
+
+def test_a_rule_with_no_number_runs_from_heading_to_heading():
+    d = doc(("#", "Fees"), ("(i)", "(i) A boat pays."), ("(ii)", "(ii) A raft does not."), (None, "Note."),
+            ("#", "Bells"), (None, "A bell rings."))
+    assert whole(d, 3) == (["(i) A boat pays."], ["Note."])
+    assert whole(d, 6) == ([], [])
+
+
+RATES = doc(("1", "1. The rates:"), ("|", "Size | Rate"), ("|", "small | 1"), ("|", "large | 2"),
+            (None, "Provided that,"), (None, "a new boat pays nothing."), ("(2)", "(2) Not for a raft."),
+            ("2", "2. Another rule."))
+
+
+def test_what_is_shown_with_a_passage_is_its_whole_rule_and_no_other():
+    row = P.surroundings(RATES, RATES.paragraphs[2], "small | 1")
+    assert row["row"] == {"Size": "small", "Rate": "1"}
+    assert row["before"] == ["1. The rates:"]  # the names of the columns are in the row
+    assert row["after"] == ["large | 2", "Provided that,", "a new boat pays nothing.",
+                            "(2) Not for a raft."]
+    alone = P.surroundings(RATES, RATES.paragraphs[7], "2. Another rule.")
+    assert "before" not in alone and "after" not in alone
+    # what an answer's figures are checked against stays as narrow as it was
+    near = P.surroundings(RATES, RATES.paragraphs[2], "small | 1", whole=False)
+    assert near["before"] == ["1. The rates:"] and "after" not in near
+
+
+@pytest.mark.parametrize("quote", ["A raft need not.", "A  raft need not."])
+def test_a_passage_quoted_in_part_comes_with_the_rest_of_its_paragraph(quote):
+    d = doc(("1", "1. A boat shall have a bell. A raft need not. A canoe may."), ("(1)", "(1) It rings."))
+    shown = P.surroundings(d, d.paragraphs[0], quote)
+    assert shown["before"] == ["1. A boat shall have a bell."]
+    assert shown["after"] == ["A canoe may.", "(1) It rings."]

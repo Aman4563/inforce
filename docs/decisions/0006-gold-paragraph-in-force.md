@@ -1,4 +1,4 @@
-# 0006: Gold in-force is judged at the paragraph (H9)
+# 0006: Gold in-force is judged at the paragraph
 
 **Status: decided 2026-12-24.** Applies to the gold question set and its code pre-check
 (`inforce/eval/gold.py`, `inforce/eval/candidates.py`). It records that the gold validator judges
@@ -29,11 +29,10 @@ not.
 
 Both the gold validator and the retrieval pipeline judge in force at the **paragraph** level. The
 pipeline's `paragraph_status` (`inforce/pipeline/retrieve.py`) takes a paragraph's own status when
-an amendment has ended it and otherwise reduces to its document's status — the same rule H9 states
-for gold. Checked against every replaced or deleted paragraph in the corpus, the two agree. Only
-the release-1 design document's prose describes a document-level rule; the code supersedes that
-prose, and this decision records the code's actual behaviour. So H9 is not a tighter bar the gold
-set imposes on a looser system — it is the one rule both sides already use.
+an amendment has ended it and otherwise reduces to its document's status — the same rule that this
+decision states for gold. Checked against every replaced or deleted paragraph in the corpus, the two
+agree. So the gold set imposes no tighter bar on a looser system — it is the one rule both sides
+already use.
 
 ## Scope
 
