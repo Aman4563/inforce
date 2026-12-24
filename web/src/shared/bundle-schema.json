@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 2
+      "const": 3
     },
     "index_hash": {
       "$ref": "#/$defs/sha256"

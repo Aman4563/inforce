@@ -84,7 +84,7 @@ from inforce.store import Snapshot
 if TYPE_CHECKING:
     from inforce.config import Sources
 
-SCHEMA = 2  # 1 had the keyword counts
+SCHEMA = 3  # 1 had the keyword counts, 2 had no dates from the endnotes
 CAP_BYTES = 6_000_000  # of all files, as a browser downloads them
 MANIFEST = "manifest.json"
 RAW_DIR = Path("data/raw")  # where the commands look for the raw pages, unless told
