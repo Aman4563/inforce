@@ -4,40 +4,69 @@ RBI marks changed wording with a footnote mark, usually round brackets ("6[13A. 
 at the foot of the page what was done and when. ``added_later`` reads, for each marked paragraph,
 a date before which its held wording was certainly not in force.
 
-A date is taken only where it can be read for certain:
+**The date** is taken only where it can be read for certain:
 
 - "with effect from <date>" (or "w.e.f."): that date;
-- else "dated <date>", the date of the amending instrument, which the wording cannot be older than;
+- else "dated <date>", or just the date behind the instrument's number: the date of the amending
+  instrument, which the wording cannot be older than. This may be all that a note says ("Vide
+  circular ... dated ...");
 - "Ibid." is the note directly above it, if that one is a dated note on a change.
 
 A note with neither gives nothing, and the passage is then like any other: all that can be said of
-it on an earlier date is that the wording of that date is not held. A mark finds its note by number
-alone, so where a page has two notes of one number, one of them undated or not on a change, the
-number gives nothing; where both are dated, the earlier date is taken, so that both say at least
-that much.
+it on an earlier date is that the wording of that date is not held. A paragraph may hold several
+notes; each ends where the next begins. A mark finds its note by number alone, so where a page has
+two notes of one number, one of them undated or not on a change, the number gives nothing; where
+both are dated, the earlier date is taken, so that both say at least that much. A table may have
+notes of its own: a mark that they explain is not the page's.
 
-The marked wording is the paragraph holding the mark, and, where a "[" follows the mark, every
-paragraph up to the one that closes it. A bracket that is never closed marks its first paragraph
-only.
+**The wording** a mark stands for is the paragraph holding it, and more where the page says so:
+
+- A "[" behind the mark: every paragraph up to the one that closes it. A page may lose one of the
+  two. A "[" that is never closed marks what stands under its line, and a "]" that closes nothing
+  ends the wording of the last dated mark above it, if no heading stands in between.
+- "Inserted" on a whole line, with the mark at its head or in a heading: what stands under that
+  line came with it (``inforce.graph.outline.last_under``). A line that was "substituted" may head
+  older wording, so it stands for itself. Where the note does not say which it was ("Vide circular
+  ..."), the line's own number does: RBI gives a letter ("2A.", "(1A)") to what it puts in between
+  two others.
+- A note that names the rules it is on ("Paras 15A and 15B inserted vide ..."): each of them.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import date
+from itertools import dropwhile, takewhile
 
+from inforce.graph.outline import last_under, put_in_between, rule_number
 from inforce.ingest.rbi_pages import DATE, parse_date
-from inforce.models import Doc, Paragraph
+from inforce.models import Doc, FootnoteMark, Paragraph
 
+_VERB = (r"(?:I?nserted|Substituted|Deleted|Omitted|Added|Amended|Modified|Replaced|Introduced"
+         r"|Repealed)\b")
 # what follows the number of a note on a change: "Inserted with effect from ...", also "Paras 15A
-# and 15B inserted vide ..."
+# and 15B inserted vide ..." and just "Vide circular ..."
 _CHANGE = re.compile(
-    r"\s*(?:(?:I?nserted|Substituted|Deleted|Omitted|Added|Amended|Modified|Replaced|Introduced"
-    r"|Repealed)\b|[A-Z][^.\[]{0,120}?\b(?:inserted|substituted|deleted|omitted|introduced"
+    rf"\s*(?:{_VERB}|(?P<vide>Vide\b)|[A-Z][^.\[]{{0,120}}?\b(?:inserted|substituted|deleted|omitted|introduced"
     r"|renumbered)\b[^.]{0,40}\bvide\b)")
+_NEW = re.compile(r"nserted|dded|ntroduced")
+_RULES = re.compile(r"\b[Pp]ara(?:graph)?s?\s+(\d+[A-Z]*(?:(?:,\s*(?:and\s+)?|\s+and\s+)\d+[A-Z]*)*)")
 _IBID = re.compile(r"\s*Ibid\b", re.IGNORECASE)
 _FROM = re.compile(rf"\b(?:with\s+effect\s+from|w\.\s?e\.\s?f\.?)\s+({DATE})", re.IGNORECASE)
-_DATED = re.compile(rf"\bdated\s+(?:the\s+)?({DATE})", re.IGNORECASE)
+_DATED = re.compile(rf"(?:\bdated(?:\s+the)?|\d(?:dated)?)\s+({DATE})", re.IGNORECASE)
+_UNMARKED = re.compile(rf"(?<=\s)(\d{{1,3}})\.\s*(?={_VERB})")
+
+
+@dataclass(frozen=True)
+class _Note:
+    """A dated note on a change: whether wording was put in (None if the note does not say), and
+    the rules it names as put in."""
+
+    day: date
+    new: bool | None
+    rules: tuple[str, ...]
 
 
 def _latest(pattern: re.Pattern[str], text: str) -> date | None:
@@ -59,56 +88,124 @@ def _is_note(p: Paragraph) -> bool:
     return rest[:1].isspace() or bool(_CHANGE.match(rest) or _IBID.match(rest))
 
 
-def _note_dates(paragraphs: list[Paragraph]) -> dict[str, date]:
-    """The date each note number gives, where one can be read."""
-    out: dict[str, date] = {}
-    unread: set[str] = set()
-    above: date | None = None  # that of the paragraph directly above, if it is a dated note
+def _split(p: Paragraph) -> Iterator[tuple[str, str]]:
+    """The notes in ``p``, each with its number. The page may have left a later number unmarked:
+    "... dated May 2, 2025 13. Inserted vide ..."."""
+    begins = {m.start: (m.text, m.end) for m in p.footnotes}
+    begins |= {m.start(): (m[1], m.end()) for m in _UNMARKED.finditer(p.text)}
+    starts = sorted(begins)
+    for start, end in zip(starts, [*starts[1:], len(p.text)]):
+        label, text = begins[start]
+        yield label, p.text[text:end]
+
+
+def _read(text: str) -> _Note | None:
+    change = _CHANGE.match(text)
+    text = re.sub(r"\s*,\s*(?=\d{4}\b)", ", ", text)  # "October 29,2008"
+    day = (_latest(_FROM, text) or _latest(_DATED, text)) if change else None
+    if day is None:
+        return None
+    new = None if change["vide"] else _NEW.search(change[0]) is not None
+    rules = _RULES.search(change[0]) if new else None
+    return _Note(day, new, tuple(re.findall(r"\d+[A-Z]*", rules[1])) if rules else ())
+
+
+def _every(paragraphs: list[Paragraph]) -> Iterator[tuple[str, _Note | None]]:
+    """The number of each note on the page and what it says, None where it cannot be read."""
+    note: _Note | None = None
     for p in paragraphs:
         if not _is_note(p):
-            above = None
+            note = None
             continue
-        mark = p.footnotes[0]
-        rest = p.text[mark.end :]
-        if _IBID.match(rest):
-            day = above
+        for label, text in _split(p):
+            note = note if _IBID.match(text) else _read(text)
+            yield label, note
+
+
+def _notes(paragraphs: list[Paragraph]) -> dict[str, _Note]:
+    """What each note number says, where it can be read."""
+    out: dict[str, _Note] = {}
+    unread: set[str] = set()
+    for label, note in _every(paragraphs):
+        if note is None:
+            unread.add(label)
+        elif (other := out.get(label)) is None:
+            out[label] = note
         else:
-            day = (_latest(_FROM, rest) or _latest(_DATED, rest)) if _CHANGE.match(rest) else None
-        above = day
-        if day is None:
-            unread.add(mark.text)
-        else:
-            out[mark.text] = min(day, out.get(mark.text, day))
+            same = note.new is other.new
+            out[label] = _Note(min(note.day, other.day), note.new if same else False, ())
     return {k: v for k, v in out.items() if k not in unread}
 
 
-def _span(body: list[Paragraph], at: int, after: int) -> int:
-    """The index of the last paragraph of the wording marked at ``body[at].text[after]``."""
-    depth = 0
-    start = after + len(body[at].text[after:]) - len(body[at].text[after:].lstrip())
-    if body[at].text[start : start + 1] != "[":
-        return at
-    for i in range(at, len(body)):
-        for c in body[i].text[start if i == at else 0 :]:
-            depth += (c == "[") - (c == "]")
-            if depth == 0:
-                return i
+def _of_table(body: list[Paragraph], at: int, label: str) -> bool:
+    """True if ``body[at]`` is a row of a table that has its own note ``label``, below a row that
+    says "Notes"."""
+    rows = takewhile(lambda p: p.kind == "table_row", body[at:])
+    notes = dropwhile(lambda p: not re.fullmatch(r"Notes?\W*", p.text), rows)
+    return any(re.match(rf"{re.escape(label)}(?!\w)", p.text) for p in notes)
+
+
+def _brackets(body: list[Paragraph]) -> tuple[dict[tuple[int, int], int], list[tuple[int, int]]]:
+    """The square brackets of the page, each by its paragraph and place in it: for a "[", the
+    paragraph that closes it; and the "]" that close nothing."""
+    closed: dict[tuple[int, int], int] = {}
+    lone: list[tuple[int, int]] = []
+    open_: list[tuple[int, int]] = []
+    for i, p in enumerate(body):
+        for m in re.finditer(r"[\[\]]", p.text):
+            if m[0] == "[":
+                open_.append((i, m.start()))
+            elif open_:
+                closed[open_.pop()] = i
+            else:
+                lone.append((i, m.start()))
+    return closed, lone
+
+
+def _last(body: list[Paragraph], at: int, mark: FootnoteMark, new: bool | None,
+          closed: dict[tuple[int, int], int]) -> int:
+    """The index of the last paragraph of the wording that ``mark`` in ``body[at]`` stands for."""
+    p = body[at]
+    behind = mark.end + len(p.text[mark.end :]) - len(p.text[mark.end :].lstrip())
+    if (at, behind) in closed:
+        return closed[at, behind]
+    before = p.text[: mark.start].strip(" |.")
+    whole = p.kind == "heading" or " " not in before or before.replace(" ", "") == rule_number(p)
+    if new is None:
+        new = put_in_between(p)
+    if whole and (new or p.text[behind : behind + 1] == "["):
+        return last_under(body, at)
     return at
+
+
+def last_endnote(doc: Doc) -> date | None:
+    """The latest date that a note on a change gives, whichever wording it is on: the page was
+    updated then, or later."""
+    return max((note.day for _, note in _every(doc.paragraphs) if note), default=None)
 
 
 def added_later(doc: Doc) -> dict[str, date]:
     """``{para_id: date}``: the paragraphs whose held wording dates from no earlier than ``date``.
     Of several notes on one paragraph, the latest counts."""
-    dates = _note_dates(doc.paragraphs)
-    if not dates:
+    notes = _notes(doc.paragraphs)
+    if not notes:
         return {}
     body = [p for p in doc.paragraphs if not _is_note(p)]
+    closed, lone = _brackets(body)
+    marked = [(at, mark, notes[mark.text]) for at, p in enumerate(body) for mark in p.footnotes
+              if mark.text in notes and not _of_table(body, at, mark.text)]
+    spans = [(at, _last(body, at, mark, note.new, closed), note.day) for at, mark, note in marked]
+    for i, k in lone:
+        above = [(at, note.day) for at, mark, note in marked if (at, mark.end) <= (i, k)]
+        if above and not any(p.kind == "heading" for p in body[above[-1][0] + 1 : i + 1]):
+            spans.append((above[-1][0], i, above[-1][1]))
+    for note in notes.values():
+        for rule in note.rules:
+            places = [i for i, p in enumerate(body) if rule_number(p) == rule]
+            if len(places) == 1:
+                spans.append((places[0], last_under(body, places[0]), note.day))
     out: dict[str, date] = {}
-    for at, p in enumerate(body):
-        for mark in p.footnotes:
-            day = dates.get(mark.text)
-            if day is None:
-                continue
-            for q in body[at : _span(body, at, mark.end) + 1]:
-                out[q.para_id] = max(day, out.get(q.para_id, day))
+    for first, last, day in spans:
+        for p in body[first : last + 1]:
+            out[p.para_id] = max(day, out.get(p.para_id, day))
     return out

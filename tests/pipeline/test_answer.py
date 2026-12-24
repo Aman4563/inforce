@@ -433,7 +433,7 @@ def test_answer_names_a_replaced_paragraph_in_its_retry():
 def later_page() -> Doc:
     """Two rules, the second added with effect from 2026-03-10 by the page's endnote, on a page
     whose held wording is of 2026-06-01."""
-    note = "1 Inserted with effect from March 10, 2026."
+    note = "1 Added with effect from March 10, 2026."
     d = doc("rbi:md:1", date(2024, 1, 1), ONE, "1[" + TWO + "]", note)
     one, two, foot = d.paragraphs
     mark = [FootnoteMark("1", 0, 1)]
@@ -467,8 +467,8 @@ def test_every_paragraph_of_a_quote_is_judged_not_only_the_first():
 
 def test_a_quote_of_the_wording_of_another_date_says_so_on_the_claim():
     [c] = over(later_page(), day=date(2026, 3, 9)).kept
-    assert c.notes == [Note("rbi:md:1", "wording as updated on 2026-06-01; wording in force on "
-                                        "2026-03-09 not held")]
+    assert c.notes == [Note("rbi:md:1", "wording as updated on 2026-06-01; we don't have the text "
+                                        "that applied on 2026-03-09; it may differ")]
     assert over(later_page(), day=date(2026, 6, 1)).kept[0].notes == []
 
 
@@ -482,7 +482,7 @@ def test_the_prompt_says_which_passage_wording_came_later():
            Graph(Snapshot(docs=[d])))
     [[first, second, both]] = blocks(model.prompts[0])
     assert first["status"] == "in force"
-    assert "not held" in " ".join(first["notes"])
+    assert "it may differ" in " ".join(first["notes"])
     assert second["status"] == "added or changed later"
     assert both["status"] == "in force"
     assert any(n.startswith("added or changed later, not in force") and "A test lender shall send"
@@ -601,6 +601,24 @@ def test_a_list_with_no_numbered_rule_starts_at_the_line_before_it():
 def test_a_list_under_an_opening_line_that_no_longer_holds_is_dropped():
     gone = constructed_edge("WITHDRAWN_BY", "rbi:md:2", "rbi:md:1/0001", date(2026, 2, 1))
     assert reasons(listed(gone, quote="blue tokens of another lender;")[1]) == ["withdrawn"]
+
+
+def test_an_explanation_in_a_list_hangs_on_the_list_s_opening_line():
+    quote = "red tokens are test units"
+    d, got = listed(quote=quote)
+    assert got.kept[0].paragraph_span == (0, d.paragraphs[2].end)
+    gone = constructed_edge("WITHDRAWN_BY", "rbi:md:2", "rbi:md:1/0001", date(2026, 2, 1))
+    assert reasons(listed(gone, quote=quote)[1]) == ["withdrawn"]
+
+
+def test_an_item_does_not_hang_on_a_line_inside_the_item_before_it():
+    gone = constructed_edge("WITHDRAWN_BY", "rbi:md:2", "rbi:md:1/0003", date(2026, 2, 1))
+    blocks_ = ["5. In this rule:", "(1) 'token value' means N times P.", "Where:",
+               "(i) N is the number of tokens held.", "(2) 'token book' means the list of tokens."]
+    d, got = listed(gone, quote="'token book' means the list", blocks_=blocks_)
+    assert got.kept[0].paragraph_span == (0, d.paragraphs[4].end)
+    assert reasons(listed(gone, quote="the number of tokens held", blocks_=blocks_)[1]) == [
+        "withdrawn"]
 
 
 # ------------------------------------------------------------------ the retry and footnotes

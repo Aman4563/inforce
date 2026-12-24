@@ -70,9 +70,12 @@ superseded before that date: it never took effect. Any other counts from its dat
 ``paragraph_changes`` says of this very paragraph, a sub-paragraph included: deleted or replaced
 text is superseded, and text changed in part keeps the status it has, with a note. If every edge that did so by ``on`` is an amendment that has itself ended by then, nothing
 says whether the paragraph came back, and it is ``unknown``. When the document went first, the
-paragraph goes with it. When the held version is later than ``on`` (and the node was in
-force at some point), the note "wording as updated on <version>; wording in force on <on>
-not held" says that the text shown is not the text of that day.
+paragraph goes with it.
+
+**The wording note.** When the held text was changed after ``on`` (and the node was in force at some
+point), the note "wording as updated on <day>; we don't have the text that applied on <on>; it may
+differ" says that the text shown is not the text of that day. The day is the version's date, or
+that of the page's latest endnote: RBI may update a page without saying so at its top.
 
 **StatusResult.** ``since`` is the date the status holds from: the deciding edge's date, the
 start for ``in_force`` (None for a stub with no date), and None for ``not_yet_effective`` and
@@ -104,7 +107,7 @@ from inforce.graph.amendments import (
 )
 from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_changes
 from inforce.graph.clauses import same_title, wording_date
-from inforce.graph.endnotes import added_later
+from inforce.graph.endnotes import added_later, last_endnote
 from inforce.graph.stubs import CITED
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
@@ -138,6 +141,8 @@ _REF = "rbi:ref:"
 _ENDED_NOTE = ("the amendment that ended it was withdrawn or replaced from {}; what applies since "
                "is not known")
 _LATER_NOTE = "added or changed later: by the page's endnote, not in force before {}"
+_WORDING_NOTE = ("wording as updated on {}; we don't have the text that applied on {}; it may "
+                 "differ")
 _PART_NOTE = "changed in part by {} from {}; the rest may still hold"
 _DOUBT_NOTE = "a repeal is stated with an exception or a later date; read the passage"
 _CITED_NOTE = "known only from a citation; RBI's page or list entry for it is not held"
@@ -459,6 +464,11 @@ class Graph:
         """See inforce.graph.endnotes: of every held page."""
         return {k: v for d in self.docs.values() for k, v in added_later(d).items()}
 
+    @cached_property
+    def last_endnote(self) -> dict[str, date]:
+        """See inforce.graph.endnotes: by held document, where its page has a dated note."""
+        return {i: day for i, d in self.docs.items() if (day := last_endnote(d)) is not None}
+
     def added_after(self, para_id: str, on: date) -> date | None:
         """The date of ``para_id``'s wording by the page's endnotes, if it is after ``on``."""
         day = self.added_later.get(para_id)
@@ -554,11 +564,10 @@ class Graph:
         notes += [_PART_NOTE.format(self.doc_of(e.src), edge_date(e).isoformat())
                   for e, _ in part if status == "in_force"]
         doc = self.docs.get(doc_id)
-        if doc is not None and on < doc.version_date and status != "not_yet_effective":
-            notes.append(
-                f"wording as updated on {doc.version_date.isoformat()}; "
-                f"wording in force on {on.isoformat()} not held"
-            )
+        if doc is not None and status != "not_yet_effective":
+            updated = max(doc.version_date, self.last_endnote.get(doc_id, doc.version_date))
+            if on < updated:
+                notes.append(_WORDING_NOTE.format(updated.isoformat(), on.isoformat()))
         return StatusResult(status=status, since=since, by=by, pending=pending,
                             possible=sorted(possible), notes=list(dict.fromkeys(notes)))
 

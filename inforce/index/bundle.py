@@ -84,7 +84,7 @@ from inforce.store import Snapshot
 if TYPE_CHECKING:
     from inforce.config import Sources
 
-SCHEMA = 2  # 1 had the keyword counts
+SCHEMA = 3  # 1 had the keyword counts, 2 had no dates from the endnotes
 CAP_BYTES = 6_000_000  # of all files, as a browser downloads them
 MANIFEST = "manifest.json"
 RAW_DIR = Path("data/raw")  # where the commands look for the raw pages, unless told
@@ -205,6 +205,7 @@ class _Facts:
                 for i, d in sorted(g.docs.items())},
             "twins": [list(t) for t in self.twins],
             "added_later": {k: v.isoformat() for k, v in sorted(g.added_later.items())},
+            "last_endnote": {k: v.isoformat() for k, v in sorted(g.last_endnote.items())},
             "edges": [self._edge_row(e) for e in self.edges],
             "paragraph_changes": [
                 {"para_id": c.para_id, "named": c.named, "effect": c.effect, "by": c.by,
@@ -406,6 +407,7 @@ class BundleGraph(Graph):
                 x["edge_id"], _day(x["by_ended"])))
         self.paragraph_changes = changes
         self.added_later = {k: date.fromisoformat(v) for k, v in data["added_later"].items()}
+        self.last_endnote = {k: date.fromisoformat(v) for k, v in data["last_endnote"].items()}
 
     def numbered_twice(self) -> list[tuple[str, str]]:
         return self._twin_ids
