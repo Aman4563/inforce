@@ -1,0 +1,212 @@
+[
+ {
+  "note": "exact",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "A lender may waive the fee.",
+  "expected": "A lender may waive the fee."
+ },
+ {
+  "note": "straight quotes for curly",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "a ledger of \"blue tokens\" for every borrower",
+  "expected": "a ledger of “blue tokens” for every borrower"
+ },
+ {
+  "note": "curly quotes for straight",
+  "text": "The word \"token\" means a test unit.",
+  "quote": "The word “token” means a test unit.",
+  "expected": "The word \"token\" means a test unit."
+ },
+ {
+  "note": "hyphen for en dash",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "every borrower - without exception.",
+  "expected": "every borrower – without exception."
+ },
+ {
+  "note": "em dash for hyphen",
+  "text": "A non-bank test lender is covered.",
+  "quote": "A non—bank test lender",
+  "expected": "A non-bank test lender"
+ },
+ {
+  "note": "space for NBSP",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "in a year. A lender may waive",
+  "expected": "in a year. A lender may waive"
+ },
+ {
+  "note": "NBSP for space",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "A lender may waive the fee.",
+  "expected": "A lender may waive the fee."
+ },
+ {
+  "note": "space for a line break",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "closed after 30 days. The fee shall not exceed",
+  "expected": "closed after 30 days.\nThe fee shall not exceed"
+ },
+ {
+  "note": "line break and double space in the quote",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "A lender may\nwaive  the fee.",
+  "expected": "A lender may waive the fee."
+ },
+ {
+  "note": "zero-width space in the text",
+  "text": "The ledger is au​dited yearly.",
+  "quote": "ledger is audited yearly",
+  "expected": "ledger is au​dited yearly"
+ },
+ {
+  "note": "soft hyphen in the text",
+  "text": "Every bor­rower is told.",
+  "quote": "Every borrower is told.",
+  "expected": "Every bor­rower is told."
+ },
+ {
+  "note": "ligature in the text",
+  "text": "The ﬁnal statement is sent.",
+  "quote": "The final statement",
+  "expected": "The ﬁnal statement"
+ },
+ {
+  "note": "quote ends before a comma that ends a number",
+  "text": "The cap is 500, and it is fixed.",
+  "quote": "The cap is 500",
+  "expected": "The cap is 500"
+ },
+ {
+  "note": "first match cuts a word, the second does not",
+  "text": "Unlisted entities list is long. A listed entities list is kept.",
+  "quote": "listed entities list",
+  "expected": "listed entities list"
+ },
+ {
+  "note": "exactly twelve characters",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "A lender may",
+  "expected": "A lender may"
+ },
+ {
+  "note": "eleven characters",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "A waiver is",
+  "expected": null
+ },
+ {
+  "note": "whole figure with separators",
+  "text": "The limit for each test borrower is ₹10,00,000 and the margin is 12.5 per cent of it.",
+  "quote": "is ₹10,00,000 and the margin",
+  "expected": "is ₹10,00,000 and the margin"
+ },
+ {
+  "note": "one changed word",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "A lender shall waive the fee.",
+  "expected": null
+ },
+ {
+  "note": "a changed number",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "The ledger is closed after 90 days.",
+  "expected": null
+ },
+ {
+  "note": "Rs. 1 crore for ₹1 crore",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "The fee shall not exceed Rs. 1 crore in a year.",
+  "expected": null
+ },
+ {
+  "note": "two sentences that are not adjacent, joined",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "The ledger is closed after 30 days. A lender may waive the fee.",
+  "expected": null
+ },
+ {
+  "note": "two halves of different sentences",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "The ledger is closed after 30 days in a year.",
+  "expected": null
+ },
+ {
+  "note": "fewer than 12 characters",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "waive the f",
+  "expected": null
+ },
+ {
+  "note": "short once normalised",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "waive   the   ",
+  "expected": null
+ },
+ {
+  "note": "empty",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "",
+  "expected": null
+ },
+ {
+  "note": "changed case",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "a lender may waive the fee.",
+  "expected": null
+ },
+ {
+  "note": "straight apostrophe for a double quote",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "a ledger of 'blue tokens' for every borrower",
+  "expected": null
+ },
+ {
+  "note": "a figure cut short at a separator",
+  "text": "The limit for each test borrower is ₹10,00,000 and the margin is 12.5 per cent of it.",
+  "quote": "for each test borrower is ₹10",
+  "expected": null
+ },
+ {
+  "note": "a figure cut short between digits",
+  "text": "The limit for each test borrower is ₹10,00,000 and the margin is 12.5 per cent of it.",
+  "quote": "borrower is ₹10,00,00",
+  "expected": null
+ },
+ {
+  "note": "a figure cut short at a decimal point",
+  "text": "The limit for each test borrower is ₹10,00,000 and the margin is 12.5 per cent of it.",
+  "quote": "and the margin is 12",
+  "expected": null
+ },
+ {
+  "note": "a figure with its first digit cut off",
+  "text": "The limit for each test borrower is ₹10,00,000 and the margin is 12.5 per cent of it.",
+  "quote": "0,00,000 and the margin is",
+  "expected": null
+ },
+ {
+  "note": "the decimal part of a figure",
+  "text": "The limit for each test borrower is ₹10,00,000 and the margin is 12.5 per cent of it.",
+  "quote": "5 per cent of it.",
+  "expected": null
+ },
+ {
+  "note": "starts inside a word",
+  "text": "Unlisted test entities must report.",
+  "quote": "listed test entities must report.",
+  "expected": null
+ },
+ {
+  "note": "ends inside a word",
+  "text": "5. A test lender shall keep a ledger of “blue tokens” for every borrower – without exception. The ledger is closed after 30 days.\nThe fee shall not exceed ₹1 crore in a year. A lender may waive the fee. A waiver is recorded in the ledger.",
+  "quote": "A lender may waive the fee. A waiver is record",
+  "expected": null
+ },
+ {
+  "note": "starts inside a ligature",
+  "text": "The oﬀicial copy is kept.",
+  "quote": "ficial copy is kept.",
+  "expected": null
+ }
+]

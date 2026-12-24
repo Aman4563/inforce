@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "claims",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "claims",
+    "refuse",
+    "need_more"
+  ],
+  "properties": {
+    "claims": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "chunk_id",
+          "quote"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "chunk_id": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string",
+            "maxLength": 400
+          }
+        }
+      }
+    },
+    "refuse": {
+      "type": "boolean"
+    },
+    "need_more": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}
