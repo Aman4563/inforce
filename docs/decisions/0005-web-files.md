@@ -9,7 +9,7 @@ writes them from the local index; they are not in this repository.
 
 ## The files
 
-Measured on 2026-12-24 on the 256 held documents. MB is 1,000,000 bytes.
+Measured on 2026-12-25 on the 256 held documents. MB is 1,000,000 bytes.
 
 | File | Holds | As served | With gzip |
 |---|---|---|---|
@@ -17,15 +17,17 @@ Measured on 2026-12-24 on the 256 held documents. MB is 1,000,000 bytes.
 | `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text | 111,638 | 11,665 |
 | `stubs.json` | of 3,549 documents we know of and do not hold: number and date | 632,341 | 52,690 |
 | `refs.json` | 4,226 references, each to the ids of its documents | 238,201 | 38,795 |
-| `graph.json` | paragraph numbers, 4,508 links between rules, and what amendments change | 1,954,431 | 144,244 |
+| `graph.json` | paragraph numbers, 4,508 links between rules, and what amendments change | 2,083,291 | 158,418 |
+| `timeline.json` | on 5,836 days: how many of all 10,128 documents we know of were in force, and for how many we don't know | 128,545 | 30,482 |
 | `quotes.json` | short credited quotes; none yet | 2 | 22 |
-| `dense.bin` | a vector of 384 small numbers for each passage (1,865,124 bytes unpacked) | 1,472,437 | 1,472,437 |
-| **All** | with a manifest of 3,827 bytes besides | **4,741,095** | **1,756,741** |
+| `dense.bin` | a vector of 384 small numbers for each passage (1,865,124 bytes unpacked) | 1,472,423 | 1,472,423 |
+| **All** | with a manifest of 4,135 bytes besides | **4,998,486** | **1,801,383** |
 
-- `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 4.7 MB, under the cap of 6,000,000 bytes.
+- `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 5.0 MB, under the cap of 6,000,000 bytes.
 - Two builds on one machine are byte for byte the same.
 - 6,323 documents known only from RBI's withdrawn lists are left out: no reference with a year names them, so nothing in the app could reach them. The other 3,549 are listed by number and date only, **without their titles, on purpose**. With titles the file would copy most of RBI's lists of withdrawn circulars. So the site shows a circular we do not hold as its number and date.
-- A visit downloads about 32.2 MB in all (**estimate**): these files, and the model that reads the question, the runtime and the page's code as the browser spike measured them. The reranker is not needed, which saves 46.3 MB with WebGPU and 23.9 MB without.
+- `timeline.json` is there because of them: the site draws how many documents were in force over the years, and cannot count the ones it does not have. It holds dates and numbers only. Each address on RBI's site counts once, and five documents have two.
+- A visit downloads about 32.3 MB in all (**estimate**): these files, and the model that reads the question, the runtime and the page's code as the browser spike measured them. The reranker is not needed, which saves 46.3 MB with WebGPU and 23.9 MB without.
 - `quotes.json` is the one place for RBI's own words. It is empty so far. The limits are in `inforce/index/bundle_check.py`.
 
 ## What the app must check
@@ -33,7 +35,7 @@ Measured on 2026-12-24 on the 256 held documents. MB is 1,000,000 bytes.
 - **The bundle is the one it was made for.** The app's own code must carry the expected `index_hash` and refuse any other. The hash covers everything the manifest says, except how the files are packed. Without a value from outside, a manifest and files changed together would pass.
 - **Each file is the one the manifest lists**, by length and sha256, as served and unpacked, and every file is listed.
 
-`read_files` in `inforce/index/bundle.py` does the same in Python.
+`web/src/shared/bundle.ts` does this in the browser, and `read_files` in `inforce/index/bundle.py` in Python.
 
 ## An old graph is refused
 

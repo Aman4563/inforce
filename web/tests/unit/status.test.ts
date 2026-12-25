@@ -25,6 +25,16 @@ for (const c of cases) {
   });
 }
 
+test("the shared cases see it if the date of a page's last endnote is left out", () => {
+  const without = { ...fixture, last_endnote: {} };
+  const seen = cases.filter((c: { node: string; on: string; audience: string | null; expected: { notes: string[] } }) => {
+    const graph = graphFromFixture(without, { ...c, last_endnote: {} });
+    const notes = graph.statusOn(c.node, c.on, c.audience).notes.map(noteText);
+    return notes.join() !== c.expected.notes.join();
+  });
+  assert.ok(seen.length > 0);
+});
+
 test("a name that names nothing is an error, not a status", () => {
   const graph = graphFromFixture(fixture, { extra_edges: [], extra_stubs: [] });
   for (const id of ["rbi:md:0", "rbi:md:12951/9999", "rbi:md:12951/10", "rbi:md:12951/0000", ""]) {

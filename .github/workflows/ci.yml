@@ -47,6 +47,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # small data files from the committed snapshot, and what Python says of them; no models
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+        working-directory: .
+      - run: uv run python scripts/web_test_data.py
+        working-directory: .
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
