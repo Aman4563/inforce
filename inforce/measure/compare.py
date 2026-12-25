@@ -1,80 +1,99 @@
 """Shares and differences with their intervals, and the one main comparison of docs/evaluation.md.
 
 A value is one question's: 0, 1 or a number between them, and None where the figure does not concern
-the question. A share is the mean of the values. Its 95% interval comes from draws of the questions
-(inforce.eval.metrics). Where all values are the same every draw is the same too and the interval would
-have no width. There ``exact`` is True and the interval is what is still possible: if as few as ``b`` of
-all questions had another value, ``n`` alike would be seen with a chance of 2.5%, where
-``(1 - b) ** n = 0.025``.
+the question. A share is the mean of the values.
+
+``groups`` names for each question the group that it belongs to: questions that share a rule stand or fall
+together, so a draw takes a group with all its questions or none of them (``group_of``). The 95% interval
+comes from such draws, with as many groups in each as there are (inforce.eval.metrics). Where all values are
+the same every draw is the same too and the interval would have no width. There ``exact`` is True and the
+interval is what is still possible: if as few as ``b`` of all groups had another value, ``n`` groups alike
+would be seen with a chance of 2.5%, where ``(1 - b) ** n = 0.025``.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter
 from collections.abc import Hashable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
-
-from inforce.eval.metrics import bootstrap_ci
+from inforce.eval.metrics import ratio_ci
 
 if TYPE_CHECKING:
     from inforce.eval.gold import GoldItem
 
-MAIN_TYPES = ("in_force_temporal", "trap")
 P_BELOW = 0.05
-GROUPS_MOST = 20  # more than the set has questions on past dates and traps: 2 ** 20 ways are counted
+SIDES = ("plain", "ours")
 Value = float | int | None
 
 
-def _interval(values: Sequence[float], low: float) -> dict[str, Any]:
-    """``low`` is the least that a value can be; the most is 1."""
-    n = len(values)
-    if not n:
+def decides(it: GoldItem) -> bool:
+    """Whether the main comparison is about ``it``: the pages hold its answer."""
+    return it.type != "unanswerable"
+
+
+def group_of(it: GoldItem) -> str:
+    """The questions that share a rule with ``it``, by the name that ``inforce.eval.parts`` gave them. A
+    question that shares none is a group by itself."""
+    return it.group or it.id
+
+
+def _interval(values: Sequence[Value], groups: Sequence[Hashable], low: float) -> dict[str, Any]:
+    """``low`` is the least that a value can be; the most is 1. Questions without a value are left out
+    before the draw."""
+    held = [(v, g) for v, g in zip(values, groups, strict=True) if v is not None]
+    if not held:
         return {"value": None, "n": 0, "lo": None, "hi": None, "exact": False}
-    first = float(values[0])
-    if any(v != first for v in values):
-        got = bootstrap_ci(np.asarray(values, dtype=float))
-        return {"value": got["mean"], "n": n, "lo": got["lo"], "hi": got["hi"], "exact": False}
-    b = 1 - 0.025 ** (1 / n)
+    sums: Counter[Hashable] = Counter()
+    sizes = Counter(g for _, g in held)
+    for v, g in held:
+        sums[g] += v
+    first, n = float(held[0][0]), len(held)
+    if any(v != first for v, _ in held):
+        got = ratio_ci([(sums[g], sizes[g]) for g in sizes])
+        return {"value": got["value"], "n": n, "lo": got["lo"], "hi": got["hi"], "exact": False}
+    b = 1 - 0.025 ** (1 / len(sizes))
     return {"value": first, "n": n, "lo": first - (first - low) * b, "hi": first + (1 - first) * b,
             "exact": True}
 
 
-def share(values: Sequence[Value]) -> dict[str, Any]:
-    """``{value, n, lo, hi, exact}`` over the questions that have a value."""
-    return _interval([v for v in values if v is not None], 0.0)
+def share(values: Sequence[Value], groups: Sequence[Hashable]) -> dict[str, Any]:
+    """``{value, n, lo, hi, exact}`` over the ``n`` questions that have a value."""
+    return _interval(values, groups, 0.0)
 
 
-def difference(a: Sequence[Value], b: Sequence[Value]) -> dict[str, Any]:
+def difference(a: Sequence[Value], b: Sequence[Value], groups: Sequence[Hashable]) -> dict[str, Any]:
     """The same for ``a`` less ``b``: ``a[i]`` and ``b[i]`` are two systems' values for one question, and
     stay together in a draw. A question that has no value in one of them is left out."""
-    pairs = zip(a, b, strict=True)
-    return _interval([x - y for x, y in pairs if x is not None and y is not None], -1.0)
+    return _interval([None if x is None or y is None else x - y for x, y in zip(a, b, strict=True)],
+                     groups, -1.0)
 
 
-def exact_test(diffs: Sequence[float], groups: Sequence[Hashable]) -> float:
+def exact_test(diffs: Sequence[int], groups: Sequence[Hashable]) -> float:
     """The two-sided p of an exact paired test. If the two systems were alike, each group's difference
     could as well have the other sign. p is the share of all ways to set the signs that give a sum at
     least as far from 0. Questions of one group keep one sign, because they share a rule."""
-    sums: dict[Hashable, float] = defaultdict(float)
+    sums: Counter[Hashable] = Counter()
     for d, g in zip(diffs, groups, strict=True):
         sums[g] += d
     left = [x for x in sums.values() if x]
-    if len(left) > GROUPS_MOST:
-        raise ValueError(f"{len(left)} groups differ, and at most {GROUPS_MOST} can be counted out")
-    ways = np.zeros(1)
+    ways = Counter({0: 1})  # in how many ways the signs so far give each sum
     for x in left:
-        ways = np.concatenate([ways + x, ways - x])
-    return float(np.mean(np.abs(ways) >= abs(sum(left)) - 1e-9))
+        more: Counter[int] = Counter()
+        for total, n in ways.items():
+            more[total + x] += n
+            more[total - x] += n
+        ways = more
+    return sum(n for total, n in ways.items() if abs(total) >= abs(sum(left))) / 2 ** len(left)
 
 
-def least_to_show(n: int) -> int | None:
-    """On how many of ``n`` questions, each with a rule of its own, one system has to go wrong for a
-    difference to be shown if the other never does. None if ``n`` is too small for any."""
-    for k in range(1, n + 1):
-        diffs = [1] * k + [0] * (n - k)
-        if _verdict(difference(diffs, [0] * n), exact_test(diffs, range(n))) == "plain_worse":
+def least_to_show(groups: int) -> int | None:
+    """In how many of ``groups`` groups of questions one system has to go wrong for a difference to be
+    shown if the other never does. None if there are too few for any. How many questions a group has does
+    not matter: if all differences go one way, neither p nor whether the interval ends above 0 hangs on it."""
+    for k in range(1, groups + 1):
+        diffs = [1] * k + [0] * (groups - k)
+        if _verdict(difference(diffs, [0] * groups, range(groups)), exact_test(diffs, range(groups))) != "not_shown":
             return k
     return None
 
@@ -89,35 +108,37 @@ def _verdict(diff: Mapping[str, Any], p: float) -> str:
 
 def main_comparison(items: Sequence[GoldItem],
                     rows: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> dict[str, Any]:
-    """Plain less ours: states a rule that did not apply, over the questions of ``items`` on past dates
-    and the traps. ``rows`` has the counts of each side by question. ``plain`` and ``ours`` are on how
-    many questions each did so. A side is said to have refused everything by all of ``items``."""
-    chosen = [it for it in items if it.type in MAIN_TYPES]
+    """Plain less ours: states a rule that did not apply, over the questions of ``items`` that have an
+    answer. ``rows`` has the counts of each side by question. ``plain`` and ``ours`` are on how many
+    questions each did so, ``answered`` and ``cited`` on how many it answered and cited a needed paragraph.
+    A side that answered fewer than half of them is in ``too_few_answers``, and then nothing is claimed."""
+    chosen = [it for it in items if decides(it)]
     if not chosen:
         return {"n": 0, "verdict": "no_questions"}
+    groups = [group_of(it) for it in chosen]
 
-    def of(side: str, name: str) -> list[Value]:
-        return [rows[side][it.id][name] for it in chosen]
+    def of(name: str) -> dict[str, list[Any]]:
+        return {side: [rows[side][it.id][name] for it in chosen] for side in SIDES}
 
-    def both(make: Any) -> dict[str, Any]:
-        plain, ours = make("plain"), make("ours")
-        return {"plain": share(plain), "ours": share(ours), "difference": difference(plain, ours)}
+    def both(values: Mapping[str, list[Value]]) -> dict[str, Any]:
+        return {**{side: share(values[side], groups) for side in SIDES},
+                "difference": difference(values["plain"], values["ours"], groups)}
 
-    plain, ours = of("plain", "did_not_apply"), of("ours", "did_not_apply")
-    diffs = [a - b for a, b in zip(plain, ours, strict=True)]
-    groups = [it.group or it.id for it in chosen]
-    diff, p = difference(plain, ours), exact_test(diffs, groups)
-    silent = [side for side in ("plain", "ours")
-              if all(rows[side][it.id]["refused"] for it in items if it.type != "unanswerable")]
+    wrong, cites = of("did_not_apply"), of("cites")
+    refused = {side: [int(bool(r)) for r in got] for side, got in of("refused").items()}
+    answered = {side: len(chosen) - sum(refused[side]) for side in SIDES}
+    few = [side for side in SIDES if 2 * answered[side] < len(chosen)]
+    diff = difference(wrong["plain"], wrong["ours"], groups)
+    p = exact_test([a - b for a, b in zip(wrong["plain"], wrong["ours"], strict=True)], groups)
     return {
-        "n": len(chosen), "groups": len(set(groups)), "plain": sum(plain), "ours": sum(ours),
-        "difference": diff, "p": p, "least_to_show": least_to_show(len(chosen)),
-        "refused_everything": silent,
-        "verdict": "refused_everything" if silent else _verdict(diff, p),
-        "cites": both(lambda side: of(side, "cites")),
-        "refused_wrongly": both(lambda side: [int(bool(r)) for r in of(side, "refused")]),
+        "n": len(chosen), "groups": len(set(groups)), "types": dict(Counter(it.type for it in chosen)),
+        **{side: sum(wrong[side]) for side in SIDES}, "difference": diff, "p": p,
+        "least_to_show": least_to_show(len(set(groups))),
+        "answered": answered, "cited": {side: sum(map(bool, cites[side])) for side in SIDES},
+        "too_few_answers": few, "verdict": "too_few_answers" if few else _verdict(diff, p),
+        "cites": both(cites), "refused_wrongly": both(refused),
     }
 
 
-__all__ = ["MAIN_TYPES", "P_BELOW", "difference", "exact_test", "least_to_show", "main_comparison",
-           "share"]
+__all__ = ["P_BELOW", "SIDES", "decides", "difference", "exact_test", "group_of", "least_to_show",
+           "main_comparison", "share"]

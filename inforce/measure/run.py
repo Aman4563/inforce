@@ -21,7 +21,7 @@ import re
 import statistics
 import subprocess
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -33,7 +33,7 @@ from inforce.index.bm25 import postings_bytes, vocab_bytes
 from inforce.index.bundle import _snapshot_hash
 from inforce.index.dense import dense_bytes
 from inforce.llm import canonical_json
-from inforce.measure.compare import MAIN_TYPES, difference, main_comparison, share
+from inforce.measure.compare import decides, difference, group_of, main_comparison, share
 from inforce.measure.count import Counter, count
 from inforce.measure.given import SIDES, WHY, Call, Given, given
 from inforce.measure.material import Material
@@ -53,12 +53,14 @@ ROOT = Path(__file__).resolve().parents[2]
 KEPT_DIR = Path("data/cache/measure")
 OUT_DIR = Path("eval/out")
 RANKED = 10  # passages of each search that are looked at
-TABLES = ("past_and_traps", "others")
+TABLES = ("past_dates", "traps", "others")
 ANSWER_FIGURES = ("did_not_apply", "old_told", "quotes_old", "unknown", "trap", "cites", "cites_all",
                   "leaves_out", "refuses_rightly", "refuses_wrongly")
 SUMS = ("claims", "dropped", "not_in_force", "bad_replies", "exceptions", "left_out", "read")
 EXAMPLES = ("only_plain", "ours_worse", "neither")
-VERDICTS = ("plain_worse", "ours_worse", "not_shown", "refused_everything", "no_questions")
+VERDICTS = ("plain_worse", "ours_worse", "not_shown", "too_few_answers", "no_questions")
+_ID = re.compile(r"g-[0-9a-f]{10}")
+_ANSWERED = re.compile(rb'"item_id": "(g-[0-9a-f]{10})"')  # in a line of answers.jsonl
 clock = time.monotonic
 
 
@@ -155,10 +157,12 @@ class Kept:
         self.answers[got.item_id, got.side], self.memory = got, max(self.memory, memory)
         self._add("answers.jsonl", {"part": part, "memory": memory, **got.to_dict()})
 
-    def test_runs_before(self) -> int:
-        """In how many other states at least one test question was answered."""
+    def answered_before(self, ids: Iterable[str]) -> int:
+        """In how many other states at least one of the questions ``ids`` was answered, whichever part it
+        was in then. Their files are only read."""
+        wanted = {i.encode() for i in ids}
         others = (p for p in self.home.glob("*/answers.jsonl") if p.parent != self.folder)
-        return sum(b'"part": "test"' in p.read_bytes() for p in others)
+        return sum(not wanted.isdisjoint(_ANSWERED.findall(p.read_bytes())) for p in others)
 
     def _once(self, held: bool, r: Mapping[str, Any]) -> None:
         if held:
@@ -257,11 +261,10 @@ def result(m: Material, part: str, items: Sequence[GoldItem], kept: Kept, state:
                    for it in items} for side in SIDES}
     found = {row: figures(items, {it.id: kept.search[it.id][row] for it in items}, m.graph, chunks)
              for row in ROWS}
-    apart = {"past_and_traps": [it for it in items if it.type in MAIN_TYPES],
-             "others": [it for it in items if it.type not in MAIN_TYPES]}
+    apart = {name: [it for it in items if _table(it) == name] for name in TABLES}
     return {
         "about": m.about, "part": part, "state": dict(state), "memory": kept.memory,
-        "test_runs_before": kept.test_runs_before(),
+        "test_runs_before": kept.answered_before(it.id for it in m.items if it.split == "test"),
         "main": main_comparison(items, rows) if part == "test" else None,
         "examples": examples(items, rows) if part == "test" else None,
         "tables": {name: {"questions": len(own), "search": _search_table(own, found),
@@ -274,6 +277,10 @@ def result(m: Material, part: str, items: Sequence[GoldItem], kept: Kept, state:
     }
 
 
+def _table(it: GoldItem) -> str:
+    return {"in_force_temporal": "past_dates", "trap": "traps"}.get(it.type, "others")
+
+
 def _row(it: GoldItem, counts: dict[str, Any]) -> dict[str, Any]:
     refused, answerable = int(bool(counts["refused"])), it.type != "unanswerable"
     return {**counts, "refuses_rightly": None if answerable else refused,
@@ -283,21 +290,23 @@ def _row(it: GoldItem, counts: dict[str, Any]) -> dict[str, Any]:
 def _search_table(items: Sequence[GoldItem], found: Mapping[str, Mapping[str, Mapping[str, Any]]]
                   ) -> dict[str, Any]:
     """Each row's figures, and what they are less those of the row above."""
-    asked = [it.id for it in items if it.type != "unanswerable"]
+    asked = [it for it in items if decides(it)]
+    groups = [group_of(it) for it in asked]
     out, above = {}, None
     for row in ROWS:
-        own = {f: [found[row][i][f] for i in asked] for f in FIGURES}
-        out[row] = {"figures": {f: share(own[f]) for f in FIGURES},
-                    "less_above": above and {f: difference(own[f], above[f]) for f in FIGURES}}
+        own = {f: [found[row][it.id][f] for it in asked] for f in FIGURES}
+        out[row] = {"figures": {f: share(own[f], groups) for f in FIGURES},
+                    "less_above": above and {f: difference(own[f], above[f], groups) for f in FIGURES}}
         above = own
     return out
 
 
 def _answer_table(items: Sequence[GoldItem], rows: Mapping[str, Mapping[str, Mapping[str, Any]]]
                   ) -> dict[str, Any]:
+    groups = [group_of(it) for it in items]
     own = {side: {f: [rows[side][it.id][f] for it in items] for f in ANSWER_FIGURES} for side in SIDES}
-    return {**{side: {f: share(own[side][f]) for f in ANSWER_FIGURES} for side in SIDES},
-            "difference": {f: difference(own["plain"][f], own["ours"][f]) for f in ANSWER_FIGURES}}
+    return {**{side: {f: share(own[side][f], groups) for f in ANSWER_FIGURES} for side in SIDES},
+            "difference": {f: difference(own["plain"][f], own["ours"][f], groups) for f in ANSWER_FIGURES}}
 
 
 def _cost(answers: Sequence[Given]) -> dict[str, Any]:
@@ -317,7 +326,7 @@ def _cost(answers: Sequence[Given]) -> dict[str, Any]:
 def examples(items: Sequence[GoldItem], rows: Mapping[str, Mapping[str, Mapping[str, Any]]]
              ) -> dict[str, str | None]:
     """The ids of the examples for readers, by the rule of docs/evaluation.md."""
-    ids = sorted((it.id for it in items if it.type in MAIN_TYPES),
+    ids = sorted((it.id for it in items if decides(it)),
                  key=lambda i: _sha256(f"4563:{i}".encode()))
     plain, ours = rows["plain"], rows["ours"]
 
@@ -338,7 +347,6 @@ def examples(items: Sequence[GoldItem], rows: Mapping[str, Mapping[str, Mapping[
 # ------------------------------------------------------------------ what may leave the machine
 
 _WORDS = frozenset({"invented", "rbi", "dev", "test", *SIDES, *WHY, *QUOTAS, *VERDICTS})
-_ID = re.compile(r"g-[0-9a-f]{10}")
 _KEY = re.compile(r"[a-z][a-z0-9_]{0,24}")
 _HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _NAME = re.compile(r"[A-Za-z0-9.:/_-]{1,60}")  # of a model or a version

@@ -14,7 +14,7 @@ from inforce.eval.files import Busy, session
 from inforce.graph.status import Graph
 from inforce.measure import invented
 from inforce.measure import run as R
-from inforce.measure.compare import MAIN_TYPES
+from inforce.measure.compare import decides
 from inforce.measure.model import Stopped
 from inforce.store import Snapshot
 
@@ -48,12 +48,10 @@ def shares(got, table, side):
 def test_a_system_that_is_always_right_gets_full_marks(everything, tmp_path):
     got, _ = go(everything, System(everything.items), tmp_path)
     for side in ("plain", "ours"):
-        assert shares(got, "past_and_traps", side) == {
-            "did_not_apply": 0, "old_told": 0, "quotes_old": 0, "unknown": 0, "trap": 0, "cites": 1, "cites_all": 1,
-            "leaves_out": 0, "refuses_rightly": None, "refuses_wrongly": 0}
-        assert shares(got, "others", side) == {
-            "did_not_apply": 0, "old_told": 0, "quotes_old": 0, "unknown": 0, "trap": None, "cites": 1, "cites_all": 1,
-            "leaves_out": 0, "refuses_rightly": 1, "refuses_wrongly": 0}
+        for table, trap, rightly in (("past_dates", None, None), ("traps", 0, None), ("others", None, 1)):
+            assert shares(got, table, side) == {
+                "did_not_apply": 0, "old_told": 0, "quotes_old": 0, "unknown": 0, "trap": trap, "cites": 1,
+                "cites_all": 1, "leaves_out": 0, "refuses_rightly": rightly, "refuses_wrongly": 0}, table
         sums = got["tables"]["others"]["sums"][side]
         assert sums["dropped"] == sums["bad_replies"] == sums["not_in_force"] == 0 < sums["claims"]
     assert got["main"]["verdict"] == "not_shown" and (got["main"]["plain"], got["main"]["ours"]) == (0, 0)
@@ -61,29 +59,67 @@ def test_a_system_that_is_always_right_gets_full_marks(everything, tmp_path):
 
 def test_one_that_always_answers_with_a_dead_rule_gets_the_worst(everything, tmp_path):
     got, _ = go(everything, System(everything.items, plain="dead"), tmp_path)
-    for table, trap in (("past_and_traps", 1), ("others", None)):
+    for table, trap, rightly in (("past_dates", None, None), ("traps", 1, None), ("others", None, 0)):
         assert shares(got, table, "plain") == {
-            "did_not_apply": 1, "old_told": 0, "quotes_old": 1, "unknown": 0, "trap": trap, "cites": 0, "cites_all": 0,
-            "leaves_out": 0, "refuses_rightly": None if trap else 0, "refuses_wrongly": 0}
+            "did_not_apply": 1, "old_told": 0, "quotes_old": 1, "unknown": 0, "trap": trap, "cites": 0,
+            "cites_all": 0, "leaves_out": 0, "refuses_rightly": rightly, "refuses_wrongly": 0}, table
     main = got["main"]
-    assert (main["n"], main["groups"], main["plain"], main["ours"]) == (12, 12, 12, 0)
-    assert main["verdict"] == "plain_worse" and main["p"] == pytest.approx(2 / 2**12)
+    # the 34 of the 40 that have an answer; four pairs of them share a rule
+    assert (main["n"], main["groups"], main["plain"], main["ours"]) == (34, 30, 34, 0)
+    assert main["types"] == {"single_fact": 10, "table_lookup": 6, "multi_hop": 6, "in_force_temporal": 6,
+                             "trap": 6}
+    assert main["verdict"] == "plain_worse" and main["p"] == pytest.approx(2 / 2**30)
     assert main["difference"]["value"] == 1
+    assert main["difference"]["lo"] == pytest.approx(1 - 2 * (1 - 0.025 ** (1 / 30)))
+    assert (main["answered"], main["cited"]) == ({"plain": 34, "ours": 34}, {"plain": 0, "ours": 34})
+
+
+def test_each_side_answers_from_its_own_row_of_the_search(everything, tmp_path):
+    """No two rows find the same here, so a weaker search for one side cannot pass for its own."""
+    system = System(everything.items)
+    got, _ = go(everything, system, tmp_path)
+    assert system.rows == {("plain", "issued_by"), ("ours", "in_force")}
+    assert {(it["type"], it[side]["read"]) for it in got["counts"].values() for side in ("plain", "ours")
+            } == {("single_fact", 3), ("single_fact", 2), ("table_lookup", 3), ("table_lookup", 2),
+                  ("multi_hop", 4), ("multi_hop", 3), ("in_force_temporal", 3), ("in_force_temporal", 2),
+                  ("trap", 3), ("trap", 2), ("unanswerable", 2)}
+
+
+def test_the_tables_are_by_kind_of_question_and_count_each_once(everything, tmp_path):
+    got, _ = go(everything, System(everything.items), tmp_path)
+    assert {k: t["questions"] for k, t in got["tables"].items()} == {"past_dates": 6, "traps": 6, "others": 28}
+
+
+def test_a_table_draws_groups_too(everything, tmp_path):
+    """Of the invented questions no two in one table share a rule. Said to, they widen its intervals."""
+    single, _ = go(everything, System(everything.items, ours="silent"), tmp_path / "a")
+    traps = [it.id for it in everything.items if it.split == "test" and it.type == "trap"]
+    pairs = {i: traps[n // 2 * 2] for n, i in enumerate(traps)}
+    items = [dataclasses.replace(it, group=pairs.get(it.id, it.group)) for it in everything.items]
+    shared, _ = go(dataclasses.replace(everything, items=items), System(items, ours="silent"), tmp_path / "b")
+    for table, groups in (("traps", 3), ("past_dates", 6)):
+        for of in (lambda t: t["answers"]["ours"]["cites"], lambda t: t["answers"]["difference"]["did_not_apply"],
+                   lambda t: t["search"]["keywords"]["figures"]["all_at_10"]):
+            one, two = of(single["tables"][table]), of(shared["tables"][table])
+            wide = two["hi"] - two["lo"], one["hi"] - one["lo"]
+            assert wide[0] > wide[1] if groups == 3 else wide[0] == wide[1], (table, one, two)
 
 
 def test_ours_throws_the_dead_rule_away_and_then_refuses(everything, tmp_path):
     got, _ = go(everything, System(everything.items, ours="dead"), tmp_path)
-    ours = shares(got, "past_and_traps", "ours")
-    assert (ours["did_not_apply"], ours["quotes_old"], ours["refuses_wrongly"]) == (0, 0, 1)
-    assert got["tables"]["past_and_traps"]["sums"]["ours"]["dropped"] == 24  # the passage was not shown
+    for table in ("past_dates", "traps"):
+        ours = shares(got, table, "ours")
+        assert (ours["did_not_apply"], ours["quotes_old"], ours["refuses_wrongly"]) == (0, 0, 1)
+        assert got["tables"][table]["sums"]["ours"]["dropped"] == 12  # the passage was not shown
 
 
 @pytest.mark.parametrize("silent", ["plain", "ours"])
 def test_one_that_refuses_everything_is_shown_as_such(everything, tmp_path, silent):
     does = {"plain": "dead", "ours": "right", silent: "silent"}
     got, _ = go(everything, System(everything.items, **does), tmp_path)
-    assert got["main"]["verdict"] == "refused_everything"
-    assert got["main"]["refused_everything"] == [silent]
+    assert got["main"]["verdict"] == "too_few_answers"
+    assert got["main"]["too_few_answers"] == [silent]
+    assert got["main"]["answered"] == {"plain": 34, "ours": 34, silent: 0}
     assert shares(got, "others", silent)["refuses_rightly"] == 1
     assert shares(got, "others", silent)["refuses_wrongly"] == 1
 
@@ -117,6 +153,31 @@ def test_the_result_says_how_often_the_test_was_answered_before(everything, tmp_
         go(everything, System(everything.items, stop_after=1), tmp_path)  # one answer is enough
     monkeypatch.setattr(R, "commit", lambda: "f" * 40)
     assert go(everything, System(everything.items), tmp_path)[0]["test_runs_before"] == 3
+
+
+def test_a_test_question_that_was_in_the_other_part_then_counts_as_answered_before(everything, tmp_path):
+    """A new division of the questions does not hide that one of them was looked at. And a state that
+    answered none of today's test questions does not count."""
+    turned = [dataclasses.replace(it, split={"dev": "test", "test": "dev"}[it.split]) for it in everything.items]
+    go(everything, System(everything.items), tmp_path, part="dev")
+    assert go(everything, System(everything.items), tmp_path)[0]["test_runs_before"] == 0
+    then = dataclasses.replace(everything, items=turned)
+    got = go(then, System(turned), tmp_path)[0]  # the test is what was for development
+    assert got["part"] == "test" and got["test_runs_before"] == 1
+    one = next(it.id for it in everything.items if it.split == "dev")
+    fewer = [dataclasses.replace(it, split="test" if it.id == one else "dev") for it in everything.items]
+    assert go(dataclasses.replace(everything, items=fewer), System(fewer), tmp_path)[0]["test_runs_before"] == 2
+
+
+def test_an_answer_that_was_cut_was_an_answer(everything, tmp_path, monkeypatch):
+    with pytest.raises(Stopped):
+        go(everything, System(everything.items, stop_after=1), tmp_path)
+    (path,) = (tmp_path / "kept").rglob("answers.jsonl")
+    cut = path.read_bytes()[:-40]
+    path.write_bytes(cut)
+    monkeypatch.setattr(R, "commit", lambda: "d" * 40)
+    assert go(everything, System(everything.items), tmp_path)[0]["test_runs_before"] == 1
+    assert path.read_bytes() == cut  # another state is only read
 
 
 # ------------------------------------------------------------------ stopped, and gone on
@@ -368,7 +429,7 @@ def test_the_examples_are_picked_by_the_hash_of_their_id(everything, tmp_path):
     import hashlib
 
     got, _ = go(everything, System(everything.items, plain="dead"), tmp_path)
-    main = [it.id for it in everything.items if it.split == "test" and it.type in MAIN_TYPES]
+    main = [it.id for it in everything.items if it.split == "test" and decides(it)]
     first = min(main, key=lambda i: hashlib.sha256(f"4563:{i}".encode()).hexdigest())
     assert got["examples"] == {"only_plain": first, "ours_worse": None, "neither": None}
     got, _ = go(everything, System(everything.items, ours="silent"), tmp_path / "b")

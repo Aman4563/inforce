@@ -11,7 +11,7 @@ from inforce.eval import public
 from inforce.eval.files import read_records
 from inforce.eval.gold import QUOTAS, validate
 from inforce.measure import invented
-from inforce.measure.compare import MAIN_TYPES
+from inforce.measure.compare import decides, group_of
 from inforce.measure.count import DID_NOT_APPLY
 from inforce.pipeline.in_force import lines_in_force
 from inforce.pipeline.limits import Limits, limits_in_force
@@ -45,10 +45,10 @@ def test_they_keep_the_rules_of_the_set(items, tmp_path):
 
 
 def test_the_main_comparison_has_as_many_as_the_rule_reckons_with(items):
-    main = [it for it in items if it.type in MAIN_TYPES]
-    assert Counter(it.split for it in main) == {"test": 12, "dev": 6}
-    test = [it for it in main if it.split == "test"]
-    assert len({it.group or it.id for it in test}) == 12
+    main = [it for it in items if decides(it)]
+    assert Counter(it.split for it in main) == {"test": 34, "dev": 17}  # the rule: about 35
+    # and some share a rule, so that a group is not always one question
+    assert len({group_of(it) for it in main if it.split == "test"}) == 30
 
 
 def test_what_is_needed_applied_on_the_date_and_a_trap_did_not(items):
