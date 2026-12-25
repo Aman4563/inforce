@@ -70,7 +70,7 @@ def test_with_the_verdict_stand_the_counts_the_interval_and_p(results):
     assert "100 points (47 to 100)" in text and "p = 0.0005" in text
     text = text_of(results, "test", "right", "right")
     assert "Plain: 0 of 12. Ours: 0 of 12." in text and "p = 1" in text
-    assert "It takes 6 to 0" in text
+    assert "It takes at least 6 to 0" in text  # more where questions share a rule
     for key in results:
         if key[0] == "test":
             behind = text_of(results, *key).split("## The answers")[0]
@@ -94,8 +94,11 @@ def test_what_is_invented_is_called_so_at_the_top(results):
     for key in results:
         top = text_of(results, *key).split("\n##")[0]
         assert "invented pages and questions" in top and "say nothing of how good" in top
+    # nor can the verdict be quoted alone as if it were one
+    assert "**Rehearsal: On these questions the plain" in text_of(results, "test", "dead", "right")
+    assert "**Rehearsal: No difference" in text_of(results, "test", "right", "right")
     got = {**read(results["test", "right", "right"]), "about": "rbi"}
-    assert "invented" not in render(got)
+    assert "invented" not in render(got) and "Rehearsal" not in render(got)
 
 
 def test_past_dates_and_traps_have_tables_of_their_own(results):
