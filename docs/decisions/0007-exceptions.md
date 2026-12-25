@@ -18,10 +18,11 @@ paragraph id. None of this depends on what the model says or on what fitted into
 **A guess is shown as one.** Some rules say whose limit they are. They name a rule by its number and
 say that it does not apply, applies only to some, is changed, ends or is not met. Or they begin with
 "However" or "Notwithstanding the conditions above" and so speak of the rule before them. These limit
-it (`limits`), and so does a heading that says whom its part does not concern. Others only speak like
-a limit: "The above shall not apply ...", "In exceptional cases ...". They may change each rule before
-them up to the last heading, or speak of something else, so they stand apart (`may_change`). So does
-an exception for a number that two rules of the page have, and whatever is found by way of a guess.
+it (`limits`), and so does a heading that says whom its part does not concern, such as "(not
+applicable to ...)", "(other than ...)" or "(... only)". Others only speak like a limit: "The above
+shall not apply ...", "In exceptional cases ...". They may change each rule before them up to the last
+heading, or speak of something else, so they stand apart (`may_change`). So does an exception for a
+number that two rules of the page have, and whatever is found by way of a guess.
 On the pages in force 97 later rules are guesses. 44 of them speak of a repeal and can only mean the
 rule on it. The other 53 were read: 40 do change a rule before them, 13 do not.
 
@@ -84,7 +85,9 @@ One draw, with the seed 6143, which was written here before the first search:
 ## What is not found
 
 - An exception in another document, such as a later circular that does not amend the page.
-- One for a whole chapter, or for the Directions as a whole, that names no paragraph.
+- One for a whole chapter, or for the Directions as a whole, that names no paragraph. So a chapter's
+  heading that says whom it concerns is found for the lines right under it, not for those under the
+  smaller headings in it.
 - A later rule whose limit shows only in its second sentence or in words that are not in `limits.py`,
   one that stands behind the next heading and names no number, and one that is an item and not a rule
   of its own.
@@ -109,6 +112,8 @@ Under every quote, whether an exception was found or not:
 - The whole quoted paragraph, not only the quote: in 262 paragraphs the exception is a later sentence
   of the same paragraph. And the lines that open its list, which `paragraph_span` begins with: "(2)
   lend to another lender" can stand under "A lender shall not:".
+- The headings above the paragraph, up to its chapter. A chapter may concern only some firms, such as
+  those in the Middle Layer, and only its heading says so.
 - "Exceptions to this rule:" for `limits`, each with its id, its notes and the lines that open its
   list. Those with `far` stand elsewhere on the page, and it says so.
 - "This may change the rule, or speak of something else:" for `may_change`, apart from the exceptions.

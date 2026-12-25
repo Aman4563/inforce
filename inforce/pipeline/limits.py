@@ -16,13 +16,15 @@ not apply, unless the sentence points back ("the above provisions").
 
 A line that opens a list, and the first line of a rule, also have what limits the lines under them.
 
-**By number.** "Paragraphs 5 to 9 shall not apply ...", "Nothing in paragraph 5 shall apply ...",
-"Notwithstanding paragraph 5, ...", "These Directions except paragraph 5 shall apply ...", "The
-period in paragraph 5 stands changed ..." and "One that does not meet paragraph 5 ..." limit rules
-that may stand far away. What limits an exception in this way comes along with it. A rule that begins
-with "However" or "Notwithstanding the conditions above" limits the one right before it in the same
-way. So does a heading that says whom its part does not concern, "(not applicable to ...)": it
-limits every line up to the next heading.
+**By number.** "Paragraphs 5 to 9 shall not apply ...", "... shall apply only to ...", "Nothing in
+paragraph 5 shall apply ...", "Notwithstanding paragraph 5, ...", "These Directions except paragraph
+5 shall apply ...", "The period in paragraph 5 stands changed ...", "What is held under paragraph 5
+may be written back ...", "One that does not meet paragraph 5 ..." and "... is exempt from paragraph
+5" limit rules that may stand far away. A line that only names a rule does not. What limits an
+exception in this way comes along with it. A rule that begins with "However" or "Notwithstanding the
+conditions above" limits the one right before it in the same way. So does a heading that says whom
+its part does not concern, "(not applicable to ...)", "(other than ...)" or "(... only)": it limits
+every line up to the next heading.
 
 **A guess** is a later rule that speaks like a limit but does not say of which rule: "The above shall
 not apply ...", "In exceptional cases ...", "Exceptions". It may change every rule before it, up to
@@ -142,7 +144,10 @@ _SPEAKS = re.compile(
     r"|\bexcluded\s+from\s+(?:this|these|the\s+(?:purview|scope))\b"
     r"|\bthis\s+\w+\s+(?:shall|will|is)\s+(?:be\s+)?(?:limited|restricted)\b", re.IGNORECASE)
 
-_NOT_FOR = re.compile(r"\bnot\s+applicable\s+to\b", re.IGNORECASE)  # in a heading
+# in a heading: whom its part does not concern, or whom alone it does
+_WHOM = re.compile(
+    r"\bnot\s+applicable\s+to\b|[(\[]\s*applicable\s+(?:only\s+)?(?:to|for)\b"
+    r"|[(\[][^)\]]*\b(?:other\s+than|excluding|except)\b|[(\[][^)\]]*\sonly\s*[)\]]", re.IGNORECASE)
 
 # What stands under every quote, whether anything was found or not.
 LOOKED_FOR = ("A program searched this document for provisos, notes, explanations and exceptions of "
@@ -326,7 +331,7 @@ class Limits:
         limit = None
         for at, p in enumerate(self.paragraphs):
             if p.kind == "heading":
-                limit = Limit(at, at, far=True) if _NOT_FOR.search(p.text) else None
+                limit = Limit(at, at, far=True) if _WHOM.search(p.text) else None
             elif limit:
                 self._over[at].add(limit)
 

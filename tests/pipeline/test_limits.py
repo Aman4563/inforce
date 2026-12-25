@@ -312,6 +312,20 @@ def test_a_heading_that_says_whom_its_part_does_not_concern_limits_every_line_up
     assert [far(at, *texts) for at in range(8)] == [[], [0], [0], [0], [], [], [], [6]]
 
 
+@pytest.mark.parametrize("heading, limits_it", [
+    ("A. Books (other than those of a small lender)", True),
+    ("A. Books of lenders (all but new ones, excluding small lenders)", True),
+    ("A. Books (Applicable to a large lender and above)", True),
+    ("A. Books [applicable for large lenders]", True),
+    ("A. Books (large and middle lenders only)", True),
+    ("A. Books applicable to a lender", False),
+    ("A. Books (where they are applicable to a lender)", False),
+    ("A. Only books (of any kind)", False)])
+def test_a_heading_says_in_brackets_whom_its_part_concerns(heading, limits_it):
+    texts = [f"# {heading}", "5. A lender keeps a book.", "# B. Fees", "6. A fee is paid."]
+    assert [far(at, *texts) for at in range(4)] == [[], [0] if limits_it else [], [], []]
+
+
 # ------------------------------------------------------------------ elsewhere on the page
 
 
