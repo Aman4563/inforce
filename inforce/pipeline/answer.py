@@ -132,7 +132,7 @@ class Answer:
     ``exceptions`` are those the model was given last, by id, and ``left_out`` the ids of those that
     limit its passages and did not fit, or whose words on the date are not held. ``may_change`` and
     ``may_change_left_out`` are the same for rules that only may change its passages. ``no_room`` are
-    the ids of the passages for which the question and the instructions left no room."""
+    the ids of the passages that did not fit: the last ones, if the question or the others are long."""
 
     claims: list[VerifiedClaim]
     refused: bool

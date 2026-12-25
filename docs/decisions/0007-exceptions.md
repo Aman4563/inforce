@@ -96,10 +96,13 @@ One draw, with the seed 6143, which was written here before the first search:
 
 A passage that lacks an exception names it by its paragraph id, and what the reader sees does not
 depend on it. Of the 711 random passages that lack one, 491 had no room for it, 183 have one whose
-words on that date are not held, and 37 have both. No prompt counted more than 3,696 tokens. Putting
-one together took at most 0.24 s when the 1,000 were repeated on a calm machine; in the measured run,
-with other work on the machine, one took 0.59 s. The first prompt of a process takes 0.9 s, because the
-graph is read then.
+words on that date are not held, and 37 have both. In 44 prompts the sixth passage did not fit. The
+notes on words that have changed since the date take that room: 523 tokens on average in these prompts,
+and 293 in all 1,000.
+
+No prompt counted more than 3,696 tokens. Putting one together took at most 0.24 s when the 1,000 were
+repeated on a calm machine; in the measured run, with other work on the machine, one took 0.59 s. The
+first prompt of a process takes 0.9 s, because the graph is read then.
 
 Besides the draw, each passage was tried alone: the 1,766 in force on 25 December 2026, the 1,399 of 15
 December 2025 and the 2,718 of 1 June 2025, superseded pages included. For the first two dates 300
@@ -128,9 +131,9 @@ where a rule or heading changes a quoted rule and nothing said so. 10 of them ar
 and 19 as a guess. Four are still missed: `rbi:md:12951/0091`, `rbi:md:12942/0203`,
 `rbi:md:12957/0327` and `rbi:md:13761/0024`. The search was fitted to these 33 places, so on a new page
 more than four in 33 may be missed. The lines that name a rule by its number hold three more that are
-missed: `rbi:md:12956/0070`, `rbi:md:13592/0361` and `rbi:md:13761/0025`. Pages for earlier dates have
-267 more such lines, which were read too: 15 change a rule and are missed, and 14 of these extend a
-period that another paragraph sets.
+missed: `rbi:md:12956/0070`, `rbi:md:13592/0361` and `rbi:md:13761/0025`. Superseded pages have 267
+more such lines. Those that are not found were read: 15 of them change a rule, 14 by extending a period
+that the other paragraph sets.
 
 ## What the page has to show
 
@@ -156,5 +159,5 @@ Under every quote, whether an exception was found or not:
   for `may_go_on`, with the id. These are more lines of the rule and not its exceptions.
 - The sentence in `looked_for`, under every quote.
 
-And once for the whole answer, if `no_room` holds any passage: "Your question is long, so some of the
-passages found were not read."
+And once for the whole answer, if `no_room` holds any passage: "Some of the passages found did not fit
+and were not read." A long question can be the reason, or the passages before them with their notes.
