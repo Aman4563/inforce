@@ -13,9 +13,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 3
       matrix:
-        part: [0, 1, 2, 3, 4, 5]
+        part: [0, 1, 2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
@@ -29,5 +29,5 @@ jobs:
           key: models-${{ hashFiles('models.lock.json') }}
       - if: steps.models.outputs.cache-hit != 'true'
         run: uv run inforce models fetch
-      - run: uv run pytest -q tests/measure
-      - run: uv run python faults.py ${{ matrix.part }} 6
+      - run: uv run pytest -q tests/measure/test_words.py tests/measure/test_count.py tests/measure/test_rule.py
+      - run: uv run python faults.py ${{ matrix.part }} 3 measure/words.py

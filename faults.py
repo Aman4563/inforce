@@ -1,6 +1,7 @@
 """Plant one fault at a time in the measurement and say which tests notice it. For a throwaway branch.
 
-usage: python faults.py <part> <parts>     plants every <parts>-th fault, beginning with <part>
+usage: python faults.py <part> <parts> [file]   plants every <parts>-th fault, beginning with <part>; with the end of
+                                                a file's name, only those in it, against the tests of the count
        python faults.py check              says whether each place is there exactly once
 """
 
@@ -141,7 +142,8 @@ FAULTS = [
      'if p.kind == "heading" or self.reason(item, c.doc_id, p.start, p.end) is None:',
      'if p.kind == "heading" or self.reason(item, c.doc_id, p.start, p.end) in (None, "status_unknown"):'),
     # those of the last changes
-    ("a joined not is not heard", WORDS, "_SAYS_SO.search(_apart(text))", "_SAYS_SO.search(text)"),
+    ("a joined not is not heard", WORDS, "_SAYS_NOT.search(_apart(text))", "_SAYS_NOT.search(text.lower())"),
+    ("wasn't replaced is heard as replaced", WORDS, "or _SAYS_SO.search(text):", "or _SAYS_SO.search(_apart(text)):"),
     ("31-Dec-2023 is not read", WORDS, r"-({_MONTH})-(?=\d{{4}})", r"-({_MONTH})-(?=\d{{9}})"),
     ("31st day of December 2023 is not read", WORDS, "day of (?={_MONTH})", "days of (?={_MONTH})"),
     ("2023/12/31 is not read", WORDS, r"\b(\d{4})/(\d\d?)/(\d\d?)(?!\d)", r"\b(\d{4})/(\d\d?)//(\d\d?)(?!\d)"),
@@ -179,9 +181,10 @@ def check() -> int:
 def main() -> int:
     if sys.argv[1] == "check":
         return check()
-    part, parts = map(int, sys.argv[1:3])
+    part, parts, only = int(sys.argv[1]), int(sys.argv[2]), "".join(sys.argv[3:])
+    tests = [f"tests/measure/test_{x}.py" for x in ("words", "count", "rule")] if only else ["tests/measure"]
     missed = 0
-    for n, (what, path, old, new) in enumerate(FAULTS):
+    for n, (what, path, old, new) in enumerate(f for f in FAULTS if f[1].endswith(only)):
         if n % parts != part:
             continue
         file = Path(path)
@@ -189,7 +192,7 @@ def main() -> int:
         assert text.count(old) == 1, f"{what}: {text.count(old)} places in {path}"
         file.write_text(text.replace(old, new), encoding="utf-8")
         try:
-            got = subprocess.run(["uv", "run", "pytest", "-q", "--maxfail=3", "-p", "no:cacheprovider", "tests/measure"],
+            got = subprocess.run(["uv", "run", "pytest", "-q", "--maxfail=3", "-p", "no:cacheprovider", *tests],
                                  capture_output=True, text=True, check=False, timeout=1200)
         finally:
             file.write_text(text, encoding="utf-8")
