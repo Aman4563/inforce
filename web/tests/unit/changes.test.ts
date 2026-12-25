@@ -66,6 +66,24 @@ test("what amends a rule, day by day, is what those days say", () => {
   }
 });
 
+test("an amendment that ends is not called one that begins, and is no news of a rule that ended too", () => {
+  let over = 0;
+  for (const { data, changes } of sets) {
+    for (const d of changes.after("1900-01-01", 1e6)) {
+      for (const c of d.changed) {
+        for (const a of c.by) {
+          if (!a.over) continue;
+          over++;
+          assert.equal(data.graph.endOf(a.by), d.day, `${a.by} to ${c.doc}`);
+          assert.deepEqual([a.named, a.adds, a.unplaced], [[], false, null]);
+          assert.notEqual(see(data.graph, c.doc, d.day).look, "off", `${c.doc} on ${d.day}`);
+        }
+      }
+    }
+  }
+  assert.ok(over > 0);
+});
+
 // A rule may not turn on a day that the page passes over in silence.
 test("no rule changes its look on a day that is not listed", () => {
   for (const { data, changes } of sets) {

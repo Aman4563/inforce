@@ -21,6 +21,8 @@ export interface Amending {
   adds: boolean;
   /** Set if what it changes is not known. */
   unplaced: DocumentAmendment | null;
+  /** On this day it does not begin but ends itself, and what applies since is not known. */
+  over: boolean;
 }
 
 export interface Day {
@@ -106,7 +108,7 @@ export class Changes {
     const of = (doc: string, by: string): Amending => {
       const bys = out.get(doc) ?? new Map<string, Amending>();
       out.set(doc, bys);
-      const held = bys.get(by) ?? { by, named: [], adds: false, unplaced: null };
+      const held = bys.get(by) ?? { by, named: [], adds: false, unplaced: null, over: false };
       bys.set(by, held);
       return held;
     };
@@ -124,8 +126,10 @@ export class Changes {
     }
     for (const doc of docs.keys()) {
       for (const a of graph.warnings.get(doc) ?? []) if (a.effective === day) of(doc, a.by).unplaced = a;
-      // a change whose own document ends on this day: what applies since is not known
-      for (const c of changesIn(graph, doc)) if (c.by_ended === day && c.effective < day) of(doc, c.by);
+      // a change whose own document ends on this day, which is no news if the rule itself has ended
+      for (const c of changesIn(graph, doc)) {
+        if (c.by_ended === day && c.effective < day && see(graph, doc, day).look !== "off") of(doc, c.by).over = true;
+      }
     }
     for (const bys of out.values()) for (const a of bys.values()) a.named.sort(byPlace);
     return [...out]

@@ -140,7 +140,30 @@ function openLines(data: Known, seen: Seen): Line[] {
   });
 }
 
-/** Why a rule has its status. The first line is the main reason. */
+/** What is known already to end the rule on a later day. */
+function aheadLines(data: Known, seen: Seen): Line[] {
+  const { graph } = data;
+  const own = [seen.id, graph.twinOf(seen.id)];
+  const ending = seen.status.pending
+    .map((id) => graph.edges.get(id)!)
+    .filter((e) => e.type !== "AMENDS" && e.audience === null && own.includes(graph.resolve(e.dst)));
+  const may = ending.find((e) => e.type === "MAY_REPEAL");
+  const end = ending.find((e) => e.type !== "MAY_REPEAL");
+  const out: Line[] = [];
+  if (may && (!end || may.effective! < end.effective!)) {
+    out.push([
+      `From ${longDate(may.effective!)} it may no longer hold: `, source(data, may.src),
+      " repeals it with an exception, or from a later day.",
+    ]);
+  }
+  if (end) {
+    const [day, from] = [longDate(end.effective!), source(data, end.src)];
+    out.push(isList(end.src) ? [`It ends on ${day}: it is on `, from, "."] : [`It ends on ${day}, ${VERB[end.type]} by `, from, "."]);
+  }
+  return out;
+}
+
+/** Why a rule has its status, and until when. The first line is the main reason. */
 export function why(data: Known, seen: Seen): Line[] {
   const { graph } = data;
   const { status, look } = seen;
@@ -163,7 +186,7 @@ export function why(data: Known, seen: Seen): Line[] {
       ...notes("deemed"),
     ];
   }
-  return [...lines, ...notes("audience", "wording")];
+  return [...lines, ...(look === "off" ? [] : aheadLines(data, seen)), ...notes("audience", "wording")];
 }
 
 function unplacedLine(data: Known, a: AmendmentOn): Line {
@@ -227,7 +250,7 @@ export function doubts(data: Data | (Known & Pick<Data, "files">), seen: Seen, o
   }
   for (const [, g] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const named = [...g.named.values()].sort((a, b) => (a.para < b.para ? -1 : 1));
-    const text = amendingText({ by: g.by, named, adds: false, unplaced: null });
+    const text = amendingText({ by: g.by, named, adds: false, unplaced: null, over: false });
     out.push([`From ${longDate(g.from)}, `, source(data, g.by), ` ${text}.`]);
     if (g.ended !== null && g.ended <= on) {
       out.push([source(data, g.by), ` itself ended on ${longDate(g.ended)}. What applies to them since is not known.`]);
@@ -267,6 +290,7 @@ export function paragraphsText(numbers: readonly (string | null)[]): string {
 
 /** What an amendment does: "replaces paragraphs 26 and 27, and adds new text". */
 export function amendingText(a: Amending): string {
+  if (a.over) return "itself ends, and what applies since to what it changed is not known";
   const verbs = [["amended", "changes"], ["replaced", "replaces"], ["deleted", "deletes"]] as const;
   const parts = verbs.flatMap(([effect, verb]) => {
     const own = a.named.filter((n) => n.effect === effect).map((n) => n.number);
@@ -283,30 +307,34 @@ export function amendingText(a: Amending): string {
 export const paragraphsOn = (day: Day): number =>
   new Set(day.changed.flatMap((c) => c.by.flatMap((a) => a.named.map((n) => n.para)))).size;
 
-/** What changes on a day, in a few sentences. */
+/** What changes on a day, in three short sentences at most. */
 export function dayLines(day: Day): Line[] {
   const out: string[] = [];
   if (day.withdrawn > 0) {
-    out.push(`RBI withdraws ${many(day.withdrawn, "circular")}${day.withdrawn > 1 ? " at once" : ""}.`);
+    out.push(`RBI withdraws ${many(day.withdrawn, "circular")}.`);
   }
+  // each amended rule counts once, by the most that is known of its amendments
+  const rules = { named: 0, adds: 0, other: 0 };
+  const uncertain = new Set(day.unsettled);
+  for (const { doc, by } of day.changed) {
+    if (by.some((a) => a.named.length > 0)) rules.named++;
+    else if (by.every((a) => a.adds)) rules.adds++;
+    else if (by.every((a) => a.over)) uncertain.add(doc);
+    else rules.other++;
+  }
+  const inParagraphs = `in ${many(paragraphsOn(day), "paragraph")}`;
   const held = [
     [day.begin.length, "begins", "begin"],
     [day.end.length, "ends", "end"],
-    [day.unsettled.length, "becomes uncertain", "become uncertain"],
+    [uncertain.size, "becomes uncertain", "become uncertain"],
+    [rules.named, `changes ${inParagraphs}`, `change ${inParagraphs}`],
+    [rules.adds, "gets new text", "get new text"],
+    [rules.other, "changes, we can't say where", "change, we can't say where"],
   ] as const;
   const parts = held.filter(([n]) => n > 0).map(([n, one, more]) => `${count(n)} ${n === 1 ? one : more}`);
   if (parts.length > 0) out.push(`Of the rules held here, ${list(parts)}.`);
-  const paragraphs = paragraphsOn(day);
-  const [named, other] = [
-    day.changed.filter((c) => c.by.some((a) => a.named.length > 0)).length,
-    day.changed.filter((c) => c.by.every((a) => a.named.length === 0)).length,
-  ];
-  if (paragraphs > 0) {
-    out.push(`${many(paragraphs, "paragraph")} ${paragraphs === 1 ? "changes" : "change"} in ${many(named, "rule")}.`);
-  }
-  if (other > 0) out.push(`${many(other, "rule")} ${other === 1 ? "is" : "are"} amended without a paragraph being named.`);
   if (day.endOthers.length > 0) {
-    out.push(`${many(day.endOthers.length, "rule")} that we know only by number ${day.endOthers.length === 1 ? "ends" : "end"}.`);
+    out.push(`${count(day.endOthers.length)} known by number ${day.endOthers.length === 1 ? "ends" : "end"}.`);
   }
   return (out.length > 0 ? out : ["Nothing that we know of changes on this day."]).map((s) => [s]);
 }

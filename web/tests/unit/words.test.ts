@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { type Data, graphOf, readData } from "../../src/shared/bundle.ts";
-import { Changes } from "../../src/shared/changes.ts";
+import { type Amending, Changes, type Day } from "../../src/shared/changes.ts";
 import { addDays, longDate } from "../../src/shared/dates.ts";
 import { type Seen, see } from "../../src/shared/look.ts";
 import { labelOf } from "../../src/shared/names.ts";
@@ -40,6 +40,25 @@ test("paragraphs, as one would say them", () => {
   assert.equal(paragraphsText(["4", null, null]), "paragraph 4 and 2 passages without a number");
 });
 
+test("a day on which rules are amended, by how much is known of it", () => {
+  const day = (by: Partial<Amending>[]): Day => ({
+    day: "2026-01-01", begin: [], end: [], unsettled: [], endOthers: [], withdrawn: 0,
+    changed: by.map((a, i) => ({ doc: String(i), by: [{ by: "x", named: [], adds: false, unplaced: null, over: false, ...a }] })),
+  });
+  const named = [{ para: "a", number: "1", effect: "replaced" as const }];
+  const said = (by: Partial<Amending>[]) => text(dayLines(day(by)));
+  assert.equal(said([{ named }]), "Of the rules held here, 1 changes in 1 paragraph.");
+  assert.equal(said([{ adds: true }, { adds: true }]), "Of the rules held here, 2 get new text.");
+  assert.equal(said([{}]), "Of the rules held here, 1 changes, we can't say where.");
+  assert.equal(said([{ over: true }]), "Of the rules held here, 1 becomes uncertain.");
+  assert.equal(
+    said([{ named, adds: true }, {}, {}, { adds: true }]),
+    "Of the rules held here, 1 changes in 1 paragraph, 1 gets new text and 2 change, we can't say where.",
+  );
+  // one that is uncertain for two reasons counts once
+  assert.equal(text(dayLines({ ...day([{ over: true }, { over: true }]), unsettled: ["0"] })), "Of the rules held here, 2 become uncertain.");
+});
+
 test("how far off a day is", () => {
   assert.equal(inDays("2026-12-25", "2026-12-26"), "in 1 day");
   assert.equal(inDays("2026-12-25", "2027-01-01"), "in 7 days");
@@ -51,10 +70,14 @@ test("what an amendment does", () => {
   const day = new Changes(data).on("2027-04-01");
   const by = day.changed.find((c) => c.doc === "rbi:md:12951")!.by[0]!;
   assert.match(amendingText(by), /^replaces paragraphs 26 and 27/);
-  assert.equal(amendingText({ by: "x", named: [], adds: true, unplaced: null }), "adds new text");
+  assert.equal(amendingText({ by: "x", named: [], adds: true, unplaced: null, over: false }), "adds new text");
+  assert.equal(
+    amendingText({ by: "x", named: [], adds: false, unplaced: null, over: true }),
+    "itself ends, and what applies since to what it changed is not known",
+  );
   const named = [["3", "deleted"], ["4", "amended"], ["5", "amended"]] as const;
   assert.equal(
-    amendingText({ by: "x", adds: true, unplaced: null, named: named.map(([number, effect]) => ({ para: number, number, effect })) }),
+    amendingText({ by: "x", adds: true, unplaced: null, over: false, named: named.map(([number, effect]) => ({ para: number, number, effect })) }),
     "changes paragraphs 4 and 5, deletes paragraph 3 and adds new text",
   );
 });
@@ -117,6 +140,12 @@ test("every status is explained, by its date and by what set it", () => {
           assert.ok(doubts(data, seen, on).length > 0, `${id} on ${on} looks ${seen.look} and nothing says why`);
         }
         if (seen.look === "on") assert.equal(doubts(data, seen, on).length, 0, `${id} on ${on}: ${all}`);
+        const end = data.graph.endOf(id);
+        if (seen.look !== "off" && end !== null && end > on) {
+          const e = data.graph.edges.get(data.graph.statusOn(id, end).by[0]!)!;
+          // only what is known by its day; one that RBI merely listed by a day is not announced
+          if (e.effective !== null) assert.match(all, new RegExp(`(ends|Ends) on ${longDate(end)}`), `${id} on ${on}: ${all}`);
+        }
         if (seen.status.notes.some((n) => n.kind === "wording")) assert.match(all, /may differ/);
       }
     }
@@ -133,6 +162,12 @@ test("a rule that RBI withdrew without naming another says so", () => {
   const on = "2025-11-28";
   const line = text(why(small(), see(small().graph, "rbi:nt:12848", on)));
   assert.match(line, /Withdrawn from 28 November 2025 by RBI\/2025-26\/100\./);
+});
+
+test("a rule that is known to end says when, before it does", () => {
+  const on = "2025-11-27";
+  const line = text(why(small(), see(small().graph, "rbi:nt:12848", on)));
+  assert.equal(line, "In force since 8 May 2025. It ends on 28 November 2025, withdrawn by RBI/2025-26/100.");
 });
 
 test("a link that nobody has confirmed is called that", () => {
