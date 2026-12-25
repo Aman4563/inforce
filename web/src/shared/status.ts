@@ -454,6 +454,12 @@ export class Graph {
     return { start: null, shown: least([...updated, ...stubs.flatMap((s) => s.listed_on ?? [])]) };
   }
 
+  /** The last day on which RBI is known to have changed the text of a held document, or that of its issue. */
+  updatedOn(doc: string): string | null {
+    const held = this.docs.get(doc);
+    return held === undefined ? null : latest([held.version_date, this.#data.last_endnote[doc] ?? held.version_date]);
+  }
+
   /** RBI's documents give the number two dates, so it may be two circulars. */
   #twoDates(doc: string): boolean {
     return this.#ids(doc).some((i) => this.stubs.get(i)?.dates_differ === true);
@@ -620,7 +626,7 @@ export class Graph {
     }
     const held = this.docs.get(doc);
     if (held !== undefined && status !== "not_yet_effective") {
-      const updated = latest([held.version_date, this.#data.last_endnote[doc] ?? held.version_date]);
+      const updated = this.updatedOn(doc)!;
       if (on < updated && updated > held.issued) notes.push({ kind: "wording", updated, on });
     }
     const seen = new Set<string>();

@@ -547,6 +547,7 @@ test("of several updates that no amendment explains the last one is said, and as
   };
   assert.equal(line("2026-09-01", "2026-08-01"),
     "RBI last updated this text on 1 September 2026. What changed isn't known here, so what it said on 1 August 2026 may differ.");
+  assert.equal(line("2026-09-01", "2026-12-25"), "RBI last updated this text on 1 September 2026. What changed isn't known here.");
   // an amendment explains a later one
   assert.equal(line("2026-10-01", "2026-08-01"),
     "RBI updated this text on 1 September 2026. What changed isn't known here, so what it said on 1 August 2026 may differ. " +

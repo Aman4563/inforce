@@ -285,7 +285,7 @@ function textLines(data: Known, seen: Seen, updates: readonly string[]): Line[] 
   const note = seen.status.notes.find((n) => n.kind === "wording");
   const own = updates.at(-1);
   if (own === undefined) return note ? [noteLine(data, note)] : [];
-  const last = own === (note?.updated ?? data.docs.get(seen.id)?.version_date);
+  const last = own === data.graph.updatedOn(seen.id);
   return [
     [
       `RBI ${last ? "last " : ""}updated this text on ${longDate(own)}. What changed isn't known here` +

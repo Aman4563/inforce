@@ -10,6 +10,7 @@ import pytest
 
 from inforce.graph.endnotes import added_later
 from inforce.graph.status import Graph
+from inforce.graph.updates import update_days
 from inforce.index.bundle import BundleGraph
 from inforce.models import Doc, FootnoteMark, Link, Paragraph
 from inforce.store import Snapshot
@@ -251,6 +252,25 @@ def test_a_date_after_dated_anywhere_on_the_page_is_a_change_of_the_page():
             "it may differ")
     assert graph.status_on("rbi:md:1/0001", date(2026, 4, 9)).notes == [note]
     assert graph.status_on("rbi:md:1/0001", date(2026, 4, 10)).notes == []
+
+
+@pytest.mark.parametrize("head", [
+    "(Updated as on April 10, 2026)", "(As amended upto April 10, 2026)", "Amended up to April 10,2026",
+    "January 1, 2024 (Updated as on April 10, 2026) (Updated as on March 1, 2026*)"])
+def test_a_day_at_the_head_of_the_page_is_a_change_of_the_page(head):
+    """RBI may write there that it has updated a page and leave out what was changed. If that day is
+    later than each note, it is the last one."""
+    issued = {"issued": date(2024, 1, 1), "version_date": date(2024, 1, 1)}
+    doc = dataclasses.replace(page(head, ("A ^token rule.", "1"), INSERTED), **issued)
+    assert Graph(Snapshot(docs=[doc])).last_endnote == {"rbi:md:1": date(2026, 4, 10)}
+    assert update_days(doc)[-1] == date(2026, 4, 10)
+    assert Graph(Snapshot(docs=[doc])).status_on("rbi:md:1", date(2026, 3, 20)).notes == [
+        "wording as updated on 2026-04-10; we don't have the text that applied on 2026-03-20; it may differ"]
+    # one before its own issue is that of the text it prints, and further down it is about another text
+    for other in (page("Amended up to December 31, 2023", "A token rule."),
+                  page(*(f"Rule {n}." for n in range(6)), head)):
+        other = dataclasses.replace(other, **issued)
+        assert Graph(Snapshot(docs=[other])).last_endnote == {} and update_days(other) == []
 
 
 TITLE = "Reserve Bank of India (Token Files) Directions, 2026"

@@ -1,31 +1,25 @@
 """The days on which RBI changed a held text by its own word, and no link says how.
 
 A page says when it was changed in two places: its head lists the days of its versions ("Updated
-as on ..."), and notes at its foot date the changes themselves. Where a known amendment was issued
-on such a day, or applies from it, that is the change. For the other days all that is known is
-that the text changed, so before them it may have read otherwise.
+as on ...", "amended up to ..."), and notes at its foot date the changes themselves. Where a known
+amendment was issued on such a day, or applies from it, that is the change. For the other days all
+that is known is that the text changed, so before them it may have read otherwise.
 """
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from datetime import date
 
-from inforce.graph.endnotes import noted_days
+from inforce.graph.endnotes import head_days, noted_days
 from inforce.graph.status import Graph, edge_date, qualifies
-from inforce.ingest.rbi_pages import DATE, parse_date
 from inforce.models import Doc
 from inforce.store import Snapshot
-
-_VERSION = re.compile(rf"\(updated\s+as\s+on\s+({DATE})", re.IGNORECASE)
-_HEAD = 6  # paragraphs: below them the words are about another text
 
 
 def update_days(doc: Doc) -> list[date]:
     """The days after its issue on which ``doc`` was changed, by its head and its notes."""
-    days = {parse_date(d) for p in doc.paragraphs[:_HEAD] for d in _VERSION.findall(p.text)}
-    return sorted(d for d in days | noted_days(doc) if d > doc.issued)
+    return sorted(head_days(doc) | {d for d in noted_days(doc) if d > doc.issued})
 
 
 def updates(snap: Snapshot, graph: Graph) -> dict[str, list[date]]:
