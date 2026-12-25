@@ -14,12 +14,12 @@ const NAMES: Record<string, string> = { a: "RBI/2031-32/7", b: "RBI/2031-32/8", 
 const lines = (kind: Question, edges: Edge[], by?: string) =>
   questionLines(kind, edges, (id) => ({ id, text: NAMES[id]! }), by).map(plain);
 
-test("a text that this document holds has ended, and not this document by name", () => {
+test("a text that this document holds has ended, and nothing says what that means for this document", () => {
   assert.deepEqual(lines("several", EDGES), [
-    "RBI/2031-32/7 ended a text on 1 April 2031 that is printed here too. It doesn't name this document, so " +
-      "whether this one still held after that is not known.",
+    "On 1 April 2031 RBI ended a text that is printed here too, as RBI/2031-32/7 shows. It doesn't say what that " +
+      "means for this document, so whether this one still held after that is not known.",
   ]);
-  assert.deepEqual(questionLines("several", EDGES, (id) => ({ id, text: "x" }))[0]![0], { id: "a", text: "x" });
+  assert.deepEqual(questionLines("several", EDGES, (id) => ({ id, text: "x" }))[0]![1], { id: "a", text: "x" });
 });
 
 test("a later edition is out, and RBI doesn't say what that means for this one", () => {
@@ -31,8 +31,8 @@ test("a later edition is out, and RBI doesn't say what that means for this one",
 
 test("without a link the sentence stands by itself", () => {
   assert.deepEqual(lines("several", []), [
-    "A later document ended a text that is printed here too. It doesn't name this document, so whether this one " +
-      "still held after that is not known.",
+    "A later document ended a text that is printed here too. It doesn't say what that means for this document, so " +
+      "whether this one still held after that is not known.",
   ]);
   assert.deepEqual(lines("edition", []), ["A later edition exists. RBI doesn't say when this one stopped applying."]);
 });

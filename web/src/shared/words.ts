@@ -3,6 +3,7 @@
 import type { Data } from "./bundle.ts";
 import type { Amending, Day, Named } from "./changes.ts";
 import { addDays, daysBetween, longDate, shortDate } from "./dates.ts";
+import { type Relative, printedOn } from "./family.ts";
 import { type Seen, changesIn, laterOn, see } from "./look.ts";
 import { labelOf } from "./names.ts";
 import { questionLines } from "./reasons.ts";
@@ -121,17 +122,25 @@ function undatedLine(data: Known, e: Edge): Line {
   ]);
 }
 
+/** "by RBI/2025-26/353.", for what ended a rule. */
+function byLine(data: Known, e: Edge, stop = "."): Line {
+  const printed = printedOn(data, e);
+  const from = source(data, e.src);
+  return printed === null
+    ? ["by ", from, stop]
+    : ["by a text that is printed in ", from, `, issued on ${longDate(printed)}${stop}`];
+}
+
 /** What ended a rule, and how we know. */
 function endLines(data: Known, seen: Seen, e: Edge): Line[] {
   const early = endOf(data.graph, seen.id)?.early === true;
   const since = `${longDate(seen.status.since!)}${early ? " at the latest" : ""}`;
-  const from = source(data, e.src);
   const out: Line[] =
     e.effective === null
       ? [undatedLine(data, e)]
       : isList(e.src)
-        ? [[`${seen.label} from ${since}: it is on `, from, "."]]
-        : [[`${seen.label} from ${since}${early ? "," : ""} by `, from, "."]];
+        ? [[`${seen.label} from ${since}: it is on `, source(data, e.src), "."]]
+        : [[`${seen.label} from ${since}${early ? "," : ""} `, ...byLine(data, e)]];
   if (e.effective !== null && e.effective === data.graph.startOf(seen.id).start) {
     out.push(["It is dated that day itself, so one of the two dates may be wrong."]);
   }
@@ -200,17 +209,37 @@ function aheadLines(data: Known, seen: Seen): Line[] {
     ]);
   }
   if (end) {
-    const from = source(data, end.src);
     const same = end.effective === graph.startOf(seen.id).start;
-    const day = same ? "the same day" : `${longDate(end.effective!)}${mayHaveEnded(seen) ? " at the latest" : ""}`;
+    const day = same ? "the same day" : `${longDate(end.effective!)}${endOf(graph, seen.id)?.early ? " at the latest" : ""}`;
     const replaced = end.type === "WITHDRAWN_BY" && seen.look !== "later" && seen.look !== "unknown";
     const rest =
       same ? ", so one of the two dates may be wrong."
       : replaced ? ". A newer rule may have taken its place before that day."
       : ".";
-    out.push(isList(end.src) ? [`It ends on ${day}: it is on `, from, rest] : [`It ends on ${day}, ${VERB[end.type]} by `, from, rest]);
+    out.push(isList(end.src)
+      ? [`It ends on ${day}: it is on `, source(data, end.src), rest]
+      : [`It ends on ${day}, ${VERB[end.type]} `, ...byLine(data, end, rest)]);
   }
   return out;
+}
+
+/** What a rule in the list of what replaced this one did to it, or this one to a rule in the list of
+ * what it replaced: "repealed it from 4 December 2026". A repeal is not called a replacement. */
+export function relativeText(r: Relative, list: "after" | "before"): string {
+  const did = r.type === "REPEALS" ? "repealed" : "replaced";
+  const day = r.day === null ? `by ${longDate(r.observed)}, RBI gives no day` : `from ${longDate(r.day)}`;
+  if (list === "before") return `${did} ${day}${r.printed === null ? "" : ", by the text printed here"}`;
+  return `${r.printed === null ? "" : "prints the text that "}${did} it ${day}`;
+}
+
+/** What stands under "What replaced it" if nothing is known to have done so. */
+export function nothingLine(data: Known, seen: Seen, edition: string | null): Line {
+  if (seen.status.possible.length > 0) return ["Nothing that anyone has confirmed. What may have is named above."];
+  if (edition !== null) return ["RBI doesn't say. A later edition of it exists: ", source(data, edition), "."];
+  if (data.graph.endOf(seen.id) !== null) {
+    return ["We don't know which rule took its place. That doesn't mean there is none: search for the subject."];
+  }
+  return ["Nothing, as far as we know."];
 }
 
 /** When RBI updated the text, if what it said on the date may differ, or if nothing here says what

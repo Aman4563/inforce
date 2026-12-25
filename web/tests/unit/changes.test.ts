@@ -154,7 +154,7 @@ test("no rule changes its look on a day that is not listed", () => {
         if (changes.on(day).past.includes(id)) continue; // the line for the day says so
         const d = listed.get(day);
         assert.ok(d, `${id} goes from ${was} to ${is} on ${day}`);
-        const named = [...d.begin, ...d.end, ...d.unsettled, ...d.changed.map((c) => c.doc)];
+        const named = [...d.begin, ...d.end, ...d.unsettled, ...d.wider, ...d.changed.map((c) => c.doc)];
         assert.ok(named.includes(id), `${id} goes from ${was} to ${is} on ${day}, and the day does not name it`);
       }
     }

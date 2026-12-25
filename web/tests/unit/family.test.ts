@@ -80,6 +80,32 @@ test("a link that nobody has confirmed makes no family", () => {
     id: "f".repeat(16), src: "rbi:nt:13778", dst: "rbi:md:12957", effective: "2026-12-10",
     provenance: "inferred", review: "none",
   });
-  const families = new Families({ graph: graphOf(files), timeline: files.timeline });
+  const families = new Families({ ...sets[0]!, graph: graphOf(files) });
   assert.ok(families.of("rbi:md:12957").after.every((r) => r.id !== "rbi:nt:13778"));
+});
+
+test("a document issued after the day of an end prints the text that ended the other, and the link says when it was issued", () => {
+  const data = structuredClone(sets[0]!.files);
+  const [dst, src] = ["rbi:nt:12848", "rbi:md:12957"];
+  const own = data.graph.edges.find((e) => e.dst === dst && e.type === "SUPERSEDES")!;
+  own.effective = "2025-11-01";
+  const families = new Families({ ...sets[0]!, graph: graphOf(data) });
+  assert.deepEqual(families.of(dst).after.map((r) => [r.id, r.day, r.printed]), [[src, "2025-11-01", "2025-11-28"]]);
+  assert.equal(families.of(src).before.find((r) => r.id === dst)!.printed, "2025-11-28");
+  assert.equal(new Families(sets[0]!).of(dst).after[0]!.printed, null);
+});
+
+test("a later edition is named, and is not said to have replaced the earlier one", () => {
+  const families = new Families(sets[1]!);
+  const own = families.of("rbi:ref:RBI/2010-11/902");
+  assert.equal(own.edition, "rbi:ref:RBI/2010-11/904");
+  assert.ok(!own.after.some((r) => r.id === own.edition));
+  assert.equal(families.of("rbi:ref:RBI/2010-11/904").edition, null);
+  for (const data of sets) {
+    const all = new Families(data);
+    for (const id of [...data.docs.keys(), ...data.stubs.keys()]) {
+      const open = data.graph.statusOn(id, "2025-11-27").notes.find((n) => n.kind === "edition");
+      if (open?.kind === "edition") assert.ok(all.of(id).edition !== null, id);
+    }
+  }
 });

@@ -17,8 +17,10 @@ export function questionLines(
     const rest = "RBI doesn't say when this one stopped applying.";
     return [by === undefined ? [`A later edition exists. ${rest}`] : ["A later edition exists: ", source(by), `. ${rest}`]];
   }
-  const rest = "It doesn't name this document, so whether this one still held after that is not known.";
+  const rest = "It doesn't say what that means for this document, so whether this one still held after that is not known.";
   const ending = edges.filter((e) => e.type === "MAY_REPEAL" && onlyAsks(e));
   if (ending.length === 0) return [[`A later document ended a text that is printed here too. ${rest}`]];
-  return ending.map((e) => [source(e.src), ` ended a text on ${longDate(e.effective!)} that is printed here too. ${rest}`]);
+  return ending.map((e) => [
+    `On ${longDate(e.effective!)} RBI ended a text that is printed here too, as `, source(e.src), ` shows. ${rest}`,
+  ]);
 }

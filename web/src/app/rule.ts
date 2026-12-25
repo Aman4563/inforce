@@ -4,21 +4,15 @@ import type { Data } from "../shared/bundle.ts";
 import type { Changes } from "../shared/changes.ts";
 import { longDate, shortDate } from "../shared/dates.ts";
 import type { Families, Relative } from "../shared/family.ts";
-import { LOOKS, type Seen, see } from "../shared/look.ts";
+import { LOOKS, see } from "../shared/look.ts";
 import { labelOf, nameOf, numberOf } from "../shared/names.ts";
-import { amendingText, count, doubts, readLine, why, withdrewLine } from "../shared/words.ts";
+import { amendingText, count, doubts, nothingLine, readLine, relativeText, why, withdrewLine } from "../shared/words.ts";
 import { copyText, dateField, h, line, setField, sign } from "./dom.ts";
 import { Lives, drawable } from "./lives.ts";
 import type { Span } from "./scale.ts";
 
 /** Longer lists show this many, and the others when asked. */
 const SHOWN = 6;
-
-/** "repealed it from 4 December 2026": a repeal is not called a replacement. */
-function whenOf(r: Relative, it: string): string {
-  const day = r.day === null ? `by ${longDate(r.observed)}, RBI gives no day` : `from ${longDate(r.day)}`;
-  return `${r.type === "REPEALS" ? "repealed" : "replaced"} ${it}${day}`;
-}
 
 export class RuleCard {
   readonly #root: HTMLElement;
@@ -37,6 +31,7 @@ export class RuleCard {
   /** The signs beside other rules, which go with the date too. */
   #others: { id: string; el: HTMLElement }[] = [];
   #replaced: HTMLElement | null = null;
+  #edition: string | null = null;
 
   /** `open` takes a rule that a visitor wants to see, and `go` a date that they ask about here. */
   constructor(
@@ -77,6 +72,7 @@ export class RuleCard {
     const issued = doc?.issued ?? own?.date ?? null;
     const numbers = doc?.refs ?? (own?.ref ? [own.ref] : []);
     this.#replaced = h("p", { class: "none" });
+    this.#edition = family.edition;
     this.#said.textContent = "";
     this.#root.replaceChildren(
       h("h3", { id: "rule-name", tabindex: -1 }, nameOf(data, id)),
@@ -91,13 +87,13 @@ export class RuleCard {
       ...(this.#lives ? [this.#lives.root] : []),
       this.#part(
         "What replaced it",
-        family.after.length > 0 ? this.#list(family.after, (r) => whenOf(r, "it ")) : this.#replaced,
+        family.after.length > 0 ? this.#list(family.after, (r) => relativeText(r, "after")) : this.#replaced,
       ),
       family.before.length + family.withdrew.length > 0
         ? this.#part(
             "What it replaced",
             family.withdrew.length > 0 ? h("p", {}, ...line(withdrewLine(family.withdrew), this.#open)) : null,
-            family.before.length > 0 ? this.#list(family.before, (r) => whenOf(r, "")) : null,
+            family.before.length > 0 ? this.#list(family.before, (r) => relativeText(r, "before")) : null,
           )
         : "",
       this.#amendments(),
@@ -228,17 +224,9 @@ export class RuleCard {
     // the look and the words change together
     this.#state.dataset.look = seen.look;
     this.#state.replaceChildren(...said);
-    if (this.#replaced) this.#replaced.textContent = this.#nothing(seen);
+    this.#replaced?.replaceChildren(...line(nothingLine(data, seen, this.#edition), this.#open));
     this.#signs();
     this.#past();
-  }
-
-  #nothing(seen: Seen): string {
-    if (seen.status.possible.length > 0) return "Nothing that anyone has confirmed. What may have is named above.";
-    if (this.#data.graph.endOf(seen.id) !== null) {
-      return "We don't know which rule took its place. That doesn't mean there is none: search for the subject.";
-    }
-    return "Nothing, as far as we know.";
   }
 
   #signs(): void {
