@@ -459,6 +459,52 @@
             "type": "string",
             "pattern": "^https://www\\.rbi\\.org\\.in/",
             "description": "Only if sources.rbi.deepLinks."
+          },
+          "later": {
+            "description": "Whom the rule binds, or in what part it applies, only from a day after its first; the soonest comes first. Until the last of these days it does not hold for everyone, in full. The words are ours, not RBI's. Only if there is such a day.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from"
+              ],
+              "properties": {
+                "group": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "part": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "from": {
+                  "$ref": "#/$defs/date"
+                }
+              },
+              "oneOf": [
+                {
+                  "required": [
+                    "group"
+                  ]
+                },
+                {
+                  "required": [
+                    "part"
+                  ]
+                }
+              ]
+            }
+          },
+          "updates": {
+            "description": "The days after its issue on which RBI changed the text by its own word, and no known amendment was issued on that day or applies from it. Only if there is one.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/date"
+            }
           }
         }
       }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -15,7 +16,7 @@ from inforce.graph.verify import Verifier
 from inforce.ingest.rbi_listings import ListingRow, md_list_snapshot, withdrawn_snapshots
 from inforce.ingest.rbi_pages import parse_page
 from inforce.ingest.scope import MD_URL, NT_URL, PageTarget
-from inforce.models import Doc, Edge, Evidence, ListSnapshot, Stub
+from inforce.models import Doc, Edge, Evidence, FootnoteMark, ListSnapshot, Paragraph, Stub
 from inforce.store import Snapshot
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "rbi"
@@ -136,6 +137,32 @@ def dor_row(page_id: int, day: date, title: str, *, deferred: bool = False,
         source=source, page_kind="nt", page_id=page_id, ref=f"DOR.X.{page_id}/01.01.001/2025-26",
         title=title, date=day, department="Department of Regulation", deferred=deferred,
     )
+
+
+def invented(doc_id: str, *blocks: str, title: str = "Invented Directions, 2031",
+             issued: date = date(2031, 1, 1), effective: date | None = None,
+             version: date | None = None, refs: tuple[str, ...] = ()) -> Doc:
+    """A made-up page: no text in it is RBI's. A block that begins with "# " is a heading, one
+    that begins with "| " a row of a table. "^1^" in a text is a footnote mark."""
+    paras, at = [], 0
+    for n, block in enumerate(blocks, 1):
+        kind = {"# ": "heading", "| ": "table_row"}.get(block[:2], "text")
+        text, marks = block.removeprefix("# ").removeprefix("| "), []
+        while (m := re.search(r"\^(\w+)\^", text)) is not None:
+            text = text[:m.start()] + m[1] + text[m.end():]
+            marks.append(FootnoteMark(m[1], m.start(), m.start() + len(m[1])))
+        number = re.match(r"(\d+[A-Z]?)\.\s", text)
+        paras.append(Paragraph(
+            para_id=f"{doc_id}/{n:04d}", doc_id=doc_id, ordinal=n, number=number and number[1],
+            chapter=None, section=None, kind=kind, text=text, start=at,  # type: ignore[arg-type]
+            end=at + len(text), footnotes=marks,
+            cells=[c.strip() for c in text.split("|")] if kind == "table_row" else []))
+        at += len(text) + 1
+    _, kind, number = doc_id.split(":")
+    return Doc(
+        doc_id=doc_id, kind=kind, rbi_id=int(number), refs=list(refs),  # type: ignore[arg-type]
+        title=title, issued=issued, effective=effective, version_date=version or issued,
+        entity_types=[], listed_status="current", parent_ids=[], paragraphs=paras)
 
 
 # A test input: the day the owner reviewed an inferred edge, which is its observed date.

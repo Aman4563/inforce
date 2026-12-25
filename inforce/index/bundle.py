@@ -31,7 +31,10 @@ up for a test.
 **Without the text** some things have to be worked out here, because the code that does so reads
 the page: ``wording_date``, which paragraphs are rules, what each amendment does to a paragraph,
 the warnings for a whole document, which passage states an amendment, and which two ids are one
-page. All else (a status on a date, what replaced a rule) the app works out for itself, as
+page. So do whom a rule binds only later (inforce.graph.later) and on which days RBI changed a
+text without a link that says how (inforce.graph.updates): a document has ``later`` or ``updates``
+only if there is something to say. All else (a status on a date, what replaced a rule) the app
+works out for itself, as
 inforce.graph.status does. ``read_bundle`` gives back an index and a graph that ``retrieve`` takes
 with ``web_retrieval_config``; the tests hold its results to those of the local index.
 
@@ -65,7 +68,9 @@ from typing import TYPE_CHECKING, Any
 from inforce import models_lock
 from inforce.graph import stamp
 from inforce.graph.changes import ParagraphChange, is_rule
+from inforce.graph.later import Later, later_days
 from inforce.graph.status import DocumentAmendment, Graph, is_possible, qualifies
+from inforce.graph.updates import updates
 from inforce.graph.verify import Verifier
 from inforce.index.build import IndexBundle
 from inforce.index.bundle_check import (
@@ -123,7 +128,13 @@ def _chunk_row(c: Chunk) -> dict[str, Any]:
     return {"id": c.chunk_id, "doc": c.doc_id, "first": first, "last": last}
 
 
-def _doc_row(d: Doc, graph: Graph, links: bool) -> dict[str, Any]:
+def _later_row(x: Later) -> dict[str, str]:
+    whom = {"group": x.group} if x.group is not None else {"part": x.part or ""}
+    return {**whom, "from": x.day.isoformat()}
+
+
+def _doc_row(d: Doc, graph: Graph, links: bool, later: Iterable[Later] = (),
+             changed: Iterable[date] = ()) -> dict[str, Any]:
     url = _URL[d.kind].format(id=d.rbi_id)
     row = {
         "id": d.doc_id, "kind": d.kind, "title": d.title, "refs": list(d.refs),
@@ -131,7 +142,9 @@ def _doc_row(d: Doc, graph: Graph, links: bool) -> dict[str, Any]:
         "version_date": _iso(d.version_date), "wording_date": _iso(graph.wording_date(d.doc_id)),
         "entity_types": list(d.entity_types), "listed_status": d.listed_status,
         "address": url.removeprefix("https://"),
+        "later": [_later_row(x) for x in later], "updates": [x.isoformat() for x in changed],
     }
+    row = {k: v for k, v in row.items() if v or k not in ("later", "updates")}
     return {**row, "url": url} if links else row
 
 
@@ -318,9 +331,11 @@ def build_bundle(
     quotes = sorted(quotes, key=lambda q: q.id)
     check_quotes(quotes, graph.docs)
     facts = _Facts(snap, graph, idx)
+    later, changed = later_days(snap.docs), updates(snap, graph)
     parts = {
         "chunks": [_chunk_row(c) for c in idx.chunks],
-        "docs": [_doc_row(d, graph, sources.rbi.deepLinks) for _, d in sorted(graph.docs.items())],
+        "docs": [_doc_row(d, graph, sources.rbi.deepLinks, later.get(i, ()), changed.get(i, ()))
+                 for i, d in sorted(graph.docs.items())],
         "stubs": [_stub_row(s) for s in facts.stubs],
         "refs": facts.refs,
         "graph": facts.graph_file(),

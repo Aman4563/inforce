@@ -192,12 +192,16 @@ def _last(body: list[Paragraph], at: int, mark: FootnoteMark, new: bool | None,
     return at
 
 
+def noted_days(doc: Doc) -> set[date]:
+    """The dates that the page's notes on changes give, whichever wording they are on."""
+    return {note.day for _, _, note in _every(doc.paragraphs) if note}
+
+
 def last_endnote(doc: Doc) -> date | None:
-    """The latest date that a note on a change gives, whichever wording it is on, or that the
-    text gives behind "dated": the page was updated then, or later."""
-    noted = [note.day for _, _, note in _every(doc.paragraphs) if note]
-    said = [day for p in doc.paragraphs if (day := _latest(_SAID, p.text))]
-    return max(noted + said, default=None)
+    """The latest date that a note on a change gives, or that the text gives behind "dated": the
+    page was updated then, or later."""
+    said = {day for p in doc.paragraphs if (day := _latest(_SAID, p.text))}
+    return max(noted_days(doc) | said, default=None)
 
 
 def added_later(doc: Doc) -> dict[str, date]:

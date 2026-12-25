@@ -111,6 +111,7 @@ from inforce.graph.clauses import (
     wording_date,
 )
 from inforce.graph.edges import make_edge
+from inforce.graph.later import unread_clauses
 from inforce.graph.repeal_lists import (
     FOLLOWING_REPEALED,
     RepealList,
@@ -1079,6 +1080,8 @@ def extract(snap, rows: list[ListingRow],
     _amend_new_text(out)
     _log_endnotes(docs, out)
     _date_added_rows(docs, out)
+    out.unresolved += [{"kind": "begins_later", "doc_id": doc_id, "para_id": para, "text": text}
+                       for doc_id, para, text in unread_clauses(docs)]
 
     # 3. list edges
     quote, stated = notice_sentence(nodes.docs.get(WITHDRAWAL_NOTICE))

@@ -29,8 +29,10 @@ from inforce import browser_config
 from inforce.cli import app
 from inforce.config import load_sources
 from inforce.graph.clauses import sentences
+from inforce.graph.later import later_days
 from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
+from inforce.graph.updates import updates
 from inforce.index import bundle
 from inforce.index.bundle import CAP_BYTES, build_bundle, read_bundle, read_files
 from inforce.index.bundle_check import BundleError, Quote, copied, sha256
@@ -179,6 +181,24 @@ def test_the_files_say_from_which_day_they_are(source, built):
                                      fetched_on=date(2026, 12, d) if d else None)
                  for n, d in enumerate(days)]
         assert timeline(dataclasses.replace(snap, lists=lists), FIXTURE.graph())["as_of"] == expected
+
+
+def test_the_files_say_what_begins_later_and_what_rbi_changed(source, built):
+    """The page can't read either of them in the graph. A rule without them has no such field."""
+    snap, graph = source.snap(), source.graph()
+    rows = {d["id"]: d for d in json.loads(raw_files(built)["docs.json"])}
+    later, changed = later_days(snap.docs), updates(snap, graph)
+    assert {i for i, d in rows.items() if "later" in d} == set(later)
+    assert {i for i, d in rows.items() if "updates" in d} == set(changed)
+    for i, found in later.items():
+        assert rows[i]["later"] == [
+            {k: v for k, v in (("group", x.group), ("part", x.part)) if v} | {"from": x.day.isoformat()}
+            for x in found]
+    for i, days in changed.items():
+        assert rows[i]["updates"] == [d.isoformat() for d in days]
+    if source.name == "corpus":
+        assert rows["rbi:md:13751"]["later"] == [{"group": "small operators", "from": "2028-04-01"}]
+        assert {"rbi:md:12939", "rbi:md:12156"} <= set(changed)
 
 
 def test_names_hashes_and_nothing_else_in_the_folder(built):
