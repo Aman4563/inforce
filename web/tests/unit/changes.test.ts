@@ -1,0 +1,90 @@
+// What changes on a day, and next.
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { type Data, readData } from "../../src/shared/bundle.ts";
+import { Changes, isQuiet } from "../../src/shared/changes.ts";
+import { addDays } from "../../src/shared/dates.ts";
+import { see } from "../../src/shared/look.ts";
+import { folderReader, made } from "./shared.ts";
+
+const sets: { name: string; data: Data; changes: Changes }[] = [];
+before(async () => {
+  for (const name of ["small", "doubt", "corpus"] as const) {
+    const given = made(name);
+    if (!given) continue;
+    const data = await readData(folderReader(given.bundle), given.python.index_hash);
+    sets.push({ name, data, changes: new Changes(data) });
+  }
+});
+const small = () => sets[0]!;
+
+test("the day a paragraph is replaced", () => {
+  const day = small().changes.on("2027-04-01");
+  assert.deepEqual(day.begin, ["rbi:nt:13755"]);
+  assert.deepEqual(day.end, []);
+  const changed = day.changed.find((c) => c.doc === "rbi:md:12951")!;
+  const by = changed.by.find((a) => a.by === "rbi:nt:13755")!;
+  assert.deepEqual(by.named.map((n) => [n.number, n.effect]), [["26", "replaced"], ["27", "replaced"]]);
+  assert.equal(by.unplaced, null);
+});
+
+test("the day RBI withdrew many at once", () => {
+  const { data, changes } = small();
+  const day = changes.on("2025-11-28");
+  assert.equal(day.withdrawn, data.timeline.withdrawn.find((w) => w.day === "2025-11-28")!.circulars);
+  assert.ok(day.withdrawn > 5);
+  assert.ok(day.end.includes("rbi:nt:12848"));
+  assert.ok(day.begin.includes("rbi:md:12957"));
+});
+
+test("a day on which nothing changes is quiet", () => {
+  assert.ok(isQuiet(small().changes.on("2027-03-31")));
+  assert.ok(!isQuiet(small().changes.on("2027-04-01")));
+});
+
+test("the next days are in order, after the one asked for, and none is quiet", () => {
+  for (const { data, changes } of sets) {
+    for (const on of ["1990-01-01", "2025-11-27", "2025-11-28", "2026-12-25", "2027-03-31"]) {
+      const next = changes.after(on, 6);
+      assert.ok(next.every((d) => d.day > on && !isQuiet(d)));
+      assert.deepEqual(next.map((d) => d.day), next.map((d) => d.day).sort());
+    }
+    assert.equal(changes.after("2099-01-01", 6).length, 0);
+    assert.equal(changes.count("1900-01-01"), changes.after("1900-01-01", 1e6).length);
+    assert.ok(data.docs.size > 0);
+  }
+});
+
+// A rule may not turn on a day that the page passes over in silence.
+test("no rule changes its look on a day that is not listed", () => {
+  for (const { data, changes } of sets) {
+    const listed = new Map(changes.after("1900-01-01", 1e6).map((d) => [d.day, d]));
+    const said = new Set<string>();
+    for (const e of data.graph.edges.values()) for (const d of [e.effective, e.observed]) if (d) said.add(d);
+    for (const d of data.docs.values()) said.add(d.effective ?? d.issued);
+    for (const a of data.files.graph.document_amendments) said.add(a.effective);
+    for (const day of said) {
+      const eve = addDays(day, -1);
+      for (const id of data.docs.keys()) {
+        const [was, is] = [see(data.graph, id, eve).look, see(data.graph, id, day).look];
+        if (was === is) continue;
+        const d = listed.get(day);
+        assert.ok(d, `${id} goes from ${was} to ${is} on ${day}`);
+        const named = [...d.begin, ...d.end, ...d.unsettled, ...d.changed.map((c) => c.doc)];
+        assert.ok(named.includes(id), `${id} goes from ${was} to ${is} on ${day}, and the day does not name it`);
+      }
+    }
+  }
+});
+
+test("what comes next in all that is held", async (t) => {
+  const all = sets.find((s) => s.name === "corpus");
+  if (!all) return t.skip("only where every page is held");
+  const [first, second] = all.changes.after("2026-12-25", 2);
+  assert.deepEqual([first!.day, second!.day], ["2027-01-01", "2027-04-01"]);
+  const lines = [first!, second!].map((d) => ({
+    day: d.day, begin: d.begin.length,
+    changed: d.changed.map((c) => [c.doc, new Set(c.by.flatMap((a) => a.named.map((n) => n.para))).size]),
+  }));
+  t.diagnostic(JSON.stringify(lines));
+});

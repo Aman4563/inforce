@@ -77,6 +77,8 @@ export interface Files {
 export interface Data {
   files: Files;
   graph: Graph;
+  /** The amendments that only put something new in. */
+  adds: ReadonlySet<string>;
   docs: ReadonlyMap<string, DocRow>;
   stubs: ReadonlyMap<string, StubRow>;
   timeline: Timeline;
@@ -273,6 +275,7 @@ export async function readData(read: Reader, expected: string): Promise<Data> {
   return {
     files,
     graph: graphOf(files),
+    adds: new Set(files.graph.edges.filter((e) => e.only_adds === true).map((e) => e.id)),
     docs: new Map(files.docs.map((d) => [d.id, d])),
     stubs: new Map(files.stubs.map((s) => [s.id, s])),
     timeline: files.timeline,

@@ -1,0 +1,179 @@
+// What changes on a day: which rules begin and end, and which paragraphs are amended. For "what
+// changes next", and for the line under the date.
+import type { Data } from "./bundle.ts";
+import { changesIn, see } from "./look.ts";
+import { addDays } from "./dates.ts";
+import { type DocumentAmendment, type Edge, edgeDate, qualifies } from "./status.ts";
+
+/** A paragraph that an amendment names, and what it does to it. */
+export interface Named {
+  para: string;
+  /** As RBI numbers it, or null. */
+  number: string | null;
+  effect: "deleted" | "replaced" | "amended";
+}
+
+/** What one document does to another on a day. */
+export interface Amending {
+  by: string;
+  named: Named[];
+  /** It puts something new in, and touches nothing that is there. */
+  adds: boolean;
+  /** Set if what it changes is not known. */
+  unplaced: DocumentAmendment | null;
+}
+
+export interface Day {
+  day: string;
+  /** Held rules, by what happens to them. */
+  begin: string[];
+  end: string[];
+  /** Held rules of which it is not known from this day whether they still hold. */
+  unsettled: string[];
+  changed: { doc: string; by: Amending[] }[];
+  /** Other rules that end by a link of another kind than RBI's lists of withdrawn circulars. */
+  endOthers: string[];
+  /** How many circulars RBI's lists say it withdrew. */
+  withdrawn: number;
+}
+
+/** Does nothing that we know of change on the day? */
+export const isQuiet = (d: Day): boolean =>
+  d.withdrawn === 0 &&
+  [d.begin, d.end, d.unsettled, d.changed, d.endOthers].every((x) => x.length === 0);
+
+const byPlace = (a: Named, b: Named): number => (a.para < b.para ? -1 : a.para > b.para ? 1 : 0);
+
+export class Changes {
+  readonly #data: Data;
+  readonly #days: string[];
+  readonly #amends = new Map<string, Edge[]>();
+  readonly #ends = new Map<string, Set<string>>();
+  readonly #begins = new Map<string, string[]>();
+  readonly #known = new Map<string, Day>();
+
+  constructor(data: Data) {
+    this.#data = data;
+    const { graph } = data;
+    const days = new Set<string>(data.timeline.withdrawn.map((w) => w.day));
+    const put = <T>(map: Map<string, T[]>, day: string, value: T) => {
+      days.add(day);
+      map.set(day, [...(map.get(day) ?? []), value]);
+    };
+    for (const id of data.docs.keys()) {
+      const { start } = graph.startOf(id);
+      if (start !== null) put(this.#begins, start, id);
+      for (const c of changesIn(graph, id)) {
+        days.add(c.effective);
+        if (c.by_ended !== null) days.add(c.by_ended);
+      }
+      for (const a of graph.documentAmendments(id, "9999-12-31")) {
+        days.add(a.effective);
+      }
+    }
+    for (const e of graph.edges.values()) {
+      if (e.type === "REFERS_TO" || e.audience !== null) continue;
+      if (e.type === "AMENDS") {
+        // one whose document had ended before its day never took effect
+        const ended = graph.endOf(e.src);
+        if (qualifies(e) && !(ended !== null && ended < edgeDate(e))) put(this.#amends, edgeDate(e), e);
+        continue;
+      }
+      const dst = graph.docOf(e.dst);
+      const ends = this.#ends.get(edgeDate(e)) ?? new Set();
+      this.#ends.set(edgeDate(e), ends.add(dst));
+      const twin = graph.twinOf(dst); // the page's other address ends with it
+      if (twin !== null) ends.add(twin);
+      days.add(edgeDate(e));
+    }
+    this.#days = [...days].sort();
+  }
+
+  #numberOf(para: string): string | null {
+    const at = para.lastIndexOf("/");
+    return this.#data.files.graph.paragraphs[para.slice(0, at)]?.numbers[Number(para.slice(at + 1)) - 1] ?? null;
+  }
+
+  #changed(day: string): Day["changed"] {
+    const { graph, docs } = this.#data;
+    const out = new Map<string, Map<string, Amending>>();
+    const of = (doc: string, by: string): Amending => {
+      const bys = out.get(doc) ?? new Map<string, Amending>();
+      out.set(doc, bys);
+      const held = bys.get(by) ?? { by, named: [], adds: false, unplaced: null };
+      bys.set(by, held);
+      return held;
+    };
+    for (const e of this.#amends.get(day) ?? []) {
+      const doc = graph.docOf(e.dst);
+      if (!docs.has(doc)) continue;
+      const amending = of(doc, graph.docOf(e.src));
+      const para = graph.resolve(e.dst)!;
+      if (para !== doc) {
+        const own = (graph.changes.get(para) ?? []).find((c) => c.edge_id === e.id);
+        amending.named.push({ para, number: this.#numberOf(para), effect: own?.effect ?? "amended" });
+      } else if (this.#data.adds.has(e.id)) {
+        amending.adds = true;
+      }
+    }
+    for (const doc of docs.keys()) {
+      for (const a of graph.warnings.get(doc) ?? []) if (a.effective === day) of(doc, a.by).unplaced = a;
+      // a change whose own document ends on this day: what applies since is not known
+      for (const c of changesIn(graph, doc)) if (c.by_ended === day && c.effective < day) of(doc, c.by);
+    }
+    for (const bys of out.values()) for (const a of bys.values()) a.named.sort(byPlace);
+    return [...out]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([doc, bys]) => ({ doc, by: [...bys.values()].sort((a, b) => (a.by < b.by ? -1 : 1)) }));
+  }
+
+  /** What changes on the day. */
+  on(day: string): Day {
+    const known = this.#known.get(day);
+    if (known) return known;
+    const { graph, docs, timeline } = this.#data;
+    const eve = addDays(day, -1);
+    const out: Day = {
+      day, begin: this.#begins.get(day) ?? [], end: [], unsettled: [], endOthers: [],
+      changed: this.#changed(day),
+      withdrawn: timeline.withdrawn.find((w) => w.day === day)?.circulars ?? 0,
+    };
+    for (const id of [...(this.#ends.get(day) ?? [])].sort()) {
+      const [was, is] = [see(graph, id, eve), see(graph, id, day)];
+      if (was.look === is.look) continue;
+      if (is.look === "off") {
+        if (docs.has(id)) out.end.push(id);
+        else if (is.status.by.every((e) => graph.edges.get(e)!.type !== "WITHDRAWN_BY")) out.endOthers.push(id);
+      } else if (docs.has(id) && !out.begin.includes(id)) {
+        out.unsettled.push(id);
+      }
+    }
+    this.#known.set(day, out);
+    return out;
+  }
+
+  /** The next days after `on` on which something changes, at most `limit` of them. */
+  after(on: string, limit: number): Day[] {
+    const out: Day[] = [];
+    for (const day of this.#days) {
+      if (day <= on) continue;
+      if (out.length >= limit) break;
+      const d = this.on(day);
+      if (!isQuiet(d)) out.push(d);
+    }
+    return out;
+  }
+
+  /** The last day before `on` on which something changed. */
+  before(on: string): Day | null {
+    for (let i = this.#days.length - 1; i >= 0; i--) {
+      if (this.#days[i]! < on && !isQuiet(this.on(this.#days[i]!))) return this.on(this.#days[i]!);
+    }
+    return null;
+  }
+
+  /** How many days there are after `on` on which something changes. */
+  count(on: string): number {
+    return this.#days.filter((day) => day > on && !isQuiet(this.on(day))).length;
+  }
+}
