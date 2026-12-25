@@ -827,6 +827,10 @@
               "only_adds": {
                 "type": "boolean",
                 "description": "Of an AMENDS edge: it leaves every paragraph held as it is."
+              },
+              "ends": {
+                "type": "string",
+                "description": "Of an AMENDS edge that is a row of a list of repeals: the part of the rule that ends, such as paragraph 60."
               }
             }
           },

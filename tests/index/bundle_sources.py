@@ -22,6 +22,7 @@ from excerpts import excerpts
 from inforce.config import load_sources
 from inforce.graph import build_graph
 from inforce.graph.later import First, Later
+from inforce.graph.repeal_lists import ENDS_PART
 from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
 from inforce.index import bundle
@@ -117,6 +118,10 @@ class Amended(Source):
             # the next yearly edition of a text, known only from a list
             px.constructed_edge("NEW_EDITION_OF", "rbi:ref:RBI/2010-11/904",
                                 "rbi:ref:RBI/2010-11/902", date(2010, 7, 4)),
+            # an amendment that ends a part of its document, in a text that is newer
+            dataclasses.replace(e := px.constructed_edge(
+                "AMENDS", "rbi:nt:13294", "rbi:md:12939", date(2026, 2, 13)), extractor=ENDS_PART,
+                evidence=dataclasses.replace(e.evidence, quote="Paragraph 7 and Annex II of a text | 2025")),
             # amendments that end after they have taken effect
             *(px.constructed_edge("REPEALS", "rbi:md:12939", f"rbi:nt:{n}", date(2027, 3, 1))
               for n in (1173, 13379, 13493, 13494, 13567, 13575)),

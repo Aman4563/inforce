@@ -37,6 +37,8 @@ export interface Edge {
   verified?: boolean;
   /** Of how the link was made, only how its source names `dst`. */
   evidence?: { matched_by: string | null };
+  /** The part of its rule that an amendment ends, if it does no more than that. */
+  ends?: string;
 }
 
 /** What a document has if only RBI's notice that withdrew thousands at once is known to have ended it:

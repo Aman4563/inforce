@@ -274,6 +274,29 @@ def test_a_text_named_by_title_or_number_is_linked(clause, type, how):
     assert len(edges) == 2 and [u for u in unresolved if u["doc_id"] == "rbi:nt:9"] == []
 
 
+def test_the_rows_of_the_day_of_a_notification_end_with_it():
+    """RBI's lists enter some notifications several times: as issued, and as amended up to a day."""
+    number = "Notification ABCD.12/CGM(XY)-2031"
+    amended = [entry(f"Amended upto {until} - {TITLE}", MARCH, number) for until in ("01.05.2031", "01.09.2032")]
+    # with a day of its own it is a print, and with another number it is another text
+    printed = entry(f"Notification as amended up to June 30, 2033 - '{TITLE}'", date(2033, 7, 1), "ABCD (PD)CC No. 9/03.02/2033-34")
+    other = entry(f"Amended upto 01.09.2032 - {TITLE}", MARCH, "Notification ABCD.13/CGM(XY)-2031")
+    rows = [*amended, printed, other]
+    for clause, type in ((f"9. The {TITLE} contained in {OLD} shall stand repealed.", "REPEALS"),
+                         (f"In supersession of the {TITLE} contained in {OLD}, the Bank gives these.", "SUPERSEDES")):
+        edges, _, snap = linked(ISSUED, newer(clause), rows=rows)
+        assert {k: e.effective for k, e in edges.items() if k[0] == type} == {
+            (type, "rbi:nt:9", node): NEW for node in ("rbi:nt:1", *map(row_node_id, amended))}
+        assert ("MAY_REPEAL", "rbi:nt:9", row_node_id(printed)) in edges
+        assert not [k for k in edges if k[2] == row_node_id(other)]
+        # the checker works it out for itself
+        end = edges[type, "rbi:nt:9", row_node_id(amended[0])]
+        for wrong in (row_node_id(printed), row_node_id(other)):
+            assert not Verifier(snap).verify(dataclasses.replace(end, dst=wrong)).ok
+        # without the notification itself nothing says which of them RBI meant
+        assert {k[0] for k in linked(newer(clause), rows=rows)[0] if k[2] != "rbi:nt:1"} == {"MAY_REPEAL"}
+
+
 def test_what_the_new_rules_are_called_is_not_what_they_replace():
     clause = (f"The Bank, in supersession of the Coin Fee Directions, 2030, hereby issues the {TITLE} "
               f"vide {OLD}.")

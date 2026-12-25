@@ -11,8 +11,9 @@
    have been superseded by these Directions", CONSOLIDATES, REFERS_TO;
 3. for each clause of step 2 that names a text by its title or by a notification's number: a
    link to the document that issued the text, and MAY_REPEAL for every other one that holds
-   it (inforce.graph.texts); and REPEALS for the few rules that a person has read a clause on
-   their subject to mean (inforce.graph.subjects);
+   it (inforce.graph.texts); REPEALS for the few rules that a person has read a clause on
+   their subject to mean (inforce.graph.subjects); and AMENDS for each document of which a row
+   of a repeal list ends only a part;
 4. per list row: WITHDRAWN_BY (by notice 13170 or by the list; see inforce.graph.withdrawal),
    and SUPERSEDES from the Master Directions listing's "[superseded by ...]" rows;
 5. for each edition of a yearly text that another follows: NEW_EDITION_OF from the next one
@@ -29,7 +30,8 @@ document, or one that no known document holds, a list of circulars consolidated 
 that names no document by ref, link, title or notification number, a repeal list whose sentence
 makes an exception ("are hereby repealed except for ..."; its rows also become MAY_REPEAL edges,
 as does a named repeal with an exception), a repeal of only part of a document ("Paragraph 60 and
-Annex XVII of the Master Direction ...", in a list or a sentence), and a deferred row the notice
+Annex XVII of the Master Direction ...", in a list or a sentence; nothing marks the part itself as
+gone), and a deferred row the notice
 withdrew whose footnote has no date (that row falls back to the list's own edge, date unknown).
 
 A REPEALS edge from a repeal list quotes the row, and its ``Evidence.anchor`` is the
@@ -119,6 +121,7 @@ from inforce.graph.edges import make_edge
 from inforce.graph.editions import next_editions, titled_as
 from inforce.graph.later import unread_clauses
 from inforce.graph.repeal_lists import (
+    ENDS_PART,
     FOLLOWING_REPEALED,
     RepealList,
     bundle_scope,
@@ -1085,8 +1088,9 @@ def _listing_supersedes(lst: ListSnapshot, rows: list[ListingRow], nodes: Nodes 
 
 def _end_texts(known: Texts, out: _Out) -> None:
     """The edges of each clause that names texts by title or number (inforce.graph.texts): one
-    that ends the document that issued the text, and an open question, MAY_REPEAL with
-    ``matched_by`` "one of several", for each other document that holds it. A text that nothing
+    that ends the document that issued the text, one for each other row of a list with its number
+    and day, and an open question, MAY_REPEAL with ``matched_by`` "one of several", for each other
+    document that holds it. A text that nothing
     known holds is reported with the reason. A print repeats what its notification says, so of
     several prints only the oldest speaks, and it counts from the day of the notification. So do
     the links that RBI put into a print."""
@@ -1107,19 +1111,20 @@ def _end_texts(known: Texts, out: _Out) -> None:
                     "doc_id": c.doc.doc_id, "para_id": c.para.para_id, "text": c.quote,
                     "reason": f"no known document holds {name}" if name.number
                     else "no known document has this title"})
+            same = known.same_entries(one, others)
             for node in others:
-                _end_text(out, c, "MAY_REPEAL", node, on, ONE_OF_SEVERAL)
-            if one is None:
-                continue
+                if node not in same:
+                    _end_text(out, c, "MAY_REPEAL", node, on, ONE_OF_SEVERAL)
             how = BY_NUMBER if own.number else BY_TITLE
             full = on if over is not None else max(on, full_effect(c.doc), c.stated_by or on)
-            if c.type == "SUPERSEDES":
-                _end_text(out, c, "SUPERSEDES", one, on, how)
-                continue
-            if c.limited or full > on:
-                _end_text(out, c, "MAY_REPEAL", one, on, how)
-            if not c.limited:
-                _end_text(out, c, "REPEALS", one, full, how)
+            for node in [one, *same] if one is not None else ():
+                if c.type == "SUPERSEDES":
+                    _end_text(out, c, "SUPERSEDES", node, on, how)
+                    continue
+                if c.limited or full > on:
+                    _end_text(out, c, "MAY_REPEAL", node, on, how)
+                if not c.limited:
+                    _end_text(out, c, "REPEALS", node, full, how)
         for node in c.nodes:
             if (speaker, c.type, node) not in said:
                 said.add((speaker, c.type, node))
@@ -1147,6 +1152,25 @@ def _end_subjects(docs: dict[str, Doc], out: _Out) -> None:
                           extractor="repeals_subject"))
     out.unresolved += [{"kind": "repeals_subject", "doc_id": x.said_in, "para_id": x.rule, "text": x.clue}
                        for x in lost(docs)]
+
+
+def _end_parts(docs: list[Doc], known: Texts, nodes: Nodes, out: _Out) -> None:
+    """An AMENDS edge to each document of which a row of a repeal list ends only a part: to the one
+    that the row names by its number, else by its link."""
+    for doc in docs:
+        for rl in repeal_lists(doc):
+            for row in () if rl.conditional or rl.amended else rl.items:
+                if rl.scope(row) is None:
+                    continue
+                named = {nodes.by_ref.get(canonical_ref(ref)) for _, _, ref in row_refs(row)} - {None}
+                named = (named or {known.page(ln.target) for ln in row.links}) - {None, doc.doc_id}
+                if len(named) == 1:
+                    node = str(named.pop())
+                    how = MATCHED_BY if nodes.matched(node) else None
+                    out.add(make_edge(
+                        "AMENDS", doc.doc_id, node, effective=in_effect(doc), observed=doc.version_date,
+                        provenance="explicit", evidence=Evidence(doc.doc_id, row.text, rl.intro.para_id, how),
+                        extractor=ENDS_PART))
 
 
 def _follow_editions(known: Texts, lists: dict[str, ListSnapshot], ids: dict[str, list[str]],
@@ -1251,6 +1275,7 @@ def extract(snap, rows: list[ListingRow],
     known = Texts(nodes.docs, nodes.stubs.values())
     _end_texts(known, out)
     _end_subjects(nodes.docs, out)
+    _end_parts(docs, known, nodes, out)
     _amend_new_text(out)
     _log_endnotes(docs, out)
     _date_added_rows(docs, out)

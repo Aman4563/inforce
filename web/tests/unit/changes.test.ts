@@ -5,6 +5,7 @@ import { type Data, graphOf, readData } from "../../src/shared/bundle.ts";
 import { Changes, isQuiet } from "../../src/shared/changes.ts";
 import { addDays, nextJuly } from "../../src/shared/dates.ts";
 import { see } from "../../src/shared/look.ts";
+import { amendingText } from "../../src/shared/words.ts";
 import { folderReader, made } from "./shared.ts";
 
 const sets: { name: string; data: Data; changes: Changes }[] = [];
@@ -119,6 +120,17 @@ test("what amends a rule, day by day, is what those days say", () => {
     }
     assert.ok([...data.docs.keys()].some((id) => changes.amending(id).length > 0));
   }
+});
+
+test("a row that ends only a part of a rule is among its amendments, with the part", () => {
+  const { data, changes } = sets[1]!;
+  const [by, id, day] = ["rbi:nt:13294", "rbi:md:12939", "2026-02-13"];
+  const own = changes.amending(id).find((x) => x.day === day)!.by.find((a) => a.by === by)!;
+  assert.equal(own.ends, "paragraph 7 and Annex II");
+  assert.ok(own.unplaced !== null, "no note on the page names this amendment");
+  assert.equal(amendingText(own), "ends paragraph 7 and Annex II");
+  const others = [...data.docs.keys()].flatMap((doc) => changes.amending(doc).flatMap((x) => x.by)).filter((a) => a.ends !== undefined);
+  assert.equal(others.length, 1);
 });
 
 test("an amendment that ends is not called one that begins, and is no news of a rule that ended too", () => {

@@ -58,6 +58,7 @@ test("a day on which rules are amended, by how much is known of it", () => {
   assert.equal(said([{ named }]), "Of the rules held here, 1 changes in 1 paragraph.");
   assert.equal(said([{ adds: true }, { adds: true }]), "Of the rules held here, 2 get new text.");
   assert.equal(said([{}]), "Of the rules held here, 1 changes, we can't say where.");
+  assert.equal(said([{ ends: "paragraph 60" }]), "Of the rules held here, 1 loses a part.");
   assert.equal(said([{ over: true }]), "Of the rules held here, 1 becomes uncertain.");
   assert.equal(
     said([{ named, adds: true }, {}, {}, { adds: true }]),
@@ -80,6 +81,10 @@ test("what an amendment does", () => {
   assert.match(amendingText(by), /^replaces paragraphs 26 and 27/);
   assert.equal(amendingText({ by: "x", named: [], adds: true, unplaced: null, over: false }), "adds new text");
   assert.equal(amendingText({ by: "x", named: [], adds: false, unplaced: null, over: false }), "amends it, we can't say where");
+  assert.equal(
+    amendingText({ by: "x", named: [], adds: false, unplaced: null, over: false, ends: "paragraph 60 and Annex XVII" }),
+    "ends paragraph 60 and Annex XVII",
+  );
   assert.equal(
     amendingText({ by: "x", named: [], adds: false, unplaced: null, over: true }),
     "itself ends, and what applies since to what it changed is not known",

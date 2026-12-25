@@ -236,7 +236,9 @@ class _Facts:
             "review": e.review, "deemed_until": _iso(e.deemed_until),
             "evidence": self._evidence(e),
         }
-        return row | ({"only_adds": self.graph.only_adds(e)} if e.type == "AMENDS" else {})
+        if e.type != "AMENDS":
+            return row
+        return row | {"only_adds": self.graph.only_adds(e)} | _said(ends=self.graph.part_ended(e))
 
     def graph_file(self) -> dict[str, Any]:
         g = self.graph
@@ -442,6 +444,7 @@ class BundleGraph(Graph):
         self._twin_ids = [(md, nt) for md, nt in data["twins"]]
         self._wording = wording
         self.adds = {e["id"]: e.get("only_adds", False) for e in data["edges"]}
+        self.ends = {e["id"]: e["ends"] for e in data["edges"] if "ends" in e}
         self._warnings: dict[str, list[DocumentAmendment]] = {}
         for x in data["document_amendments"]:
             self._warnings.setdefault(x["doc_id"], []).append(DocumentAmendment(
@@ -478,6 +481,9 @@ class BundleGraph(Graph):
 
     def only_adds(self, e: Edge) -> bool:
         return self.adds[e.edge_id]
+
+    def part_ended(self, e: Edge) -> str | None:
+        return self.ends.get(e.edge_id)
 
     def every_document_amendment(self, doc_id: str) -> list[DocumentAmendment]:
         return self._warnings.get(self._node(doc_id), [])

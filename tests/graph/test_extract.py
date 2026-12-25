@@ -30,6 +30,7 @@ from graph_fixtures import (
 from inforce.graph.clauses import repeal_clauses, sentences
 from inforce.graph.edges import edge_id, make_edge
 from inforce.graph.extract import extract, extract_explicit
+from inforce.graph.late_end import next_july
 from inforce.graph.repeal_lists import repeal_lists
 from inforce.graph.status import Graph
 from inforce.graph.stubs import Nodes, wd_stub_id
@@ -371,9 +372,10 @@ def test_what_was_issued_on_the_day_of_the_notice_is_not_withdrawn_by_it():
     assert e.src == "rbi:list:wd_dor" and e.effective is None and e.verified
     assert result.notice["rows"] == 0
     g = Graph(dataclasses.replace(snap, edges=[e]))
+    july = next_july(WITHDRAWAL_DATE)
     said = [g.status_on(e.dst, on).status for on in (
-        WITHDRAWAL_DATE - timedelta(1), WITHDRAWAL_DATE, LISTED_ON - timedelta(1), LISTED_ON)]
-    assert said == ["not_yet_effective", "unknown", "unknown", "withdrawn"]
+        WITHDRAWAL_DATE - timedelta(1), WITHDRAWAL_DATE, july - timedelta(1), july, LISTED_ON - timedelta(1), LISTED_ON)]
+    assert said == ["not_yet_effective", "in_force", "in_force", "unknown", "unknown", "withdrawn"]
     # nor does the notice count as a source for it
     wrong = make_edge(
         "WITHDRAWN_BY", WITHDRAWAL_NOTICE, e.dst, effective=WITHDRAWAL_DATE, observed=LISTED_ON,

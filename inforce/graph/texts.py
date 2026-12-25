@@ -289,6 +289,11 @@ class Texts:
         """What ``node``, or the other id of its page, holds."""
         return self.holders.get(_page(node))
 
+    def page(self, node: str) -> str | None:
+        """``node``, or the other id of its page if only that one is known."""
+        h = self.holder(node)
+        return h.node if h is not None else None
+
     def own(self, name: Name, speaker: str) -> bool:
         """True if ``speaker`` itself holds the text."""
         h = self.holder(speaker)
@@ -321,3 +326,12 @@ class Texts:
         if one is not None and one.several:
             one = None
         return one.node if one else None, sorted(h.node for h in fits if h is not one)
+
+    def same_entries(self, one: str | None, others: Iterable[str]) -> list[str]:
+        """Those of ``others`` that RBI's lists enter under the number and the very day of the
+        notification in ``one``: the same text again, such as "Amended upto ...", so it ends with it.
+        A yearly print has a day of its own, and RBI does not say what the end means for that."""
+        ended = self.holder(one) if one is not None else None
+        rows = [(n, h) for n in others if n not in self.docs and (h := self.holder(n)) is not None]
+        return [n for n, h in rows if ended is not None and not h.several and any(
+            a.number == b.number and a.day == b.day == h.day for a in h.numbers for b in ended.numbers)]

@@ -137,6 +137,7 @@ from inforce.graph.later import (
     longest_wait,
     years_after,
 )
+from inforce.graph.repeal_lists import ENDS_PART, ended_part
 from inforce.graph.stubs import CITED
 from inforce.graph.subjects import BY_SUBJECT
 from inforce.graph.texts import BY_NUMBER, BY_TITLE, ONE_OF_SEVERAL
@@ -408,6 +409,10 @@ class Graph:
     def only_adds(self, e: Edge) -> bool:
         """True if the amendment ``e`` leaves every paragraph held as it is."""
         return only_adds(e.evidence.quote)
+
+    def part_ended(self, e: Edge) -> str | None:
+        """What the amendment ``e`` ends, if it is a row that repeals a part of a document."""
+        return ended_part(e.evidence.quote) if e.extractor == ENDS_PART else None
 
     def numbered_twice(self) -> list[tuple[str, str]]:
         """The distinct nodes that ``rbi:md:N`` and ``rbi:nt:N`` name, for each such N."""

@@ -443,7 +443,8 @@ export function amendingText(a: Amending): string {
     const own = a.named.filter((n) => n.effect === effect).map((n) => n.number);
     return own.length > 0 ? [`${verb} ${paragraphsText(own)}`] : [];
   });
-  if (a.unplaced !== null) {
+  if (a.ends !== undefined) parts.push(`ends ${a.ends}`);
+  else if (a.unplaced !== null) {
     parts.push(a.unplaced.names === null ? "changes something we could not identify" : `changes ${a.unplaced.names}`);
   }
   if (a.adds) parts.push("adds new text");
@@ -486,12 +487,13 @@ export function dayLines(day: Day): Line[] {
     out.push(`RBI withdraws ${least ? "at least " : ""}${many(n, "circular")}${both}.`);
   }
   // each amended rule counts once, by the most that is known of its amendments
-  const rules = { named: 0, adds: 0, other: 0 };
+  const rules = { named: 0, adds: 0, less: 0, other: 0 };
   const uncertain = new Set(day.unsettled);
   for (const { doc, by } of day.changed) {
     if (by.some((a) => a.named.length > 0)) rules.named++;
     else if (by.every((a) => a.adds)) rules.adds++;
     else if (by.every((a) => a.over)) uncertain.add(doc);
+    else if (by.every((a) => a.ends !== undefined)) rules.less++;
     else rules.other++;
   }
   const inParagraphs = `in ${many(paragraphsOn(day), "paragraph")}`;
@@ -502,6 +504,7 @@ export function dayLines(day: Day): Line[] {
     [uncertain.size, "becomes uncertain", "become uncertain"],
     [rules.named, `changes ${inParagraphs}`, `change ${inParagraphs}`],
     [rules.adds, "gets new text", "get new text"],
+    [rules.less, "loses a part", "lose a part"],
     [rules.other, "changes, we can't say where", "change, we can't say where"],
   ] as const;
   const parts = held.filter(([n]) => n > 0).map(([n, one, more]) => `${count(n)} ${n === 1 ? one : more}`);

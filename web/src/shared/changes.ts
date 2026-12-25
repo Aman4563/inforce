@@ -20,6 +20,8 @@ export interface Amending {
   named: Named[];
   /** It puts something new in, and touches nothing that is there. */
   adds: boolean;
+  /** The part of the rule that it ends, in words, if it does no more than that. */
+  ends?: string;
   /** Set if what it changes is not known. */
   unplaced: DocumentAmendment | null;
   /** On this day it does not begin but ends itself, and what applies since is not known. */
@@ -154,6 +156,8 @@ export class Changes {
         amending.named.push({ para, number: this.#numberOf(para), effect: own?.effect ?? "amended" });
       } else if (this.#data.adds.has(e.id)) {
         amending.adds = true;
+      } else if (e.ends !== undefined) {
+        amending.ends = e.ends;
       }
     }
     for (const doc of docs.keys()) {

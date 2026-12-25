@@ -61,7 +61,8 @@
        names it and says it is consolidated, and not only "partially" or "to the extent";
      - AMENDS into a document: it says something is amended, substituted, inserted or
        deleted. For any AMENDS, ``src``'s amending statement must be about ``dst``'s document
-       by a sign other than the one that made the edge (``_amend_support``);
+       by a sign other than the one that made the edge (``_amend_support``). A row of a repeal
+       list that ends only a part of a document amends that, from the day of its list;
    - a repeal, withdrawal or supersession must be of the whole document, for everyone: a row
      or sentence scoped to a paragraph, annex, chapter or the like, or one that makes an
      exception, backs none of them, even if the quote leaves the scope out;
@@ -74,8 +75,9 @@
    a link, and is None when it does:
      - "date and subject": exactly when a document's edge ends at a list row with no number;
      - "title", "notification number": the quote names a text, and ``dst`` is the one document
-       that issued it (inforce.graph.texts). Which one is worked out again from the quote, so the
-       link falls once a second document fits, and ``dst``'s own number or title must be there;
+       that issued it (inforce.graph.texts), or a row of a list with that one's number and day.
+       Which one is worked out again from the quote, so the link falls once a second document fits,
+       and ``dst``'s own number or title must be there;
      - "one of several", on a MAY_REPEAL edge only: ``dst`` holds the named text too, but RBI
        may mean another document. That is its reason, so it needs no exception and no later date.
      Such a clause counts from the day of the notification that it is printed in.
@@ -519,7 +521,7 @@ class Verifier:
                 for written, name in zip(own, with_numbers(source, own), strict=True):
                     one, others = self.texts.find(
                         name, self.texts.said_on(source, p), source.doc_id)
-                    if dst == one:
+                    if dst == one or dst in self.texts.same_entries(one, others):
                         meant.add(BY_NUMBER if written.number else BY_TITLE)
                     elif dst in others:
                         meant.add(ONE_OF_SEVERAL)
@@ -584,6 +586,10 @@ class Verifier:
         if para is not None:
             reasons += _names_paragraph(edge.evidence.quote, para)
         doc = self.docs[self.doc_of(src)]
+        if any(self._ends_part(dst, p, sp) for p, sp in found):
+            on = in_effect(doc)
+            return [] if edge.effective == on else [
+                f"effective {edge.effective} is not the day of {doc.doc_id} ({on})"]
         person = edge.extractor == "amends_person"  # who read the page, and says that it amends
         if para is None and not person and not _AMEND.search(edge.evidence.quote) and not any(
                 list_header(doc, p) for p, _ in found):
@@ -614,6 +620,14 @@ class Verifier:
             return reasons
         reasons.append(why or f"{doc.doc_id} does not say that it amends {target}")
         return reasons
+
+    def _ends_part(self, dst: str, p: Paragraph, span: Span) -> bool:
+        """True if ``p`` is a row of a repeal list that ends a part of ``dst``, named by its number or
+        by a link, and not all of it."""
+        rl = self._listed_items(p.doc_id).get(p.para_id)
+        if rl is None or rl.conditional or rl.amended or rl.scope(p) is None:
+            return False
+        return dst in self._named(p, span) or any(self.texts.page(ln.target) == dst for ln in p.links)
 
     def _amended_at(self, doc: Doc, p: Paragraph) -> list[Target]:
         """What the paragraph ``p`` of ``doc`` amends: the Directions it names, else those of the
