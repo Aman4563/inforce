@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 
 P_BELOW = 0.05
 SIDES = ("plain", "ours")
+# what stands beside the main figure: how much of it hangs on a rule of the count, or on an open question
+BESIDE = ("word_for_word", "nearly", "old_told", "open_question", "later_wording")
 Value = float | int | None
 
 
@@ -111,7 +113,8 @@ def main_comparison(items: Sequence[GoldItem],
     """Plain less ours: states a rule that did not apply, over the questions of ``items`` that have an
     answer. ``rows`` has the counts of each side by question. ``plain`` and ``ours`` are on how many
     questions each did so, ``answered`` and ``cited`` on how many it answered and cited a needed paragraph.
-    A side that answered fewer than half of them is in ``too_few_answers``, and then nothing is claimed."""
+    A side that answered fewer than half of them is in ``too_few_answers``, and then nothing is claimed.
+    ``beside`` adds up ``BESIDE``."""
     chosen = [it for it in items if decides(it)]
     if not chosen:
         return {"n": 0, "verdict": "no_questions"}
@@ -136,9 +139,10 @@ def main_comparison(items: Sequence[GoldItem],
         "least_to_show": least_to_show(len(set(groups))),
         "answered": answered, "cited": {side: sum(map(bool, cites[side])) for side in SIDES},
         "too_few_answers": few, "verdict": "too_few_answers" if few else _verdict(diff, p),
+        "beside": {side: {k: sum(rows[side][it.id][k] for it in chosen) for k in BESIDE} for side in SIDES},
         "cites": both(cites), "refused_wrongly": both(refused),
     }
 
 
-__all__ = ["P_BELOW", "SIDES", "decides", "difference", "exact_test", "group_of", "least_to_show",
+__all__ = ["BESIDE", "P_BELOW", "SIDES", "decides", "difference", "exact_test", "group_of", "least_to_show",
            "main_comparison", "share"]

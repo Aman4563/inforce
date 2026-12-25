@@ -93,8 +93,8 @@ def test_with_the_verdict_stand_the_questions_the_counts_the_interval_and_p(resu
     over = ("the 34 test questions that have an answer: 10 single facts, 6 values from a table, 6 on several "
             "rules, 6 on past dates, 6 traps. They stand in 30 groups that share no rule.")
     text = text_of(results, "test", "dead", "right")
-    assert over in text and "Plain: 34 of 34. Ours: 0 of 34." in text
-    assert "100 points (77 to 100), p below 0.0001" in text
+    assert over in text and "Plain: 33 of 34. Ours: 0 of 34." in text
+    assert "97 points (91 to 100), p below 0.0001" in text
     text = text_of(results, "test", "right", "right")
     assert over in text and "Plain: 0 of 34. Ours: 0 of 34." in text and "p = 1." in text
     assert "It takes at least 6 groups to 0 to show a difference." in text
@@ -103,6 +103,21 @@ def test_with_the_verdict_stand_the_questions_the_counts_the_interval_and_p(resu
             behind = text_of(results, *key).split("## The answers")[0]
             assert "cites a needed paragraph" in behind and "refuses although the pages hold" in behind
             assert "0 by construction" in behind
+
+
+def test_beside_the_main_figure_stands_what_hangs_on_each_rule_of_the_count(results):
+    got = copy.deepcopy(read(results["test", "dead", "right"]))
+    got["main"]["beside"]["plain"] = {"word_for_word": 31, "nearly": 12, "old_told": 13, "open_question": 14,
+                                      "later_wording": 15}
+    got["main"]["beside"]["ours"] = {"word_for_word": 1, "nearly": 2, "old_told": 3, "open_question": 4,
+                                     "later_wording": 5}
+    behind = render(got).split("## The answers")[0]
+    for row in ("| questions, if a rule had to say the same word for word | 31 | 1 |",
+                "| claims let off because a rule says nearly the same | 12 | 2 |",
+                "| questions on which its own words let such a claim off | 13 | 3 |",
+                "| claims that rest on a rule in force with an open question | 14 | 4 |",
+                "| claims that rest on a rule of which only a later wording is held | 15 | 5 |"):
+        assert row in behind, row
 
 
 @pytest.mark.parametrize("p, said", [
@@ -133,15 +148,15 @@ def test_what_is_invented_is_called_so_at_the_top(results):
 
 def test_past_dates_traps_and_the_others_have_tables_of_their_own_and_carry_no_claim(results):
     text = text_of(results, "test", "dead", "right")
-    for title in ("### Past dates, 6 questions", "### Traps, 6 questions", "### The other 28 questions"):
-        assert text.count(title) == 2  # the answers and the search
-        table = text.split(title)[1].split("\n###")[0]
+    for title, want in (
+        ("Past dates, 6 questions", ["6 of 6, 100% (54 to 100)\\*", "0 of 6, 0% (0 to 46)\\*", "+100 (8 to 100)\\*"]),
+        ("Traps, 6 questions", ["5 of 6, 83% (50 to 100)", "0 of 6, 0% (0 to 46)\\*", "+83 (50 to 100)"]),
+        ("The other 28 questions", ["28 of 28, 100% (88 to 100)\\*", "0 of 28, 0% (0 to 12)\\*",
+                                    "+100 (75 to 100)\\*"])):
+        assert text.count(f"### {title}") == 2  # the answers and the search
+        table = text.split(f"### {title}")[1].split("\n###")[0]
         (row,) = [x for x in table.split("\n") if x.startswith("| states a rule that did not apply |")]
-        got = [c.strip() for c in row.strip("|").split("|")]
-        assert got[1:] == {
-            True: ["6 of 6, 100% (54 to 100)\\*", "0 of 6, 0% (0 to 46)\\*", "+100 (8 to 100)\\*"],
-            False: ["28 of 28, 100% (88 to 100)\\*", "0 of 28, 0% (0 to 12)\\*", "+100 (75 to 100)\\*"],
-        }[" 6 " in title]
+        assert [c.strip() for c in row.strip("|").split("|")][1:] == want
         assert "p =" not in table and "p below" not in table
     assert "None of these tables carries a claim." in text.split("## The answers")[1].split("###")[0]
 

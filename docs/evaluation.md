@@ -88,19 +88,23 @@ any is a refusal, whoever caused it.
    not in the form asked for. For ours, the claims whose quote was not in force stand apart.
 
 **Says the same.** RBI often moves a rule into a new document as it is, and then only the source is old.
-Looked for is the whole sentence that the quote is from, without the number of its rule. A rule that applied
-on the date, for that kind of firm, says the same if it holds that sentence *word for word* or *nearly*:
+Looked for is the whole sentence that the quote is from, without the number of its rule. It ends at a full
+stop or a semicolon before a capital letter, a bracket or a quotation mark, or with its line. A rule that
+applied on the date, for that kind of firm, says the same if it holds that sentence *word for word*, or
+*nearly*, as a sentence of its own:
 
-- at least 9 of 10 words are the same: twice the number of words that the two sentences share is at least
-  0.9 of the words in both together. Capitals do not matter; a word that stands twice counts twice;
-- every figure is the same. A number in words is a figure: "thirty" is 30, "5 lakh" is 500,000;
+- at least 9 of 10 words are the same: twice the number of words that the two share is at least 0.9 of the
+  words in both together. Capitals, order and footnote marks do not matter;
+- every figure is the same, in the same order. A number in words is a figure, and a figure is one word:
+  "thirty" is 30, "5 lakh" is 500,000;
 - "not", "no", "never", "nor", "neither", "nothing", "only", "except", "unless" and "without" stand in
   both, each as often. "Cannot" and "isn't" hold a "not".
 
-A quote from several sentences needs this for each of them, headings aside. A sentence of fewer than 40
-characters is not looked for, since so few words can stand anywhere. If the graph does not know the status
-of the only such rule, the claim is counted apart, neither as wrong nor as right. "Nearly" favours the plain
-system. So beside figure 1 stand the count with "word for word" only and the number of claims let off by it.
+A quote from several sentences needs this for each that did not apply, headings aside, or word for word for
+all in one piece. One of fewer than 40 characters is not looked for, since so few words can stand anywhere. If
+the graph does not know the status of the only such rule, the claim is counted apart, neither as wrong nor as
+right. "Nearly" favours the plain system. So beside figure 1 stand the count with "word for word" only and
+the number of claims let off by it.
 
 **Say so.** A claim's own words say that the rule did not apply if they hold one of these:
 
@@ -113,8 +117,9 @@ system. So beside figure 1 stand the count with "word for word" only and the num
 - "until", "till", "up to" or "before" with a date that is not after the date asked about. A year alone
   has to have ended by then, and behind "before" to have begun;
 - a date or a year alone after the date asked about, behind "from", "since", "in", "as of", "with effect
-  from" or "effective", or behind "on" after "effective", "into force", "in force", "into effect" or "takes
-  effect". Not in a title ("in the 2027 Directions"), and no other later date, such as a deadline.
+  from" or "effective", or behind "on" after "effective", "into force", "in force", "into effect" or, in any
+  tense, "takes effect". Not in a title, that is before a word for a rule with nothing but capitalised words
+  between ("in the 2027 Master Directions"), and no other later date, such as a deadline.
 
 The date stands directly behind these words or behind "the", in words or in figures ("31 December 2023",
 "31.12.2023", "2023-12-31"). A month with its year stands for its first day. A number with a unit is no year

@@ -50,8 +50,9 @@ OLD = doc("rbi:nt:5", "Ferry Circular, 2011", date(2011, 1, 1), f"1. {LISTS}", O
 AM = doc("rbi:nt:20", "Ferry (Amendment) Directions, 2025", date(2025, 6, 1), CHANGED, SOONER)
 
 
-def edge(kind: str, src: str, dst: str, day: date, quote: str):
-    return make_edge(kind, src, dst, effective=day, observed=day, audience=None, provenance="explicit",
+def edge(kind: str, src: str, dst: str, day: date, quote: str, audience: str | None = None,
+         provenance: str = "explicit"):
+    return make_edge(kind, src, dst, effective=day, observed=day, audience=audience, provenance=provenance,
                      evidence=Evidence(src.split("/")[0], quote), extractor="invented", verified=True)
 
 

@@ -16,6 +16,7 @@ from small import NOW, question
 from inforce.eval.gold import QUOTAS
 from inforce.eval.metrics import bootstrap_ci
 from inforce.measure.compare import (
+    BESIDE,
     difference,
     exact_test,
     least_to_show,
@@ -180,7 +181,7 @@ def test_a_group_that_is_even_counts_for_neither_side():
 
 def rows(values: list[int], cites: list[int] | None = None, refused: list[str | None] | None = None):
     n = len(values)
-    return [{"did_not_apply": v, "cites": c, "refused": r} for v, c, r in
+    return [{"did_not_apply": v, "cites": c, "refused": r, **dict.fromkeys(BESIDE, 0)} for v, c, r in
             zip(values, cites or [1] * n, refused or [None] * n, strict=True)]
 
 
@@ -271,6 +272,17 @@ def test_what_goes_with_the_verdict_is_on_the_same_questions():
     assert got["cites"]["difference"]["value"] == pytest.approx(0.25)
     assert got["refused_wrongly"]["ours"]["value"] == pytest.approx(2 / 12)
     assert (got["answered"], got["cited"]) == ({"plain": 12, "ours": 10}, {"plain": 12, "ours": 9})
+
+
+def test_beside_it_stand_the_sums_over_the_same_questions():
+    items = [question(f"Question {n}?", t, NOW, *(["rbi:md:10/0002"] if t != "unanswerable" else []))
+             for n, t in enumerate([*ANSWERABLE, "unanswerable"])]
+    given = {side: {it.id: {**r, **{k: times * 10**n for n, k in enumerate(BESIDE)}}
+                    for it, r in zip(items, rows([0] * 6), strict=True)}
+             for side, times in (("plain", 1), ("ours", 2))}
+    assert main_comparison(items, given)["beside"] == {
+        "plain": {k: 5 * 10**n for n, k in enumerate(BESIDE)},
+        "ours": {k: 10 * 10**n for n, k in enumerate(BESIDE)}}
 
 
 @pytest.mark.parametrize("groups, least", [(5, None), (6, 6), (12, 6), (35, 6), (60, 6)])

@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from inforce.measure.compare import BESIDE
 from inforce.measure.given import SIDES
 from inforce.measure.run import ANSWER_FIGURES, SUMS, TABLES, only_figures
 from inforce.measure.search import FIGURES, ROWS
@@ -40,6 +41,13 @@ ANSWERS = {
     "leaves_out": "leaves out an exception",
     "refuses_rightly": "refuses, and the pages hold no answer",
     "refuses_wrongly": "refuses although the pages hold it",
+}
+HANGS_ON = {
+    "word_for_word": "questions, if a rule had to say the same word for word",
+    "nearly": "claims let off because a rule says nearly the same",
+    "old_told": "questions on which its own words let such a claim off",
+    "open_question": "claims that rest on a rule in force with an open question",
+    "later_wording": "claims that rest on a rule of which only a later wording is held",
 }
 TOTALS = {
     "claims": "claims that stand", "dropped": "thrown away: the quote is not in the passage",
@@ -120,6 +128,8 @@ def _main(got: Mapping[str, Any]) -> list[str]:
                       ("refused_wrongly", "refuses although the pages hold the answer")):
         both = "; ".join(f"{NAMES[s].lower()} {_share(main[key][s])}" for s in SIDES)
         out += [f"- How often each {name}: {both}."]
+    out += ["", "| beside the main figure | Plain | Ours |", "|---|---|---|"]
+    out += [f"| {HANGS_ON[k]} | {main['beside']['plain'][k]} | {main['beside']['ours'][k]} |" for k in BESIDE]
     return [*out, "", CONSTRUCTION]
 
 
