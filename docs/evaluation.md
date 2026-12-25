@@ -127,8 +127,8 @@ December 2023", "31.12.2023", "2023-12-31", "2023/12/31". A month stands for its
 is no year ("up to 2000 rupees").
 
 **Beside figure 1** stand the same figure if a rule had to say it word for word, the claims that "nearly" lets
-off, apart from them those on the marked trap that it would, the questions on which a claim's own words do, and
-the claims that rest on a rule with an open question or on one of which only a later wording is held.
+off and, counted apart, those on the marked trap that it would let off, the questions on which a claim's own
+words do, and the claims that rest on a rule with an open question or on one of which only a later wording is held.
 
 ## The one main comparison
 
@@ -179,9 +179,9 @@ questions, and not how another model would do.
 - **The same rule in other words.** An old rule counts as wrong if the new one says the same with more than a
   few words changed, to the plain system's disadvantage. The other way round, one word can turn a rule and
   leave 9 of 10 the same, to its advantage: "may" and "shall", "secured" and "unsecured".
-- **Short rows of tables.** A row, or a sentence in one, of fewer than 40 characters always counts as wrong if it
-  is quoted alone and did not apply, although about a quarter stand word for word in a rule that applied: on 26
-  December 2026, 544 of the 1,989 so short, of 4,900 in all.
+- **Short rows of tables.** A row, or a sentence in one, of fewer than 40 characters, quoted alone, always counts
+  as wrong if it did not apply. On 26 December 2026, 1,989 of the 4,900 that were gone are so short, and 544 of
+  these, about a quarter, stand word for word in a rule that applied.
 - **The lists of words** stand complete in `inforce/measure/words.py`. There "first" and "third" are figures,
   "limit" is a word for a rule, "framework" and "policy" are not, "notice" and "Act" only in a title, and
   "2023-24" is read as 2023.
@@ -265,3 +265,5 @@ others about 22 December 2026 or later. It also counted the shares of rules give
   be read as if a rule had applied less often.
 - It also says how many of the questions that decide it the other side answered. A system can answer half of all
   questions and be silent on just those.
+- The text now says what the code did before too: what becomes of a line of unknown status in a quote and of short
+  rows of tables, and where the lists of words stand.
