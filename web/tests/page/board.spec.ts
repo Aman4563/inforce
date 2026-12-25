@@ -49,72 +49,76 @@ test("the tick means in force, and each look has a sign of its own", async ({ pa
   ]);
 });
 
-// 3 is what WCAG 2.2 asks between a shape and what is next to it (1.4.11).
-const LEAST = 3;
+test.describe("as it is drawn", () => {
+  test.use({ mayFail: true }); // for its pictures WebKit adds a style of the test's own, which the policy refuses
 
-test("no tile can be taken for one in force: its ground is of another brightness", async ({ page }) => {
-  await open(page, "doubt");
-  const drawn = new Map<string, Colour>();
-  for (const tile of await page.locator(".looks .tile").all()) drawn.set((await tile.getAttribute("data-look"))!, await ground(page, (await tile.boundingBox())!));
-  expect(drawn.size).toBe(6);
-  for (const [look, colour] of drawn) {
-    if (look !== "on") expect(contrast(drawn.get("on")!, colour), look).toBeGreaterThan(LEAST);
-  }
-});
+  // 3 is what WCAG 2.2 asks between a shape and what is next to it (1.4.11).
+  const LEAST = 3;
 
-/** A rule and a day for each look. */
-const LOOKS: [string, Site, string][] = [
-  ["on", "small", "#rule=rbi:md:12951"],
-  ["part", "small", "#date=2027-04-01&rule=rbi:md:12951"],
-  ["doubt", "doubt", "#rule=rbi:md:12961"],
-  ["unknown", "small", "#date=2026-12-21&rule=rbi:nt:12711"],
-  ["later", "small", "#rule=rbi:nt:13755"],
-  ["off", "small", "#rule=rbi:nt:12848"],
-];
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`no card can be taken for one of a rule in force, ${colorScheme}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  test("no tile can be taken for one in force: its ground is of another brightness", async ({ page }) => {
+    await open(page, "doubt");
     const drawn = new Map<string, Colour>();
-    for (const [look, site, hash] of LOOKS) {
-      await page.goto("about:blank");
-      await open(page, site, hash);
-      const state = page.locator(".rule-state");
-      await expect(state).toHaveAttribute("data-look", look);
-      await state.scrollIntoViewIfNeeded();
-      drawn.set(look, await ground(page, (await state.boundingBox())!));
-    }
+    for (const tile of await page.locator(".looks .tile").all()) drawn.set((await tile.getAttribute("data-look"))!, await ground(page, (await tile.boundingBox())!));
+    expect(drawn.size).toBe(6);
     for (const [look, colour] of drawn) {
       if (look !== "on") expect(contrast(drawn.get("on")!, colour), look).toBeGreaterThan(LEAST);
     }
   });
-}
 
-test("the chart draws what is in force from the foot up, and above it, in another way, what is not known", async ({ page }) => {
-  await open(page, "small");
-  let column = { foot: 0, area: [0, 0], band: [0, 0] };
-  for (const [on, inForce, unknown] of [["2026-06-01", 5, 8], ["2025-12-15", 6, 5], ["2025-09-01", 9, 5]] as const) {
-    await page.evaluate((d) => (location.hash = `#date=${d}`), on);
-    await expect(page.locator(".flag")).toContainText(`${inForce} in force${unknown} not known`);
-    // from where to where each of the two is filled, on the day that the line is on
-    column = await page.evaluate(() => {
-      const svg = document.querySelector<SVGSVGElement>(".plot svg")!;
-      const at = svg.getBoundingClientRect();
-      const line = document.querySelector(".handle")!.getBoundingClientRect();
-      const filled = (name: string) => {
-        const shape = svg.querySelector<SVGGeometryElement>(name)!;
-        const all = Array.from({ length: Math.floor(at.height) }, (_, y) => y).filter((y) => shape.isPointInFill({ x: line.x + line.width / 2 - at.x, y }));
-        return [at.y + all[0]!, at.y + all.at(-1)! + 1];
-      };
-      return { foot: svg.querySelector(".base")!.getBoundingClientRect().y, area: filled(".area"), band: filled(".band") };
+  /** A rule and a day for each look. */
+  const LOOKS: [string, Site, string][] = [
+    ["on", "small", "#rule=rbi:md:12951"],
+    ["part", "small", "#date=2027-04-01&rule=rbi:md:12951"],
+    ["doubt", "doubt", "#rule=rbi:md:12961"],
+    ["unknown", "small", "#date=2026-12-21&rule=rbi:nt:12711"],
+    ["later", "small", "#rule=rbi:nt:13755"],
+    ["off", "small", "#rule=rbi:nt:12848"],
+  ];
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`no card can be taken for one of a rule in force, ${colorScheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      const drawn = new Map<string, Colour>();
+      for (const [look, site, hash] of LOOKS) {
+        await page.goto("about:blank");
+        await open(page, site, hash);
+        const state = page.locator(".rule-state");
+        await expect(state).toHaveAttribute("data-look", look);
+        await state.scrollIntoViewIfNeeded();
+        drawn.set(look, await ground(page, (await state.boundingBox())!));
+      }
+      for (const [look, colour] of drawn) {
+        if (look !== "on") expect(contrast(drawn.get("on")!, colour), look).toBeGreaterThan(LEAST);
+      }
     });
-    const { foot, area, band } = column;
-    expect(Math.abs(area[1]! - foot), on).toBeLessThan(2);
-    expect(Math.abs(band[1]! - area[0]!), on).toBeLessThan(2);
-    expect((band[1]! - band[0]!) / (area[1]! - area[0]!), on).toBeCloseTo(unknown / inForce, 1);
   }
-  const { x } = (await page.locator(".handle").boundingBox())!;
-  const beside = ([top, foot]: number[]): Box => ({ x: Math.round(x) - 18, y: (top! + foot!) / 2 - 8, width: 12, height: 16 });
-  expect(contrast(await ground(page, beside(column.area)), await ground(page, beside(column.band)))).toBeGreaterThan(1.5);
+
+  test("the chart draws what is in force from the foot up, and above it, in another way, what is not known", async ({ page }) => {
+    await open(page, "small");
+    let column = { foot: 0, area: [0, 0], band: [0, 0] };
+    for (const [on, inForce, unknown] of [["2026-06-01", 5, 8], ["2025-12-15", 6, 5], ["2025-09-01", 9, 5]] as const) {
+      await page.evaluate((d) => (location.hash = `#date=${d}`), on);
+      await expect(page.locator(".flag")).toContainText(`${inForce} in force${unknown} not known`);
+      // from where to where each of the two is filled, on the day that the line is on
+      column = await page.evaluate(() => {
+        const svg = document.querySelector<SVGSVGElement>(".plot svg")!;
+        const at = svg.getBoundingClientRect();
+        const line = document.querySelector(".handle")!.getBoundingClientRect();
+        const filled = (name: string) => {
+          const shape = svg.querySelector<SVGGeometryElement>(name)!;
+          const all = Array.from({ length: Math.floor(at.height) }, (_, y) => y).filter((y) => shape.isPointInFill({ x: line.x + line.width / 2 - at.x, y }));
+          return [at.y + all[0]!, at.y + all.at(-1)! + 1];
+        };
+        return { foot: svg.querySelector(".base")!.getBoundingClientRect().y, area: filled(".area"), band: filled(".band") };
+      });
+      const { foot, area, band } = column;
+      expect(Math.abs(area[1]! - foot), on).toBeLessThan(2);
+      expect(Math.abs(band[1]! - area[0]!), on).toBeLessThan(2);
+      expect((band[1]! - band[0]!) / (area[1]! - area[0]!), on).toBeCloseTo(unknown / inForce, 1);
+    }
+    const { x } = (await page.locator(".handle").boundingBox())!;
+    const beside = ([top, foot]: number[]): Box => ({ x: Math.round(x) - 18, y: (top! + foot!) / 2 - 8, width: 12, height: 16 });
+    expect(contrast(await ground(page, beside(column.area)), await ground(page, beside(column.band)))).toBeGreaterThan(1.5);
+  });
 });
 
 test("the keys go from tile to tile, and open one", async ({ page }) => {

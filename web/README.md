@@ -1,8 +1,12 @@
 # The page
 
-`index.html` shows which RBI rule applied on which date: drag a date, look a rule up, see what replaced it
-and what changes next. Plain TypeScript, no framework. It works out every status in the browser, from files
-that `inforce bundle build` writes, and asks no other site for anything.
+`index.html` shows which RBI rule applied on which date: drag a date, look a rule up, see what ended it and
+what changes next. Plain TypeScript, no framework. It works out every status in the browser, from files that
+`inforce bundle build` writes, and asks no other site for anything.
+
+The page itself says what its data lack. "In force" means begun and not yet withdrawn by RBI, and a newer rule may
+have taken its place earlier. Circulars in force that are not Master Directions are not in the data. Where RBI
+updated a page and no amendment was found, the rule's card gives the day and says that the change isn't known.
 
 ## Run it
 
@@ -19,16 +23,20 @@ holds its hash, the build stops at any other, and so does the page in the browse
 
 ## When the data change
 
-A rule must never look as if it were in force when that is wrong or in doubt. The status is worked out twice,
-in `inforce/graph/status.py` and in `src/shared/status.ts`, and the two must agree on every rule and every date
-on which something changes:
+The status is worked out twice, in `inforce/graph/status.py` and in `src/shared/status.ts`, and the two must agree
+on every rule and every date on which something changes:
 
 ```
 uv run python scripts/web_test_data.py corpus   # Python writes its answers
 npm test                                        # the page's code gives its own, and compares
 ```
 
-Only then put the new hash into `bundle.lock.json`.
+That shows that the page says what the graph says. It can't show that the graph is right, as both read the same
+links: for that, compare rules drawn by lot with RBI's own pages, and put the result into "How this was checked" in
+`src/app/about.ts`.
+
+Then put the new hash into `bundle.lock.json`. `tests/page/real.spec.ts` has the numbers of three days for one
+set of files, counted apart from the page's code. Another set needs its own.
 
 ## Tests
 
@@ -37,7 +45,7 @@ Only then put the new hash into `bundle.lock.json`.
 | `npm run check` | types |
 | `npm test` | the code that works out dates, statuses, names and sentences, against Python |
 | `npm run test:page` | the page in real browsers, built with small data files made of the cut pages in `tests/fixtures` |
-| `npm run test:real` | the page with its own data files: five known cases, every tile on many days, and how long it takes |
+| `npm run test:real` | the page with its own data files: five known cases, the numbers of three days, every tile on many days, and how long it takes |
 
 GitHub runs the first three, in Chromium, Firefox and WebKit. `uv run python scripts/web_test_data.py` makes the
 small files they need.

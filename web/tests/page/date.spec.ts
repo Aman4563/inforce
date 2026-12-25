@@ -173,13 +173,17 @@ test("an address that asks for a date or rule that isn't here says so, and shows
 test("Back goes to the rule before, on the date that it was seen, and Forward to the next again", async ({ page }) => {
   await open(page, "small", "#date=2025-11-28&rule=rbi:nt:12848");
   const name = page.locator("#rule-name");
-  const from = page.url();
+  const steps = () => page.evaluate(() => history.length);
+  const before = await steps();
   await slider(page).press("ArrowLeft");
+  await expect(page).toHaveURL(/#date=2025-11-27&rule=rbi:nt:12848$/);
+  expect(await steps()).toBe(before); // moving the date is no step of its own
   await page.locator(".part", { hasText: "What replaced it" }).getByRole("button").first().click();
   await expect(name).toHaveText("Credit Facilities Directions, 2025");
   await expect(name).toBeFocused();
   await page.getByLabel("On another date").fill("2027-04-01");
   await expect(day(page)).toHaveText("1 April 2027");
+  expect(await steps()).toBe(before + 1);
   await page.goBack();
   await expect(name).toHaveText("Digital Lending Directions, 2025");
   await expect(day(page)).toHaveText("27 November 2025");
@@ -187,12 +191,7 @@ test("Back goes to the rule before, on the date that it was seen, and Forward to
   await page.goForward();
   await expect(name).toHaveText("Credit Facilities Directions, 2025");
   await expect(day(page)).toHaveText("1 April 2027");
-  await page.goBack();
-  await expect(name).toHaveText("Digital Lending Directions, 2025");
-  // moving the date is no step of its own, so one more leaves the page, as it did before
-  await page.goBack();
-  expect(page.url()).not.toContain("rule=");
-  expect(page.url()).not.toBe(from);
+  expect(await steps()).toBe(before + 1);
 });
 
 test("Back to the page as it first was shows today and the first rule", async ({ page }) => {
@@ -224,13 +223,9 @@ for (const [what, width] of [["wide", 1280], ["on a phone", 390]] as const) {
     await page.clock.setFixedTime(new Date("2027-06-25T06:00:00Z"));
     await page.reload();
     await expect(asOf).toHaveText(old(185));
-    await expect(asOf).toHaveCSS("color", await page.locator(".looks .tile[data-look=doubt]").evaluate(() => {
-      const probe = document.body.appendChild(document.createElement("i"));
-      probe.style.color = "var(--doubt-ink)";
-      const { color } = getComputedStyle(probe);
-      probe.remove();
-      return color;
-    }));
+    // in the colour of an open question, as its sign has it
+    await expect(asOf).toHaveCSS("color", await asOf.locator(".sign").evaluate((sign) => getComputedStyle(sign).color));
+    await expect(asOf.locator(".sign")).toHaveAttribute("data-look", "doubt");
     const box = async (of: string) => (await page.locator(of).boundingBox())!;
     const [date, own, plot] = [await box("#day"), await box("#as-of"), await box(".plot")];
     expect(own.y - date.y - date.height).toBeLessThan(40);

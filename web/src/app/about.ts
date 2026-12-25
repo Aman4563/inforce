@@ -44,8 +44,8 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
   );
 }
 
-/** Rules drawn by lot on 25 December 2026, and of how many nothing that the page said was false. */
-const DRAWN = { rules: 28, right: 19 };
+/** Rules drawn by lot, when, and of how many nothing that the page said was false. */
+const DRAWN = { on: "2026-12-25", rules: 28, right: 19 };
 
 export function checked(root: HTMLElement, { counts }: Data): void {
   const part = (title: string, text: string) => h("section", {}, h("h3", {}, title), h("p", {}, text));
@@ -53,18 +53,18 @@ export function checked(root: HTMLElement, { counts }: Data): void {
     part(
       "What was hard",
       "RBI's page of a rule doesn't say when the rule ended. Another document does, or a list, often years later and " +
-        `sometimes without a day. So a program keeps ${count(counts.edges!)} links between these documents, each with the ` +
-        "place where RBI says it, and works out from them how every rule stood on every date.",
+        `sometimes without a day. So a program keeps ${count(counts.edges!)} links between the documents, each with the ` +
+        "place where RBI says it, and works out how every rule stood on every date.",
     ),
     part(
       "How it was compared",
-      `${count(DRAWN.rules)} rules were drawn by lot, and what the page said of them was compared with RBI's own pages, ` +
-        `sentence by sentence. For ${count(DRAWN.right)} nothing was false, for ${count(DRAWN.rules - DRAWN.right)} something was. No lawyer has checked it.`,
+      `${count(DRAWN.rules)} rules were drawn by lot on ${longDate(DRAWN.on)}, and what the page said of each was compared ` +
+        `with RBI's own pages, sentence by sentence. For ${count(DRAWN.right)} nothing was false, for ${count(DRAWN.rules - DRAWN.right)} something was. No lawyer has checked it.`,
     ),
     part(
       "What is still open",
-      "Some of those faults are put right. The gravest is not: a rule can look in force for years after RBI replaced it, " +
-        "where RBI named it by its title or subject and not by its number.",
+      "The gravest of those faults is still here: a rule can look in force for years after RBI replaced it, where RBI " +
+        "named it by its title or subject and not by its number. The rule's card warns of it.",
     ),
   );
 }

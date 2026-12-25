@@ -142,8 +142,8 @@ for (const [what, size] of [["a wide page", { width: 1280, height: 860 }], ["a p
     const state = page.locator(".rule-state");
     await field.scrollIntoViewIfNeeded();
     await expect(field).toHaveValue(TODAY);
-    const top = async () => Math.round((await field.boundingBox())!.y);
-    const before = await top();
+    const top = async () => (await field.boundingBox())!.y;
+    let before = await top();
     for (const [on, look, shown] of [
       ["2025-11-27", "on", "27 November 2025: In force"], ["2025-11-28", "off", "28 November 2025: No longer in force"],
       ["2025-05-07", "later", "7 May 2025: Not yet in force"],
@@ -155,7 +155,9 @@ for (const [what, size] of [["a wide page", { width: 1280, height: 860 }], ["a p
       await expect(page.locator("#rule > [role=status]")).toHaveText(`Digital Lending Directions, 2025 on ${shown}.`);
       await expect(page.locator(".when [role=status]")).toHaveText(/^25 December 2026: /);
       await expect(page).toHaveURL(new RegExp(`#date=${on}&rule=rbi:nt:12848$`));
-      expect(Math.abs((await top()) - before), on).toBeLessThan(2);
+      const now = await top();
+      expect(Math.abs(now - before), on).toBeLessThan(1.5); // a browser may scroll by whole pixels only
+      before = now;
       await expect(state).toBeInViewport();
       await expect(field).toBeFocused();
       await expect(day(page)).toContainText(shown.split(":")[0]!);
