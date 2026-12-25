@@ -82,6 +82,30 @@ One draw, with the seed 6143, which was written here before the first search:
 - 1,000 times six passages drawn at random, for 15 December 2025, from the documents that were in
   force on that day too.
 
+| | Headings | A rule's own words | Random passages |
+|---|---|---|---|
+| Date asked about | 25 December 2026 | 25 December 2026 | 15 December 2025 |
+| Prompts, passages in them | 200, 1,200 | 200, 1,200 | 1,000, 5,956 |
+| Passages with a sure exception that have all of it | 92.3% (217 of 235) | 87.3% (214 of 245) | 59.2% (1,032 of 1,743) |
+| Prompts with a sure exception that leave none out | 90.6% (115 of 127) | 84.6% (104 of 123) | 49.3% (430 of 872) |
+| The same with the guesses: passages | 92.8% (270 of 291) | 87.3% (233 of 267) | 56.6% (1,117 of 1,975) |
+| The same with the guesses: prompts | 90.4% (122 of 135) | 84.1% (111 of 132) | 45.5% (413 of 908) |
+| Exceptions neither given nor named | 0 | 0 | 0 |
+| Passages left out for lack of room | 0 | 0 | 44 |
+| Longest prompt, by the tokenizer | 3,669 tokens | 3,679 tokens | 3,695 tokens |
+
+A passage that lacks an exception names it by its paragraph id, and what the reader sees does not
+depend on it. Of the 711 random passages that lack one, 491 had no room for it, 183 have one whose
+words on that date are not held, and 37 have both. No prompt counted more than 3,696 tokens. Putting
+one together took at most 0.24 s when the 1,000 were repeated on a calm machine; in the measured run,
+with other work on the machine, one took 0.59 s. The first prompt of a process takes 0.9 s, because the
+graph is read then.
+
+Besides the draw, each passage was tried alone: the 1,766 in force on 25 December 2026, the 1,399 of 15
+December 2025 and the 2,718 of 1 June 2025, superseded pages included. For the first two dates 300
+random prompts of six were tried too. Every exception, guess, opening line and further line of a rule
+that the code finds was given or named.
+
 ## What is not found
 
 - An exception in another document, such as a later circular that does not amend the page.
