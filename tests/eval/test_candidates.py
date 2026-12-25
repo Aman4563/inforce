@@ -1,4 +1,4 @@
-"""Gold candidates (M6): FAQ parsing, generation by type, the code and two-model pre-checks.
+"""Gold candidates: FAQ parsing, generation by type, the code and two-model pre-checks.
 
 No real model is ever called: every generator and pre-check takes a fake runner, and every call
 passes ``cache_dir=tmp_path`` so the real ``data/cache/llm`` is never written (an autouse guard
@@ -28,7 +28,6 @@ from inforce.eval.candidates import (
     fetch_faq,
     from_faq,
     from_paragraphs,
-    precheck,
     read_candidates,
     write_candidates,
 )
@@ -57,7 +56,7 @@ EDGE_DATE = date(2026, 3, 1)
 
 @pytest.fixture(autouse=True)
 def _never_write_real_cache():
-    """Fail any test that writes the real model cache (Important 5): tests must pass tmp_path."""
+    """Fail any test that writes the real model cache: tests must pass tmp_path."""
     real = ROOT / C.LLM_CACHE_DIR
     before = set(real.rglob("*")) if real.exists() else set()
     yield
@@ -128,7 +127,7 @@ WSNAP = Snapshot(docs=[OLD2, NEW2], edges=[WITHDRAWN])
 WGRAPH = Graph(WSNAP)
 
 # A document (PDOC) that stays in force while ONE of its paragraphs is superseded (a SUPERSEDES
-# edge aimed at the paragraph). This is the paragraph-vs-document distinction H9 is about.
+# edge aimed at the paragraph). This is the distinction between a paragraph and its document.
 PDOC = build_doc("rbi:md:700",
                  ["1. Preliminary clause of the direction.",
                   "26. The old minimum ticket size is five crore rupees."], date(2024, 1, 1))
@@ -153,7 +152,7 @@ def amends_edge(src: str, dst: str, quote: str, effective: date) -> Edge:
 # A document (ASRC) whose paragraph 5 is substituted by an amending document (ANEW): a paragraph
 # amended away while its document stays in force. The effect is driven explicitly through the Graph
 # constructor so the test does not lean on the clause parser — "replaced" supersedes the paragraph
-# (AGRAPH), while an "amended" (partial) change leaves it in force (APART_GRAPH, caveat a).
+# (AGRAPH), while an "amended" (partial) change leaves it in force (APART_GRAPH).
 AMEND_DATE = date(2027, 1, 1)
 ASRC = build_doc("rbi:md:6100",
                  ["1. Short title and commencement of these directions.",
@@ -169,7 +168,7 @@ AMENDS_EDGE = amends_edge("rbi:nt:6200", "rbi:md:6100/0002",
 ASNAP = Snapshot(docs=[ASRC, ANEW], edges=[AMENDS_EDGE])
 AGRAPH = Graph(ASNAP, effects={AMENDS_EDGE.edge_id: {"rbi:md:6100/0002": "replaced"}})
 
-# A PARTIAL amendment (caveat a): the amended document comes into force on 2026-06-01 but was
+# A PARTIAL amendment: the amended document comes into force on 2026-06-01 but was
 # drafted (version_date) 2026-01-01, and the amendment takes effect 2026-03-01 — between the two.
 # Para 5 stays IN FORCE (the change is "amended", not "replaced"), and its own "since" is the
 # document's 2026-06-01 start, by which the amendment is already effective, so _new_rule_citation
@@ -192,7 +191,7 @@ PA_GRAPH = Graph(PA_SNAP, effects={})  # effects={} -> the amendment is partial;
 
 # An amending document whose commencement clause ("3. … shall come into effect …") shares the
 # number of the amended paragraph. The new wording must be read from AFTER the amending clause, so
-# the commencement clause is never mistaken for it (Round-2 #3).
+# the commencement clause is never mistaken for it.
 CSRC = build_doc("rbi:md:7100",
                  ["1. Short title and commencement of these directions.",
                   "3. The older cap on a single-party exposure is five percent of owned funds."],
@@ -343,7 +342,7 @@ def test_code_precheck_clean_candidate_has_no_reasons():
 
 def test_pick_quote_rejects_letterhead_and_cites_a_numbered_clause():
     # On a real document the first paragraphs are the "RBI/..." ref line, the date, the addressee
-    # and the title. _pick_quote must skip them and return a numbered rule (Critical 1).
+    # and the title. _pick_quote must skip them and return a numbered rule.
     snap = _fixture_snapshot()
     doc = snap.doc("rbi:md:12799")
     first = doc.paragraphs[0].text
@@ -375,7 +374,7 @@ def test_trap_uses_amended_paragraph_as_source(tmp_path):
 
 
 def test_trap_supersession_cites_the_corresponding_successor_passage(tmp_path):
-    # Round-3 #2 (supersession): a document superseded by a held successor yields a trap whose
+    # A document superseded by a held successor yields a trap whose
     # answer is the closest corresponding passage in the SUCCESSOR document (highest normalised
     # word overlap), not the successor's letterhead. md:100's five-unit rule corresponds to
     # md:200's nine-unit rule. (The corpus holds no such case; this is the synthetic cover.)
@@ -393,7 +392,7 @@ def test_trap_supersession_cites_the_corresponding_successor_passage(tmp_path):
 
 
 def test_corresponding_passage_is_not_the_successors_letterhead():
-    # Fail-first (Round-3 #2): the correspondence must be chosen by content overlap, not by taking
+    # The correspondence must be chosen by content overlap, not by taking
     # the first substantive paragraph of the successor. A successor whose first rule is unrelated
     # and whose later rule corresponds must yield the later rule.
     old = build_doc("rbi:md:910", ["5. Every covered entity shall keep a reserve of five units."],
@@ -414,7 +413,7 @@ def test_corresponding_passage_is_not_the_successors_letterhead():
 
 
 def test_trap_samples_a_superseded_paragraph_of_an_in_force_document(tmp_path):
-    # H9 / Important 8: the document stays in force while one paragraph is amended away. A trap must
+    # The document stays in force while one paragraph is amended away. A trap must
     # still be sampled from that paragraph — paragraph status, not document status.
     runner = fake_runner({"question": "Is the old five-unit reserve still current?",
                           "answer": "No; nine units now apply."})
@@ -484,7 +483,7 @@ def test_temporal_before_as_of_precedes_the_change(tmp_path):
 
 
 def test_temporal_prompt_shows_both_rules_and_the_effective_date(tmp_path):
-    # Critical 2: the model must see the old rule, the new rule, and the effective date.
+    # The model must see the old rule, the new rule, and the effective date.
     seen: list[dict] = []
 
     def make(it):
@@ -509,7 +508,7 @@ def _amends_edge_for(snap, para_id):
 
 def test_new_rule_citation_finds_the_substituted_paragraph():
     # The amendment substitutes para 27 of md:12951; its new wording is held in nt:13755 as a
-    # paragraph beginning "27." — that exact paragraph is the after-citation (Critical 1/2).
+    # paragraph beginning "27." — that exact paragraph is the after-citation.
     snap = _fixture_snapshot()
     graph = Graph(snap)
     edge = _amends_edge_for(snap, "rbi:md:12951/0012")
@@ -528,7 +527,7 @@ def test_new_rule_citation_none_when_new_wording_not_held():
 
 
 def test_new_rule_citation_skips_commencement_clause():
-    # Round-2 #3: the amended paragraph is numbered 3, and the amending document also has a
+    # The amended paragraph is numbered 3, and the amending document also has a
     # commencement clause numbered 3 ("3. … shall come into effect …"). The new wording must be
     # read from AFTER the amending clause, so the commencement clause is never cited.
     cit = C._new_rule_citation(CSNAP, CGRAPH, "rbi:md:7100/0002", CEDGE, AMEND_DATE)
@@ -537,11 +536,11 @@ def test_new_rule_citation_skips_commencement_clause():
     assert "come into effect" not in cit.quote
 
 
-# ------------------------------------------------------------- Round-2 structural coverage
+# ------------------------------------------------------------- structural coverage
 
 
 def test_span_takes_a_verbatim_sentence_when_the_paragraph_is_too_long():
-    # Round-2 #2: a paragraph longer than MAX_QUOTE_CHARS still yields a usable quote — the longest
+    # A paragraph longer than MAX_QUOTE_CHARS still yields a usable quote — the longest
     # leading run of whole sentences that fits — not nothing. The span is verbatim and in the text.
     snap = _fixture_snapshot()
     doc = snap.doc("rbi:md:12951")
@@ -553,7 +552,7 @@ def test_span_takes_a_verbatim_sentence_when_the_paragraph_is_too_long():
 
 
 def test_temporal_amendment_pair_restored_on_the_fixture():
-    # Round-2 #2 / caveat b: the fixture's AMENDS amendment (para 27, whose old wording is 459
+    # The fixture's AMENDS amendment (para 27, whose old wording is 459
     # chars) yields a before/after pair again, because the before side is taken as a sentence span.
     snap = _fixture_snapshot()
     graph = Graph(snap)
@@ -568,7 +567,7 @@ def test_temporal_amendment_pair_restored_on_the_fixture():
 
 
 def test_amendment_temporal_pair_exists_and_before_precedes_change(tmp_path):
-    # Caveat b, on a snapshot with no WITHDRAWN_BY edge, so the pair can only come from the AMENDS
+    # On a snapshot with no WITHDRAWN_BY edge, so the pair can only come from the AMENDS
     # branch: deleting that branch would leave no pair, and dating the "before" on the change date
     # (instead of the day before) would make it cite a superseded paragraph and fail code_precheck.
     runner = vary_runner({"answer_before": "Five units.", "answer_after": "Nine units."})
@@ -583,7 +582,7 @@ def test_amendment_temporal_pair_exists_and_before_precedes_change(tmp_path):
 
 
 def test_gone_filter_keeps_in_force_partial_amendment_out_of_traps(tmp_path):
-    # Caveat a: para 5 is PARTIALLY amended, so it stays IN FORCE, yet it still has an AMENDS
+    # Para 5 is PARTIALLY amended, so it stays IN FORCE, yet it still has an AMENDS
     # successor whose edge is already effective by the paragraph's own "since" date — so
     # _successor_citation returns a citation. The _GONE status filter is the only thing keeping this
     # in-force paragraph out of the traps; without it, it becomes a trap on a rule still in force.
@@ -598,7 +597,7 @@ def test_gone_filter_keeps_in_force_partial_amendment_out_of_traps(tmp_path):
 
 
 def test_multi_hop_pairs_cross_referenced_documents(tmp_path):
-    # Round-2: multi_hop pairs two documents actually connected by a REFERS_TO edge and cites both,
+    # Multi_hop pairs two documents actually connected by a REFERS_TO edge and cites both,
     # rather than two unrelated passages.
     runner = fake_runner({"question": "How do the two provisions combine?",
                           "answer": "Classify per the risk norms, which set the provision."})
@@ -633,7 +632,7 @@ def test_withdrawal_after_cites_the_withdrawing_clause(tmp_path):
 
 
 def test_default_as_of_is_today(monkeypatch, tmp_path):
-    # Round-2: a timeless draft is dated today, not the latest effective date in the snapshot.
+    # A timeless draft is dated today, not the latest effective date in the snapshot.
     fixed = date(2026, 12, 24)
     monkeypatch.setattr(C, "_today", lambda: fixed)
     snap = _fixture_snapshot()
@@ -672,7 +671,7 @@ def test_generators_cite_relevant_paragraphs_on_the_fixture():
 
     tables = run("table_lookup", 5)
     assert tables
-    for c in tables:  # Important 7: a table_lookup citation is a table row
+    for c in tables:  # a table_lookup citation is a table row
         assert cited_para(c.citations[0], snap).kind == "table_row"
         assert code_precheck(c, snap, graph) == []
 
@@ -690,14 +689,14 @@ def test_generators_cite_relevant_paragraphs_on_the_fixture():
     temporal = run("in_force_temporal", 5)
     assert len(temporal) >= 2  # at least one before/after pair on a real edge
     # the fixture's AMENDS amendment (para 27 of md:12951) must be among the sites, not only
-    # withdrawals (caveat b): at least one pair cites the amending notification nt:13755.
+    # withdrawals: at least one pair cites the amending notification nt:13755.
     assert any(cit.doc_id == "rbi:nt:13755" for c in temporal for cit in c.citations)
     for c in temporal:
         assert code_precheck(c, snap, graph) == []
 
 
-def test_code_precheck_follows_the_amended_paragraph_h9():
-    # H9 on the citation side: an amended-away paragraph is in force before the amendment and
+def test_code_precheck_follows_the_amended_paragraph():
+    # On the citation side: an amended-away paragraph is in force before the amendment and
     # superseded on/after it; the code pre-check sees that at the paragraph, not the document.
     snap = _fixture_snapshot()
     graph = Graph(snap)
@@ -709,9 +708,9 @@ def test_code_precheck_follows_the_amended_paragraph_h9():
             continue
         if graph.status_on(para_id, when, None).status == "in_force":
             continue
-        before = single_fact(question="h9 before?", as_of=when - timedelta(days=1), entity=None,
+        before = single_fact(question="before?", as_of=when - timedelta(days=1), entity=None,
                              citations=[Citation(doc.doc_id, p.text)])
-        after = single_fact(question="h9 after?", as_of=when, entity=None,
+        after = single_fact(question="after?", as_of=when, entity=None,
                             citations=[Citation(doc.doc_id, p.text)])
         assert code_precheck(before, snap, graph) == []  # in force the day before
         assert any("in force" in r for r in code_precheck(after, snap, graph))  # superseded on it
@@ -720,8 +719,8 @@ def test_code_precheck_follows_the_amended_paragraph_h9():
     assert checked == 1, "expected at least one replaced/deleted amended paragraph in the fixture"
 
 
-def test_code_precheck_trap_source_follows_amended_paragraph_h9():
-    # H9 on the trap_source SIDE (coordinator: add a trap-side test). An amended paragraph is a
+def test_code_precheck_trap_source_follows_amended_paragraph():
+    # On the trap_source side: an amended paragraph is a
     # valid trap_source on/after the amendment (not in force) and invalid before it (still in
     # force), judged at the paragraph. All quotes are read from the snapshot at runtime so no RBI
     # text is committed here; the citation is any paragraph in force across both dates.
@@ -771,76 +770,13 @@ def test_stratified_differs_by_seed():
 
 
 def test_stratified_round_robins_across_documents():
-    # Strengthen: stratification removed. The first pick per document round comes from distinct
+    # The first pick per document round comes from distinct
     # documents, not all from one.
     snap = _fixture_snapshot()
     chunks = _fixture_chunks(snap)
     docs = {c.doc_id for c in chunks}
     first = [c.doc_id for c in C._stratified(chunks, 4563, len(docs))]
     assert len(set(first)) == len(docs)
-
-
-# ------------------------------------------------------------------ model pre-checks
-
-
-def test_precheck_records_both_models(tmp_path):
-    runner = fake_runner({"supports": "yes", "answer_correct": "yes", "issue": ""})
-    out = precheck([single_fact()], SNAP, GRAPH, backends=("claude", "ollama"), runner=runner,
-                   config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
-    pre = out[0].provenance["prechecks"]
-    assert pre["code"]["ok"] is True
-    assert pre["model_a"]["model"] == "sonnet"
-    assert pre["model_b"]["model"] == "test-ollama"
-    assert pre["model_a"]["supports"] == "yes"
-    assert pre["model_b"]["answer_correct"] == "yes"
-
-
-def test_same_backend_flagged(tmp_path):
-    cand = single_fact(provenance=generator_prov("claude"))
-    runner = fake_runner({"supports": "yes", "answer_correct": "yes", "issue": ""})
-    out = precheck([cand], SNAP, GRAPH, backends=("claude", "ollama"), runner=runner,
-                   config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
-    pre = out[0].provenance["prechecks"]
-    assert pre["model_a"]["same_as_generator"] is True
-    assert pre["model_b"]["same_as_generator"] is False
-
-
-def test_precheck_flags_duplicate_candidates(tmp_path):
-    # Strengthen: candidate uniqueness check removed. Two drafts with one id/question are flagged.
-    dup = single_fact()
-    runner = fake_runner({"supports": "yes", "answer_correct": "yes", "issue": ""})
-    out = precheck([dup, dup], SNAP, GRAPH, backends=("claude", "ollama"), runner=runner,
-                   config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
-    reasons = out[0].provenance["prechecks"]["code"]["reasons"]
-    assert any("unique" in r for r in reasons), reasons
-
-
-def _reasons(cands, tmp_path):
-    runner = fake_runner({"supports": "yes", "answer_correct": "yes", "issue": ""})
-    out = precheck(cands, SNAP, GRAPH, backends=("claude", "ollama"), runner=runner,
-                   config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
-    return out[0].provenance["prechecks"]["code"]["reasons"]
-
-
-def test_precheck_flags_duplicate_id_only(tmp_path):
-    # Strengthen: the id-uniqueness check removed. Two drafts share an id but not a question — the
-    # id check fires, the question check does not.
-    a = single_fact(question="How much reserve under rule A?", id="shared-id")
-    b = single_fact(question="How much reserve under rule B?", id="shared-id")
-    reasons = _reasons([a, b], tmp_path)
-    assert any("id shared-id is not unique" in r for r in reasons), reasons
-    assert not any("question is not unique" in r for r in reasons), reasons
-
-
-def test_precheck_flags_duplicate_question_only(tmp_path):
-    # Strengthen: the question-uniqueness check removed. Two drafts share a question but not an id —
-    # the question check fires, the id check does not.
-    q = "How much reserve must a covered entity keep?"
-    a = single_fact(question=q, id="id-a")
-    b = single_fact(question=q, id="id-b")
-    reasons = _reasons([a, b], tmp_path)
-    assert any("question is not unique" in r for r in reasons), reasons
-    assert not any("is not unique among candidates" in r and r.startswith("id ") for r in reasons)
 
 
 def test_trap_dedupes_the_same_source_passage(tmp_path):
@@ -865,48 +801,6 @@ def test_temporal_pair_dropped_when_both_questions_are_identical(tmp_path):
     assert cands == []
 
 
-def test_precheck_flags_out_of_vocabulary_verdict(tmp_path):
-    # Strengthen: the verdict-vocabulary check removed.
-    runner = fake_runner({"supports": "maybe", "answer_correct": "yes", "issue": ""})
-    out = precheck([single_fact()], SNAP, GRAPH, backends=("claude", "ollama"), runner=runner,
-                   config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
-    assert "out of vocabulary" in (out[0].provenance["prechecks"]["model_a"].get("error") or "")
-
-
-def test_precheck_unanswerable_uses_injected_retriever(tmp_path):
-    q = "What is the capital gains rate on sovereign gold bonds for a covered entity?"
-    ua = Candidate(cand_id=cand_id("unanswerable", q), id=make_id(q), question=q,
-                   type="unanswerable", as_of=date(2026, 6, 1), entity="nbfc",
-                   answer="Not covered by the held RBI pages.", citations=[],
-                   provenance=generator_prov("claude"))
-    seen, prompts = [], []
-    passages = [{"doc_id": "rbi:md:200", "para_ids": ["rbi:md:200/0002"],
-                 "text": "a passage about reserves"},
-                {"doc_id": "rbi:md:200", "para_ids": ["rbi:md:200/0003", "rbi:md:200/0004"],
-                 "text": "a passage about processing windows"}]
-
-    def retriever(cand):
-        seen.append(cand.question)
-        return passages
-
-    answer = fake_runner({"answerable_from_these": "no"})
-
-    def runner(backend, model, prompt):
-        prompts.append(prompt)
-        return answer(backend, model, prompt)
-
-    out = precheck([ua, single_fact()], SNAP, GRAPH, backends=("claude", "ollama"), runner=runner,
-                   config=CONFIG, retriever=retriever, cache_dir=tmp_path, run_date=RUN_DATE)
-    pre = out[0].provenance["prechecks"]
-    assert seen == [q]  # one search, and both checkers read what it found
-    assert sum(all(p["text"] in prompt for p in passages) for prompt in prompts) == 2
-    assert pre["model_a"]["answerable_from_these"] == "no"
-    assert "supports" not in pre["model_a"]
-    # the owner is shown the same passages, so the draft says which they were, and not their text
-    assert pre["found"] == [{"doc_id": p["doc_id"], "para_ids": p["para_ids"]} for p in passages]
-    assert "found" not in out[1].provenance["prechecks"]
-
-
 # ------------------------------------------------------------------ writing the candidate file
 
 
@@ -918,24 +812,6 @@ def test_new_drafts_are_added_to_the_file_as_it_is_now(tmp_path):
     write_candidates([a, late], path)  # another program, while the model was drafting
     assert C.add_candidates([a, b], path) == 1  # the one already there is not added again
     assert read_candidates(path) == [a, late, b]
-
-
-def test_verdicts_go_only_to_the_drafts_the_models_read(tmp_path):
-    a, b, late = (single_fact(question=f"Question {i} about reserves?", cand_id=f"c-{i}")
-                  for i in range(3))
-    path = tmp_path / "candidates.jsonl"
-    write_candidates([a, b], path)
-    runner = fake_runner({"supports": "yes", "answer_correct": "yes", "issue": ""})
-    read = precheck(read_candidates(path), SNAP, GRAPH, backends=("claude", "ollama"),
-                    runner=runner, config=CONFIG, cache_dir=tmp_path, run_date=RUN_DATE)
-    # meanwhile the owner skipped the first draft, edited the second, and a third was added
-    edited = dataclasses.replace(b, answer="Another answer.",
-                                 provenance={**b.provenance, "edited": True})
-    write_candidates([edited, late, a], path)
-    assert C.save_prechecks(read, path) == 1
-    held = read_candidates(path)
-    assert held[:2] == [edited, late] and held[2].question == a.question
-    assert held[2].provenance["prechecks"]["model_b"]["supports"] == "yes"
 
 
 # ------------------------------------------------------------------ unanswerable context sharing
@@ -1044,7 +920,7 @@ def test_cli_gold_add_writes_candidate(tmp_path):
         "every covered entity shall keep a reserve of nine units",
     ))
     res = CliRunner().invoke(app, ["gold", "add", "--candidates", str(path),
-                                   "--items", str(tmp_path / "items.jsonl"),
+                                   "--accepted", str(tmp_path / "accepted.jsonl"),
                                    "--snapshot", str(snap_dir)], input=answers)
     assert res.exit_code == 0, res.output
     cands = read_candidates(path)
@@ -1062,7 +938,7 @@ def test_cli_gold_add_rejects_unknown_type(tmp_path):
 
     path = tmp_path / "candidates.jsonl"
     res = CliRunner().invoke(app, ["gold", "add", "--candidates", str(path),
-                                   "--items", str(tmp_path / "items.jsonl")],
+                                   "--accepted", str(tmp_path / "accepted.jsonl")],
                              input="A question?\nnot_a_type\n")
     assert res.exit_code == 1
     assert read_candidates(path) == []
@@ -1083,7 +959,7 @@ def test_cli_gold_add_runs_the_code_precheck(tmp_path):
         "rbi:md:200", "a quote that is not present on the page at all",
     ))
     res = CliRunner().invoke(app, ["gold", "add", "--candidates", str(path),
-                                   "--items", str(tmp_path / "items.jsonl"),
+                                   "--accepted", str(tmp_path / "accepted.jsonl"),
                                    "--snapshot", str(snap_dir)], input=answers)
     assert res.exit_code == 0, res.output  # still written; the pre-check is advisory
     assert "code pre-check" in res.output and "not found" in res.output
@@ -1111,7 +987,7 @@ def test_from_faq_drafts_from_questions(tmp_path):
 
 
 def test_from_faq_drops_a_quote_not_on_the_page(tmp_path):
-    # Critical 3 / Important 6: the kept citation must be a usable in-force quote the model drew on.
+    # The kept citation must be a usable in-force quote the model drew on.
     html = (FIX / "faq_nbfc.html").read_text(encoding="utf-8")
     runner = fake_runner({"question": "A grounded question?", "answer": "x",
                           "doc_id": "rbi:md:200", "quote": "not a span that occurs on the page",
@@ -1132,7 +1008,7 @@ def test_from_faq_empty_page_raises(tmp_path):
 
 
 def test_from_faq_drops_citation_whose_paragraph_not_in_force(tmp_path):
-    # Round-2: the FAQ in-force check is load-bearing. The quote is verbatim and on the page, but
+    # The FAQ in-force check is load-bearing. The quote is verbatim and on the page, but
     # the paragraph it sits in has been amended away by the drafted as_of — the draft is dropped.
     # The control (a date before the amendment) keeps it, so the check, not the quote, is what cuts.
     html = (FIX / "faq_nbfc.html").read_text(encoding="utf-8")
@@ -1154,14 +1030,13 @@ def test_from_faq_drops_citation_whose_paragraph_not_in_force(tmp_path):
     assert run((AMEND_DATE - timedelta(days=1)).isoformat(), "live")  # the day before: in force
 
 
-# ------------------------------------------------------------- Round-3 coverage (M6 re-review)
+# ------------------------------------------------------------- rules, hops and order
 
 
 def test_trap_withdrawal_answers_from_the_withdrawing_clause(tmp_path):
-    # Round-3 #1/#2: a withdrawn document yields a trap whose source is a substantive rule of the
-    # withdrawn document and whose answer is the clause of the withdrawing document that effects the
-    # withdrawal (the edge's evidence) — the old rule "no longer applies". Dropping all non-AMENDS
-    # traps (the round-2 over-correction) lost exactly this; restoring it is the point of round 3.
+    # A withdrawn document yields a trap whose source is a substantive rule of the withdrawn document
+    # and whose answer is the clause of the withdrawing document that effects the withdrawal (the
+    # edge's evidence) — the old rule "no longer applies". AMENDS is not the only source of traps.
     runner = fake_runner({"question": "Must processing still finish within thirty calendar days?",
                           "answer": "No; that circular was withdrawn by the master direction."})
     cands = from_paragraphs([chunk_of(OLD2)], "trap", 1, "claude", snap=WSNAP, graph=WGRAPH,
@@ -1191,7 +1066,7 @@ REPGRAPH = Graph(REPSNAP)
 
 
 def test_trap_repeal_answers_from_the_repealing_clause(tmp_path):
-    # Round-3 #1/#2 (repeal shares the withdrawal evidence path): a repealed document's trap answer
+    # A repealed document's trap answer
     # is the repealing clause.
     if REPGRAPH.status_on("rbi:nt:500", date.max, None).status not in C._GONE:
         pytest.skip("graph does not mark this synthetic repeal target as gone")
@@ -1222,7 +1097,7 @@ IGRAPH = Graph(ISNAP)
 
 
 def test_multi_hop_pairs_within_one_document(tmp_path):
-    # Round-3 #2: nothing requires a cross-DOCUMENT reference — two distinct paragraphs of the SAME
+    # Nothing requires a cross-DOCUMENT reference — two distinct paragraphs of the SAME
     # document joined by a REFERS_TO edge make a multi_hop pair. (Fail-first: re-adding the old
     # ``sdoc == ddoc`` skip to _reference_pairs drops this pair, so multi_hop returns [].)
     runner = fake_runner({"question": "How do paragraphs 4 and 7 combine?",
@@ -1239,7 +1114,6 @@ def test_multi_hop_pairs_within_one_document(tmp_path):
 def _ref_snapshot(specs, edge_pairs, doc_id="rbi:md:8400"):
     """A one-document snapshot for multi_hop hop tests. ``specs`` is a list of ``(text, kind)``;
     ``edge_pairs`` a list of ``(src_ordinal, dst_ordinal)`` 1-based REFERS_TO edges."""
-    import dataclasses
     base = build_doc(doc_id, [t for t, _ in specs], date(2025, 1, 1))
     paras = [dataclasses.replace(p, kind=k) for p, (_t, k) in zip(base.paragraphs, specs)]
     doc = dataclasses.replace(base, paragraphs=paras)
@@ -1259,7 +1133,7 @@ _GOOD_B = "6. A covered entity classifies an exposure using the standardised ris
 
 
 def test_multi_hop_rejects_heading_and_lead_in_hops(tmp_path):
-    # Round-3 re-review #2: a reference whose hop is a bare heading ("2. Escrow Accounts") or a
+    # A reference whose hop is a bare heading ("2. Escrow Accounts") or a
     # lead-in ending in a colon is not a usable multi_hop pair, on EITHER side. Only the pair whose
     # both hops are substantive survives. (Fail-first on 92bc91a kept this green already; it stays.)
     snap, graph = _ref_snapshot(
@@ -1279,7 +1153,7 @@ def test_multi_hop_rejects_heading_and_lead_in_hops(tmp_path):
 
 
 def test_multi_hop_rejects_a_numbered_title_hop(tmp_path):
-    # Round-3 re-review #2 follow-up (a): a numbered TITLE stored with kind "text" (no sentence-end
+    # A numbered TITLE stored with kind "text" (no sentence-end
     # punctuation) is not a citable hop. (Fail-first on 92bc91a: the old check only looked at
     # headings and colons, so this title passed and a pair was drawn.)
     snap, graph = _ref_snapshot(
@@ -1295,7 +1169,7 @@ def test_multi_hop_rejects_a_numbered_title_hop(tmp_path):
 
 
 def test_multi_hop_rejects_a_comma_lead_in_hop(tmp_path):
-    # Round-3 re-review #2 follow-up (b): a hop ending in a COMMA is a lead-in, not a citable hop.
+    # A hop ending in a COMMA is a lead-in, not a citable hop.
     # (Fail-first on 92bc91a: a comma ending was not caught.)
     snap, graph = _ref_snapshot(
         [(_GOOD_A, "text"),
@@ -1310,7 +1184,7 @@ def test_multi_hop_rejects_a_comma_lead_in_hop(tmp_path):
 
 
 def test_multi_hop_rejects_a_bad_source_hop(tmp_path):
-    # Round-3 re-review #2 follow-up (c): the predicate guards the SOURCE hop too, not only the
+    # The predicate guards the SOURCE hop too, not only the
     # target. The only edge points FROM a comma lead-in TO a good rule; it must be dropped. (Fail-
     # first on 92bc91a: a comma source was not caught; and removing the source-side check in
     # _reference_pairs leaves this green while the intent is "either side".)
@@ -1342,9 +1216,9 @@ TGRAPH = Graph(TSNAP, effects={AMENDS_EDGE.edge_id: {"rbi:md:6100/0002": "replac
 
 
 def test_temporal_orders_amendments_first_then_appends_withdrawal_overflow(tmp_path):
-    # Round-3 re-review #1: amendment sites are drawn FIRST (so an --n cut-off never drops the few
+    # Amendment sites are drawn FIRST (so an --n cut-off never drops the few
     # amendments), then the withdrawal sites follow with the overflow of a repeated "after" clause
-    # APPENDED, not dropped — so the quota (and Task 18's larger draw) can fill. The fixture has one
+    # APPENDED, not dropped — so the quota (and a larger draw) can fill. The fixture has one
     # amendment plus EIGHT withdrawals that share a single withdrawing clause (> the cap of 3).
     # (Fail-first: ordering withdrawals first makes the amendment-first assertion red; dropping the
     # overflow instead of appending it makes the no-drop assertion red.)
@@ -1384,7 +1258,7 @@ LGRAPH = Graph(LSNAP)
 
 
 def test_withdrawal_before_skips_a_lead_in_for_a_substantive_rule():
-    # Round-3 #4: the withdrawal "before" citation must be a substantive rule, not a lead-in /
+    # The withdrawal "before" citation must be a substantive rule, not a lead-in /
     # fragment / address list. Para 1 ("…the committee resolved that:") is a colon lead-in; the
     # before side must take para 2 instead. (Fail-first: the old _is_substantive-only test picks
     # para 1.)
@@ -1395,7 +1269,7 @@ def test_withdrawal_before_skips_a_lead_in_for_a_substantive_rule():
 
 
 def test_new_rule_citation_none_for_a_deletion():
-    # Round-3 #5: a deletion ("(1) Para 3 shall be deleted.") has no substituted wording, so no new
+    # A deletion ("(1) Para 3 shall be deleted.") has no substituted wording, so no new
     # rule is cited — even though the amending document holds its own clause numbered 3. (Fail-first:
     # without the deletion gate the unrelated "3. A regulated entity shall report…" is mis-cited.)
     src = build_doc("rbi:md:9300",
@@ -1414,7 +1288,7 @@ def test_new_rule_citation_none_for_a_deletion():
 
 
 def test_sentence_ends_skips_abbreviations_and_initials():
-    # Round-3 #6: "viz.", "e.g." and single initials ("A.", "B.") are not sentence ends, so a span
+    # "viz.", "e.g." and single initials ("A.", "B.") are not sentence ends, so a span
     # does not stop mid-sentence at them. (Fail-first: the plain "." boundary splits at each.)
     text = ("A covered entity shall hold instruments, viz. bonds and debentures. "
             "It shall value them, e.g. daily, as A. B. Rao directs. The rule ends here.")
@@ -1426,7 +1300,7 @@ def test_sentence_ends_skips_abbreviations_and_initials():
 
 
 def test_span_does_not_cut_a_long_sentence_at_viz():
-    # Round-3 #6 (integration): a single sentence longer than MAX_QUOTE_CHARS containing "viz."
+    # A single sentence longer than MAX_QUOTE_CHARS containing "viz."
     # must not be truncated at "viz." to a lead-in. (Fail-first: the old boundary returned the
     # text up to "viz." as the span.)
     enum = ", ".join(f"approved instrument category number {i}" for i in range(1, 30))
@@ -1439,7 +1313,7 @@ def test_span_does_not_cut_a_long_sentence_at_viz():
 
 
 def test_quote_is_rule_accepts_rules_and_rejects_lead_ins():
-    # Round-3 #1/#4/#7: the shared quote-level predicate.
+    # The shared quote-level predicate.
     assert C._quote_is_rule("A covered entity shall maintain a reserve of nine units of capital.")
     assert C._quote_is_rule('"public deposit" means an amount accepted from the public.')
     assert C._quote_is_rule("A covered entity may hold the surplus in any approved instrument.")

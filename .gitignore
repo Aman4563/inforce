@@ -1,7 +1,7 @@
 .venv/
 data/raw/
 data/cache/
-eval/gold/.session.lock
+data/gold/
 eval/gold/*.tmp
 data/snapshot/
 data/inforce.sqlite

@@ -283,17 +283,22 @@ def text_fields(files: Mapping[str, bytes], titles: Mapping[str, str]) -> dict[s
     return out
 
 
-def held_pages(snap: Snapshot) -> Iterator[tuple[str, list[str]]]:
-    """The words of every page and list of RBI's in the snapshot. The list of amendments left for
+def held_texts(snap: Snapshot) -> Iterator[tuple[str, str]]:
+    """The text of every page and list of RBI's in the snapshot. The list of amendments left for
     a person to settle is ours, and holds ids."""
     for d in snap.docs:
-        yield d.doc_id, words(f"{d.title}\n{d.text}")
+        yield d.doc_id, f"{d.title}\n{d.text}"
     for x in snap.lists:
-        if x.list_id == UNSETTLED_LIST:
-            continue
-        yield x.list_id, words("\n".join([x.heading or "", *x.row_titles, *x.footnotes]))
+        if x.list_id != UNSETTLED_LIST:
+            yield x.list_id, "\n".join([x.heading or "", *x.row_titles, *x.footnotes])
     for u in snap.unread:
-        yield u.doc_id, words(u.title)
+        yield u.doc_id, u.title
+
+
+def held_pages(snap: Snapshot) -> Iterator[tuple[str, list[str]]]:
+    """The words of each of ``held_texts``."""
+    for page, text in held_texts(snap):
+        yield page, words(text)
 
 
 def shared_runs(

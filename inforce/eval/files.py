@@ -1,6 +1,6 @@
 """The JSONL files that hold the drafts and the owner's answers.
 
-More than one program may have them open: a review in one window, a drafting run in another. Three
+More than one program may have them open: a review in one window, a drafting run in another. Four
 rules keep an answer from being lost or written twice.
 
 - A file is written whole beside the old one and flushed to the disk before it takes its place, so
@@ -9,13 +9,17 @@ rules keep an answer from being lost or written twice.
   result in, and holds the folder meanwhile. No one writes back a copy read earlier.
 - ``session`` lets one review, recheck, reopen or add run at a time. The lock is the operating
   system's and ends with the process that holds it, so a crash leaves nothing to clear by hand.
+- ``second_copy`` leaves the folder a second time in another place, whole or not at all, and never
+  in place of an earlier copy.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
+import tempfile
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager, suppress
 from datetime import datetime
@@ -68,11 +72,16 @@ def write_records(path: str | Path, records: Iterable[Record]) -> None:
         tmp.unlink(missing_ok=True)
         raise
     with suppress(OSError):  # the swap itself; the answer is in one file or the other by now
-        folder = os.open(p.parent, os.O_RDONLY)
-        try:
-            os.fsync(folder)
-        finally:
-            os.close(folder)
+        _names_to_disk(p.parent)
+
+
+def _names_to_disk(folder: str | Path) -> None:
+    """``_to_disk`` for the names in ``folder``: which files it has, not what is in them."""
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        _to_disk(fd)
+    finally:
+        os.close(fd)
 
 
 def _to_disk(fd: int) -> None:
@@ -123,3 +132,39 @@ def session(items_path: str | Path, name: str) -> Iterator[None]:
         yield
     finally:
         os.close(fd)
+
+
+def second_copy(folder: str | Path, to: str | Path, name: str) -> Path | None:
+    """Copy the JSON files of ``folder`` into a new folder ``name`` in ``to``, and return it. When
+    the latest copy there, by name, holds the same, that one is returned; when there is nothing to
+    copy, None. A copy gets its name once all of it is on the disk, so whatever has a name is whole.
+    A name that is taken gets a number."""
+    def files(of: Path) -> dict[str, bytes]:
+        return {p.name: p.read_bytes() for p in of.glob("*.json*") if p.suffix != ".tmp"}
+
+    held = files(Path(folder))
+    if not held:
+        return None
+    to = Path(to).expanduser().absolute()
+    to.mkdir(mode=0o700, parents=True, exist_ok=True)
+    copies = sorted(p for p in to.iterdir() if p.is_dir() and not p.name.startswith("."))
+    if copies and files(copies[-1]) == held:
+        return copies[-1]
+    half = Path(tempfile.mkdtemp(prefix=".unfinished-", dir=to))
+    try:
+        for file, data in held.items():
+            with (half / file).open("xb") as f:
+                f.write(data)
+                f.flush()
+                _to_disk(f.fileno())
+        _names_to_disk(half)
+        place, n = to / name, 1
+        while place.exists():
+            place, n = to / f"{name}-{n + 1}", n + 1
+        os.rename(half, place)
+    except BaseException:
+        shutil.rmtree(half, ignore_errors=True)
+        raise
+    with suppress(OSError):  # its name; what is in it is on the disk already
+        _names_to_disk(to)
+    return place

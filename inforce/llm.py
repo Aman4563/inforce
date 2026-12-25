@@ -19,17 +19,27 @@ returns one `LLMResult` per item. Everything is meant to be auditable and repeat
 - Item ids are strings or integers, unique even once turned into strings (``1`` and ``"1"``
   collide), since the model sees and returns them as text.
 - The cache key's model slot is `<model>@<cli_version>+<flags digest>` (claude) or
-  `<model>@<digest>` (ollama), so a CLI upgrade, changed CLI flags or a re-pulled model
-  starts a fresh cache.
+  `<model>@<digest>+<settings digest>` (a local model), so a CLI upgrade, changed CLI flags, a
+  re-pulled model, other options or another answer schema starts a fresh cache.
 - The CLI version in the key comes from config/llm.json, so before the first call that is not
   answered from the cache the installed CLI is asked for its version (`claude --version`, no
-  model call), and a run on any other version is refused with LLMConfigError.
+  model call), and a run on any other version is refused with LLMConfigError. A local model is
+  held to its pin the same way: the server is asked which digest it holds under that name.
 - `tokens_in` is input + cache-creation + cache-read tokens; the run line also carries the two
   cache counts separately as `cache_read_tokens` and `cache_creation_tokens`.
 
 Backends: `claude` runs `claude -p --output-format json --model <m>` plus CLAUDE_FLAGS with the
-prompt on stdin, from an empty temporary directory; `ollama` posts to the local server's
-/api/generate.
+prompt on stdin, from an empty temporary directory. It is the one HOSTED backend: it needs a paid
+plan, and callers that must stay free and local check `HOSTED` before they call.
+`ollama` and `ollama_b` are two local models on an Ollama server, at OLLAMA_HOST or its usual
+address; two, so that a second model can check the work of the first. For those:
+
+- `options`, `think` and `batch_size` come from config/llm.json. A small model answers one item
+  far more reliably than a numbered list, so the pinned size is 1: it is asked for one JSON
+  object, and that object is the item's answer whatever id it carries.
+- `schema`, when the caller gives one, is what the server holds the answer to.
+- A prompt that does not fit `num_ctx`, or an answer cut off at `num_predict`, is an error and
+  never a silently shortened call.
 
 Prompts carry text scraped from web pages, which may hold instructions of its own. Two guards:
 
@@ -40,9 +50,11 @@ Prompts carry text scraped from web pages, which may hold instructions of its ow
   what the model is given.
 - `untrusted_block` wraps a task's items as data between delimiters, with a notice that
   nothing inside is an instruction. The items are JSON with every "<" and ">" escaped, so
-  no item can contain a delimiter, and the delimiters carry a tag derived from the items. Models and the CLI version come from
-config/llm.json. A runner is any callable `(backend, model, prompt) -> str` returning the raw
-stdout (claude) or response body (ollama); tests pass a fake one.
+  no item can contain a delimiter, and the delimiters carry a tag derived from the items.
+
+Models, digests and the CLI version come from config/llm.json. A runner is any callable
+`(backend, model, prompt) -> str` returning the raw stdout (claude) or response body (a local
+model); tests pass a fake one.
 """
 
 from __future__ import annotations
@@ -55,6 +67,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -65,7 +78,7 @@ BATCH_SIZE = 25
 TIMEOUT_S = 600
 # Markers that make the CLI refuse to run inside another agent session; dropped for the subprocess.
 AGENT_ENV_VARS = ("CLAUDECODE", "CLAUDE_CODE", "AI_AGENT")
-OLLAMA_URL = "http://localhost:11434/api/generate"
+OLLAMA_PORT = 11434  # the server's own default
 # Everything the CLI could act with, turned off (see the module docstring). Each flag was
 # checked against `claude --help` of the configured CLI version.
 CLAUDE_FLAGS = (
@@ -80,13 +93,16 @@ CLAUDE_FLAGS = (
 FLAGS_DIGEST = hashlib.sha256(json.dumps(CLAUDE_FLAGS).encode()).hexdigest()[:12]
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "llm.json"
 
-Backend = Literal["claude", "ollama"]
+Backend = Literal["claude", "ollama", "ollama_b"]
+HOSTED = frozenset({"claude"})  # runs on someone else's machine, and needs a paid plan
+LOCAL = ("ollama", "ollama_b")
 Runner = Callable[[str, str, str], str]
 
 INSTRUCTION = (
     "Reply with only a JSON array and nothing else. It must hold exactly one object for each "
     'item above, and each object must carry that item\'s "id" unchanged.'
 )
+ONE_INSTRUCTION = "Reply with only one JSON object, the answer for the item above, and nothing else."
 
 
 class LLMConfigError(RuntimeError):
@@ -130,7 +146,8 @@ def load_config(path: Path = CONFIG_PATH) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _backend_settings(backend: str, config: dict) -> tuple[str, str | None, str]:
+def _backend_settings(backend: str, config: dict,
+                      schema: dict | None = None) -> tuple[str, str | None, str]:
     """Return (model, cli_version, version_tag) for the backend, or raise if not configured.
 
     `version_tag` is what the cache key's model slot carries after the "@".
@@ -138,16 +155,19 @@ def _backend_settings(backend: str, config: dict) -> tuple[str, str | None, str]
     if backend == "claude":
         c = config["claude"]
         return c["model"], c["cli_version"], f"{c['cli_version']}+{FLAGS_DIGEST}"
-    if backend == "ollama":
-        model = config["ollama"].get("model")
+    if backend in LOCAL:
+        c = config.get(backend) or {}
+        model = c.get("model")
         if not model:
             raise LLMConfigError(
-                "ollama is not configured: set ollama.model and ollama.digest in config/llm.json"
+                f"{backend} is not configured: set {backend}.model and {backend}.digest in "
+                "config/llm.json"
             )
-        digest = config["ollama"].get("digest")
+        digest = c.get("digest")
         if not digest:
-            raise LLMConfigError("ollama.digest is not set in config/llm.json")
-        return model, None, digest
+            raise LLMConfigError(f"{backend}.digest is not set in config/llm.json")
+        asked = canonical_json([c.get("options"), c.get("think"), schema])
+        return model, None, f"{digest}+{hashlib.sha256(asked.encode()).hexdigest()[:12]}"
     raise ValueError(f"unknown backend {backend!r}")
 
 
@@ -187,7 +207,52 @@ def check_cli_version(configured: str) -> None:
         )
 
 
-def default_runner(backend: str, model: str, prompt: str) -> str:
+def ollama_url() -> str:
+    """Where the local model server is: OLLAMA_HOST as the `ollama` command reads it, else the
+    server's own default."""
+    host = (os.environ.get("OLLAMA_HOST") or "").strip().rstrip("/")
+    if "://" in host:
+        return host
+    name, _, port = host.partition(":")
+    if name in ("", "0.0.0.0"):  # an address to listen on, not one to call
+        name = "127.0.0.1"
+    return f"http://{name}:{port or OLLAMA_PORT}"
+
+
+def check_local_model(model: str, digest: str) -> None:
+    """Refuse a local model other than the pinned one, and say so when no server answers."""
+    url = ollama_url()
+    try:
+        r = httpx.get(f"{url}/api/tags", timeout=30)
+        r.raise_for_status()
+        held = {m.get("name"): m.get("digest") or "" for m in r.json().get("models") or []}
+    except (httpx.HTTPError, ValueError) as e:
+        raise LLMConfigError(
+            f"no model server answers at {url} ({type(e).__name__}): start one with `ollama serve`"
+        ) from None
+    if model not in held:
+        raise LLMConfigError(f"{model} is not on the server at {url}: run `ollama pull {model}`")
+    if held[model] != digest:
+        raise LLMConfigError(
+            f"{model} at {url} has digest {held[model][:12]}, but config/llm.json pins {digest[:12]}"
+        )
+
+
+def _call_ollama(model: str, prompt: str, settings: dict, schema: dict | None) -> str:
+    body: dict = {"model": model, "prompt": prompt, "format": schema or "json", "stream": False,
+                  "truncate": False}  # a prompt that does not fit is refused, not cut
+    if settings.get("options"):
+        body["options"] = settings["options"]
+    if settings.get("think") is not None:
+        body["think"] = settings["think"]
+    r = httpx.post(f"{ollama_url()}/api/generate", json=body, timeout=TIMEOUT_S)
+    if r.status_code != 200:
+        raise RuntimeError(f"the model server answered {r.status_code}: {r.text.strip()[:300]}")
+    return r.text
+
+
+def default_runner(backend: str, model: str, prompt: str, *, settings: dict | None = None,
+                   schema: dict | None = None) -> str:
     if backend == "claude":
         # The CLI refuses to nest inside another agent session; drop those markers.
         env = {k: v for k, v in os.environ.items() if k not in AGENT_ENV_VARS}
@@ -200,14 +265,8 @@ def default_runner(backend: str, model: str, prompt: str) -> str:
         if p.returncode != 0:
             raise RuntimeError(f"claude exited {p.returncode}: {p.stderr.strip()[:300]}")
         return p.stdout
-    if backend == "ollama":
-        r = httpx.post(
-            OLLAMA_URL,
-            json={"model": model, "prompt": prompt, "format": "json", "stream": False},
-            timeout=TIMEOUT_S,
-        )
-        r.raise_for_status()
-        return r.text
+    if backend in LOCAL:
+        return _call_ollama(model, prompt, settings or {}, schema)
     raise ValueError(f"unknown backend {backend!r}")
 
 
@@ -266,15 +325,20 @@ def _parse_claude(stdout: str) -> _Call:
     return call
 
 
-def _parse_ollama(body: str) -> _Call:
+def _parse_ollama(body: str, num_ctx: int | None = None) -> _Call:
     data = json.loads(body)
-    return _Call(
+    call = _Call(
         text=data["response"],
         model=data.get("model"),
         cost_usd=None,
         tokens_in=data.get("prompt_eval_count"),
         tokens_out=data.get("eval_count"),
     )
+    if num_ctx and (call.tokens_in or 0) >= num_ctx:
+        raise LLMCallError(f"the prompt is {call.tokens_in} tokens, and num_ctx is {num_ctx}", call)
+    if data.get("done_reason") == "length":
+        raise LLMCallError(f"the answer was cut off after {call.tokens_out} tokens", call)
+    return call
 
 
 def _entries(text: str) -> list[dict]:
@@ -287,6 +351,19 @@ def _entries(text: str) -> list[dict]:
     if not isinstance(data, list) or not all(isinstance(e, dict) for e in data):
         raise ValueError("expected a JSON array of objects")
     return data
+
+
+def _one_entry(text: str, item_id: str | int) -> list[dict]:
+    """The answer to a call that asked about one item: an object, alone or in an array of one.
+    It is that item's answer whatever id it carries, since nothing else was asked."""
+    data = json.loads(text)
+    if isinstance(data, dict) and len(data) == 1 and isinstance(next(iter(data.values())), list):
+        data = next(iter(data.values()))
+    if isinstance(data, list) and len(data) == 1:
+        data = data[0]
+    if not isinstance(data, dict):
+        raise ValueError("expected one JSON object")  # noqa: TRY004 - a bad answer, not a bad call
+    return [{**data, "id": item_id}]
 
 
 def _write_atomic(path: Path, text: str) -> None:
@@ -371,30 +448,51 @@ def run_batch(
     runner: Runner | None = None,
     config: dict | None = None,
     run_date: str | None = None,
+    schema: dict | None = None,
+    on_result: Callable[[LLMResult], None] | None = None,
 ) -> list[LLMResult]:
+    """One result per item, in order. ``schema`` is the shape of one answer, for a local model.
+    ``on_result`` gets each result as soon as its call is done, so a caller can save as it goes."""
     cache_dir = Path(cache_dir)
-    unchecked = runner is None and backend == "claude"
-    runner = runner or default_runner
+    config = config or load_config()
     _check_ids(items)
-    model, cli_version, version_tag = _backend_settings(backend, config or load_config())
+    local = backend in LOCAL
+    model, cli_version, version_tag = _backend_settings(backend, config, schema)
+    settings = config[backend]
+    size = min(BATCH_SIZE, settings.get("batch_size") or BATCH_SIZE)
+    unchecked = runner is None  # an injected runner calls no installed CLI and no server
+    if runner is None:
+        runner = partial(default_runner, settings=settings, schema=schema) if local else default_runner
+    if local:
+        parse = partial(_parse_ollama, num_ctx=(settings.get("options") or {}).get("num_ctx"))
+    else:
+        parse = _parse_claude
     keyed_model = f"{model}@{version_tag}"
     date = run_date or _today_ist()
     results: list[LLMResult] = []
 
-    for start in range(0, len(items), BATCH_SIZE):
-        batch = items[start : start + BATCH_SIZE]
+    def done(batch_results: list[LLMResult]) -> None:
+        results.extend(batch_results)
+        for r in batch_results if on_result is not None else ():
+            on_result(r)
+
+    for start in range(0, len(items), size):
+        batch = items[start : start + size]
         key = cache_key(task, prompt_version, backend, keyed_model, batch)
         path = cache_dir / f"{key}.json"
         hit = _read_cache(path)
         if hit is not None:
-            results += _results(batch, hit["entries"], hit["meta"], cached=True)
+            done(_results(batch, hit["entries"], hit["meta"], cached=True))
             continue
 
         if unchecked:
-            check_cli_version(cli_version or "")
+            if local:
+                check_local_model(model, settings["digest"])
+            else:
+                check_cli_version(cli_version or "")
             unchecked = False
-        prompt = f"{render(batch)}\n\n{INSTRUCTION}"
-        parse = _parse_claude if backend == "claude" else _parse_ollama
+        one = local and len(batch) == 1
+        prompt = f"{render(batch)}\n\n{ONE_INSTRUCTION if one else INSTRUCTION}"
         entries, error = None, None
         calls: list[_Call] = []  # every call that returned, retries included
         for _attempt in range(2):
@@ -420,7 +518,7 @@ def run_batch(
             calls.append(call)
             _log(cache_dir, task, call, model, cli_version, date)
             try:
-                entries = _entries(call.text)
+                entries = _one_entry(call.text, batch[0]["id"]) if one else _entries(call.text)
                 error = None
                 break
             except ValueError as e:  # json.JSONDecodeError is a ValueError
@@ -435,15 +533,15 @@ def run_batch(
             "tokens_out": _total(c.tokens_out for c in calls),
         }
         if entries is None:
-            results += [
+            done([
                 LLMResult(item_id=i["id"], output=None, error=error, cached=False, **meta)
                 for i in batch
-            ]
+            ])
             continue
         got = {str(e["id"]) for e in entries if "id" in e}
         if all(str(i["id"]) in got for i in batch):  # a partial answer is never cached
             _write_atomic(path, canonical_json({"entries": entries, "meta": meta}))
-        results += _results(batch, entries, meta, cached=False)
+        done(_results(batch, entries, meta, cached=False))
     return results
 
 
@@ -451,6 +549,13 @@ def _total(values) -> float | int | None:
     """The sum of the known values, or None if none is known."""
     known = [v for v in values if v is not None]
     return sum(known) if known else None
+
+
+def given_answer(item_id: str, output: dict, model: str, run_date: str | None = None) -> LLMResult:
+    """The answer of a model that was asked elsewhere, as if a backend had returned it."""
+    return LLMResult(item_id=item_id, output=output, error=None, model=model, cli_version=None,
+                     date=run_date or _today_ist(), cost_usd=None, tokens_in=None, tokens_out=None,
+                     cached=False)
 
 
 def result_dict(r: LLMResult) -> dict:

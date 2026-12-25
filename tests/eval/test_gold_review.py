@@ -1,7 +1,7 @@
 """The owner's review of drafted gold questions, and the later recheck.
 
-Every answer here is scripted. All files are in tmp_path, and a guard fails any test that changes
-the real gold set. The documents are invented.
+Every answer here is scripted. All files are in tmp_path, and the guard in conftest.py fails any test
+that changes the real gold set. The documents are invented.
 """
 
 from __future__ import annotations
@@ -9,13 +9,18 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import errno
+import fcntl
 import io
 import json
 import os
 import pty
+import re
 import select
 import signal
+import stat
+import struct
 import sys
+import termios
 import time
 import unicodedata
 from datetime import date, timedelta
@@ -25,10 +30,14 @@ import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
+from inforce.cli import app
 from inforce.eval import files as F
+from inforce.eval import readers
 from inforce.eval import review as R
+from inforce.eval import screen as S
 from inforce.eval.candidates import Candidate, cand_id, read_candidates, write_candidates
 from inforce.eval.gold import QUOTAS, Citation, GoldItem, make_id, read_items, validate
+from inforce.eval.public import pinned
 from inforce.graph.edges import edge_id
 from inforce.graph.status import Graph
 from inforce.models import Doc, Edge, Evidence, Paragraph
@@ -37,14 +46,6 @@ from inforce.store import Snapshot, write_graph, write_snapshot
 ROOT = Path(__file__).resolve().parents[2]
 TODAY = date(2026, 6, 1)
 CHANGED = date(2025, 1, 1)
-
-
-@pytest.fixture(autouse=True)
-def _never_touch_the_gold_set():
-    files = [ROOT / "eval" / "gold" / n for n in ("items.jsonl", "rejected.jsonl")]
-    before = [f.read_bytes() for f in files]
-    yield
-    assert [f.read_bytes() for f in files] == before, "a test changed the real gold set"
 
 
 # ------------------------------------------------------------------ an invented corpus
@@ -110,17 +111,33 @@ def cand(question: str, type: str = "single_fact", a: dict | None = None, b: dic
     return Candidate(**base)
 
 
+def as_read(c: Candidate, snap: Snapshot) -> Candidate:
+    """``c`` with its verdicts given on the text it has now, where it can be shown to a reader."""
+    checks = (c.provenance or {}).get("prechecks") or {}
+    with contextlib.suppress(LookupError, AttributeError):
+        now = readers.item(c, snap, Graph(snap))["id"]
+        for v in (checks.get("model_a"), checks.get("model_b")):
+            if isinstance(v, dict):
+                v.setdefault("item", now)
+    return c
+
+
 class Files:
-    def __init__(self, tmp: Path, cands: list[Candidate], items: list[GoldItem] = ()):
-        self.cands, self.items = tmp / "candidates.jsonl", tmp / "gold" / "items.jsonl"
+    def __init__(self, tmp: Path, cands: list[Candidate], items: list[GoldItem] = (),
+                 snap: Snapshot | None = None):
+        self.cands, self.items = tmp / "candidates.jsonl", tmp / "gold" / "accepted.jsonl"
         self.rejected, self.snap = tmp / "gold" / "rejected.jsonl", tmp / "snapshot"
+        self.copies = tmp / "copies"
         tmp.mkdir(exist_ok=True)
-        write_candidates(cands, self.cands)
+        snap = snap or SNAP
+        write_candidates([as_read(c, snap) for c in cands], self.cands)
+        docs = {d.doc_id: d for d in snap.docs}
         self.items.parent.mkdir()
-        self.items.write_text("".join(json.dumps(i.to_dict()) + "\n" for i in items))
+        self.items.write_text("".join(
+            json.dumps(pinned(i, docs).to_dict()) + "\n" for i in items))
         self.rejected.write_text("")
-        write_snapshot(SNAP, self.snap)
-        write_graph(SNAP, self.snap)
+        write_snapshot(snap, self.snap)
+        write_graph(snap, self.snap)
 
     def kept(self) -> list[GoldItem]:
         return read_items(self.items)
@@ -128,14 +145,26 @@ class Files:
     def refused(self) -> list[dict]:
         return [json.loads(x) for x in self.rejected.read_text().splitlines()]
 
+    def copied(self) -> list[Path]:
+        """The second copies, oldest first. The latest has the files as they are now."""
+        places = sorted(self.copies.iterdir()) if self.copies.exists() else []
+        if places:
+            for path in (self.items, self.rejected):
+                assert (places[-1] / path.name).read_bytes() == path.read_bytes()
+        return places
+
 
 class Keys:
-    """Scripted keys; ``at_prompt`` runs before each is given, to see what is already saved."""
+    """Scripted keys; ``at_prompt`` runs before each is given, to see what is already saved. The
+    page before the first question is left with a key of its own."""
 
     def __init__(self, *keys: str, at_prompt=None):
-        self.keys, self.prompts, self.at_prompt = list(keys), [], at_prompt
+        self.keys, self.prompts, self.at_prompt, self.starts = list(keys), [], at_prompt, 0
 
     def __call__(self, prompt: str) -> str:
+        if prompt == R.START:
+            self.starts += 1
+            return ""
         self.prompts.append(prompt)
         if self.at_prompt is not None:
             self.at_prompt(len(self.prompts))
@@ -163,6 +192,11 @@ def go(files: Files, *keys, clock=None, **kw):
     return stats, " ".join(out.getvalue().split()), out.getvalue()
 
 
+def asked(text: str) -> str:
+    """What a session showed before its end, where the questions that have an answer are listed."""
+    return re.split(r"(?:Accepted|Turned down), \d", text)[0]
+
+
 # ------------------------------------------------------------------ accept and reject
 
 
@@ -172,7 +206,9 @@ def test_accept_writes_item(tmp_path):
     stats, _, _ = go(files, "y", clock=Clock(step=45))
     (it,) = files.kept()
     assert (stats.accepted, stats.shown) == (1, 1)
-    assert it.id == c.id and it.split == "test"
+    assert it.id == c.id
+    # which part it is for is not known yet, and nothing in the file pretends otherwise
+    assert not {"split", "group"} & F.read_records(files.items)[0].keys()
     prov = it.provenance
     assert prov["checker"] == "owner" and prov["checked_on"] == "2026-06-01"
     assert prov["minutes"] == pytest.approx(0.75)
@@ -185,13 +221,6 @@ def test_minutes_are_never_zero(tmp_path):
     files = Files(tmp_path, [cand("How large is the reserve?")])
     go(files, "y", clock=Clock(step=0.001))
     assert files.kept()[0].provenance["minutes"] > 0
-
-
-def test_splits_follow_the_order_of_acceptance(tmp_path):
-    files = Files(tmp_path, [cand(f"Question number {i} on the reserve?") for i in range(7)])
-    go(files, *"yyyyyyy")
-    assert [i.split for i in files.kept()] == ["test", "dev", "test", "test", "dev", "test", "test"]
-    assert validate(files.kept(), SNAP, GRAPH) == []
 
 
 @pytest.mark.parametrize("answer, reason", [("1", "unclear"), ("2", "wrong"), ("vague", "vague"),
@@ -270,7 +299,7 @@ def test_a_later_session_does_not_ask_again(tmp_path):
     go(files, "y", "n", "3", "q")
     stats, text, _ = go(files, "q")
     assert stats.shown == 1 and cands[2].question in text
-    assert cands[0].question not in text and cands[1].question not in text
+    assert cands[0].question not in asked(text) and cands[1].question not in asked(text)
 
 
 def test_quit_and_end_of_input_stop_quietly(tmp_path):
@@ -351,6 +380,45 @@ def test_agreed_items_first_then_disagreements_and_failures_hidden(tmp_path):
     assert "not found" in text  # and says why it failed
 
 
+OTHER = build("rbi:md:200", "Fees Directions",
+              [("text", "1", "1. Every covered entity shall pay a fee of two units.")], CHANGED)
+
+
+def on_rules(*drafts: tuple[str, Citation]) -> list[Candidate]:
+    return [cand(f"{name} on the reserve?", citations=[quote]) for name, quote in drafts]
+
+
+def accepted_in_order(files: Files, n: int) -> list[str]:
+    go(files, *["y"] * n, "q")
+    return [i.question.split()[0] for i in files.kept()]
+
+
+def test_drafts_on_one_rule_come_one_after_another(tmp_path):
+    files = Files(tmp_path, [
+        *on_rules(("A", RESERVE), ("B", FILING), ("C", ROW), ("D", RESERVE), ("E", FILING)),
+        unanswerable([{"doc_id": "rbi:md:100", "para_ids": ["rbi:md:100/0002"]}])])
+    assert accepted_in_order(files, 6) == ["A", "D", "B", "E", "C", "What"]
+
+
+def test_one_rule_is_one_however_it_is_rested_on(tmp_path):
+    traps = [cand(f"{name} on the reserve?", "trap", citations=[q])  # they share the old rule
+             for name, q in (("T", RESERVE), ("U", FILING))]
+    left = cand("V on the reserve?", citations=[ROW])  # ROW is in the rule that W leaves out
+    other = cand("W on the reserve?", citations=[Citation("rbi:md:200", "a fee of two units")])
+    other.provenance["beside"] = ["rbi:md:100/0004"]
+    between = unanswerable([{"doc_id": "rbi:md:100", "para_ids": ["rbi:md:100/0002"]}])
+    snap = Snapshot(docs=[NEW, OLD, OTHER], edges=[GONE])
+    files = Files(tmp_path, [traps[0], between, left, traps[1], other], snap=snap)
+    assert accepted_in_order(files, 5) == ["T", "U", "What", "V", "W"]
+
+
+def test_a_skipped_draft_is_not_brought_forward_by_one_on_its_rule(tmp_path):
+    files = Files(tmp_path, on_rules(("A", RESERVE), ("C", RESERVE), ("B", FILING)))
+    go(files, "s", "q")  # A, the first
+    assert accepted_in_order(files, 3) == ["C", "B", "A"]
+    assert "skipped" not in files.kept()[-1].provenance
+
+
 def test_two_drafts_of_one_question_are_asked_once(tmp_path):
     q = "How large a reserve must a covered entity keep?"
     files = Files(tmp_path, [cand(q), cand(q, cand_id="c-other")])
@@ -362,6 +430,41 @@ def test_two_drafts_of_one_question_are_asked_once(tmp_path):
     assert (len(files.kept()), len(files.refused())) == (0, 1)
     stats, _, _ = go(files, "y")
     assert stats.shown == 0
+
+
+@pytest.mark.parametrize("answer", [("y",), ("n", "1")])
+def test_a_draft_that_another_answer_closed_is_counted(tmp_path, answer):
+    q = "How large a reserve must a covered entity keep?"
+    lost = cand(q, cand_id="c-lost", citations=[Citation("rbi:md:100", "no such words")])
+    files = Files(tmp_path, [cand(q), cand(q, cand_id="c-other"), lost, cand("How big is it?")])
+    said = "2 more not shown: another draft of the same question has its answer."
+    stats, text, _ = go(files, *answer, "q")
+    assert (stats.same, stats.left, stats.hidden) == (2, 1, 0) and said in text
+    stats, text, _ = go(files, "q")  # and in a later session
+    assert (stats.same, stats.left, stats.hidden) == (2, 1, 0) and said in text
+
+
+def test_the_end_of_a_session_says_how_far_the_set_is_and_how_to_go_on(tmp_path):
+    total = sum(QUOTAS.values())
+    files = Files(tmp_path, [cand(f"Question {i}?") for i in range(4)])
+    _, text, _ = go(files, "y", "n", "1", "s", "q")
+    assert "This time: 1 accepted, 1 rejected, 1 skipped." in text
+    assert f"In all: 1 of {total} accepted, {total - 1} to go, 2 drafts left." in text
+    assert "The same command goes on from here." in text
+    _, text, _ = go(files, "y", "y")
+    assert f"In all: 3 of {total} accepted, {total - 3} to go, no draft left." in text
+    assert "The same command goes on" not in text.split("In all")[1]
+    lack = ", ".join(f"{n - 3 * (t == 'single_fact')} {R.name_of(t)}" for t, n in QUOTAS.items())
+    assert f"The set still needs {lack}." in text
+
+
+def test_a_draft_that_waits_for_the_search_is_counted_as_that(tmp_path):
+    lost = cand("Is this quote on the page?", citations=[Citation("rbi:md:100", "no such words")])
+    files = Files(tmp_path, [cand("How large is the reserve?"), unanswerable(None), lost])
+    stats, text, _ = go(files, "q")
+    assert (stats.waiting, stats.hidden, stats.shown) == (1, 1, 1)
+    assert f"1 more waits for a search of the documents (`{R.SEARCH}`)." in text
+    assert "1 more failed the code check" in text
 
 
 def test_a_draft_of_an_unknown_type_can_be_seen_and_mended(tmp_path):
@@ -386,7 +489,7 @@ def held(type: str, n: int, question: str = "") -> list[GoldItem]:
         c = cand(question or f"Held {type} question {i}?", type)
         out.append(GoldItem(
             id=c.id, question=c.question, type=type, as_of=TODAY, entity="nbfc", answer="Nine.",
-            citations=c.citations, trap_source=c.trap_source, split="test",
+            citations=c.citations, trap_source=c.trap_source,
             provenance={**c.provenance, "checker": "owner", "checked_on": "2026-05-01",
                         "minutes": 1.0}))
     return out
@@ -398,7 +501,20 @@ def test_full_quota_type_skipped(tmp_path):
     stats, text, _ = go(files, "y")
     assert stats.accepted == 1 and files.kept()[-1].type == "single_fact"
     assert trap.question not in text and stats.full == 1
-    assert "15/15 trap" in text
+    assert f"{QUOTAS['trap']} of {sum(QUOTAS.values())} accepted" in text
+    assert "1 more not shown: their type has its quota." in text
+
+
+def test_drafts_of_a_full_type_are_not_among_those_left(tmp_path):
+    room = QUOTAS["trap"] - 1
+    files = Files(tmp_path, [cand(f"Trap {i}?", "trap") for i in range(3)] + [cand("A fact?")],
+                  items=held("trap", room))
+    lines, _, _ = begin(files, "q")
+    assert "to go · 4 drafts left" in lines[0]
+    screens, _ = pages(files, "y", "q")  # with this trap the type has all it can take
+    assert "to go · 4 drafts left" in screens[0][0] and "to go · 1 draft left" in screens[1][0]
+    lines, _, _ = begin(files, "q")
+    assert "to go · 1 draft left" in lines[0]
 
 
 def test_a_type_that_fills_up_during_the_session_is_skipped(tmp_path):
@@ -407,6 +523,19 @@ def test_a_type_that_fills_up_during_the_session_is_skipped(tmp_path):
     stats, _, _ = go(files, "y", "y", "y")
     assert stats.accepted == 1 and stats.full == 2
     assert len(files.kept()) == QUOTAS["trap"]
+
+
+def test_a_skipped_draft_is_not_left_when_its_type_has_filled_up_since(tmp_path):
+    traps = [cand(f"Is it still five units, case {i}?", "trap") for i in range(2)]
+    files = Files(tmp_path, traps, items=held("trap", QUOTAS["trap"] - 1))
+    stats, text, _ = go(files, "s", "y")
+    assert (stats.skipped, stats.full, stats.left) == (1, 1, 0)
+    assert "no draft left" in text and "The same command goes on from here" not in text
+    # with room in its type it is left, and comes again
+    files = Files(tmp_path / "2", traps)
+    stats, text, _ = go(files, "s", "y")
+    assert (stats.skipped, stats.full, stats.left) == (1, 0, 1)
+    assert "1 draft left" in text and "The same command goes on from here" in text
 
 
 # ------------------------------------------------------------------ the screen
@@ -422,12 +551,13 @@ def test_the_screen_shows_what_a_decision_needs(tmp_path):
         "Nine units of capital.",
         "Covered Entities (Buffers) Directions", "TEST/100/1", "in force on 1 June 2026",
         "1. Every covered entity shall keep a reserve of nine units of capital.",
-        "2. A covered entity shall file its statement",  # the neighbouring paragraph
         "Covered Entities (Reserve) Circular", "withdrawn since 1 January 2025",
-        "reserve of five units", "model-one", "wrote this draft", "model-two", "reads well",
-        "0/15 trap", "0/25 single fact",
+        "reserve of five units", "model-one (the model that drafted it)", "model-two", "reads well",
+        f"0 of {sum(QUOTAS.values())} accepted, {sum(QUOTAS.values())} to go", "1 draft left",
+        f"trap · {c.id} · 0 of {QUOTAS['trap']} so far", "exception",
     ):
         assert part in text, part
+    assert "2. A covered entity shall file its statement" not in text  # another rule
 
 
 def test_the_quote_is_highlighted(tmp_path):
@@ -460,24 +590,124 @@ def test_an_unanswerable_item_shows_the_passages_a_search_found(tmp_path):
     files = Files(tmp_path, [c])
     stats, text, _ = go(files, "y")
     assert "2. A covered entity shall file its statement within fifteen days." in text
-    assert "no fee is given" in text and "do not answer it" in text
+    assert "accepts it, with a remark: no fee is given" in text
     assert stats.accepted == 1 and files.kept()[0].citations == []
 
 
-def test_a_long_paragraph_is_cut_around_the_quote(tmp_path):
-    long = "1. " + "An unrelated remark follows. " * 60 + "The limit is seven units exactly. " \
-        + "Another remark closes. " * 60
-    doc = build("rbi:md:300", "Long Directions", [("text", "1", long)], CHANGED)
-    snap = Snapshot(docs=[doc], edges=[])
-    c = cand("What is the limit?",
-             citations=[Citation("rbi:md:300", "The limit is seven units exactly.")])
+HARBOUR = build("rbi:md:400", "Harbour Fees Directions", [
+    ("heading", None, "A. Fees"),
+    ("text", "1", "1. A harbour shall charge the following fees for a night:"),
+    ("text", "(1)", "(1) four rupees for a rowing boat;"),
+    ("text", "(2)", "(2) nine rupees for a sailing boat;"),
+    ("text", "(3)", "(3) thirty rupees for a ferry."),
+    ("text", None, "Provided that a boat in distress shall pay nothing."),
+    ("text", "2", "2. The fees of paragraph 1 shall not bind a fishing boat."),
+    ("text", "3", "3. A harbour shall ring a bell in fog."),
+], CHANGED)
+ROWING = Citation("rbi:md:400", "(1) four rupees for a rowing boat;")
+SAILING = Citation("rbi:md:400", "(2) nine rupees for a sailing boat;")
+FEES = Snapshot(docs=[HARBOUR], edges=[])
+
+
+def drawn(files: Files, *keys, **kw) -> str:
+    """The review in colour, as a string: a quote is marked by the codes around it."""
+    out = io.StringIO()
+    R.review(files.cands, files.items, files.rejected, snapshot=files.snap, today=TODAY,
+             input=Keys(*keys), clock=Clock(), **kw,
+             console=Console(file=out, width=200, force_terminal=True, color_system="standard"))
+    return out.getvalue()
+
+
+def test_the_whole_rule_is_shown_with_its_proviso_below_the_quote(tmp_path):
+    c = cand("What does a rowing boat pay for a night?", answer="Four rupees.", citations=[ROWING])
+    _, text, _ = go(Files(tmp_path, [c], snap=FEES), "q")
+    parts = ["1. A harbour shall charge the following fees", "(1) four rupees", "(2) nine rupees",
+             "(3) thirty rupees", "Provided that a boat in distress shall pay nothing."]
+    at = [text.index(p) for p in parts]
+    assert at == sorted(at)
+    assert "2. The fees of paragraph 1" not in text and "ring a bell" not in text  # other rules
+
+
+def test_two_quotes_from_one_rule_are_marked_in_it_together(tmp_path):
+    c = cand("What do a rowing boat and a sailing boat pay for a night?", "multi_hop",
+             answer="Four rupees and nine rupees.", citations=[ROWING, SAILING])
+    out = drawn(Files(tmp_path, [c], snap=FEES), "q")
+    assert out.count("Harbour Fees Directions") == 1 and out.count("thirty rupees") == 1
+    for quote in (ROWING.quote, SAILING.quote):
+        assert f"\x1b[1;7m{quote}\x1b[0m" in out
+
+
+def test_an_exception_that_the_question_leaves_out_is_shown_as_one(tmp_path):
+    c = cand("What does a rowing boat that catches no fish pay for a night?", answer="Four rupees.",
+             citations=[ROWING])
+    c.provenance["beside"] = ["rbi:md:400/0007"]
+    _, text, _ = go(Files(tmp_path, [c], snap=FEES), "y")
+    rule, other = text.index("(1) four rupees"), text.index("2. The fees of paragraph 1 shall not bind")
+    assert rule < text.index("The question is worded so that this cannot apply") < other
+
+
+# ------------------------------------------------------------------ what the readers said
+
+
+@pytest.mark.parametrize("b, said", [
+    (verdict(model="model-two"),
+     "model-one (the model that drafted it) and model-two found nothing wrong"),
+    (verdict(issue="a remark", model="model-two"),
+     "model-two accepts it, with a remark: a remark"),
+    (verdict("partial", "yes", "half of it", "model-two"),
+     "model-two doubts it: the marked text says only part of the answer: half of it"),
+    (verdict("yes", "no", "it is ten", "model-two"),
+     "model-two doubts it: the answer is wrong or leaves something out: it is ten"),
+    (verdict("no", "no", "", "model-two"),
+     ("model-two doubts it: the marked text does not say this, and the answer is wrong or leaves "
+      "something out")),
+    ({"model": "model-two", "error": "no answer"}, "model-two gave no verdict that can be used"),
+])
+def test_what_a_reader_said_is_put_in_plain_words(tmp_path, b, said):
+    _, text, _ = go(Files(tmp_path, [cand("How large is the reserve?", b=b)]), "q")
+    assert said in text
+
+
+def test_why_a_draft_stays_as_it_is_stands_below_the_remark_it_is_about(tmp_path):
+    """The owner is not left alone with a doubt that somebody has looked into."""
+    a, b = (verdict(issue=f"remark {n}", model=f"model-{n}") for n in ("one", "two"))
+    b["reason"] = {"why": "the row says so", "by": "model-four", "date": "2026-06-01"}
+    c = cand("How large is the reserve?", a=a, b=b)
+    _, text, _ = go(Files(tmp_path, [c]), "q")
+    assert ("model-two accepts it, with a remark: remark two "
+            "model-four, which also builds this tool, left the draft as it is: the row says so") in text
+    assert text.count("left the draft as it is") == 1
+
+    b["item"] = "of an earlier text"  # a reason for that text says nothing of this one
+    _, text, _ = go(Files(tmp_path / "2", [c]), "q")
+    assert "model-two read an earlier text" in text and "left the draft as it is" not in text
+
+
+def test_why_a_draft_was_changed_after_drafting_is_shown_and_not_in_a_recheck(tmp_path):
+    c = cand("How large is the reserve?")
+    c.provenance["changes"] = [{"by": "model-one", "date": "2026-05-01", "changed": ["answer"],
+                                "why": why} for why in ("it left out a proviso", "a typing error")]
     files = Files(tmp_path, [c])
-    write_snapshot(snap, files.snap)
-    write_graph(snap, files.snap)
-    _, text, raw = go(files, "q")
-    assert "The limit is seven units exactly." in text
-    assert text.count("cut here") == 2  # before the quote and after it
-    assert len(raw.splitlines()) < 45
+    _, text, _ = go(files, "y")
+    assert "Changed it left out a proviso a typing error" in text
+    _, text = again(files, "q", today=date(2027, 1, 1))
+    assert c.question in text and "proviso" not in text
+
+
+def test_a_long_doubt_is_shown_whole(tmp_path):
+    issue = " ".join(["The quote is close."] * 40)
+    c = cand("How large is the reserve?", b=verdict(issue=issue, model="model-two"))
+    _, text, _ = go(Files(tmp_path, [c]), "q")
+    assert issue in text
+
+
+def test_a_verdict_on_an_earlier_text_is_not_taken_for_one_on_this(tmp_path):
+    old = cand("How large is the reserve?", b=verdict(model="model-two"))
+    old.provenance["prechecks"]["model_b"]["item"] = "11111111"
+    new = cand("How big is the reserve?")
+    _, text, raw = go(Files(tmp_path, [old, new]), "s", "q")
+    assert raw.index(new.question) < raw.index(old.question)  # what both support comes first
+    assert "model-two read an earlier text of this draft" in text
 
 
 # ------------------------------------------------------------------ editing
@@ -518,7 +748,7 @@ def test_an_edit_is_saved_and_keeps_its_place(tmp_path, monkeypatch):
     assert it.provenance["cand_id"] == c.cand_id and it.provenance["edited"] is True
     assert validate([it], SNAP, GRAPH) == []
     stats, text, _ = go(files, "q")
-    assert better not in text and stats.shown == 1  # answered: not asked again under its new id
+    assert better not in asked(text) and stats.shown == 1  # answered: not asked again under its new id
 
 
 def test_an_edit_into_a_question_already_held_is_refused(tmp_path, monkeypatch):
@@ -552,7 +782,7 @@ def test_an_edit_that_cannot_be_used_changes_nothing(tmp_path, monkeypatch, body
 def checked(i: int, on: date, **prov) -> GoldItem:
     c = cand(f"Checked question {i} on the reserve?")
     return GoldItem(id=c.id, question=c.question, type="single_fact", as_of=TODAY, entity="nbfc",
-                    answer="Nine units.", citations=[RESERVE], split="dev",
+                    answer="Nine units.", citations=[RESERVE],
                     provenance={**c.provenance, "checker": "owner", "checked_on": on.isoformat(),
                                 "minutes": 7.77, **prov})
 
@@ -560,8 +790,8 @@ def checked(i: int, on: date, **prov) -> GoldItem:
 def again(files: Files, *keys, **kw):
     out = io.StringIO()
     keys = keys[0] if keys and isinstance(keys[0], Keys) else Keys(*keys)
-    stats = R.recheck(files.items, snapshot=files.snap, today=TODAY, input=keys,
-                      console=Console(file=out, width=100), **kw)
+    stats = R.recheck(files.items, snapshot=files.snap, input=keys,
+                      console=Console(file=out, width=100), **{"today": TODAY, **kw})
     return stats, " ".join(out.getvalue().split())
 
 
@@ -575,9 +805,10 @@ def test_recheck_is_blind_and_sampled(tmp_path):
     assert {i.id for i in done} <= {i.id for i in aged}
     assert sorted(i.provenance["recheck"]["agrees"] for i in done) == [False, True, True, True]
     assert all(i.provenance["recheck"]["checked_on"] == "2026-06-01" for i in done)
-    for hidden in ("7.77", "model-one", "model-two", "wrote this draft", " dev", "accepted"):
+    for hidden in ("7.77", "model-one", "model-two", "drafted", " dev", "accepted"):
         assert hidden not in text, hidden
-    assert validate(files.kept(), SNAP, GRAPH) == []
+    wrong = validate(files.kept(), SNAP, GRAPH)  # nothing but that there are too many of them
+    assert [e for e in wrong if "over the quota" not in e] == []
     # the same seed draws the same items, another seed others
     twin = Files(tmp_path / "b", [], items=[*fresh, *aged])
     again(twin, *"yyyy")
@@ -650,7 +881,8 @@ def test_a_skip_does_not_bring_back_the_old_text_of_another_draft(tmp_path):
     files = Files(tmp_path, [a, b])
     mended = dataclasses.replace(b, answer="Nine units, as mended elsewhere.")
     go(files, Keys("s", "q", at_prompt=when(1, lambda: write_candidates([a, mended], files.cands))))
-    assert read_candidates(files.cands) == [mended, a]
+    skipped = dataclasses.replace(a, provenance={**a.provenance, "skipped": True})
+    assert read_candidates(files.cands) == [mended, skipped]
 
 
 def test_an_edit_changes_its_own_draft_and_nothing_else(tmp_path, monkeypatch):
@@ -659,13 +891,15 @@ def test_an_edit_changes_its_own_draft_and_nothing_else(tmp_path, monkeypatch):
     editor(tmp_path, monkeypatch, f"it['question'] = 'How large is the reserve?'; {SAVE}")
 
     def meanwhile():
-        checked = {**a.provenance, "prechecks": {**a.provenance["prechecks"], "found": []}}
+        code = {"ok": True, "reasons": ["meanwhile"]}
+        checked = {**a.provenance, "prechecks": {**a.provenance["prechecks"], "code": code}}
         write_candidates([dataclasses.replace(a, provenance=checked), late], files.cands)
 
     go(files, Keys("e", "q", at_prompt=when(1, meanwhile)))
     mine, other = read_candidates(files.cands)
     assert other == late and mine.question == "How large is the reserve?"
-    assert mine.provenance["edited"] is True and mine.provenance["prechecks"]["found"] == []
+    assert mine.provenance["edited"] is True
+    assert mine.provenance["prechecks"]["code"]["reasons"] == ["meanwhile"]
 
 
 def test_a_recheck_keeps_an_item_accepted_meanwhile(tmp_path):
@@ -703,7 +937,7 @@ def test_the_quota_is_counted_on_the_disk(tmp_path):
     stats, text, _ = go(files, Keys("y", "q", at_prompt=when(1, lambda: put(
         files.items, *held("trap", 1, question=extra.question)))))
     assert len(files.kept()) == QUOTAS["trap"] and stats.accepted == 0
-    assert "15 of 15 trap" in text
+    assert f"{QUOTAS['trap']} of {QUOTAS['trap']} trap" in text
 
 
 def test_an_edit_into_a_full_type_is_not_accepted(tmp_path, monkeypatch):
@@ -712,7 +946,8 @@ def test_an_edit_into_a_full_type_is_not_accepted(tmp_path, monkeypatch):
     trap = {"doc_id": OLD_RESERVE.doc_id, "quote": OLD_RESERVE.quote}
     editor(tmp_path, monkeypatch, f"it['type'] = 'trap'; it['trap_source'] = {trap!r}; {SAVE}")
     stats, text, _ = go(files, "e", "y", "q")
-    assert stats.edited == 1 and stats.accepted == 0 and "15 of 15 trap" in text
+    assert stats.edited == 1 and stats.accepted == 0
+    assert f"{QUOTAS['trap']} of {QUOTAS['trap']} trap" in text
     assert len(files.kept()) == QUOTAS["trap"]
 
 
@@ -727,7 +962,7 @@ def test_one_session_at_a_time(tmp_path):
             with pytest.raises(Busy, match="gold review"):
                 start(files, "y")
         res = CliRunner().invoke(app, ["gold", "add", "--candidates", str(files.cands),
-                                       "--items", str(files.items)], input="A question?\n")
+                                       "--accepted", str(files.items)], input="A question?\n")
         assert res.exit_code == 1 and "gold review" in res.output
     assert len(files.kept()) == 1 and len(read_candidates(files.cands)) == 1
     stats, _, _ = go(files, "y")
@@ -765,7 +1000,50 @@ def test_the_id_is_shown_with_every_answer_that_is_saved(tmp_path):
     assert f"Saved: accepted, {cands[0].id}" in text
     assert f"Saved: rejected as unclear, {cands[1].id}" in text
     # on the very next screen, which is the second question's
-    assert text.index(cands[1].question) < text.index(cands[0].id) < text.index(cands[2].question)
+    saved = text.index(f"Saved: accepted, {cands[0].id}")
+    assert text.index(cands[1].question) < saved < text.index(cands[2].question)
+
+
+def answers(files: Files, *args: str):
+    return CliRunner().invoke(app, ["gold", "answers", "--accepted", str(files.items), "--rejected",
+                                    str(files.rejected), *args])
+
+
+def test_the_end_screen_and_a_command_list_every_answer_with_its_id(tmp_path):
+    a, b, c, d, e = (cand(f"Question {i} on the reserve?") for i in range(5))
+    files = Files(tmp_path, [a, b, c, d, e])
+    go(files, "y", "n", "1", "q")
+    _, text, _ = go(files, "y", "n", "2", "q")
+    listed = (f"Accepted, 2: {a.id} {a.question} {c.id} {c.question} "
+              f"Turned down, 2: {b.id} {b.question} (unclear) {d.id} {d.question} (wrong)")
+    end = text[text.rindex(e.question) :]
+    assert listed in end and end.index(listed) < end.index("This time: 1 accepted, 1 rejected")
+    res = answers(files)
+    assert res.exit_code == 0 and listed == " ".join(res.output.split())
+    assert f"  {a.id}  {a.question}" in res.output.splitlines()
+    for ref in re.findall(r"g-\w+", res.output):  # each is what ``gold reopen`` takes
+        assert reopen(files, ref, "y")[0]
+    assert "no question has an answer yet" in answers(files).output
+    _, text, _ = go(files, "q")
+    assert "Accepted, " not in text and "Turned down, " not in text
+
+
+def test_the_list_of_answers_shows_every_word_and_obeys_no_character(tmp_path):
+    long = "What is the limit, " + "and what else is there to know, " * 12 + "in the end?"
+    odd = "How big\x1b[2J is the reserve?"
+    files = Files(tmp_path, [cand(long), cand(odd)])
+    _, _, raw = go(files, "y", "n", "1")
+    for out in (raw[raw.rindex("Accepted, 1:") :], answers(files).output):
+        assert long in " ".join(out.split()) and "\\x1b[2J" in out and "\x1b" not in out
+        # what does not fit in the line goes on below the question, not below the ID
+        assert re.search(r"\n {16}\S", out)
+
+
+def test_the_list_of_answers_needs_the_two_files_whole(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    files.rejected.write_text('{"id": \n')
+    res = answers(files)
+    assert res.exit_code == 1 and "rejected.jsonl" in res.output
 
 
 @pytest.mark.parametrize("keys", [("y",), ("n", "2")])
@@ -810,6 +1088,72 @@ def test_reopening_takes_back_a_recheck_before_the_acceptance(tmp_path):
     assert stats.agree == 1
 
 
+def test_the_answer_taken_back_last_is_asked_first(tmp_path):
+    split = cand("The models disagree here?", b=verdict("partial", "yes", "half of it"))
+    good = cand("Do both models agree here?")
+    files = Files(tmp_path, [split, good])
+    go(files, "y", "y")
+    reopen(files, good.id, "y")
+    assert "first question of the next" in reopen(files, split.id, "y")[1]
+    _, _, raw = go(files, "q")
+    assert split.question in raw
+
+
+def test_a_reopened_draft_that_is_skipped_comes_last_next_time(tmp_path):
+    files = Files(tmp_path, [cand(f"Question {i}?") for i in range(3)])
+    go(files, "y", "q")
+    reopen(files, files.kept()[0].id, "y")
+    go(files, "s", "q")
+    assert [c.question for c in read_candidates(files.cands)][-1] == "Question 0?"
+    _, text, _ = go(files, "q")
+    assert "Question 1?" in asked(text) and "Question 0?" not in asked(text)
+
+
+def test_reopening_into_a_full_type_says_that_it_is_not_asked(tmp_path):
+    c, quota = cand("Is it still five units?", "trap"), QUOTAS["trap"]
+    files = Files(tmp_path, [c], items=held("trap", quota - 1))
+    go(files, "n", "1")
+    with files.items.open("a") as f:  # and another one is accepted
+        f.write(json.dumps(held("trap", 1, "Is it five units or nine?")[0].to_dict()) + "\n")
+    done, text = reopen(files, c.id, "y")
+    assert done and files.refused() == []
+    assert f"the set has {quota} of {quota} trap questions" in text and "is not asked" in text
+    assert "first question of the next" not in text
+    stats, _, _ = go(files, "y")
+    assert (stats.shown, stats.full) == (0, 1)
+    done, text = reopen(files, files.kept()[0].id, "y")  # an accepted one makes room for itself
+    assert "first question of the next" in text
+
+
+@pytest.mark.parametrize("keys", [("y",), ("n", "2")])
+def test_a_reopening_killed_between_its_two_files_loses_nothing(tmp_path, keys):
+    c = cand("How large is the reserve?")
+    files = Files(tmp_path, [cand("How big is the reserve?"), c])
+    go(files, "s", *keys, "q")
+    answer = files.kept(), files.refused()
+    killed = ("import os, signal, inforce.eval.review as R; real = R.update\n"
+              "def once(*a): real(*a); os.kill(os.getpid(), signal.SIGKILL)\n"
+              "R.update = once\n")
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.chdir(ROOT)
+        os.execv(sys.executable, [sys.executable, "-c", killed + command(files, "reopen", c.id)])
+    wait_for(fd, "no > ")
+    time.sleep(1.3)
+    os.write(fd, b"y")
+    drain(fd)
+    _, status = os.waitpid(pid, 0)
+    assert os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGKILL
+    # the draft is back and its answer still stands, so nothing is lost and nothing asked twice
+    assert (files.kept(), files.refused()) == answer
+    assert read_candidates(files.cands)[0].provenance["reopened"]
+    _, text, _ = go(files, "q")
+    assert c.question not in asked(text)
+    assert reopen(files, c.id, "y")[0] and (files.kept(), files.refused()) == ([], [])
+    assert sorted(x.cand_id for x in read_candidates(files.cands)) == sorted(
+        x.cand_id for x in (c, cand("How big is the reserve?")))
+
+
 def test_an_unknown_id_is_an_error(tmp_path):
     files = Files(tmp_path, [cand("How large is the reserve?")])
     with pytest.raises(LookupError, match="g-0000000000"):
@@ -829,8 +1173,9 @@ def test_a_recheck_answer_can_be_taken_back(tmp_path):
 def test_a_recheck_answer_taken_back_is_off_the_disk_at_once(tmp_path):
     aged = [checked(i, TODAY - timedelta(days=30)) for i in range(20)]
     files = Files(tmp_path, [], items=aged)
+    before = files.kept()
     again(files, "n", "u", "q")  # quit without another answer
-    assert files.kept() == aged
+    assert files.kept() == before
 
 
 def test_the_last_recheck_answer_can_be_taken_back(tmp_path):
@@ -885,7 +1230,7 @@ def test_control_characters_in_a_rule_are_shown_too(tmp_path):
     files = Files(tmp_path, [c])
     write_snapshot(snap, files.snap)
     write_graph(snap, files.snap)
-    _, text, raw = go(files, "f", "q")
+    _, text, raw = go(files, "q")
     assert leaks(raw) == set() and "\\x1b[8mseven units" in text
 
 
@@ -913,80 +1258,195 @@ LONG = ("1. Subject to the exception at the end, " + "an unrelated remark follow
 
 def long_files(tmp_path, **over) -> Files:
     doc = build("rbi:md:300", "Long Directions", [("text", "1", LONG)], CHANGED)
-    snap = Snapshot(docs=[doc], edges=[])
     c = cand("What is the limit?", citations=[
         Citation("rbi:md:300", "The limit is seven units exactly.")], **over)
     old = GoldItem(**{**{k: getattr(c, k) for k in (
-        "id", "question", "type", "as_of", "entity", "answer", "citations")}, "split": "dev",
+        "id", "question", "type", "as_of", "entity", "answer", "citations")},
         "provenance": {**c.provenance, "checker": "owner", "checked_on": "2026-01-01",
                        "minutes": 1.0}})
-    files = Files(tmp_path, [c], items=[old] if over else [])
-    write_snapshot(snap, files.snap)
-    write_graph(snap, files.snap)
-    return files
+    return Files(tmp_path, [c], items=[old] if over else [], snap=Snapshot(docs=[doc], edges=[]))
 
 
-def test_f_shows_the_whole_of_a_text_that_was_cut(tmp_path):
-    files, keys = long_files(tmp_path), Keys("q")
-    _, short, _ = go(files, keys)
-    assert "Subject to the exception" not in short and "a new entity" not in short
-    assert "cut here" in short and "f full text" in keys.prompts[0]
-    _, text, _ = go(files, "f", "q")
-    whole = text[len(short) // 2:]
-    assert "1. Subject to the exception at the end, an unrelated remark" in whole
-    assert "This does not apply to a new entity." in whole
-    # the second screen has no cut, and f brings the short one back
-    assert text.count("cut here") == short.count("cut here")
-    _, text, _ = go(files, "f", "f", "q")
-    assert text.count("cut here") == 2 * short.count("cut here")
+class Window(Console):
+    """A terminal of a fixed size whose screens are kept: what was drawn since it was cleared. The
+    first is the page before the questions."""
+
+    def __init__(self, width: int = 80, height: int = 24):
+        super().__init__(file=io.StringIO(), width=width, height=height, force_terminal=True,
+                         color_system=None, highlight=False)
+
+    def screens(self) -> list[list[str]]:
+        return [x.split("\n") for x in self.file.getvalue().split("\x1b[2J\x1b[H")[1:]]
 
 
-def test_f_says_so_when_nothing_was_cut(tmp_path):
-    _, text, _ = go(Files(tmp_path, [cand("How large is the reserve?")]), "f", "q")
-    assert "Nothing was cut" in text
+def pages(files: Files, *keys, start=None, **size) -> tuple[list[list[str]], Keys]:
+    window, asked = Window(**size), Keys(*keys)
+    start = start or (lambda f, k, w: R.review(f.cands, f.items, f.rejected, snapshot=f.snap,
+                                               today=TODAY, input=k, console=w, clock=Clock()))
+    start(files, asked, window)
+    return window.screens()[1:], asked
 
 
-def test_f_says_so_when_the_quote_takes_up_the_whole_of_a_long_paragraph(tmp_path):
-    whole = "1. The limit is seven units, " + "and a further unit for each branch, " * 26 + "in all."
-    doc = build("rbi:md:300", "Long Directions", [("text", "1", whole)], CHANGED)
-    snap = Snapshot(docs=[doc], edges=[])
-    c = cand("What is the limit?", citations=[Citation("rbi:md:300", whole[3:-8])])
-    files = Files(tmp_path, [c])
-    write_snapshot(snap, files.snap)
-    write_graph(snap, files.snap)
-    _, text, _ = go(files, "f", "q", show_failed=True)
-    assert "cut here" not in text and "Nothing was cut" in text
+def test_no_text_is_cut_whatever_its_length(tmp_path):
+    _, text, _ = go(long_files(tmp_path), "q")
+    assert " ".join(LONG.split()) in text
+    screens, _ = pages(long_files(tmp_path / "b"), *[" "] * 20, "q")
+    shown = " ".join(" ".join(line for s in screens for line in s[:-1]).split())
+    for part in ("1. Subject to the exception at the end,", "The limit is seven units exactly.",
+                 "This does not apply to a new entity."):
+        assert part in shown
 
 
-def test_f_works_in_a_recheck_as_well(tmp_path):
-    _, text = again(long_files(tmp_path, answer="Seven."), "f", "q")
-    assert "This does not apply to a new entity." in text
+def test_what_does_not_fit_goes_on_the_next_page_under_the_question(tmp_path):
+    files = long_files(tmp_path)
+    screens, _ = pages(files, *[" "] * 20, "q")
+    n = int(re.search(r"page 1 of (\d+)", "\n".join(screens[0]))[1])
+    assert n > 3 and len({tuple(s) for s in screens[:n]}) == n
+    for k, s in enumerate(screens[:n], 1):
+        assert len(s) <= 24  # with the line that the keys are read on
+        text = "\n".join(s)
+        assert "What is the limit?" in text and "Nine units of capital." in text
+        assert f"page {k} of {n}" in text
+    # and back again
+    screens, _ = pages(files, " ", "b", " ", "q")
+    assert screens[2][:20] == screens[0][:20] != screens[1][:20] == screens[3][:20]
 
 
-def test_every_cut_is_marked(tmp_path):
-    issue = "The quote is close. " * 40
-    c = cand("How large is the reserve?", b=verdict(issue=issue, model="model-two"))
-    files = Files(tmp_path, [c])
-    _, text, _ = go(files, "q")
-    assert text.count("cut here") == 1
-    _, text, _ = go(files, "f", "q")
-    assert " ".join(issue.split()) in text
+@pytest.mark.parametrize("width", [80, 120])
+def test_the_id_stands_after_the_type_on_every_page_and_in_the_note_of_a_skip(tmp_path, width):
+    files = long_files(tmp_path)
+    ident = read_candidates(files.cands)[0].id
+    screens, _ = pages(files, " ", " ", " ", "s", width=width)
+    for s in screens[:4]:
+        assert f"single fact · {ident}" in " ".join("\n".join(s).split())
+    _, text, _ = go(files, "s", "q")
+    assert f"Skipped: {ident} comes last next time." in text
 
 
-def screen(files: Files, height: int, *keys) -> str:
-    out = io.StringIO()
+def test_a_short_text_is_not_split_between_two_pages(tmp_path):
+    c = cand("How large is the reserve?")
+    why = "the answer left out a proviso that stands two paragraphs further down in the same rule"
+    c.provenance["changes"] = [{"why": why}]
+    for height in range(12, 20):  # wherever the page ends
+        screens, _ = pages(Files(tmp_path / str(height), [c]), *[" "] * 5, "q", height=height)
+        assert len(screens) > 1
+        assert any(why in " ".join("\n".join(s).split()) for s in screens), height
+
+
+def test_the_line_with_the_page_says_where_the_marked_text_is(tmp_path):
+    screens, _ = pages(long_files(tmp_path), " ", "q")
+    for s in screens[:2]:
+        assert re.search(r"page \d of 4 · marked text on page 2 · space", "\n".join(s))
+    doc = build("rbi:md:300", "Long Directions", [("text", "1", LONG)], CHANGED)
+    c = cand("What is the limit?", "multi_hop", citations=[
+        Citation("rbi:md:300", LONG[:43]), Citation("rbi:md:300", LONG[-36:])])
+    screens, _ = pages(Files(tmp_path / "b", [c], snap=Snapshot(docs=[doc], edges=[])), "q")
+    assert "marked text on pages 1, 4 ·" in "\n".join(screens[0])
+
+
+def page(screen: list[str]) -> tuple[int, int]:
+    """Which page a screen shows, and of how many."""
+    n, of = re.search(r"page (\d+) of (\d+)", "\n".join(screen)).groups()
+    return int(n), int(of)
+
+
+def test_yes_never_turns_a_page(tmp_path):
+    files = long_files(tmp_path)
+    screens, asked = pages(files, "y", "y", " ", "y", " ", "b", "y", " ", " ", "b", "q")
+    assert [page(s) for s in screens] == [(n, 4) for n in (1, 1, 1, 2, 2, 3, 2, 2, 3, 4, 3)]
+    said = {n: re.findall("Not saved: .*", "\n".join(s)) for n, s in enumerate(screens)}
+    assert {n: x for n, x in said.items() if x} == {
+        1: ["Not saved: 3 more pages to read first. The space key shows the next one."],
+        2: ["Not saved: 3 more pages to read first. The space key shows the next one."],
+        4: ["Not saved: 2 more pages to read first. The space key shows the next one."],
+        7: ["Not saved: 1 more page to read first. The space key shows the next one."]}
+    assert files.kept() == []
+    for n, prompt in enumerate(asked.prompts):  # and it is offered only once it counts
+        assert ("y accept" in prompt) == (n > 8) != ("space next page" in prompt)
+        assert "n reject" in prompt
+
+
+@pytest.mark.parametrize("width", [50, 60, 73, 80])
+def test_yes_turns_no_page_in_any_window(tmp_path, width):
+    doc = build("rbi:md:300", "Long Directions", [("text", "1", LONG)], CHANGED)
+    limit = Citation("rbi:md:300", "The limit is seven units exactly.")
+    for height in range(14, 26):  # the note above the keys can take two lines
+        files = Files(tmp_path / str(height), [
+            cand("How large is the reserve?"), cand("What is the limit?", citations=[limit])],
+            snap=Snapshot(docs=[NEW, doc], edges=[]))
+        screens, _ = pages(files, "s", " ", "y", "y", "q", width=width, height=height)
+        assert "What is the limit?" in screens[2][1]
+        assert len({page(s) for s in screens[2:]}) == 1 and page(screens[2])[0] == 2, height
+
+
+def test_yes_counts_once_every_page_was_shown(tmp_path):
+    files = long_files(tmp_path)
+    pages(files, " ", " ", "y", "q")
+    assert files.kept() == []
+    pages(files, " ", " ", " ", "b", "y")  # from any page then
+    assert len(files.kept()) == 1
+
+
+def test_after_an_edit_every_page_has_to_be_seen_again(tmp_path, monkeypatch):
+    files = long_files(tmp_path)
+    other = "This does not apply to a new entity."
+    editor(tmp_path, monkeypatch, f"it['citations'][0]['quote'] = {other!r}; {SAVE}")
+    screens, asked = pages(files, " ", " ", " ", "e", "y", "q")
+    before, after = ("\n".join(screens[n]) for n in (3, 4))
+    assert "page 4 of 4 · marked text on page 2" in before and "y accept" in asked.prompts[3]
+    assert "page 1 of 4 · marked text on page 4" in after and "y accept" not in asked.prompts[4]
+    assert files.kept() == []
+    editor(tmp_path, monkeypatch, "")  # nothing is changed, so what was seen was seen
+    screens, asked = pages(files, " ", " ", " ", "e", "q")
+    assert "page 4 of 4" in "\n".join(screens[4]) and "y accept" in asked.prompts[4]
+
+
+def test_an_edit_of_the_answer_alone_has_every_page_read_again(tmp_path, monkeypatch):
+    """The quotes and their marks stay where they were, so the pages look much as before."""
+    files = long_files(tmp_path)
+    editor(tmp_path, monkeypatch, f"it['answer'] = 'Seven units of capital.'; {SAVE}")
+    screens, asked = pages(files, " ", " ", " ", "e", "y", "q")
+    assert "y accept" in asked.prompts[3] and "y accept" not in asked.prompts[4]
+    assert page(screens[4]) == (1, 4) and files.kept() == []
+
+
+def test_a_draft_can_be_rejected_from_its_first_page(tmp_path):
+    files = long_files(tmp_path)
+    pages(files, "n", "1", "q")
+    assert files.refused()[0]["reason"] == "unclear"
+
+
+def test_the_pages_start_again_when_the_window_changes(tmp_path):
+    files, window = long_files(tmp_path), Window()
+
+    def smaller(n):
+        if n == 3:
+            window.size = (60, 20)
+
+    asked = Keys(" ", " ", *[" ", "y"] * 2, "q", at_prompt=smaller)
     R.review(files.cands, files.items, files.rejected, snapshot=files.snap, today=TODAY,
-             input=Keys(*keys), clock=Clock(), show_failed=True,
-             console=Console(file=out, width=80, height=height, force_terminal=True,
-                             color_system=None))
-    return out.getvalue()
+             input=asked, console=window, clock=Clock())
+    screens = window.screens()[1:]
+    assert (page(screens[2]), page(screens[3])[0]) == ((3, 4), 1)
+    assert files.kept() == [] and "Not saved: " in "\n".join(screens[-1])
 
 
-def test_a_screen_taller_than_the_window_says_so(tmp_path):
-    files = Files(tmp_path, [cand("Is the reserve still five units?", "trap",
-                                  citations=[RESERVE, FILING, ROW])])
-    assert "scroll up" in screen(files, 24, "q")
-    assert "scroll up" not in screen(files, 90, "q")
+def test_a_recheck_has_pages_too(tmp_path):
+    files = long_files(tmp_path, answer="Seven.")
+
+    def start(f, keys, window):
+        R.recheck(f.items, snapshot=f.snap, today=TODAY, input=keys, console=window)
+
+    screens, asked = pages(files, "y", " ", "y", "q", start=start)
+    assert [page(s)[0] for s in screens] == [1, 1, 2, 2] and "y yes" not in asked.prompts[0]
+    assert files.kept()[0].provenance["recheck"] is None
+    pages(files, *[" "] * page(screens[0])[1], "y", start=start)
+    assert files.kept()[0].provenance["recheck"]["agrees"] is True
+
+
+def test_a_draft_that_fits_has_no_pages(tmp_path):
+    screens, asked = pages(Files(tmp_path, [cand("How large is the reserve?")]), "q")
+    assert "page 1" not in "\n".join(screens[0]) and "y accept" in asked.prompts[0]
 
 
 # ------------------------------------------------------------------ dates and passages found
@@ -999,6 +1459,16 @@ def test_the_dates_of_a_document_are_shown(tmp_path):
     write_snapshot(Snapshot(docs=[doc, OLD], edges=[GONE]), files.snap)
     _, text, _ = go(files, "q")
     assert "issued 1 January 2025" in text and "updated 9 March 2026" in text
+
+
+@pytest.mark.parametrize(("updated", "said"), [(date(2026, 3, 9), False), (TODAY, False),
+                                               (date(2026, 6, 2), True)])
+def test_a_page_updated_after_the_date_asked_about_is_said_to_be(tmp_path, updated, said):
+    doc = dataclasses.replace(NEW, version_date=updated)
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    write_snapshot(Snapshot(docs=[doc, OLD], edges=[GONE]), files.snap)
+    _, text, _ = go(files, "q")
+    assert ("The page was updated after the date asked about, and is shown as it is now." in text) is said
 
 
 def unanswerable(found) -> Candidate:
@@ -1016,7 +1486,7 @@ def unanswerable(found) -> Candidate:
 def test_an_unanswerable_draft_needs_a_passage_to_judge_it_by(tmp_path, found):
     files = Files(tmp_path, [unanswerable(found)])
     stats, _, _ = go(files, "y")
-    assert stats.shown == 0 and stats.hidden == 1
+    assert stats.shown == 0 and stats.hidden + stats.waiting == 1
     stats, text, _ = go(files, "y", "q", show_failed=True)
     assert files.kept() == [] and stats.refused == 1 and "gold precheck" in text
 
@@ -1035,24 +1505,163 @@ def test_the_passages_found_are_shown_whole_and_a_missing_one_is_named(tmp_path)
     assert stats.accepted == 1
 
 
-def test_the_closest_three_are_shown_and_f_shows_the_rest(tmp_path):
+def test_every_passage_found_has_to_be_seen_before_a_yes_counts(tmp_path):
     found = [{"doc_id": "rbi:md:100", "para_ids": [f"rbi:md:100/{n:04d}"]} for n in (2, 3, 4, 6, 7)]
     files = Files(tmp_path, [unanswerable(found)])
-    _, text, _ = go(files, "q")
-    assert "the 3 closest of 5" in text
-    assert "1. Every covered entity" in text and "Class two | 6" not in text
-    _, text, _ = go(files, "f", "q")
-    assert "Class one | 4" in text and "Class two | 6" in text
+    _, n = page(pages(files, "q", height=16)[0][0])
+    screens, asked = pages(files, "y", *[" "] * (n - 1), "y", height=16)
+    first, *_, last = ("\n".join(s) for s in screens[: n + 1])
+    assert n > 1 and "closest first" in first and "1. Every covered entity" in first
+    assert "Class two | 6" not in first and "leave this question without an answer" in last
+    assert ["y accept" in p for p in asked.prompts[: n + 1]] == [False] * n + [True]
+    assert len(files.kept()) == 1
 
 
-# ------------------------------------------------------------------ what the owner is told
+@pytest.mark.parametrize("change", [
+    "it['question'] = 'What penal interest does a covered entity pay?'",
+    "it['as_of'] = '2025-06-01'", "it['entity'] = 'payments'"])
+def test_an_edited_question_loses_the_passages_found_for_the_old_one(tmp_path, monkeypatch, change):
+    found = [{"doc_id": "rbi:md:100", "para_ids": ["rbi:md:100/0003"]}]
+    files = Files(tmp_path, [unanswerable(found)])
+    editor(tmp_path, monkeypatch, f"{change}; {SAVE}")
+    stats, text, _ = go(files, "e", "y", "q")
+    assert stats.edited == 1 and stats.accepted == 0 and files.kept() == []
+    (held,) = read_candidates(files.cands)
+    assert "found" not in held.provenance["prechecks"] and "model_a" in held.provenance["prechecks"]
+    assert "uv run inforce gold precheck --export-tasks data/cache/unread.md" in text
+    assert "Nothing is lost by this: every answer and edit is saved." in text
+    # and the search then runs for the new text
+    again = readers.search([held], SNAP, GRAPH, find=lambda c: found)
+    assert again == {held.cand_id: {"found": found}}
 
 
-def test_the_first_screen_says_that_answers_are_saved_and_how_to_go_on(tmp_path):
-    files = Files(tmp_path, [cand(f"Question {i} on the reserve?") for i in range(2)])
-    _, text, _ = go(files, "y", "q")
-    assert text.count("Every answer is saved at once") == 1
-    assert "goes on from there" in text
+def test_an_edit_of_the_answer_alone_keeps_the_passages_found(tmp_path, monkeypatch):
+    found = [{"doc_id": "rbi:md:100", "para_ids": ["rbi:md:100/0003"]}]
+    files = Files(tmp_path, [unanswerable(found)])
+    editor(tmp_path, monkeypatch, f"it['answer'] = 'The pages held do not say it.'; {SAVE}")
+    go(files, "e", "q")
+    (held,) = read_candidates(files.cands)
+    assert held.provenance["prechecks"]["found"] == found
+
+
+LONGWORD = "deed" + "abcdefghij" * 13  # longer than a line, so it is broken over two
+PASSAGE = ("1. Penalties and a PENAL rate apply to Lenders who released no title-deed in time. A fee "
+           "for lateness is due, as we relate below. Indeed a subtitle does not pay for a debt of "
+           f"the borrower. The {LONGWORD} stays.")
+MARKED = ["Penalties", "PENAL", "Lenders", "released", "title", "deed", "lateness", LONGWORD]
+ASKED = "What penalty does a lender pay for the late release of a title deed?"
+
+
+def found_screens(tmp_path, width: int, height: int) -> list[str]:
+    """Every page of a question without an answer, as the terminal gets it."""
+    doc = build("rbi:md:300", "Some Directions", [("text", "1", PASSAGE)], CHANGED)
+    snap = Snapshot(docs=[NEW, doc], edges=[])
+    c = unanswerable([{"doc_id": "rbi:md:300", "para_ids": ["rbi:md:300/0001"]}])
+    c = dataclasses.replace(c, question=ASKED, id=make_id(ASKED))
+    files = Files(tmp_path, [c], snap=snap)
+    window = Console(file=io.StringIO(), width=width, height=height, force_terminal=True,
+                     color_system="standard", highlight=False)
+    R.review(files.cands, files.items, files.rejected, snapshot=files.snap, today=TODAY,
+             input=Keys(*[" "] * 6, "q"), console=window, clock=Clock())
+    each: dict[str, str] = {}  # the last page is drawn again for every space after it
+    for screen in window.file.getvalue().split("\x1b[2J\x1b[H")[2:]:
+        at = re.search(r"page (\d+) of", bare(screen))
+        each.setdefault(at[1] if at else "1", screen)
+    return list(each.values())
+
+
+def bare(screen: str) -> str:
+    return re.sub(r"\x1b\[[0-9;]*m", "", screen)
+
+
+@pytest.mark.parametrize(("width", "height"), [(80, 24), (120, 40)])
+def test_the_words_of_the_question_are_marked_in_the_passages_found(tmp_path, monkeypatch,
+                                                                    width, height):
+    screens = found_screens(tmp_path / "a", width, height)
+    marked = [m for s in screens for m in re.findall("\x1b\\[1;7m(.*?)\x1b\\[0m", s)]
+    # the long word comes in the parts that the lines cut it into
+    assert "".join(marked) == "".join(MARKED) and marked[:7] == MARKED[:7] and len(marked) > 8
+    text = " ".join(bare("".join(screens)).split())
+    assert ("Marked: words of the question. They only help you find the place. An answer can also "
+            "stand in other words.") in text
+    assert "marked text on page" not in text
+    assert all(bare(s).count("\n") <= height for s in screens)
+    # marking moves no line and makes no page
+    monkeypatch.setattr(S, "_words_of", lambda question: None)
+    plain = found_screens(tmp_path / "b", width, height)
+    assert [bare(s) for s in plain] == [bare(s) for s in screens]
+    assert not any("\x1b[1;7m" in s for s in plain)
+
+
+def test_only_a_question_without_an_answer_has_its_words_marked(tmp_path):
+    files = Files(tmp_path, [cand("How large a reserve of capital shall a covered entity keep?")])
+    out = Console(file=io.StringIO(), width=100, force_terminal=True, color_system="standard",
+                  highlight=False)
+    R.review(files.cands, files.items, files.rejected, snapshot=files.snap, today=TODAY,
+             input=Keys("q"), console=out, clock=Clock())
+    said = out.file.getvalue()
+    assert re.findall("\x1b\\[1;7m(.*?)\x1b\\[0m", said) == [RESERVE.quote]
+    assert "Marked: words" not in said
+
+
+def begin(files: Files, key: str, start=None, **size) -> tuple[list[str], R.ReviewStats, list[str]]:
+    """The page before the first question, on which ``key`` is pressed."""
+    window, asked = Window(**size), []
+
+    def give(prompt: str) -> str:
+        asked.append(prompt)
+        return key if prompt == R.START else "q"
+
+    start = start or (lambda f, k, w: R.review(f.cands, f.items, f.rejected, snapshot=f.snap,
+                                               today=TODAY, input=k, console=w, clock=Clock()))
+    stats = start(files, give, window)
+    return window.screens()[0], stats, asked
+
+
+def test_the_first_page_says_what_is_asked_and_how(tmp_path):
+    total = sum(QUOTAS.values())
+    files = Files(tmp_path, [cand(f"Question {i} on the reserve?") for i in range(3)])
+    go(files, "y", "q")
+    lines, stats, asked = begin(files, " ")
+    text = " ".join(" ".join(lines).split())
+    assert f"1 of {total} accepted, {total - 1} to go · 2 drafts left" in lines[0]
+    assert "Every answer is saved at once. q stops, and the same command goes on from there." in text
+    for key in ("y accept", "n reject", "e edit", "s skip", "u undo", "space next page"):
+        assert f" {key}" in f" {text}", key
+    assert "on the reserve?" not in text and len(lines) <= 24
+    assert asked[0] == R.START and stats.shown == 1
+    _, stats, asked = begin(files, "q")
+    assert asked == [R.START] and stats.shown == 0 and stats.quit
+
+
+def test_the_first_page_asks_for_a_larger_window_and_says_why(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    for size, small in (((80, 24), True), ((119, 40), True), ((120, 39), True), ((120, 40), False)):
+        lines, _, _ = begin(files, "q", width=size[0], height=size[1])
+        text = " ".join(" ".join(lines).split())
+        assert (f"This window is {size[0]} by {size[1]}. Please make it at least 120 by 40" in text) \
+            == ("y counts only after the last" in text) == small, size
+
+
+def test_with_nothing_left_to_ask_there_is_no_first_page(tmp_path):
+    files, asked = Files(tmp_path, [cand("How large is the reserve?")]), Keys()
+    _, text, _ = go(files, "y", ".")
+    _, text, _ = go(files, asked)
+    assert asked.starts == 0 and "no draft left" in text
+
+
+def test_a_recheck_has_a_first_page_too(tmp_path):
+    files = Files(tmp_path, [], items=[checked(i, date(2020, 1, 1)) for i in range(10)])
+
+    def start(f, keys, window):
+        return R.recheck(f.items, snapshot=f.snap, today=TODAY, input=keys, console=window)
+
+    lines, stats, asked = begin(files, "", start)
+    text = " ".join(" ".join(lines).split())
+    assert "recheck · 2 left" in lines[0] and "saved at once" in text and "120 by 40" in text
+    assert "y yes" in text and "accepted" not in text and asked[0] == R.START
+    lines, stats, asked = begin(files, "q", start)
+    assert asked == [R.START] and stats.quit and stats.shown == 0
 
 
 def test_a_save_that_fails_is_said_and_can_be_tried_again(tmp_path, monkeypatch):
@@ -1062,9 +1671,10 @@ def test_a_save_that_fails_is_said_and_can_be_tried_again(tmp_path, monkeypatch)
     real, tries = F._to_disk, []
 
     def full_once(fd):
-        tries.append(fd)
-        if len(tries) in (1, 2, 4):
-            raise OSError(errno.ENOSPC, "No space left on device")
+        if stat.S_ISREG(os.fstat(fd).st_mode):
+            tries.append(fd)
+            if len(tries) in (1, 2, 4):
+                raise OSError(errno.ENOSPC, "No space left on device")
         real(fd)
 
     monkeypatch.setattr(F, "_to_disk", full_once)
@@ -1073,6 +1683,47 @@ def test_a_save_that_fails_is_said_and_can_be_tried_again(tmp_path, monkeypatch)
     assert text.count("No space left on device") == 3 and "Not saved" in text
     assert files.kept() == [] and files.refused() == [] and (stats.accepted, stats.rejected) == (0, 0)
     assert not list(files.items.parent.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("keys, name, said", [
+    (("y",), "items", "accepted"), (("n", "2"), "rejected", "rejected as wrong")])
+def test_saved_is_said_only_once_the_answer_is_on_the_disk(tmp_path, monkeypatch, keys, name, said):
+    c = cand("How large is the reserve?")
+    files = Files(tmp_path, [c, cand("How big is the reserve?")])
+    path, flushed, told = getattr(files, name), [], []
+
+    def flush(fd):
+        folder = stat.S_ISDIR(os.fstat(fd).st_mode)
+        flushed.append("folder" if folder else path.with_name(path.name + ".tmp").read_text())
+
+    class Window(io.StringIO):
+        def write(self, text):
+            if "Saved: " in text:
+                told.append((" ".join(text.split()), path.read_text(), flushed[-2:]))
+            return super().write(text)
+
+    monkeypatch.setattr(F, "_to_disk", flush)
+    R.review(files.cands, files.items, files.rejected, snapshot=files.snap, today=TODAY,
+             input=Keys(*keys, "q"), console=Console(file=Window(), width=100))
+    ((line, there, last),) = told
+    assert f"Saved: {said}, {c.id}." in line and c.id in there
+    assert last == [there, "folder"]  # the file with this answer, and then the swap
+
+
+@pytest.mark.parametrize("keys, name", [
+    ([("quit > ", b"y")], "kept"), ([("quit > ", b"n"), ("back > ", b"2")], "refused")])
+def test_a_kill_right_after_saved_loses_nothing(tmp_path, keys, name):
+    files = Files(tmp_path, [cand("How large is the reserve?"), cand("How big is the reserve?")])
+    pid, fd = started(command(files, "review"))
+    for prompt, key in (("start > ", b" "), *keys):
+        wait_for(fd, prompt)
+        time.sleep(1.3)
+        os.write(fd, key)
+    wait_for(fd, "Saved: ")
+    os.kill(pid, signal.SIGKILL)
+    drain(fd)
+    os.waitpid(pid, 0)
+    assert len(getattr(files, name)()) == 1
 
 
 def test_ctrl_c_during_a_save_still_counts_what_was_saved(tmp_path, monkeypatch):
@@ -1085,7 +1736,8 @@ def test_ctrl_c_during_a_save_still_counts_what_was_saved(tmp_path, monkeypatch)
     monkeypatch.setattr(R, "update", interrupted)
     stats, text, _ = go(files, "y")
     assert stats.quit and len(files.kept()) == 1
-    assert "1 of 100 gold questions held, 1 left to review" in text
+    total = sum(QUOTAS.values())
+    assert f"In all: 1 of {total} accepted, {total - 1} to go, 1 draft left." in text
 
 
 def test_a_file_that_cannot_be_opened_is_named_in_one_line(tmp_path):
@@ -1095,7 +1747,8 @@ def test_a_file_that_cannot_be_opened_is_named_in_one_line(tmp_path):
     files.cands.unlink()
     files.cands.mkdir()
     res = CliRunner().invoke(app, ["gold", "review", "--candidates", str(files.cands),
-                                   "--items", str(files.items), "--rejected", str(files.rejected)])
+                                   "--accepted", str(files.items),
+                                   "--rejected", str(files.rejected)])
     assert res.exit_code == 1 and "stopped: " in res.output and str(files.cands.name) in res.output
 
 
@@ -1111,6 +1764,15 @@ def test_an_edit_that_cannot_be_started_says_why(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "write_text", full)
     stats, text, _ = go(files, "e", "y")
     assert "No space left on device" in text and (stats.edited, stats.accepted) == (0, 1)
+
+
+def test_an_editor_is_still_told_when_the_window_closes(tmp_path, monkeypatch):
+    # the session goes on for a moment then; a program it has started must not be left behind
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    editor(tmp_path, monkeypatch,
+           f"import signal; it['answer'] = signal.getsignal(signal.SIGHUP).name; {SAVE}")
+    go(files, "e", "q")
+    assert read_candidates(files.cands)[0].answer == "SIG_DFL"
 
 
 def test_an_edit_that_cannot_be_read_keeps_the_owners_text(tmp_path, monkeypatch):
@@ -1131,6 +1793,25 @@ def test_an_edit_that_cannot_be_read_keeps_the_owners_text(tmp_path, monkeypatch
     assert not list(files.cands.parent.glob("edit-*"))
 
 
+def test_the_text_of_an_unfinished_edit_goes_with_the_answer(tmp_path, monkeypatch):
+    c = cand("How big is it?")
+    files = Files(tmp_path, [c])
+    editor(tmp_path, monkeypatch, "open(p, 'w').write('{not json')")
+
+    def edits() -> list[Path]:
+        return list(files.cands.parent.glob("edit-*"))
+
+    go(files, "e", "n", "2", "u", "q")
+    (left,) = edits()  # an answer taken back at once does not cost the owner their text
+    go(files, "n", "2", "q")
+    assert edits() == []
+    left.write_text("{not json")  # left by a session that was killed right after the answer
+    go(files, "q")
+    assert edits() == []
+    left.write_text("{not json")
+    assert reopen(files, c.id, "y")[0] and edits() == []
+
+
 def test_odd_characters_are_visible_in_the_editor_and_survive_it(tmp_path, monkeypatch):
     c = cand("How large\u202e is it?")
     files = Files(tmp_path, [c])
@@ -1145,22 +1826,39 @@ def test_odd_characters_are_visible_in_the_editor_and_survive_it(tmp_path, monke
 # ------------------------------------------------------------------ a real terminal, and the CLI
 
 
-def on_a_terminal(body: str, *steps: tuple[str, float, bytes]) -> str:
+PATIENCE = 20  # seconds without a key sent after which a program is stuck
+
+
+BEGIN = ("start > ", 0.1, b" ")
+
+
+def on_a_terminal(body: str, *steps: tuple[str, float, bytes], rows: int = 24,
+                  columns: int = 80) -> str:
     """Run ``body`` in Python on a pseudo-terminal. Each step is (text, seconds, keys): once the
     text has been printed, wait that long and press the keys."""
     pid, fd = pty.fork()
     if pid == 0:
+        fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+        for name in ("COLUMNS", "LINES", "NO_COLOR"):
+            os.environ.pop(name, None)
+        os.environ["TERM"] = "xterm-256color"
         os.chdir(ROOT)
         os.execv(sys.executable, [sys.executable, "-c", body])
-    out, steps, done, due = b"", list(steps), 0, None
+    out, steps, done, due, moved = b"", list(steps), 0, None, time.monotonic()
     while True:
         if steps and due is None and (at := out.find(steps[0][0].encode(), done)) >= 0:
-            done, due = at + len(steps[0][0]), time.monotonic() + steps[0][1]
-        left = None if due is None else max(due - time.monotonic(), 0)
+            done, due = at + len(steps[0][0].encode()), time.monotonic() + steps[0][1]
+        left = PATIENCE if due is None else max(due - time.monotonic(), 0)
+        if time.monotonic() > moved + PATIENCE:
+            os.kill(pid, signal.SIGKILL)
+            drain(fd)
+            os.waitpid(pid, 0)
+            raise AssertionError(f"it waits, with {steps} still to come, at:\n"
+                                 + out.decode(errors="replace")[-2500:])
         if left == 0:
             with contextlib.suppress(OSError):  # the program may have ended already
                 os.write(fd, steps.pop(0)[2])
-            due = None
+            due, moved = None, time.monotonic()
         elif select.select([fd], [], [], left)[0]:
             try:
                 chunk = os.read(fd, 4096)
@@ -1179,6 +1877,15 @@ def wait_for(fd: int, text: str) -> None:
         chunk = os.read(fd, 4096)
         assert chunk, f"the program ended before it printed {text!r}: {out.decode()[-500:]}"
         out += chunk
+
+
+def drain(fd: int) -> None:
+    """Read the terminal until its program has ended, and close it. On macOS a program that was
+    killed is not gone, and cannot be waited for, while what it wrote has not been read."""
+    with contextlib.suppress(OSError):
+        while os.read(fd, 4096):
+            pass
+    os.close(fd)
 
 
 READ = "import sys, time; from inforce.eval.review import read_key; "
@@ -1205,10 +1912,14 @@ def test_a_held_key_does_not_answer_the_next_question():
     assert "got 'n'" in out
 
 
-def test_an_arrow_key_is_not_an_answer():
+@pytest.mark.parametrize("sent, key", [
+    (b"\x1b[B", " "), (b"\x1b[6~", " "), (b"\x1bOB", " "),  # down, page down
+    (b"\x1b[A", "b"), (b"\x1b[5~", "b"),  # up, page up
+    (b"\x1bOP", ""), (b"\x1b", ""), ("é".encode(), "")])
+def test_an_arrow_key_turns_a_page_and_is_no_answer(sent, key):
     out = on_a_terminal(READ + "a = read_key('? '); b = read_key('! '); print('got', [a, b])",
-                        ("? ", 0.2, b"\x1b[A"), ("! ", 0.2, b"s"))
-    assert "got ['', 's']" in out
+                        ("? ", 0.2, sent), ("! ", 0.2, b"s"))
+    assert f"got {[key, 's']}" in out
 
 
 def test_the_terminal_is_put_back_as_it_was():
@@ -1218,33 +1929,106 @@ def test_the_terminal_is_put_back_as_it_was():
     assert "got 'ac'" in out  # the delete key worked, and the line came with Enter
 
 
-def command(files: Files, *args: str) -> str:
-    """Python that runs one of the gold commands on ``files``, as the shell would."""
+def command(files: Files, *args: str, copies: bool = True) -> str:
+    """Python that runs one of the gold commands on ``files``, as the shell would. The second copy
+    goes to ``files.copies``, or without ``copies`` to where the command puts it by itself."""
     paths = {"review": ["--candidates", files.cands, "--rejected", files.rejected],
              "reopen": ["--candidates", files.cands, "--rejected", files.rejected],
              "recheck": [], "add": ["--candidates", files.cands]}[args[0]]
-    argv = ["gold", *args, *map(str, paths), "--items", str(files.items),
+    argv = ["gold", *args, *map(str, paths), "--accepted", str(files.items),
             "--snapshot", str(files.snap)]
     if args[0] == "reopen":
         argv = argv[:-2]
+    if args[0] != "add" and copies:
+        argv += ["--copy-to", str(files.copies)]
     return f"from inforce.cli import app; app({argv!r})"
 
 
 def test_a_whole_session_on_a_terminal(tmp_path):
     files = Files(tmp_path, [cand("How large is the reserve?"), cand("How big is the reserve?")])
     out = on_a_terminal(
-        command(files, "review"),
+        command(files, "review"), BEGIN,
         ("quit > ", 1.3, b"y"), ("quit > ", 1.3, b"n"), ("back > ", 0.2, b"8"),
         ("one word > ", 0.2, b"boring\n"), ("finish > ", 1.3, b"."))
     assert len(files.kept()) == 1 and files.refused()[0]["reason"] == "boring"
     assert "1 accepted, 1 rejected" in out
 
 
+def test_a_whole_review_in_a_window_of_80_by_24(tmp_path, monkeypatch):
+    """The real command on made-up drafts of every kind, from the first start to the last draft."""
+    limit = build("rbi:md:300", "Long Directions", [("text", "1", LONG)], CHANGED)
+    found = [{"doc_id": "rbi:md:100", "para_ids": [f"rbi:md:100/{n:04d}"]} for n in (2, 3, 4, 6, 7)]
+    files = Files(tmp_path, [
+        cand("How large is the reserve?"),
+        cand("What is the limit?", "in_force_temporal", answer="Seven units.", citations=[
+            Citation("rbi:md:300", "The limit is seven units exactly.")]),
+        cand("Must a covered entity still keep a reserve of five units, and why?", "trap"),
+        cand("What do a rowing boat and a sailing boat pay for a night?", "multi_hop",
+             answer="Four rupees and nine rupees.", citations=[ROWING, SAILING]),
+        cand("What rate holds for class one?", "table_lookup", answer="Four.", citations=[ROW]),
+        unanswerable(found),
+    ], snap=Snapshot(docs=[NEW, OLD, HARBOUR, limit], edges=[GONE]))
+    editor(tmp_path, monkeypatch, f"it['answer'] = 'Four per cent.'; {SAVE}")
+    total, ready = sum(QUOTAS.values()), 1.3
+    first = on_a_terminal(
+        command(files, "review"), BEGIN,
+        ("quit > ", ready, b"y"),  # the reserve
+        ("quit > ", ready, b"n"), ("back > ", 0.1, b"1"),  # the trap, which is on the same rule
+        ("quit > ", ready, b" "), ("quit > ", 0.1, b"\x1b[B"), ("quit > ", 0.1, b"b"),
+        ("quit > ", 0.1, b"y"),  # the pages of the limit: on, on, back, and a yes that is too early
+        ("quit > ", 0.1, b" "), ("quit > ", 0.1, b" "), ("quit > ", ready, b"y"),  # the limit
+        ("quit > ", ready, b"s"),  # the boats
+        ("quit > ", ready, b"q"))
+    assert [i.answer for i in files.kept()] == ["Nine units of capital.", "Seven units."]
+    assert files.refused()[0]["type"] == "trap" and files.refused()[0]["reason"] == "unclear"
+    assert f"2 of {total} accepted, {total - 2} to go · 3 drafts left" in first  # the last screen
+    assert "The same command goes on from here." in first
+
+    second = on_a_terminal(
+        command(files, "review"), BEGIN,
+        ("quit > ", ready, b"e"), ("quit > ", ready, b"y"),  # the rate, with a better answer
+        ("quit > ", ready, b" "), ("quit > ", ready, b"y"),  # what has no answer, on two pages
+        ("quit > ", ready, b"u"), ("quit > ", ready, b" "), ("quit > ", ready, b"y"),  # and again
+        ("quit > ", ready, b"y"),  # the boats, which come last now
+        ("finish > ", ready, b"."))
+    assert f"2 of {total} accepted, {total - 2} to go · 3 drafts left" in second  # the first screen
+    assert [i.answer for i in files.kept()][2:] == [
+        "Four per cent.", "Not covered by the held RBI pages.", "Four rupees and nine rupees."]
+    assert f"In all: 5 of {total} accepted, {total - 5} to go, no draft left." in second
+
+    screens = [s for out in (first, second) for s in out.split("\x1b[2J\x1b[H")[1:]]
+    assert len(screens) == 21
+    for s in screens:
+        lines = re.sub(r"\x1b\[[0-9;]*m", "", s[: s.index("> ") + 2]).split("\r\n")
+        assert len(lines) <= 24 and max(map(len, lines)) <= 80, s
+        assert "to go" in lines[0] and lines[1].startswith("Question  ") == ("start > " not in s)
+
+
+def test_a_key_held_down_accepts_nothing(tmp_path):
+    files = long_files(tmp_path)
+    held = [("quit > ", 0.1, b"y")] * 6
+    out = on_a_terminal(command(files, "review"), ("start > ", 0.1, b"y"), ("quit > ", 1.3, b"y"), *held,
+                        ("quit > ", 0.1, b"q"))
+    assert set(re.findall(r"page (\d) of 4", out)) == {"1"} and files.kept() == []
+    # nor does a yes that comes with the last page: it was meant for the one before
+    turned = [("quit > ", 0.1, b" ")] * 2
+    out = on_a_terminal(command(files, "review"), BEGIN, ("quit > ", 1.3, b" "), *turned,
+                        ("quit > ", 0.0, b"y"), ("", 2.0, b"q"))
+    assert "page 4 of 4" in out and files.kept() == []
+
+
 def test_a_second_press_does_not_answer_the_next_draft(tmp_path):
     files = Files(tmp_path, [cand(f"Question {i} on the reserve?") for i in range(3)])
-    on_a_terminal(command(files, "review"),
+    on_a_terminal(command(files, "review"), BEGIN,
                   ("quit > ", 1.3, b"y"), ("quit > ", 0.2, b"y"), ("", 2.0, b"q"))
     assert len(files.kept()) == 1
+
+
+def test_the_key_that_starts_answers_nothing(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    on_a_terminal(command(files, "review"),
+                  ("start > ", 0.0, b"y"), ("quit > ", 0.2, b"y"), ("", 2.0, b"q"))
+    assert files.kept() == []
 
 
 @pytest.mark.parametrize("name", ["review", "recheck", "reopen"])
@@ -1273,29 +2057,159 @@ def test_the_functions_ask_for_a_terminal_too(tmp_path):
         R.recheck(files.items, snapshot=files.snap)
 
 
-def test_a_window_closed_in_the_middle_of_a_save(tmp_path):
-    first = cand("How large is the reserve?")
-    files = Files(tmp_path, [first, cand("How big is the reserve?")], items=held("trap", 3))
-    before = files.items.read_bytes()
-    slow = ("import time; from inforce.eval import files; real = files._to_disk\n"
-            "def slow(fd): print('saving', flush=True); time.sleep(20); real(fd)\n"
-            "files._to_disk = slow\n")
+def started(code: str) -> tuple[int, int]:
+    """Python that runs ``code`` in a window of its own: its process and the terminal."""
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(ROOT)
-        os.execv(sys.executable, [sys.executable, "-c", slow + command(files, "review")])
+        os.execv(sys.executable, [sys.executable, "-c", code])
+    return pid, fd
+
+
+def at_the_first_question(code: str) -> tuple[int, int]:
+    """``started``, with a key pressed on the page before the first question."""
+    pid, fd = started(code)
+    wait_for(fd, "start > ")
+    os.write(fd, b" ")
     wait_for(fd, "quit > ")
+    return pid, fd
+
+
+def test_a_closed_window_counts_as_quitting(tmp_path):
+    said = tmp_path / "said"
+    pid, fd = started("import signal; from inforce.eval import review as R\n"
+                      "signal.signal(signal.SIGHUP, lambda *_: None)\n"
+                      f"open({str(said)!r}, 'w').write(R._ask(R.read_key, '? '))")
+    wait_for(fd, "? ")
+    os.close(fd)  # what closing the window does
+    os.waitpid(pid, 0)
+    assert said.read_text() == "q"
+
+
+SLOW = """
+import time
+from inforce.eval import files
+real = files._to_disk
+def slow(fd):
+    files._to_disk = real
+    print("saving", flush=True)
+    time.sleep(1.5)
+    real(fd)
+files._to_disk = slow
+"""
+
+
+def test_a_window_closed_in_the_middle_of_a_save_ends_the_session_properly(tmp_path):
+    first = cand("How large is the reserve?")
+    files = Files(tmp_path, [first, cand("How big is the reserve?")], items=held("trap", 3))
+    pid, fd = at_the_first_question(SLOW + command(files, "review"))
     time.sleep(1.3)
     os.write(fd, b"y")
     wait_for(fd, "saving")
-    os.close(fd)  # what closing the window does
-    _, status = os.waitpid(pid, 0)
-    assert os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGHUP
+    os.close(fd)
+    os.waitpid(pid, 0)
+    # the yes was given, so it is finished, and the second copy has it as well
+    assert files.kept()[-1].question == first.question and len(files.copied()) == 1
+    # nothing to clear up: the next session opens at once, on the next question
+    stats, _, _ = go(files, "y", "q")
+    assert stats.accepted == 1 and len(files.kept()) == 5
+    assert not list(files.items.parent.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("args, there", [
+    (["review"], ""), (["review"], "start > "), (["recheck"], ""), (["reopen"], "key no > ")])
+def test_a_window_closed_at_a_question_ends_the_session_properly(tmp_path, args, there):
+    old = [checked(i, date(2020, 1, 1)) for i in range(5)]
+    files = Files(tmp_path, [cand("How large is the reserve?")], items=old)
+    before = files.items.read_bytes()
+    args += [old[0].id] if args == ["reopen"] else []
+    pid, fd = (started if there else at_the_first_question)(command(files, *args))
+    if there:
+        wait_for(fd, there)
+    os.close(fd)
+    os.waitpid(pid, 0)
+    assert len(files.copied()) == 1 and files.items.read_bytes() == before
+
+
+def test_a_kill_in_the_middle_of_a_save_leaves_the_file_as_it_was(tmp_path):
+    first = cand("How large is the reserve?")
+    files = Files(tmp_path, [first, cand("How big is the reserve?")], items=held("trap", 3))
+    before = files.items.read_bytes()
+    pid, fd = at_the_first_question(SLOW + command(files, "review"))
+    time.sleep(1.3)
+    os.write(fd, b"y")
+    wait_for(fd, "saving")
+    os.kill(pid, signal.SIGKILL)
+    drain(fd)
+    os.waitpid(pid, 0)
     assert files.items.read_bytes() == before
     # nothing to clear up: the next session opens at once, on the question that was not saved
     stats, _, _ = go(files, "y", "q")
     assert stats.accepted == 1 and files.kept()[-1].question == first.question
     assert not list(files.items.parent.glob("*.tmp"))
+
+
+# ------------------------------------------------------------------ the second copy
+
+
+def test_every_session_leaves_a_second_copy_and_says_where(tmp_path):
+    old = [checked(i, date(2020, 1, 1)) for i in range(5)]
+    files = Files(tmp_path, [cand("How large is the reserve?")], items=old)
+    for n, (args, *steps) in enumerate([
+            (["review"], BEGIN, ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b".")),
+            (["recheck"], BEGIN, ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b".")),
+            (["reopen", cand("How large is the reserve?").id], ("key no > ", 1.3, b"y")),
+            (["review"], BEGIN, ("quit > ", 1.3, b"n"), ("back > ", 0.2, b"1"),
+             ("finish > ", 1.3, b"."))], 1):
+        out = on_a_terminal(command(files, *args), *steps)
+        places = files.copied()
+        assert len(places) == n
+        assert re.fullmatch(r"\d{4}-\d\d-\d\d-\d{6}(-2)?", places[-1].name)
+        assert f"A second copy of {files.items.parent} is in:\r\n{places[-1]}\r\n" in out
+    # a session that changed nothing names the copy that is there
+    out = on_a_terminal(command(files, "recheck"))
+    assert files.copied() == places and f"{places[-1]}\r\n" in out
+
+
+def test_a_copy_that_fails_is_said_and_no_answer_is_lost(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    files.copies.write_text("a file, where the folder should be")
+    out = on_a_terminal(command(files, "review"), BEGIN, ("quit > ", 1.3, b"y"),
+                        ("finish > ", 1.3, b"."))
+    said = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", out).split())
+    assert "There is no second copy of this session" in said and "File exists" in said
+    assert "Traceback" not in said and "1 accepted" in said
+    assert len(files.kept()) == 1
+
+
+def test_the_second_copy_is_outside_the_project_unless_told_otherwise(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    home = tmp_path / "home"
+    home.mkdir()
+    out = on_a_terminal(f"import os; os.environ['HOME'] = {str(home)!r}\n"
+                        + command(files, "review", copies=False), BEGIN,
+                        ("quit > ", 1.3, b"y"), ("finish > ", 1.3, b"."))
+    files.copies = home / "inforce-answers"
+    (place,) = files.copied()
+    assert f"{place}\r\n" in out
+
+
+def test_a_session_that_breaks_off_leaves_a_copy_too(tmp_path):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    with pytest.raises(FileNotFoundError):
+        R.review(files.cands, files.items, files.rejected, snapshot=tmp_path / "nowhere",
+                 input=Keys("y"), console=Console(file=io.StringIO()), copy_to=files.copies)
+    assert len(files.copied()) == 1
+
+
+def test_the_functions_copy_only_where_they_are_told_to(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    _, text, _ = go(files, "y")
+    assert "second copy" not in text and not (tmp_path / "home").exists()
+
+
+# ------------------------------------------------------------------
 
 
 def test_cli_review_names_what_is_missing(tmp_path):

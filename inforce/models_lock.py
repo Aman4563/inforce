@@ -105,8 +105,9 @@ SKIP_SOURCES = {"local", "webllm"}
 
 
 def retrieval_roles(lock: dict) -> list[str]:
-    """Roles whose files this repo pins and serves (not the WebLLM answer models)."""
-    return [r for r, e in lock.items() if e.get("source") != "webllm"]
+    """Roles whose files this repo pins and serves: not the language models, whose own runner fetches
+    them."""
+    return [r for r, e in lock.items() if e.get("source") not in SKIP_SOURCES]
 
 
 def _pinned_files(entry: dict, variants: bool) -> dict[str, str]:

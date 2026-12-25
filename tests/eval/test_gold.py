@@ -1,16 +1,15 @@
-"""The gold-set schema, its validator, the relevance spans and the split assignment.
+"""The gold-set schema, its validator and the relevance spans.
 
-The documents and quotes here are made up (clearly not RBI text): the real 100 gold items
-are confirmed by the owner in a later task and ``eval/gold/items.jsonl`` starts empty.
-Token counts for the re-chunking test use the active embedder's pinned tokenizer, as the
-chunker tests do; CI fetches it before pytest, so this fails rather than skips if missing.
+The documents and quotes here are made up (clearly not RBI text); the real questions are accepted
+by the owner and kept elsewhere. Token counts for the re-chunking test use the active embedder's
+pinned tokenizer, as the chunker tests do; CI fetches it before pytest, so this fails rather than
+skips if missing.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import json
-from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -18,11 +17,11 @@ import pytest
 from typer.testing import CliRunner
 
 from inforce.cli import app
+from inforce.eval import gold
 from inforce.eval.gold import (
     QUOTAS,
     Citation,
     GoldItem,
-    assign_split,
     make_id,
     quote_span,
     read_items,
@@ -30,11 +29,13 @@ from inforce.eval.gold import (
     stats,
     validate,
 )
+from inforce.eval.public import pinned
 from inforce.graph.edges import edge_id
 from inforce.graph.status import Graph
 from inforce.index.chunker import chunk_doc, load_tokenizer
 from inforce.models import Chunk, Doc, Edge, Evidence, Paragraph
 from inforce.store import Snapshot, read_snapshot, write_edges, write_snapshot
+from inforce.textnorm import find_normalized
 from inforce.textnorm import normalize as normalize_text
 
 AS_OF = date(2025, 1, 1)
@@ -144,7 +145,7 @@ def item(**over) -> GoldItem:
     base = {
         "id": make_id(question), "question": question, "type": "single_fact", "as_of": AS_OF,
         "entity": "nbfc", "answer": "At most seven.",
-        "citations": [Citation("rbi:md:1", BASE_QUOTE)], "trap_source": None, "split": "dev",
+        "citations": [Citation("rbi:md:1", BASE_QUOTE)], "trap_source": None,
         "provenance": provenance()}
     base.update(over)
     return GoldItem(**base)
@@ -321,37 +322,6 @@ def test_relevant_threshold_is_forty_normalised_chars():
     assert relevant(_chunk("d", 0, 100), short)  # contains the whole quote
 
 
-# ------------------------------------------------------------------ split assignment
-
-
-def test_split_assignment():
-    order = [t for t in QUOTAS for _ in range(QUOTAS[t])]
-    assert len(order) == 100
-
-    def run(seq):
-        items: list[GoldItem] = []
-        splits: list[str] = []
-        for i, t in enumerate(seq):
-            s = assign_split(t, items)
-            splits.append(s)
-            items.append(item(question=f"q{i}-{t}", type=t, split=s,
-                              citations=[Citation("rbi:md:1", BASE_QUOTE)]
-                              if t != "unanswerable" else [],
-                              trap_source=Citation("rbi:md:2", "older framework")
-                              if t == "trap" else None))
-        return splits
-
-    splits = run(order)
-    dev = Counter(t for t, s in zip(order, splits, strict=True) if s == "dev")
-    assert sum(dev.values()) == 33
-    assert splits.count("test") == 67
-    assert dict(dev) == {"single_fact": 8, "table_lookup": 5, "multi_hop": 5,
-                         "in_force_temporal": 5, "trap": 5, "unanswerable": 5}
-
-    # order stability: an earlier item's split does not change when later items are added
-    assert run(order[:50]) == splits[:50]
-
-
 # ------------------------------------------------------------------ empty set and CLI
 
 
@@ -359,25 +329,37 @@ def test_empty_set_valid():
     assert validate([], Snapshot(), Graph(Snapshot())) == []
 
 
+def cli(tmp_path: Path, command: str, *flags: str, accepted=None, rejected=None,
+        snapshot: Path | None = None):
+    """Run one of the gold commands on files in tmp_path: an empty public file and these answers."""
+    from inforce.eval.files import write_records
+
+    (tmp_path / "items.jsonl").write_text("", encoding="utf-8")
+    argv = ["gold", command, "--accepted", str(tmp_path / "accepted.jsonl")]
+    if command == "validate":
+        argv += ["--items", str(tmp_path / "items.jsonl"), "--rejected",
+                 str(tmp_path / "rejected.jsonl"), "--snapshot", str(snapshot or tmp_path / "none")]
+    for name, records in (("accepted", accepted), ("rejected", rejected)):
+        (tmp_path / f"{name}.jsonl").unlink(missing_ok=True)
+        if records is not None:
+            write_records(tmp_path / f"{name}.jsonl", [
+                r.to_dict() if isinstance(r, GoldItem) else r for r in records])
+    return runner.invoke(app, [*argv, *flags])
+
+
+def accepted_item(**over) -> GoldItem:
+    return pinned(item(**over), {d.doc_id: d for d in SNAP.docs})
+
+
 def test_cli_validate_empty_exit_zero(tmp_path):
-    items = tmp_path / "items.jsonl"
-    items.write_text("", encoding="utf-8")
-    res = runner.invoke(app, ["gold", "validate", "--items", str(items),
-                              "--snapshot", str(tmp_path / "no-snapshot")])
-    assert res.exit_code == 0, res.output
+    for flags in ((), ("--files-only",)):
+        res = cli(tmp_path, "validate", *flags)
+        assert res.exit_code == 0 and "0 questions" in res.output, res.output
 
 
 def test_cli_stats_empty_exit_zero(tmp_path):
-    items = tmp_path / "items.jsonl"
-    items.write_text("", encoding="utf-8")
-    res = runner.invoke(app, ["gold", "stats", "--items", str(items)])
+    res = cli(tmp_path, "stats", accepted=[])
     assert res.exit_code == 0, res.output
-
-
-def test_shipped_items_file_is_empty():
-    path = Path(__file__).resolve().parents[2] / "eval" / "gold" / "items.jsonl"
-    assert path.exists()
-    assert path.read_text(encoding="utf-8").strip() == ""
 
 
 def _write_snap(folder: Path) -> None:
@@ -393,40 +375,47 @@ def test_cli_validate_and_stats_on_real_items(tmp_path):
     assert {d.doc_id for d in rs.docs} == {"rbi:md:1", "rbi:md:2"}
     assert rs.stubs == [] and rs.lists == [] and len(rs.edges) == 1
 
-    good = tmp_path / "good.jsonl"
-    good.write_text(json.dumps(item().to_dict()) + "\n", encoding="utf-8")
-    # from_dict round-trips the on-disk form
-    assert read_items(good) == [item()]
-    res = runner.invoke(app, ["gold", "validate", "--items", str(good),
-                              "--snapshot", str(snap_dir)])
+    good = accepted_item()
+    res = cli(tmp_path, "validate", accepted=[good], snapshot=snap_dir)
     assert res.exit_code == 0, res.output
+    # from_dict round-trips the on-disk form
+    assert read_items(tmp_path / "accepted.jsonl") == [good]
 
-    bad = tmp_path / "bad.jsonl"
-    bad.write_text(json.dumps(item(provenance=provenance(checker="model")).to_dict()) + "\n",
-                   encoding="utf-8")
-    res = runner.invoke(app, ["gold", "validate", "--items", str(bad), "--snapshot", str(snap_dir)])
-    assert res.exit_code == 1
-    assert "checker" in res.output
-
-    res = runner.invoke(app, ["gold", "stats", "--items", str(good)])
+    res = cli(tmp_path, "stats", accepted=[good])
     assert res.exit_code == 0, res.output
     data = json.loads(res.output)
     assert data["total"] == 1
     assert data["by_type"] == {"single_fact": 1}
-    assert data["by_split"] == {"dev": 1}
     assert data["owner_minutes"] == 5.0
+
+    bad = accepted_item(provenance=provenance(checker="model"))
+    res = cli(tmp_path, "validate", accepted=[bad], snapshot=snap_dir)
+    assert res.exit_code == 1
+    assert "checker" in res.output
 
 
 def test_cli_validate_nonempty_without_snapshot_exits_one(tmp_path):
-    good = tmp_path / "good.jsonl"
-    good.write_text(json.dumps(item().to_dict()) + "\n", encoding="utf-8")
-    res = runner.invoke(app, ["gold", "validate", "--items", str(good),
-                              "--snapshot", str(tmp_path / "no-snapshot")])
+    res = cli(tmp_path, "validate", accepted=[accepted_item()])
     assert res.exit_code == 1
     assert "snapshot" in res.output
 
 
-# ------------------------------------------------------------------ fix round: harder checks
+def test_cli_validate_reads_both_answer_files(tmp_path):
+    snap_dir = tmp_path / "snap"
+    _write_snap(snap_dir)
+    res = cli(tmp_path, "validate", accepted=[accepted_item()], rejected=[rejection(item().question)],
+              snapshot=snap_dir)
+    assert res.exit_code == 1 and "1 accepted, 1 rejected" in res.output
+    res = cli(tmp_path, "validate", rejected=[rejection("One question?")] * 2)
+    assert res.exit_code == 1 and "2 rejected" in res.output
+    res = cli(tmp_path, "validate", accepted=[accepted_item()] * 2, snapshot=snap_dir)
+    assert res.exit_code == 1 and "not unique" in res.output
+    many_ = [accepted_item(question=f"Question {i}?") for i in range(16)]
+    res = cli(tmp_path, "validate", accepted=many_, snapshot=snap_dir)
+    assert res.exit_code == 1 and "16 single_fact items, over the quota of 15" in res.output
+
+
+# ------------------------------------------------------------------ harder checks
 
 
 def test_quote_over_400_chars_is_rejected():
@@ -456,6 +445,32 @@ def test_trap_source_quote_is_checked(quote, needle):
         assert errors == []
     else:
         assert any(needle in e for e in errors)
+
+
+ODD = build_doc("rbi:md:9", [
+    ("text", "An of\ufb01cer \u2013 or a \u201cclerk\u201d \u2013 shall sign   twice."),
+    ("text", "banana banana"), ("text", "shall sign"), ("text", "")], date(2024, 1, 1))
+
+
+@pytest.mark.parametrize("quote", [
+    BASE_QUOTE, "The rate of interest", "to the borrower. The rate", "no such words", "", " ", "of",
+    "e", "officer - or a \"clerk\"", "shall sign twice.", "shall sign", "ana", "banana shall"])
+def test_a_quote_is_found_where_a_search_of_the_whole_text_finds_it(quote):
+    for doc in (DOC1, ODD):
+        assert gold.places(quote, doc) == find_normalized(quote, doc.text)
+
+
+def test_a_quote_is_not_searched_for_through_the_whole_document(monkeypatch):
+    # letter by letter, a long document takes a second, and a set of drafts minutes
+    searched = []
+
+    def slow(quote, text):
+        searched.append(text)
+        return find_normalized(quote, text)
+
+    monkeypatch.setattr(gold, "find_normalized", slow)
+    assert validate([item()], SNAP, GRAPH) == []
+    assert set(searched) == {DOC1.paragraphs[1].text}
 
 
 def test_quote_span_rejects_multiple_matches():
@@ -504,7 +519,7 @@ def test_stats_by_source_and_recheck_agreement():
     assert s["recheck"] == {"checked": 3, "agree": 2, "agreement": round(2 / 3, 4)}
 
 
-# ------------------------------------------------------------------ fix round: robustness / schema
+# ------------------------------------------------------------------ malformed input and the schema
 
 
 def test_cli_validate_missing_items_file_exits_one(tmp_path):
@@ -514,15 +529,8 @@ def test_cli_validate_missing_items_file_exits_one(tmp_path):
     assert "items" in res.output
 
 
-def test_cli_stats_missing_items_file_exits_one(tmp_path):
-    res = runner.invoke(app, ["gold", "stats", "--items", str(tmp_path / "nope.jsonl")])
-    assert res.exit_code == 1
-
-
-def test_missing_split_is_error():
-    d = item().to_dict()
-    del d["split"]
-    assert any("split" in e for e in validate([GoldItem.from_dict(d)], SNAP, GRAPH))
+def test_cli_stats_missing_answers_exits_one(tmp_path):
+    assert cli(tmp_path, "stats").exit_code == 1
 
 
 def test_missing_citations_is_error():
@@ -562,10 +570,6 @@ def test_id_must_match_question():
     assert any("id" in e for e in validate([item(id="g-wrongwrong")], SNAP, GRAPH))
 
 
-def test_split_must_be_dev_or_test():
-    assert any("split" in e for e in validate([item(split="maybe")], SNAP, GRAPH))
-
-
 def test_source_must_be_known():
     p = provenance()
     p["source"] = "guesswork"
@@ -596,7 +600,7 @@ def test_unheld_document_single_error():
     assert "not held" in errors[0]
 
 
-# ------------------------------------------------------------------ fix round 2: required fields
+# ------------------------------------------------------------------ required fields
 
 
 def test_missing_question_is_error():
@@ -648,7 +652,7 @@ def test_explicit_null_entity_is_allowed():
     assert validate([GoldItem.from_dict(d)], SNAP, GRAPH) == []
 
 
-# ------------------------------------------------------------------ fix round 2: never raise
+# ------------------------------------------------------------------ validate never raises
 
 
 def test_list_id_is_reported_not_crash():
@@ -679,10 +683,10 @@ def test_non_object_jsonl_line_is_reported_not_crash(tmp_path):
     assert errors
 
 
-def test_stats_mixed_split_does_not_crash():
+def test_stats_with_a_type_missing_does_not_crash():
     a = item(question="qa")
     b = item(question="qb")
-    b = dataclasses.replace(b, split=None)  # one item without a split, one with
+    b = dataclasses.replace(b, type=None)
     s = stats([a, b])  # sorting None against a str must not raise
     assert s["total"] == 2
 
@@ -712,19 +716,16 @@ def test_a_question_rejected_twice_is_an_error():
 
 
 def test_a_type_over_its_quota_is_an_error():
-    from inforce.eval.gold import QUOTAS
-
     full = many("single_fact", QUOTAS["single_fact"])
     assert validate(full, SNAP, GRAPH) == []
     errors = validate([*full, item(question="One too many?")], SNAP, GRAPH)
-    assert errors == ["26 single_fact items, over the quota of 25"]
+    assert errors == ["16 single_fact items, over the quota of 15"]
 
 
 @pytest.mark.parametrize("over, needle", [
     ({"citations": [Citation("rbi:md:1", "x" * 500)]}, "over 400"),
     ({"citations": [Citation("rbi:md:1", None)]}, "not text"),
     ({"citations": []}, "no citation"),
-    ({"split": "maybe"}, "split"),
     ({"id": "g-wrongwrong"}, "id does not match"),
 ])
 def test_without_documents_the_item_itself_is_still_checked(over, needle):
@@ -734,33 +735,10 @@ def test_without_documents_the_item_itself_is_still_checked(over, needle):
     assert any(needle in e for e in validate([item(**over)], None, None))
 
 
-def test_cli_validate_files_only_needs_no_snapshot(tmp_path):
-    from inforce.eval.files import write_records
-
-    def check(items, rejected, *flags):
-        write_records(tmp_path / "items.jsonl", [i.to_dict() for i in items])
-        write_records(tmp_path / "rejected.jsonl", rejected)
-        res = runner.invoke(app, ["gold", "validate", "--items", str(tmp_path / "items.jsonl"),
-                                  "--snapshot", str(tmp_path / "none"), *flags])
-        return res.exit_code, res.output
-
-    code, out = check([item()], [], "--files-only")
-    assert code == 0 and "not checked" in out  # and it says what it left out
-    assert check([item()], [])[0] == 1  # the full check still needs the documents
-    # the rejected file beside the items is read without being named
-    code, out = check([item()], [rejection(item().question)], "--files-only")
-    assert code == 1 and "1 accepted, 1 rejected" in out
-    code, out = check([], [rejection("One question?")] * 2)
-    assert code == 1 and "2 rejected" in out
-    code, out = check([item(), item()], [], "--files-only")
-    assert code == 1 and "not unique" in out
-    code, out = check(many("trap", 16), [], "--files-only")
-    assert code == 1 and "16 trap items, over the quota of 15" in out
-
-
 def test_cli_validate_names_a_line_it_cannot_read(tmp_path):
     (tmp_path / "items.jsonl").write_text("{not json\n")
-    res = runner.invoke(app, ["gold", "validate", "--items", str(tmp_path / "items.jsonl")])
+    res = runner.invoke(app, ["gold", "validate", "--files-only", "--items",
+                              str(tmp_path / "items.jsonl")])
     assert res.exit_code == 1 and "line 1" in res.output
 
 

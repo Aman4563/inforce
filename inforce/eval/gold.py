@@ -1,37 +1,37 @@
-"""The gold question set: its schema, its validator, relevance spans and the dev/test split.
+"""The gold question set: its schema, its validator and relevance spans.
 
 A gold item is one question with the owner's answer, the passages that answer it, and, for a
 trap, the passage that looks like an answer but no longer applies. Quotes reuse the one shared
-normaliser in ``inforce.textnorm`` (``find_normalized``, ``normalize``) — there is no second copy
-of it — so a quote must occur exactly once in its document, lie within one paragraph, and be at
-most 400 characters once normalised. This is *not* the published-bundle quote check
-(``inforce.index.bundle_check._verbatim``), which matches raw text on whole-sentence bounds with
-cut marks: the two share only the repository's notion of a quote, not the check.
+normaliser in ``inforce.textnorm``, so a quote must occur exactly once in its document, lie within
+one paragraph, and be at most 400 characters once normalised. This is *not* the quote check of the
+published bundle (``inforce.index.bundle_check``), which matches raw text on whole sentences with
+cut marks.
 
-Each cited quote must be in force on the item's ``as_of`` **for the item's audience** (``entity``)
-— the status is taken at the *paragraph* the quote sits in, not merely its document (H9): an
-AMENDS edge can supersede one paragraph while the document stays in force, so the paragraph's
-status is the precise one to judge, reducing to the document's when nothing amends it (see
-``_quote_para`` and docs/decisions). The retrieval pipeline judges in force the same way — its
-``paragraph_status`` (``inforce/pipeline/retrieve.py``) takes a paragraph's own status, reducing
-to its document's — so the gold validator and the system agree; only the design doc's prose states
-a document-level rule, which the code supersedes (H9). A trap's ``trap_source`` must likewise
-*not* be in force for that audience, by the same paragraph-level status.
-``validate`` never raises: it returns a list of
-human-readable errors, empty when the set is clean, so the CLI and CI can report them all at once.
-Without a snapshot, which CI does not hold, it still checks what the answer files show by themselves.
-The real 100 items are confirmed by the owner in a later task; ``eval/gold/items.jsonl`` ships
-empty.
+Each quote must be in force on the item's ``as_of`` **for the item's audience** (``entity``). The
+status is that of the *paragraph* the quote sits in: an amendment can replace one paragraph while
+its document stays in force. The retrieval pipeline judges in the same way (see
+``docs/decisions/0006-gold-paragraph-in-force.md``). A trap's ``trap_source`` must likewise *not* be
+in force.
+
+Questions and answers are published, and RBI's text is not ours to publish. So neither may have 8
+words in a row from any page or list we hold, whether the item rests on it or not.
+
+``validate`` never raises: it returns a list of human-readable errors, empty when the set is clean.
+The owner's answers, with their quotes, stay in ``data/gold/``, which git ignores.
+``inforce.eval.public`` makes the public file ``eval/gold/items.jsonl`` from them, without a quote,
+and ``inforce.eval.parts`` says then which questions are for development and which for the test.
 """
 
 from __future__ import annotations
 
 import hashlib
 import math
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -40,21 +40,24 @@ from inforce.textnorm import find_normalized, normalize
 
 if TYPE_CHECKING:
     from inforce.graph.status import Graph
-    from inforce.models import Chunk
+    from inforce.models import Chunk, Doc
     from inforce.store import Snapshot
 
-# How many gold items of each type the full set holds (R1). The split formula below turns these
-# into 33 dev / 67 test.
+# How many gold items of each type the full set holds: 60. ``inforce.eval.parts`` means 20 of them
+# for development and 40 for the test.
 QUOTAS: dict[str, int] = {
-    "single_fact": 25,
-    "table_lookup": 15,
-    "multi_hop": 15,
-    "in_force_temporal": 15,
-    "trap": 15,
-    "unanswerable": 15,
+    "single_fact": 15,
+    "table_lookup": 9,
+    "multi_hop": 9,
+    "in_force_temporal": 9,
+    "trap": 9,
+    "unanswerable": 9,
 }
 TYPES = frozenset(QUOTAS)
 MAX_QUOTE_CHARS = 400
+# This many words in a row from a passage are an excerpt of it. Questions and answers are published
+# and RBI's text is not ours to publish, so neither may hold one.
+COPIED_WORDS = 8
 SPLITS = frozenset({"dev", "test"})
 SOURCES = frozenset({"rbi_faq", "llm", "owner"})
 # The audiences retrieval knows (pipeline.retrieve.Entity). A gold item names one, or an explicit
@@ -68,7 +71,7 @@ PROVENANCE_KEYS = frozenset({
     "source", "source_ref", "generator", "prechecks", "checker", "checked_on", "minutes", "recheck",
 })
 # The provenance a candidate carries before the owner checks it: everything but the three fields
-# the owner fills in (``checker``, ``checked_on``, ``minutes``). The code pre-check (Task 17) is
+# the owner fills in (``checker``, ``checked_on``, ``minutes``). The code check of a draft is
 # ``validate``'s rules over these keys, so it never fails only because the owner has not acted yet.
 CODE_PRECHECK_KEYS = PROVENANCE_KEYS - {"checker", "checked_on", "minutes"}
 
@@ -78,19 +81,26 @@ CODE_PRECHECK_KEYS = PROVENANCE_KEYS - {"checker", "checked_on", "minutes"}
 
 @dataclass(frozen=True)
 class Citation:
-    """A passage that answers (or, for a trap's ``trap_source``, appears to answer) a question."""
+    """A passage that answers (or, for a trap's ``trap_source``, appears to answer) a question.
+    In an accepted item it also has its place, ``start`` to ``end`` in the text of the paragraph
+    ``para_id``, and its SHA-256. The public file has these and no ``quote``."""
 
     doc_id: str
     quote: str
+    para_id: str | None = None
+    start: int | None = None
+    end: int | None = None
+    sha256: str | None = None
 
-    def to_dict(self) -> dict[str, str]:
-        return {"doc_id": self.doc_id, "quote": self.quote}
+    def to_dict(self) -> dict[str, Any]:
+        place = {} if self.sha256 is None else {
+            "para_id": self.para_id, "start": self.start, "end": self.end, "sha256": self.sha256}
+        return {"doc_id": self.doc_id, "quote": self.quote, **place}
 
     @classmethod
     def from_dict(cls, data: Any) -> Citation:
-        if not isinstance(data, dict):
-            return cls(doc_id=None, quote=None)  # type: ignore[arg-type]
-        return cls(doc_id=data.get("doc_id"), quote=data.get("quote"))  # type: ignore[arg-type]
+        data = data if isinstance(data, dict) else {}
+        return cls(*(data.get(k) for k in ("doc_id", "quote", "para_id", "start", "end", "sha256")))
 
 
 @dataclass(frozen=True)
@@ -99,8 +109,9 @@ class GoldItem:
 
     ``id`` is ``make_id(question)``. ``type`` is one of ``TYPES``. ``provenance`` records how the
     item was produced and checked: ``checker`` is always ``"owner"`` and ``minutes`` is positive.
-    A value read from disk may be malformed (``None`` provenance, a missing ``split``); the fields
-    hold whatever was there and ``validate`` reports the problem rather than the loader raising.
+    ``split`` and ``group`` are None until the export, and only the public file has them (see
+    ``inforce.eval.parts``). A value read from disk may be malformed (``None`` provenance, say); the
+    fields hold whatever was there and the checks report it rather than the loader raising.
     """
 
     id: str
@@ -111,8 +122,9 @@ class GoldItem:
     answer: str
     citations: list[Citation] | None = field(default_factory=list)
     trap_source: Citation | None = None
-    split: str | None = "test"
+    split: str | None = None
     provenance: dict[str, Any] | None = field(default_factory=dict)
+    group: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -124,7 +136,6 @@ class GoldItem:
             "answer": self.answer,
             "citations": [c.to_dict() for c in (self.citations or [])],
             "trap_source": self.trap_source.to_dict() if self.trap_source is not None else None,
-            "split": self.split,
             "provenance": self.provenance,
         }
 
@@ -145,6 +156,7 @@ class GoldItem:
             trap_source=Citation.from_dict(trap) if trap is not None else None,
             split=data.get("split"),
             provenance=data.get("provenance", {}),
+            group=data.get("group"),
         )
 
 
@@ -167,24 +179,68 @@ def question_key(question: str) -> str:
     return normalize(question).casefold()
 
 
-# ------------------------------------------------------------------ the dev/test split
+def sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def assign_split(type: str, items: list[GoldItem]) -> str:
-    """``"dev"`` or ``"test"`` for a new item of ``type``, given the items already assigned.
+# The number of a footnote, which on RBI's pages stands right against a word or a bracket.
+_MARK = re.compile(r"\d{1,3}(?=\[)|(?<=[a-z])\d{1,3}\b|\b\d{1,2}(?=[a-z])")
+_latest: tuple[Snapshot, Any] | None = None
 
-    ``"dev"`` iff the type's dev count so far is below ``floor(0.3 × (n_type + 1) + 0.5)``,
-    computed as ``(3 × (n_type + 1) + 5) // 10`` so the .5 boundary is exact. It depends only on
-    the items already present, so an earlier item's split never changes when later ones are added.
-    """
-    same = [it for it in items if it.type == type]
-    n_type = len(same)
-    dev = sum(1 for it in same if it.split == "dev")
-    target = (3 * (n_type + 1) + 5) // 10
-    return "dev" if dev < target else "test"
+
+def word_runs(text: str, run: int = COPIED_WORDS) -> list[tuple[str, ...]]:
+    """Every ``run`` words in a row of ``text``, the numbers of footnotes left out."""
+    words = re.findall(r"[a-z0-9]+", _MARK.sub(" ", text.lower()))
+    return [tuple(words[i : i + run]) for i in range(len(words) - run + 1)]
+
+
+def _held_runs(snap: Snapshot) -> Any:
+    """The hash of every ``COPIED_WORDS`` words in a row on the pages and lists of ``snap``, sorted.
+    They take a second to make and a review needs them for every question, so the latest are kept."""
+    import numpy as np
+
+    from inforce.index.bundle_check import held_texts
+
+    global _latest
+    if _latest is None or _latest[0] is not snap:
+        runs = (hash(r) for _, text in held_texts(snap) for r in word_runs(text))
+        _latest = snap, np.unique(np.fromiter(runs, dtype=np.int64))
+    return _latest[1]
+
+
+def copied(text: str, snap: Snapshot) -> str | None:
+    """The first ``COPIED_WORDS`` words in a row that ``text`` has from a page or list, or None."""
+    held = _held_runs(snap)
+    for r in word_runs(text):
+        h = hash(r)
+        at = held.searchsorted(h)
+        if at < len(held) and held[at] == h:
+            return " ".join(r)
+    return None
 
 
 # ------------------------------------------------------------------ relevance spans
+
+
+@lru_cache(maxsize=1 << 16)  # more than there are paragraphs: a set of drafts asks for the same ones
+def _normal(text: str) -> str:
+    return normalize(text)
+
+
+def places(quote: str, doc: Doc) -> list[tuple[int, int]]:
+    """``find_normalized(quote, doc.text)``, which goes through a text letter by letter, but looking
+    only into the paragraphs that hold the quote. Only a quote that runs over the end of a
+    paragraph needs the search of the whole text."""
+    needle, text = normalize(quote), doc.text
+    whole = _normal(text)
+    count, at = 0, whole.find(needle) if needle else -1
+    while at != -1:
+        count, at = count + 1, whole.find(needle, at + 1)
+    if not count:
+        return []
+    spans = [(p.start + a, p.start + b) for p in doc.paragraphs if needle in _normal(p.text)
+             for a, b in find_normalized(needle, p.text)]
+    return spans if len(spans) == count else find_normalized(quote, text)
 
 
 def quote_span(citation: Citation, snap: Snapshot) -> tuple[str, int, int]:
@@ -193,7 +249,7 @@ def quote_span(citation: Citation, snap: Snapshot) -> tuple[str, int, int]:
     if the document is not held and ``ValueError`` if the quote is not in it exactly once."""
     docs = {d.doc_id: d for d in snap.docs}
     doc = docs[citation.doc_id]
-    spans = find_normalized(citation.quote, doc.text)
+    spans = places(citation.quote, doc)
     if len(spans) != 1:
         raise ValueError(f"{citation.doc_id}: quote occurs {len(spans)} times, not once")
     start, end = spans[0]
@@ -203,7 +259,7 @@ def quote_span(citation: Citation, snap: Snapshot) -> tuple[str, int, int]:
 def relevant(chunk: Chunk, spans: list[tuple[str, int, int]]) -> bool:
     """True when ``chunk`` is in the same document as one of ``spans`` and covers it: either the
     span lies wholly inside the chunk, or the normalised text the two share is at least
-    ``min(40, quote length)`` characters (R2). Both are measured on the normalised text."""
+    ``min(40, quote length)`` characters. Both are measured on the normalised text."""
     for doc_id, start, end in spans:
         if doc_id != chunk.doc_id:
             continue
@@ -240,7 +296,7 @@ def _check_quote(label: str, quote: Any, doc, errors: list[str]) -> None:
         errors.append(f"{label}: quote is not text")
         return
     if doc is not None:
-        spans = find_normalized(quote, doc.text)
+        spans = places(quote, doc)
         if not spans:
             errors.append(f"{label}: quote not found in {doc.doc_id}")
         elif len(spans) > 1:
@@ -277,10 +333,10 @@ def _quote_para(quote: Any, doc) -> str | None:
     """The id of the single paragraph that wholly contains ``quote`` (normalised), or None if the
     quote is not found exactly once within one paragraph. The status check follows the paragraph,
     not just the document (an AMENDS edge supersedes a paragraph without changing its document's
-    status), reducing to the document's status when nothing amends the paragraph (H9)."""
+    status), reducing to the document's status when nothing amends the paragraph."""
     if not isinstance(quote, str):
         return None
-    spans = find_normalized(quote, doc.text)
+    spans = places(quote, doc)
     if len(spans) != 1:
         return None
     start, end = spans[0]
@@ -290,15 +346,40 @@ def _quote_para(quote: Any, doc) -> str | None:
     return None
 
 
+def text_at(c: Citation, doc: Doc) -> str | None:
+    """What stands now at the place of ``c``; None when its paragraph is gone."""
+    p = next((p for p in doc.paragraphs if p.para_id == c.para_id), None)
+    return p.text[c.start : c.end] if p is not None else None
+
+
+def _check_place(label: str, c: Citation, errors: list[str]) -> None:
+    """Whether the place of a public citation is one, as far as it shows without the page."""
+    if not isinstance(c.doc_id, str):
+        errors.append(f"{label}: doc_id is not text")
+    elif not (isinstance(c.para_id, str)
+              and re.fullmatch(re.escape(c.doc_id) + r"/\d{4,}", c.para_id)):
+        errors.append(f"{label}: para_id is {c.para_id!r}, not a paragraph of that document")
+    if not (type(c.start) is int and type(c.end) is int and 0 <= c.start < c.end):
+        errors.append(f"{label}: start and end are {c.start!r} and {c.end!r}, not a place in a text")
+    if not (isinstance(c.sha256, str) and re.fullmatch(r"[0-9a-f]{64}", c.sha256)):
+        errors.append(f"{label}: sha256 is not a SHA-256")
+
+
 def _check_document(label: str, citation: Citation, docs: dict | None, graph: Graph | None,
                     on: date | None, audience: Any, errors: list[str], *,
                     must_be_in_force: bool) -> None:
-    """One citation (or trap_source): the document must be held; its quote is checked; and the
-    status on ``on`` for ``audience`` of the paragraph the quote sits in (its document's, when the
-    quote cannot be placed) must (or must not) be in force. A not-held document is one error, not
-    two. With no ``docs`` there is only the citation itself to check."""
+    """One citation (or trap_source): the document must be held; its quote is checked, and still
+    stands where it stood when it was accepted; and the status on ``on`` for ``audience`` of the
+    paragraph the quote sits in (its document's, when the quote cannot be placed) must (or must
+    not) be in force. A not-held document is one error, not two. With no ``docs`` there is only the
+    citation itself to check."""
     if not isinstance(citation.doc_id, str):
         errors.append(f"{label}: doc_id is not text")
+        return
+    if citation.sha256 is not None and (
+            not isinstance(citation.quote, str) or sha256(citation.quote) != citation.sha256):
+        errors.append(f"{label}: the quote does not match its SHA-256, so this file was damaged or "
+                      "changed by hand")
         return
     if docs is None:
         _check_quote(label, citation.quote, None, errors)
@@ -307,10 +388,13 @@ def _check_document(label: str, citation: Citation, docs: dict | None, graph: Gr
     if doc is None:
         errors.append(f"{label}: {citation.doc_id} is not held")
         return
+    if citation.sha256 is not None and text_at(citation, doc) != citation.quote:
+        errors.append(f"{label}: the page has changed since: {citation.para_id} no longer holds the "
+                      "quote")
+        return
     _check_quote(label, citation.quote, doc, errors)
-    node = _quote_para(citation.quote, doc) or citation.doc_id
-    where = node if node != citation.doc_id else citation.doc_id  # the paragraph, when placed (H9)
-    status = _status(graph, node, on, audience)
+    where = _quote_para(citation.quote, doc) or citation.doc_id
+    status = _status(graph, where, on, audience)
     if status is None:
         return  # as_of is missing/invalid (reported once per item) — no status to judge
     if must_be_in_force and status != "in_force":
@@ -346,11 +430,20 @@ def _check_provenance(item_id: str, prov: Any, errors: list[str], *,
         errors.append(f"{item_id}: recheck.agrees must be true or false")
 
 
-def _check_item(it: GoldItem, docs: dict | None, graph: Graph | None, errors: list[str], *,
-                code: bool = False) -> None:
-    """Append every problem with one item. With ``code=True`` (the Task 17 code pre-check) the
-    ``split`` and owner-provenance checks are skipped; everything else is ``validate``'s per-item
-    rules, so the two share one implementation."""
+def _check_own_words(it: GoldItem, snap: Snapshot, errors: list[str]) -> None:
+    for name, text in (("question", it.question), ("answer", it.answer)):
+        if isinstance(text, str) and (run := copied(text, snap)):
+            errors.append(f"{it.id}: the {name} has {COPIED_WORDS} words in a row from a page of "
+                          f"RBI's, which cannot be published: {run!r}")
+
+
+def _check_item(it: GoldItem, snap: Snapshot | None, graph: Graph | None, errors: list[str], *,
+                code: bool = False, public: bool = False) -> None:
+    """Append every problem with one item. With ``code`` (a draft) what only the owner fills in is
+    left out, with ``public`` all of the provenance, which is not published; only a public item has a
+    ``split``. Everything else is ``validate``'s per-item rules, so all three share one
+    implementation."""
+    docs = None if snap is None else {d.doc_id: d for d in snap.docs}
     if not isinstance(it.id, str):
         errors.append(f"{it.id!r}: id is not text")
     if not (isinstance(it.question, str) and it.question.strip()):
@@ -368,7 +461,7 @@ def _check_item(it: GoldItem, docs: dict | None, graph: Graph | None, errors: li
                       f"{', '.join(sorted(ENTITIES))} or null")
     if not (isinstance(it.type, str) and it.type in TYPES):
         errors.append(f"{it.id}: unknown type {it.type!r}")
-    if not code and not (isinstance(it.split, str) and it.split in SPLITS):
+    if public and not (isinstance(it.split, str) and it.split in SPLITS):
         errors.append(f"{it.id}: split is {it.split!r}, must be 'dev' or 'test'")
     if it.as_of is None:
         errors.append(f"{it.id}: as_of is missing or not a date")
@@ -382,19 +475,28 @@ def _check_item(it: GoldItem, docs: dict | None, graph: Graph | None, errors: li
             errors.append(f"{it.id}: unanswerable item has {len(cites)} citations")
         elif it.type != "unanswerable" and not cites:
             errors.append(f"{it.id}: {it.type} item has no citation")
+    def check(label: str, c: Citation, in_force: bool) -> None:
+        if public and docs is None:
+            _check_place(label, c, errors)
+        else:
+            _check_document(label, c, docs, graph, it.as_of, it.entity, errors,
+                            must_be_in_force=in_force)
+
     for c in cites:
-        _check_document(f"{it.id} citation {c.doc_id}", c, docs, graph, it.as_of, it.entity,
-                        errors, must_be_in_force=True)
+        check(f"{it.id} citation {c.doc_id}", c, True)
 
     if it.type == "trap":
         if it.trap_source is None:
             errors.append(f"{it.id}: trap item has no trap_source")
         else:
-            _check_document(f"{it.id} trap_source", it.trap_source, docs, graph, it.as_of,
-                            it.entity, errors, must_be_in_force=False)
+            check(f"{it.id} trap_source", it.trap_source, False)
     elif it.trap_source is not None:
         errors.append(f"{it.id}: only a trap item may carry a trap_source")
+    if snap is not None:
+        _check_own_words(it, snap, errors)
 
+    if public:
+        return
     if code:
         _check_provenance(it.id, it.provenance, errors, required_keys=CODE_PRECHECK_KEYS,
                           check_owner=False)
@@ -433,24 +535,20 @@ def validate(items: list[GoldItem], snap: Snapshot | None, graph: Graph | None,
              rejected: Iterable[Any] = ()) -> list[str]:
     """Every problem with ``items``, as error strings; an empty list when the set is clean.
 
-    The checks (the brief, plus the fix round): the set as a whole (``check_set``, which also reads
-    the ``rejected`` drafts), so ids and questions are each unique; ``id`` equals
-    ``make_id(question)``; ``type`` and ``split`` are from their fixed sets; an ``unanswerable``
-    item has no citations and every other item has at least one; only a ``trap`` carries a
-    ``trap_source``; each quote (citations **and** ``trap_source``), normalised, occurs exactly
-    once within one paragraph and is at most 400 characters; the paragraph each quote sits in is in
-    force on ``as_of`` for the item's ``entity`` (H9: paragraph-level, reducing to the document when
-    nothing amends it); a ``trap``'s ``trap_source`` paragraph is not in force for it;
-    provenance is well-formed with ``source`` known, ``checker == "owner"`` and ``minutes`` a
-    finite number above 0. With no ``snap`` the checks that need a document are left out: whether
-    a quote is on its page, and whether it is in force. ``validate`` never raises: malformed input
-    is reported.
+    The checks: the set as a whole (``check_set``, which also reads the ``rejected`` drafts), so ids
+    and questions are each unique; ``id`` equals ``make_id(question)``; ``type`` is from its fixed
+    set; an ``unanswerable`` item has no citations and every other item has at least one; only a
+    ``trap`` carries a ``trap_source``; each quote (citations **and** ``trap_source``), normalised,
+    occurs exactly once within one paragraph, is at most 400 characters, and stands where it stood
+    when it was accepted; the paragraph it sits in is in force on ``as_of`` for the item's
+    ``entity``, and a ``trap_source``'s is not; the question and the answer are in their own words;
+    provenance is well-formed with ``source`` known, ``checker == "owner"`` and ``minutes`` a finite
+    number above 0. With no ``snap`` the checks that need a document are left out. ``validate``
+    never raises: malformed input is reported.
     """
     errors = check_set(items, rejected)
-    docs = None if snap is None else {d.doc_id: d for d in snap.docs}
     for it in items:
-        _check_item(it, docs, graph, errors)
-
+        _check_item(it, snap, graph, errors)
     return errors
 
 
@@ -467,7 +565,7 @@ def read_items(path: str | Path) -> list[GoldItem]:
 
 
 def stats(items: list[GoldItem]) -> dict[str, Any]:
-    """Counts by type, split and source, the owner's total minutes, and recheck agreement."""
+    """Counts by type and source, the owner's total minutes, and recheck agreement."""
     rechecks = [it.provenance.get("recheck") if isinstance(it.provenance, dict) else None
                 for it in items]
     done = [r for r in rechecks if isinstance(r, dict)]
@@ -482,14 +580,13 @@ def stats(items: list[GoldItem]) -> dict[str, Any]:
 
     def grouped(values: Any) -> dict:
         # count by a hashable key (an unhashable value becomes its repr) and sort as text, so a
-        # mix of None and strings (e.g. a missing split) does not raise
+        # mix of None and strings (e.g. a missing type) does not raise
         counts = Counter(v if _hashable(v) else repr(v) for v in values)
         return dict(sorted(counts.items(), key=lambda kv: str(kv[0])))
 
     return {
         "total": len(items),
         "by_type": grouped(it.type for it in items),
-        "by_split": grouped(it.split for it in items),
         "by_source": grouped(source_of(it) for it in items),
         "owner_minutes": round(sum(minutes_of(it) for it in items), 2),
         "recheck": {

@@ -11,6 +11,7 @@ from inforce import models_lock
 ROOT = Path(__file__).resolve().parent.parent
 ROLES = {"embedder", "embedder_alt", "reranker", "colbert"}
 LLM_ROLES = {"llm_main", "llm_small"}
+DRAFT_ROLES = {"ollama": "draft_llm", "ollama_b": "draft_llm_b"}  # by its name in config/llm.json
 # Only the reranker pins a per-backend (WebGPU) file, where fp16 is much faster; the embedders keep
 # their fp16 file as a variant (measured, not shipped).
 WEBGPU_ROLES = {"reranker"}
@@ -133,7 +134,8 @@ def test_fetch_skips_webllm_roles(tmp_path):
 
 
 def test_retrieval_roles_skip_llms():
-    lock = {"embedder": {"repo": "a/b"}, "llm_main": {"source": "webllm"}}
+    lock = {"embedder": {"repo": "a/b"}, "llm_main": {"source": "webllm"},
+            "draft_llm": {"source": "local"}}
     assert models_lock.retrieval_roles(lock) == ["embedder"]
 
 
@@ -164,10 +166,24 @@ def test_committed_lock_shape():
     assert lock["embedder"]["query_prefix"].strip()
 
 
+def test_the_local_models_are_the_ones_the_config_runs():
+    lock = json.loads((ROOT / "models.lock.json").read_text(encoding="utf-8"))
+    config = json.loads((ROOT / "config" / "llm.json").read_text(encoding="utf-8"))
+    from inforce.llm import LOCAL
+
+    assert set(DRAFT_ROLES) == set(LOCAL)
+    for backend, role in DRAFT_ROLES.items():
+        e = lock[role]
+        assert (e["model"], e["digest"]) == (config[backend]["model"], config[backend]["digest"])
+        assert e["source"] == "local" and e["runner"] == "ollama" and "files" not in e
+        assert re.fullmatch(r"[0-9a-f]{64}", e["digest"]) and e["size_bytes"] > 10**9
+        assert e["license"] in {"mit", "apache-2.0"}
+
+
 def test_committed_lock_llm_shape():
     lock = json.loads((ROOT / "models.lock.json").read_text(encoding="utf-8"))
     assert LLM_ROLES <= set(lock)
-    assert set(lock) == ROLES | LLM_ROLES
+    assert set(lock) == ROLES | LLM_ROLES | set(DRAFT_ROLES.values())
     for role in LLM_ROLES:
         e = lock[role]
         assert e["source"] == "webllm" and e["webllm"] == "0.2.89", role

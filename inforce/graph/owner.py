@@ -35,6 +35,7 @@ from inforce.graph.edges import EDGE_TYPES, make_edge
 from inforce.graph.status import Graph
 from inforce.graph.verify import Verifier
 from inforce.models import Edge, Evidence
+from inforce.store import read_jsonl
 
 LOG = "review_log.jsonl"
 OWNER_EXTRACTOR = "owner_added"
@@ -62,7 +63,7 @@ def read_log(snapshot_dir: str | Path) -> list[dict[str, Any]]:
     path = Path(snapshot_dir) / LOG
     if not path.exists():
         return []
-    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+    return read_jsonl(path)
 
 
 def judged(edge: Edge) -> dict[str, Any]:

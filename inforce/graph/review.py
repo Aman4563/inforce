@@ -56,7 +56,7 @@ from inforce.graph.owner import append_log, judged, last_judged, read_log, rejec
 from inforce.graph.status import Graph
 from inforce.graph.verify import Verifier
 from inforce.models import Doc, Edge
-from inforce.store import GRAPH_FILES, Snapshot, read_snapshot, write_edges
+from inforce.store import GRAPH_FILES, Snapshot, read_jsonl, read_snapshot, write_edges
 from inforce.textnorm import find_normalized
 
 SAMPLE = "edge_sample.jsonl"
@@ -82,7 +82,7 @@ def read_sample(snapshot_dir: str | Path) -> list[dict[str, Any]]:
     path = Path(snapshot_dir) / SAMPLE
     if not path.exists():
         return []
-    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+    return read_jsonl(path)
 
 
 def _append_sample(snapshot_dir: str | Path, record: dict[str, Any]) -> None:
