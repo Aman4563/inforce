@@ -148,11 +148,12 @@ measurements, one that goes wrong on 25% in 9 of 10, and one that goes wrong on 
 
 **No difference is claimed if either side answers fewer than half of these questions.**
 
-**What will be said**, with the interval and p behind it. First the counts, for example "On 6 of these 34
-questions the plain system stated a rule that did not apply. Ours did on none, and by construction it cannot."
-Or, if ours did so on more of them, "On 7 of these 34 questions ours stated a rule that did not apply. The plain
-system did on none." Next, both ways round, how many of the questions that decide it the other side answered: "Of
-the 6 questions on which only plain did so, ours answered 0." A side can be silent on just those. Then:
+**What will be said**, with the interval and p behind it. First the counts; the numbers here are only examples:
+"On 6 of these 34 questions the plain system stated a rule that did not apply. Ours did on none, and by
+construction it cannot." Or, if ours did so on more of them, "On 7 of these 34 questions ours stated a rule that
+did not apply. The plain system did on none." Next, both ways round, how many of the questions that decide it the
+other side answered: "Of the 6 questions on which only plain did so, ours answered 0." A side can be silent on
+just those. Then:
 
 - *shown:* "A difference is shown.";
 - *not shown:* "No difference is shown. With so few questions a smaller one could be missed, so this says
