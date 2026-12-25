@@ -298,14 +298,17 @@ section.find, section.next, section.about { padding-block: clamp(48px, 7vw, 84px
 .rule-state { padding: 17px 20px; border-radius: 14px; border: 1.5px solid var(--edge); background: var(--ground); display: grid; gap: 7px; }
 .rule-state[data-look="on"] { --ink: var(--on-ink); --soft: var(--on-ink); --link: var(--on-ink); --line: var(--on-ink); --focus: var(--on-ink); color: var(--on-ink); }
 .rule-state[data-look="on"] .sign { border-color: var(--on-ink); }
+.rule-state[data-look="doubt"] { background: color-mix(in srgb, var(--ground) 62%, var(--card)); }
+.rule-state[data-look="off"] .sign { border-color: var(--off-ink); }
 .rule-state[data-look="later"] { border-style: dashed; }
 .rule-state[data-look="unknown"] {
   padding-inline-start: 34px;
   background-image: repeating-linear-gradient(135deg, var(--hatch) 0 2px, transparent 2px 6px); background-size: 16px 100%; background-repeat: no-repeat;
 }
-.verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 19px; }
-.verdict span { color: var(--soft); font-size: 17px; }
-.doubts { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.verdict { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 11px; font-size: 19px; line-height: 1.35; }
+.verdict .sign { margin-top: 2px; }
+.then { color: var(--soft); font-size: 17px; white-space: nowrap; }
+.doubts { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
 .part { display: grid; gap: 9px; }
 .part h4, .group h4 { font-size: 16px; font-weight: 700; }
 .others { display: grid; gap: 11px; }
@@ -330,6 +333,7 @@ section.find, section.next, section.about { padding-block: clamp(48px, 7vw, 84px
 .life-days { color: var(--soft); font-size: 13.5px; }
 .track { grid-column: 1 / -1; position: relative; height: 12px; border-radius: 6px; background: var(--tint); }
 .bar { position: absolute; top: 0; bottom: 0; border-radius: 6px; background-color: var(--ground); border: 1.5px solid var(--edge); min-width: 6px; }
+.life[data-look="unknown"] .bar { background-image: repeating-linear-gradient(135deg, var(--hatch) 0 2px, transparent 2px 6px); }
 .life[data-look="off"] .bar { background: var(--off-ink); border-color: var(--off-ink); opacity: 0.55; }
 .life[data-role="self"] .track { height: 18px; border-radius: 9px; }
 .life[data-role="self"] .bar { border-radius: 9px; }

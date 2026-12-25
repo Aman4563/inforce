@@ -3,7 +3,7 @@
 // the name of the rule and its status in words.
 import type { Data, DocRow } from "../shared/bundle.ts";
 import { shortDate } from "../shared/dates.ts";
-import { type Look, type Seen, see } from "../shared/look.ts";
+import { LOOKS, type Look, type Seen, see } from "../shared/look.ts";
 import { nameOf, numberOf } from "../shared/names.ts";
 import { count } from "../shared/words.ts";
 import { h, setSign, sign, timed } from "./dom.ts";
@@ -120,7 +120,7 @@ export class Board {
     this.#tip.replaceChildren(
       h("strong", {}, t.name),
       h("span", { class: "num" }, `${numberOf(this.#data, doc.id) ?? ""}`),
-      h("span", { class: "state" }, sign(seen!.look), `${seen!.label} on ${shortDate(this.#on)}`),
+      h("span", { class: "state" }, sign(seen!.look), `${LOOKS[seen!.look]} on ${shortDate(this.#on)}`),
     );
     this.#tip.hidden = false;
     const field = this.#tip.parentElement!.getBoundingClientRect();

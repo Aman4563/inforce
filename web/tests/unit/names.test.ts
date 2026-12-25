@@ -31,9 +31,9 @@ test("a rule that is not held goes by its number, or by its date", () => {
   assert.equal(nameOf(small, stub.id), stub.ref);
   const row = { ...stub, ref: null, date: "2010-07-03" };
   const data = { ...small, stubs: new Map([[row.id, row]]) };
-  assert.equal(nameOf(data, row.id), "A circular of 3 July 2010, number not known");
+  assert.equal(nameOf(data, row.id), "A circular of 3 July 2010 (number not known)");
   const bare = { ...data, stubs: new Map([[row.id, { ...row, date: null }]]) };
-  assert.equal(nameOf(bare, row.id), "A circular, number and date not known");
+  assert.equal(nameOf(bare, row.id), "A circular (number and date not known)");
 });
 
 test("a list of RBI's is called what it is", () => {

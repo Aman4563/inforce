@@ -1,6 +1,19 @@
 // One rule: what holds on the date and why, what replaced it, and each amendment.
 import { CASES, check } from "./cases.ts";
-import { expect, open, slider, test, tile } from "./shared.ts";
+import { see } from "../../src/shared/look.ts";
+import type { Site } from "./sites.ts";
+import { TODAY, dataOf, expect, open, slider, test, tile } from "./shared.ts";
+
+/** One rule for each look that there is today. */
+async function looks(site: Site): Promise<[string, string][]> {
+  const { docs, stubs, graph } = await dataOf(site);
+  const found = new Map<string, string>();
+  for (const id of [...docs.keys(), ...stubs.keys()]) {
+    const { look } = see(graph, id, TODAY);
+    if (!found.has(look)) found.set(look, id);
+  }
+  return [...found].map(([look, id]) => [id, look]);
+}
 
 for (const c of CASES) {
   test(`the day before and the day: ${c.what}`, async ({ page }) => check(page, c.site, c));
@@ -60,4 +73,25 @@ test("the drawing has a line for each, and the date crosses them", async ({ page
   await slider(page).press("PageDown");
   await expect(page.locator(".now span")).toHaveText("29 Oct 2025");
   expect((await x(".now")).x).toBeLessThan(now.x);
+});
+
+test("a circular without a number is not said to be known by it", async ({ page }) => {
+  const data = await dataOf("small");
+  const bare = [...data.stubs.values()].find((s) => s.ref === null)!;
+  await open(page, "small", `#rule=${bare.id}`);
+  await expect(page.locator("#rule-name")).toHaveText(/^A circular of .* \(number not known\)$/);
+  await expect(page.locator(".rule")).toContainText("Its own page is not in here.");
+  expect(await page.locator(".rule").innerText()).not.toMatch(/by its number/);
+});
+
+test("the sign of the status stands beside its words, on the smallest phone too", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const site of ["small", "doubt"] as const) {
+    for (const [id, look] of await looks(site)) {
+      await open(page, site, `#rule=${id}`);
+      const [sign, words] = await Promise.all([".verdict .sign", ".verdict strong"].map((s) => page.locator(s).boundingBox()));
+      expect(words!.x, look).toBeGreaterThan(sign!.x + sign!.width);
+      expect(Math.abs(words!.y - sign!.y), look).toBeLessThan(8);
+    }
+  }
 });

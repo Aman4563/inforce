@@ -45,7 +45,7 @@ test("a withdrawal without a day", async ({ page }) => {
   await expect(state).toContainText(/gives no day\. That was so by 22 December 2026, and may have been earlier\./);
   await slider(page).press("ArrowRight");
   await expect(state).toHaveAttribute("data-look", "off");
-  await expect(state).toContainText("Withdrawn by 22 December 2026.");
+  await expect(state).toContainText("names it and gives no day. That was so by 22 December 2026, and may have been earlier.");
 });
 
 test("paragraphs changed since the wording that RBI shows", async ({ page }) => {

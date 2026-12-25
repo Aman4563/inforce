@@ -32,8 +32,8 @@ export function nameOf(data: Known, id: string): string {
   if (!stub) return id;
   if (stub.ref !== null) return stub.ref;
   return stub.date === null
-    ? "A circular, number and date not known"
-    : `A circular of ${longDate(stub.date)}, number not known`;
+    ? "A circular (number and date not known)"
+    : `A circular of ${longDate(stub.date)} (number not known)`;
 }
 
 /** What to call whatever ended or changed a rule: its number, its name, which of RBI's lists, or

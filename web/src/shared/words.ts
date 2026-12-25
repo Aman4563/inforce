@@ -109,10 +109,13 @@ function endLines(data: Known, seen: Seen, e: Edge): Line[] {
   const from = source(data, e.src);
   const out: Line[] =
     e.effective === null
-      ? [[`${seen.label} by ${since}.`], undatedLine(data, e)]
+      ? [undatedLine(data, e)]
       : isList(e.src)
         ? [[`${seen.label} from ${since}: it is on `, from, "."]]
         : [[`${seen.label} from ${since} by `, from, "."]];
+  if (e.effective !== null && e.effective === data.graph.startOf(seen.id).start) {
+    out.push(["It is dated that day itself, so one of the two dates may be wrong."]);
+  }
   const row = e as Edge & { evidence?: { matched_by: string | null } };
   if (row.evidence?.matched_by === "date and subject") {
     out.push(["RBI's list was matched to it by date and subject, not by its number."]);
@@ -140,6 +143,9 @@ function openLines(data: Known, seen: Seen): Line[] {
   });
 }
 
+/** Notes on a rule that may have ended before the day that is known. */
+const ENDS_EARLY: Note["kind"][] = ["undated", "two_dates", "exception", "cited"];
+
 /** What is known already to end the rule on a later day. */
 function aheadLines(data: Known, seen: Seen): Line[] {
   const { graph } = data;
@@ -157,8 +163,12 @@ function aheadLines(data: Known, seen: Seen): Line[] {
     ]);
   }
   if (end) {
-    const [day, from] = [longDate(end.effective!), source(data, end.src)];
-    out.push(isList(end.src) ? [`It ends on ${day}: it is on `, from, "."] : [`It ends on ${day}, ${VERB[end.type]} by `, from, "."]);
+    const from = source(data, end.src);
+    const same = end.effective === graph.startOf(seen.id).start;
+    const early = seen.look === "unknown" && seen.status.notes.some((n) => ENDS_EARLY.includes(n.kind));
+    const day = same ? "the same day" : `${longDate(end.effective!)}${early ? " at the latest" : ""}`;
+    const rest = same ? ", so one of the two dates may be wrong." : ".";
+    out.push(isList(end.src) ? [`It ends on ${day}: it is on `, from, rest] : [`It ends on ${day}, ${VERB[end.type]} by `, from, rest]);
   }
   return out;
 }
@@ -225,18 +235,6 @@ function mayLine(data: Known, e: Edge): Line {
 export function doubts(data: Data | (Known & Pick<Data, "files">), seen: Seen, on: string): Line[] {
   if (seen.look === "off" || seen.look === "later") return [];
   const { graph } = data;
-  const out: Line[] = [];
-  for (const a of graph.documentAmendments(seen.id, on)) {
-    if (!a.in_effect) continue;
-    out.push(unplacedLine(data, a));
-    if (a.ended !== null) {
-      out.push([source(data, a.by), ` itself ended on ${longDate(a.ended)}. What applies since is not known.`]);
-    }
-  }
-  for (const id of seen.status.possible) {
-    const e = graph.edges.get(id)!;
-    if (edgeDate(e) <= on) out.push(mayLine(data, e));
-  }
   const groups = new Map<string, { by: string; from: string; ended: string | null; named: Map<string, Named> }>();
   for (const c of changesIn(graph, seen.id)) {
     if (c.effective > on) continue;
@@ -248,10 +246,30 @@ export function doubts(data: Data | (Known & Pick<Data, "files">), seen: Seen, o
       g.named.set(c.named, { para: c.named, number: paragraphNumber(data, c.named), effect });
     }
   }
-  for (const [, g] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
+  const out: Line[] = [];
+  /** The amendments of which some paragraphs are known, and others are not. */
+  const inPart = new Set<string>();
+  for (const a of graph.documentAmendments(seen.id, on)) {
+    if (!a.in_effect) continue;
+    const key = `${a.effective} ${a.by}`;
+    if (a.why === "paragraphs" && a.names === null && groups.has(key)) {
+      inPart.add(key);
+      continue;
+    }
+    out.push(unplacedLine(data, a));
+    if (a.ended !== null) {
+      out.push([source(data, a.by), ` itself ended on ${longDate(a.ended)}. What applies since is not known.`]);
+    }
+  }
+  for (const id of seen.status.possible) {
+    const e = graph.edges.get(id)!;
+    if (edgeDate(e) <= on) out.push(mayLine(data, e));
+  }
+  for (const [key, g] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const named = [...g.named.values()].sort((a, b) => (a.para < b.para ? -1 : 1));
     const text = amendingText({ by: g.by, named, adds: false, unplaced: null, over: false });
-    out.push([`From ${longDate(g.from)}, `, source(data, g.by), ` ${text}.`]);
+    const others = inPart.has(key) ? ", and changes others that we could not identify" : "";
+    out.push([`From ${longDate(g.from)}, `, source(data, g.by), ` ${text}${others}.`]);
     if (g.ended !== null && g.ended <= on) {
       out.push([source(data, g.by), ` itself ended on ${longDate(g.ended)}. What applies to them since is not known.`]);
     }
@@ -300,7 +318,7 @@ export function amendingText(a: Amending): string {
     parts.push(a.unplaced.names === null ? "changes something we could not identify" : `changes ${a.unplaced.names}`);
   }
   if (a.adds) parts.push("adds new text");
-  return parts.length > 0 ? list(parts) : "amends it";
+  return parts.length > 0 ? list(parts) : "amends it, we can't say where";
 }
 
 /** How many paragraphs a day's amendments name. */

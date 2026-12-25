@@ -40,7 +40,7 @@ export const CASES: Case[] = [
   {
     what: "Directions that are withdrawn, their content carried forward",
     rule: "rbi:nt:12848", site: "small", held: true, days: ["2025-11-27", "2025-11-28"],
-    look: ["on", "off"], label: ["In force", "Withdrawn"],
+    look: ["on", "off"], label: ["In force", "No longer in force"],
     says: [/In force since 8 May 2025\./, /Withdrawn from 28 November 2025 by RBI\/2025-26\/100\./],
   },
   {
@@ -52,14 +52,14 @@ export const CASES: Case[] = [
   {
     what: "Directions that say what they replace",
     rule: "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21", site: "small", held: false, days: ["2025-03-31", "2025-04-01"],
-    look: ["unknown", "off"], label: ["Not known", "Replaced"],
+    look: ["unknown", "off"], label: ["Not known", "No longer in force"],
     says: [/We know it only because other documents name it\./, /Replaced from 1 April 2025 by RBI\/FIDD\/2024-25\/128\./],
   },
   {
     what: "a rule that another one repeals",
     rule: "rbi:md:12765", site: "small", held: false, days: ["2026-12-03", "2026-12-04"],
-    look: ["unknown", "off"], label: ["Not known", "Repealed"],
-    says: [/We know it only because other documents name it\./, /Repealed from 4 December 2026 by RBI\/2026-27\/325\./],
+    look: ["unknown", "off"], label: ["Not known", "No longer in force"],
+    says: [/It ends on 4 December 2026 at the latest, repealed by RBI\/2026-27\/325\./, /Repealed from 4 December 2026 by RBI\/2026-27\/325\./],
   },
 ];
 

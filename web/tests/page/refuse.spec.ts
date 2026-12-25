@@ -10,7 +10,7 @@ async function refused(page: Page, words: string): Promise<void> {
   await expect(box).toContainText(words);
   await expect(box.getByRole("button", { name: "Load again" })).toBeVisible();
   for (const shown of [".tile", ".plot", "#rule-name", "#app"]) await expect(page.locator(shown)).toHaveCount(0);
-  await expect(page.getByText(/\bIn force\b|\bWithdrawn\b/)).toHaveCount(0);
+  await expect(page.getByText(/\bin force\b(?! ?\?)|\bwithdrawn\b/i)).toHaveCount(0);
 }
 
 const change = (how: (text: string) => string) => async (route: Route) => {

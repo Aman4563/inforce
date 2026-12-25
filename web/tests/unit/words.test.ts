@@ -71,6 +71,7 @@ test("what an amendment does", () => {
   const by = day.changed.find((c) => c.doc === "rbi:md:12951")!.by[0]!;
   assert.match(amendingText(by), /^replaces paragraphs 26 and 27/);
   assert.equal(amendingText({ by: "x", named: [], adds: true, unplaced: null, over: false }), "adds new text");
+  assert.equal(amendingText({ by: "x", named: [], adds: false, unplaced: null, over: false }), "amends it, we can't say where");
   assert.equal(
     amendingText({ by: "x", named: [], adds: false, unplaced: null, over: true }),
     "itself ends, and what applies since to what it changed is not known",
@@ -144,7 +145,10 @@ test("every status is explained, by its date and by what set it", () => {
         if (seen.look !== "off" && end !== null && end > on) {
           const e = data.graph.edges.get(data.graph.statusOn(id, end).by[0]!)!;
           // only what is known by its day; one that RBI merely listed by a day is not announced
-          if (e.effective !== null) assert.match(all, new RegExp(`(ends|Ends) on ${longDate(end)}`), `${id} on ${on}: ${all}`);
+          // one that may have ended before does so "at the latest"; one of which only the beginning is not known does not
+          const early = seen.look === "unknown" && seen.status.notes.some((n) => ["undated", "two_dates", "exception", "cited"].includes(n.kind));
+          const known = early ? " at the latest" : "";
+          if (e.effective !== null) assert.match(all, new RegExp(`ends on (${longDate(end)}${known}|the same day)[,:]`), `${id} on ${on}: ${all}`);
         }
         if (seen.status.notes.some((n) => n.kind === "wording")) assert.match(all, /may differ/);
       }
@@ -168,6 +172,50 @@ test("a rule that is known to end says when, before it does", () => {
   const on = "2025-11-27";
   const line = text(why(small(), see(small().graph, "rbi:nt:12848", on)));
   assert.equal(line, "In force since 8 May 2025. It ends on 28 November 2025, withdrawn by RBI/2025-26/100.");
+});
+
+/** The small data with something changed in them. */
+function changed(how: (files: Data["files"]) => void): Data {
+  const files = structuredClone(small().files);
+  how(files);
+  return { ...small(), files, graph: graphOf(files), stubs: new Map(files.stubs.map((s) => [s.id, s])) };
+}
+
+test("a circular dated on the very day of its withdrawal says that one of the days may be wrong", () => {
+  const day = "2025-11-28";
+  let id = "";
+  const data = changed((files) => {
+    const stubs = new Map(files.stubs.map((s) => [s.id, s]));
+    id = files.graph.edges.find((e) => e.type === "WITHDRAWN_BY" && e.effective === day && stubs.has(e.dst))!.dst;
+    Object.assign(stubs.get(id)!, { date: day, updated: false });
+  });
+  const line = (on: string) => text(why(data, see(data.graph, id, on)));
+  assert.equal(line(addDays(day, -1)),
+    "Begins on 28 November 2025. It ends on the same day, withdrawn by RBI/2025-26/100, so one of the two dates may be wrong.");
+  assert.equal(line(day),
+    "Withdrawn from 28 November 2025 by RBI/2025-26/100. It is dated that day itself, so one of the two dates may be wrong.");
+});
+
+test("a rule that ended on a day that RBI does not give says so once", () => {
+  for (const { data } of sets) {
+    const on = "2027-07-01";
+    for (const id of [...data.docs.keys(), ...data.stubs.keys()]) {
+      const seen = see(data.graph, id, on);
+      if (seen.look !== "off" || data.graph.edges.get(seen.status.by[0]!)!.effective !== null) continue;
+      const line = text(why(data, seen));
+      assert.equal(line.split(longDate(seen.status.since!)).length, 2, line);
+      assert.match(line, /gives no day/);
+    }
+  }
+});
+
+test("an amendment of which some paragraphs are known and others are not is one sentence", () => {
+  const on = "2027-04-01";
+  const data = changed((files) => files.graph.document_amendments.push({
+    ...files.graph.document_amendments[0]!, doc_id: "rbi:md:12951", by: "rbi:nt:13755", effective: on, why: "paragraphs", names: null, ended: null,
+  }));
+  assert.equal(text(doubts(data, see(data.graph, "rbi:md:12951", on), on)),
+    "From 1 April 2027, RBI/2026-27/306 replaces paragraphs 26 and 27, and changes others that we could not identify.");
 });
 
 test("a link that nobody has confirmed is called that", () => {

@@ -4,7 +4,7 @@ import type { Data } from "../shared/bundle.ts";
 import type { Changes } from "../shared/changes.ts";
 import { longDate, shortDate } from "../shared/dates.ts";
 import type { Families, Relative } from "../shared/family.ts";
-import { type Seen, see } from "../shared/look.ts";
+import { LOOKS, type Seen, see } from "../shared/look.ts";
 import { labelOf, nameOf, numberOf } from "../shared/names.ts";
 import { amendingText, count, doubts, many, why } from "../shared/words.ts";
 import { copyText, h, line, sign } from "./dom.ts";
@@ -82,7 +82,7 @@ export class RuleCard {
       this.#amendments(),
       doc ? this.#address(doc.address) : h(
         "p", { class: "not-held" },
-        "We know this circular from RBI's lists and from other documents, by its number and date. Its own page is not in here.",
+        "Its own page is not in here. We know of this circular from RBI's lists or from other documents.",
       ),
     );
     this.update(on);
@@ -194,7 +194,7 @@ export class RuleCard {
     this.#state.dataset.look = seen.look;
     const open = doubts(data, seen, on);
     this.#state.replaceChildren(
-      h("p", { class: "verdict" }, sign(seen.look), h("strong", {}, seen.label), h("span", {}, `on ${longDate(on)}`)),
+      h("p", { class: "verdict" }, sign(seen.look), h("span", {}, h("strong", {}, LOOKS[seen.look]), " ", h("span", { class: "then" }, `on ${longDate(on)}`))),
       ...why(data, seen).map((l) => h("p", {}, ...line(l, this.#open))),
       open.length > 0 ? h("ul", { class: "doubts" }, ...open.map((l) => h("li", {}, ...line(l, this.#open)))) : "",
     );

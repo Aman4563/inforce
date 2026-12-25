@@ -69,7 +69,7 @@ test("the keys go from tile to tile, and open one", async ({ page }) => {
 test("a tile under the mouse says what it is", async ({ page }) => {
   await open(page, "small", "#date=2025-11-28");
   await (await tile(page, "small", "rbi:nt:12848")).hover();
-  await expect(page.locator(".tip")).toHaveText(/^Digital Lending Directions, 2025RBI\/2025-26\/36Withdrawn on 28 Nov 2025$/);
+  await expect(page.locator(".tip")).toHaveText(/^Digital Lending Directions, 2025RBI\/2025-26\/36No longer in force on 28 Nov 2025$/);
 });
 
 test("the rules are there as a list in words", async ({ page }) => {
