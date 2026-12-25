@@ -148,8 +148,9 @@ rule, 14 by extending a period that the other paragraph sets.
 
 `named_in` can name a rule that means something else by the number. Of the 451 lines three do, under
 24 paragraphs: one speaks of an older circular, one of an annex, and one names a number that its page
-has twice. Older notices that change other Directions name the paragraphs of those: on 1 June 2025, 119
-of 8,633 paragraphs with a list have such a line in it.
+has twice. Older notices that change other Directions name the paragraphs of those. By a search for
+their words ("shall be substituted", "amendment of"), 119 of the 8,633 paragraphs with a list on 1 June
+2025 have such a line in it.
 
 ## What the page has to show
 
@@ -173,9 +174,11 @@ Under every quote, whether an exception was found or not:
   was asked, and nothing is said.
 - "Also named in paragraphs 45 and 52." for `named_in`: one quiet line below the limits, in the order of
   the page. It gives the number of the rule that each id stands in, as a link to the line with that id,
-  and for a line under no number the heading above it. It does not say what the lines hold. With no id
-  there is no such line. On 25 December 2026 3,761 of the 15,006 paragraphs in force have one (25.1%),
-  with one id in the middle and seven at most.
+  and for a line under no number the heading above it. Of the 369 lines listed on the pages in force
+  179 stand further down in their rule and do not bear its number; `Rules.reach` in `whole_rule.py`
+  leads to the first line of the rule, which does. The page does not say what the lines hold. With no
+  id there is no such line. On 25 December 2026 3,761 of the 15,006 paragraphs in force have one
+  (25.1%), with one id in the middle and seven at most.
 - "The rule goes on in the source here:" for `goes_on`, and "The rule may go on in the source here:"
   for `may_go_on`, with the id. These are more lines of the rule and not its exceptions.
 - The sentence in `looked_for`, under every quote.
