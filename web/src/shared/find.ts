@@ -25,14 +25,15 @@ interface Entry {
   words: string[];
 }
 
-/** The parts of a number: runs of letters and runs of figures. Without the "No." that is there in
- * one place and not in another, without leading zeros, and with "2026-2027" as "2026-27", so that
- * "DNBR (PD) CC.No.008" and "dnbr.pd.cc 8" have the same ones. */
+/** The parts of a number: runs of letters and runs of figures. Without the "No." and the "Master
+ * Direction" that are there in one place and not in another, without leading zeros, and with
+ * "2026-2027" as "2026-27", so that "DNBR (PD) CC.No.008" and "dnbr.pd.cc 8" have the same ones. */
 const tokensOf = (ref: string): string[] =>
   (
     ref
       .toUpperCase()
       .replace(/\b((?:19|20)\d\d)-(?:19|20)(\d\d)\b/g, "$1-$2")
+      .replace(/\b(?:MASTER DIRECTIONS?|NOTIFICATION(?: NO\b)?)/g, " ")
       .replace(/NO(?=[^A-Z\d]*\d)/g, " ")
       .match(/[A-Z]+|\d+/g) ?? []
   ).map((t) => t.replace(/^0+(?=\d)/, ""));

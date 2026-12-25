@@ -80,6 +80,17 @@ test("the short names that people use find the rules that have the long ones", (
   }
 });
 
+test("the kind of a document that RBI writes before some numbers is not a part of them", () => {
+  const own = made_up(["Master Direction on fraud", "Notification of changes"], ["Master Direction AB.PD.002/03.10.119/2016-17", "NOTIFICATION No. AB.159/CGM(CSM)-2002"]);
+  const found = (query: string) => own.find(query).hits.map((h) => h.id);
+  assert.deepEqual(found("master direction"), ["t0"]);
+  assert.deepEqual(found("notification"), ["t1"]);
+  for (const query of ["Master Direction AB.PD.002/03.10.119/2016-17", "AB.PD.002", "master direction ab pd 2"]) {
+    assert.deepEqual(found(query), ["Master Direction AB.PD.002/03.10.119/2016-17"], query);
+  }
+  assert.deepEqual(found("Notification No.AB.159/CGM(CSM)- 2002"), ["NOTIFICATION No. AB.159/CGM(CSM)-2002"]);
+});
+
 test("of rules found by their titles, those in force come first", () => {
   const own = made_up(["Outsourcing, new", "Outsourcing", "Outsourcing, old"]);
   assert.deepEqual(own.find("outsourcing").hits.map((h) => h.id), ["t0", "t1", "t2"]);
