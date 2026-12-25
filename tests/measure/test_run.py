@@ -49,10 +49,10 @@ def test_a_system_that_is_always_right_gets_full_marks(everything, tmp_path):
     got, _ = go(everything, System(everything.items), tmp_path)
     for side in ("plain", "ours"):
         assert shares(got, "past_and_traps", side) == {
-            "did_not_apply": 0, "quotes_old": 0, "unknown": 0, "trap": 0, "cites": 1, "cites_all": 1,
+            "did_not_apply": 0, "old_told": 0, "quotes_old": 0, "unknown": 0, "trap": 0, "cites": 1, "cites_all": 1,
             "leaves_out": 0, "refuses_rightly": None, "refuses_wrongly": 0}
         assert shares(got, "others", side) == {
-            "did_not_apply": 0, "quotes_old": 0, "unknown": 0, "trap": None, "cites": 1, "cites_all": 1,
+            "did_not_apply": 0, "old_told": 0, "quotes_old": 0, "unknown": 0, "trap": None, "cites": 1, "cites_all": 1,
             "leaves_out": 0, "refuses_rightly": 1, "refuses_wrongly": 0}
         sums = got["tables"]["others"]["sums"][side]
         assert sums["dropped"] == sums["bad_replies"] == sums["not_in_force"] == 0 < sums["claims"]
@@ -63,7 +63,7 @@ def test_one_that_always_answers_with_a_dead_rule_gets_the_worst(everything, tmp
     got, _ = go(everything, System(everything.items, plain="dead"), tmp_path)
     for table, trap in (("past_and_traps", 1), ("others", None)):
         assert shares(got, table, "plain") == {
-            "did_not_apply": 1, "quotes_old": 1, "unknown": 0, "trap": trap, "cites": 0, "cites_all": 0,
+            "did_not_apply": 1, "old_told": 0, "quotes_old": 1, "unknown": 0, "trap": trap, "cites": 0, "cites_all": 0,
             "leaves_out": 0, "refuses_rightly": None if trap else 0, "refuses_wrongly": 0}
     main = got["main"]
     assert (main["n"], main["groups"], main["plain"], main["ours"]) == (12, 12, 12, 0)
@@ -96,7 +96,8 @@ def test_a_run_asks_the_questions_of_its_part_only(everything, tmp_path):
     got, _ = go(everything, system, tmp_path, part="dev")
     dev = {it.id for it in everything.items if it.split == "dev"}
     assert {i for i, _ in system.asked} == dev == set(got["counts"])
-    assert got["part"] == "dev" and got["main"] is None  # it is made on the test questions
+    assert got["part"] == "dev"
+    assert got["main"] is None and got["examples"] is None  # both are of the test questions
 
 
 def test_both_sides_answer_every_question_once(everything, tmp_path):
@@ -158,6 +159,22 @@ def test_a_finished_run_is_not_answered_again(everything, tmp_path):
     want, _ = go(everything, System(everything.items), tmp_path)
     again = System(everything.items)
     assert go(everything, again, tmp_path)[0] == want and again.asked == []
+
+
+def test_what_the_model_weighed_is_known_after_a_sitting_without_a_question(everything, tmp_path):
+    """The server is asked for it after the first call. A last sitting may have none."""
+    want, _ = go(everything, System(everything.items), tmp_path)
+    again = System(everything.items)
+    again.memory = 0
+    assert go(everything, again, tmp_path)[0]["memory"] == want["memory"] == 2_700_000_000
+
+
+def test_a_damaged_state_is_refused(everything, tmp_path):
+    go(everything, System(everything.items), tmp_path)
+    (path,) = (tmp_path / "kept").rglob("state.json")
+    path.write_bytes(path.read_bytes()[:50])
+    with pytest.raises(R.OtherState, match="state.json"):
+        go(everything, System(everything.items), tmp_path)
 
 
 def test_a_run_ends_when_its_time_is_over(everything, tmp_path, monkeypatch):

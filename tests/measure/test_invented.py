@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 
 import pytest
@@ -76,6 +77,11 @@ def test_some_rules_have_an_exception_that_the_code_is_sure_of(items):
             found = limits_in_force(page, [int(n) - 1], graph, doc, it.as_of, None)
             sure += any(not x.maybe for x in found)
     assert sure >= 5
+
+
+def test_they_read_as_a_person_would_write_them():
+    text = " ".join([*(d.text for d in invented.snapshot().docs), *(it.question for it in invented.questions())])
+    assert re.findall(r"\b[Aa] [aeio]\w*", text) == []
 
 
 def test_nobody_can_take_them_for_real():

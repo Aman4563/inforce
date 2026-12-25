@@ -143,9 +143,12 @@ def count(item: GoldItem, got: Given, graph: Graph | None, chunks: Mapping[str, 
               for c in got.claims]
     said = [says_so(c.text, item.as_of) for c in got.claims]
     source = [by.source(item, c) for c in got.claims]
-    old = [s == "did_not_apply" and not told for s, told in zip(source, said, strict=True)]
-    words = [by.elsewhere(item, by.sentence(c)) if o else None
-             for c, o in zip(got.claims, old, strict=True)]
+    gone = [s == "did_not_apply" for s in source]
+    words = [by.elsewhere(item, by.sentence(c)) if g else None
+             for c, g in zip(got.claims, gone, strict=True)]
+    # of each claim that quotes such a rule, whose words no rule had that applied: whether it says so
+    stated = [told for g, w, told in zip(gone, words, said, strict=True) if g and w is None]
+    old = [g and not told for g, told in zip(gone, said, strict=True)]
     known, left = _exceptions(item, got.claims, quoted, source, by)
     needed = {c.para_id for c in item.citations or []}
     every = set().union(*quoted)
@@ -153,9 +156,9 @@ def count(item: GoldItem, got: Given, graph: Graph | None, chunks: Mapping[str, 
     return {
         "claims": len(got.claims), "dropped": got.dropped, "not_in_force": got.not_in_force,
         "bad_replies": got.bad_replies, "read": got.read, "refused": got.refused,
-        "did_not_apply": int(any(o and w is None for o, w in zip(old, words, strict=True))),
-        "quotes_old": int(any(old)),
-        "unknown": int("unknown" in source or "unknown" in words),
+        "did_not_apply": int(not all(stated)), "old_told": int(any(stated)), "quotes_old": int(any(old)),
+        "unknown": int("unknown" in source or any(o and w == "unknown"
+                                                  for o, w in zip(old, words, strict=True))),
         "trap": None if trap is None else int(any(
             trap in q and not told for q, told in zip(quoted, said, strict=True))),
         "cites": int(bool(needed & every)) if needed else None,

@@ -72,6 +72,19 @@ def test_a_rule_that_did_not_apply(quote, source, as_of, old, wrong):
     assert (got["quotes_old"], got["did_not_apply"], got["unknown"]) == (old, wrong, 0)
 
 
+def test_one_that_says_so_is_let_off_and_counted_beside_it():
+    """The words can be about another rule. How often they let a claim off is shown, so that a reader sees
+    how much hangs on them."""
+    off = quoting(OLD_FEE, text="It is ₹300, as the rule of 2024 was replaced.")
+    got = counted(off)
+    assert (got["did_not_apply"], got["quotes_old"], got["old_told"]) == (0, 0, 1)
+    got = counted(off, quoting(ANSWERED))
+    assert (got["did_not_apply"], got["old_told"]) == (1, 1)
+    for harmless in (quoting(FEE, text="This was replaced."),  # it applied
+                     quoting(LISTS, OLD, text="This was replaced.")):  # and so did the same sentence here
+        assert counted(harmless)["old_told"] == 0
+
+
 def test_one_such_claim_among_good_ones_is_enough():
     good, bad = quoting(FEE), quoting(OLD_FEE)
     assert counted(good, bad, good)["did_not_apply"] == 1

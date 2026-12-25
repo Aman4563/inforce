@@ -32,7 +32,8 @@ def at_least(k: int, n: int, p: float) -> float:
     ("past dates and the traps", set(MAIN_TYPES) == {"in_force_temporal", "trap"}),
     (("1. keywords; 2. vectors instead; 3. both, joined by rank; 4. the reranker reads the first 30; 5. only "
      "what was in force on the date"), ROWS == ("keywords", "vectors", "both", "reranker", "in_force")),
-    ("less than 4 GB", model.MODEL_BYTES_MAX == 4 * 10**9),
+    ("less than 4 GB", model.BYTES_MAX == 4 * 10**9),
+    ("take more than 4 GB together", model.BYTES_MAX == 4 * 10**9),
     ("10,000 draws of the questions with seed 4563", True),
 ])
 def test_the_numbers_of_the_rule_are_those_of_the_code(words, holds):

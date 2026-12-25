@@ -54,8 +54,8 @@ KEPT_DIR = Path("data/cache/measure")
 OUT_DIR = Path("eval/out")
 RANKED = 10  # passages of each search that are looked at
 TABLES = ("past_and_traps", "others")
-ANSWER_FIGURES = ("did_not_apply", "quotes_old", "unknown", "trap", "cites", "cites_all", "leaves_out",
-                  "refuses_rightly", "refuses_wrongly")
+ANSWER_FIGURES = ("did_not_apply", "old_told", "quotes_old", "unknown", "trap", "cites", "cites_all",
+                  "leaves_out", "refuses_rightly", "refuses_wrongly")
 SUMS = ("claims", "dropped", "not_in_force", "bad_replies", "exceptions", "left_out", "read")
 EXAMPLES = ("only_plain", "ours_worse", "neither")
 VERDICTS = ("plain_worse", "ours_worse", "not_shown", "refused_everything", "no_questions")
@@ -127,29 +127,33 @@ class Kept:
         self.folder = home / self.key
         self.search: dict[str, dict[str, list[str]]] = {}
         self.answers: dict[tuple[str, str], Given] = {}
-        self.folder.mkdir(parents=True, exist_ok=True)
-        path = self.folder / "state.json"
+        self.memory = 0  # the most that the model took, in bytes
+        path, text = self.folder / "state.json", json.dumps(state, indent=1) + "\n"
         if not path.exists():
-            path.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
-        elif json.loads(path.read_text(encoding="utf-8")) != state:
-            raise OtherState(f"{path} is of another state")
+            _write(path, text)
+        elif path.read_text(encoding="utf-8") != text:
+            raise OtherState(f"{path} is of another state, or damaged")
         for r in self._read("search.jsonl"):
             self._once(r["item_id"] in self.search, r)
             self.search[r["item_id"]] = r["ranked"]
         for r in self._read("answers.jsonl"):
             del r["part"]
+            self.memory = max(self.memory, r.pop("memory"))
             got = Given.from_dict(r)
             self._once((got.item_id, got.side) in self.answers, r)
             self.answers[got.item_id, got.side] = got
 
     def add_search(self, part: str, item_id: str, ranked: dict[str, list[str]]) -> None:
-        if self.search.setdefault(item_id, ranked) != ranked:
+        """Once for each question. The same search has to find the same again."""
+        if item_id not in self.search:
+            self.search[item_id] = ranked
+            self._add("search.jsonl", {"part": part, "item_id": item_id, "ranked": ranked})
+        elif self.search[item_id] != ranked:
             raise OtherState(f"the search finds other passages for {item_id} than before")
-        self._add("search.jsonl", {"part": part, "item_id": item_id, "ranked": ranked})
 
-    def add_answer(self, part: str, got: Given) -> None:
-        self.answers[got.item_id, got.side] = got
-        self._add("answers.jsonl", {"part": part, **got.to_dict()})
+    def add_answer(self, part: str, got: Given, memory: int) -> None:
+        self.answers[got.item_id, got.side], self.memory = got, max(self.memory, memory)
+        self._add("answers.jsonl", {"part": part, "memory": memory, **got.to_dict()})
 
     def test_runs_before(self) -> int:
         """In how many other states at least one test question was answered."""
@@ -197,7 +201,7 @@ def run(m: Material, model: Model, part: str, *, kept_dir: str | Path = KEPT_DIR
         kept = Kept(home, state)
         items = [it for it in m.items if it.split == part]
         _ask(m, model, part, items, kept, minutes, say)
-        got = result(m, part, items, kept, state, model.memory)
+        got = result(m, part, items, kept, state)
         path = write_result(Path(out_dir) / f"measure-{m.about}-{part}-{kept.key}.json", got)
     say(f"written: {path}")
     return path
@@ -216,13 +220,10 @@ def _ask(m: Material, model: Model, part: str, items: Sequence[GoldItem], kept: 
         if minutes is not None and clock() - began + each > 60 * minutes:
             raise Stopped(f"the time is over: {n - 1} of {len(items)} questions are answered")
         found = search(it, configs, m.idx, m.graph)
-        ranked = {row: r.ranked[:RANKED] for row, r in found.items()}
-        if it.id not in kept.search:
-            kept.add_search(part, it.id, ranked)
-        elif kept.search[it.id] != ranked:
-            raise OtherState(f"the search finds other passages for {it.id} than before")
+        kept.add_search(part, it.id, {row: r.ranked[:RANKED] for row, r in found.items()})
         for side in missing:
-            kept.add_answer(part, _answered(it, side, found[SIDE_ROW[side]], m, model, chunks))
+            got = _answered(it, side, found[SIDE_ROW[side]], m, model, chunks)
+            kept.add_answer(part, got, model.memory)
         asked += 1
         each = (clock() - began) / asked
         say(f"{n} of {len(items)} questions, {each:.0f} s each, about {each * (len(items) - n) / 60:.0f} "
@@ -247,8 +248,8 @@ def _answered(it: GoldItem, side: str, found: Result, m: Material, model: Model,
 # ------------------------------------------------------------------ the result
 
 
-def result(m: Material, part: str, items: Sequence[GoldItem], kept: Kept, state: Mapping[str, str],
-           memory: int) -> dict[str, Any]:
+def result(m: Material, part: str, items: Sequence[GoldItem], kept: Kept, state: Mapping[str, str]
+           ) -> dict[str, Any]:
     """All that is made of the answers to ``items``: ids, counts and figures."""
     chunks = {c.chunk_id: c for c in m.idx.chunks}
     counter = Counter(m.graph, chunks)
@@ -259,10 +260,10 @@ def result(m: Material, part: str, items: Sequence[GoldItem], kept: Kept, state:
     apart = {"past_and_traps": [it for it in items if it.type in MAIN_TYPES],
              "others": [it for it in items if it.type not in MAIN_TYPES]}
     return {
-        "about": m.about, "part": part, "state": dict(state), "memory": memory,
+        "about": m.about, "part": part, "state": dict(state), "memory": kept.memory,
         "test_runs_before": kept.test_runs_before(),
         "main": main_comparison(items, rows) if part == "test" else None,
-        "examples": examples(items, rows),
+        "examples": examples(items, rows) if part == "test" else None,
         "tables": {name: {"questions": len(own), "search": _search_table(own, found),
                           "answers": _answer_table(own, rows),
                           "sums": {side: {k: sum(rows[side][it.id][k] for it in own) for k in SUMS}
@@ -365,9 +366,14 @@ def only_figures(value: Any, at: tuple[str, ...] = ()) -> None:
 def write_result(path: Path, got: Mapping[str, Any]) -> Path:
     """Write ``got`` whole, or nothing if it holds any words."""
     only_figures(got)
+    return _write(path, json.dumps(got, indent=1, allow_nan=False) + "\n")
+
+
+def _write(path: Path, text: str) -> Path:
+    """``text`` as the whole of ``path``, or the file as it was."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(got, indent=1, allow_nan=False) + "\n", encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
     return path
 

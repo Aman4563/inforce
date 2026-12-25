@@ -87,6 +87,7 @@ def test_a_side_that_refuses_everything_is_marked(results):
 def test_no_verdict_on_the_development_questions(results):
     text = text_of(results, "dev", "dead", "right")
     assert "development questions" in text and "is made on the test questions only" in text
+    assert "They are picked from the test questions only" in text and "g-" not in text
     assert "more often than" not in text and "No difference" not in text and "p = " not in text
 
 

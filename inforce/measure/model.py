@@ -5,8 +5,8 @@
 hosted model.
 
 ``LocalModel.ask`` raises ``Stopped`` when the measurement cannot go on: the server fails, a prompt
-leaves no room for the longest reply, the model or this program takes more memory than is allowed, or
-the machine is short of memory at two looks in a row, a minute apart. Then the model is unloaded first.
+leaves no room for the longest reply, the model and this program take more than ``BYTES_MAX`` together,
+or the machine is short of memory at two looks in a row, a minute apart. Then the model is unloaded first.
 What was answered before is kept (inforce.measure.run). A reply that was cut at ``num_predict`` is no
 reason to stop: it comes back as it is and counts as one that was not in the form asked for.
 """
@@ -33,8 +33,8 @@ from inforce.measure.given import Call
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / "config" / "measure.json"
 REPLY_PATH = ROOT / "tests" / "shared" / "claims_schema.json"  # the form that a reply is held to
-MODEL_BYTES_MAX = 4 * 10**9  # what the server says that the model takes, with its context
-OWN_BYTES_MAX = 2 * 10**9  # this program, with the index and the models that search
+# the model with its context, by what the server says, and this program with the index and its own models
+BYTES_MAX = 4 * 10**9
 LOOK_EVERY_S = 60
 NEEDED = ("temperature", "seed", "num_ctx", "num_predict")
 clock = time.monotonic
@@ -138,6 +138,9 @@ class LocalModel:
             raise Stopped(f"a prompt of {call.tokens_in} tokens leaves no room for the longest reply: "
                           "num_ctx is too small")
         if not self.memory:
+            held = [m.get("size") or 0 for m in self._get("ps").get("models") or []
+                    if m.get("name") == s.model]
+            self.memory = max(held, default=0)
             self._weigh()
         return text, call
 
@@ -158,21 +161,16 @@ class LocalModel:
         raise Stopped(why)
 
     def _weigh(self) -> None:
-        held = [m.get("size") or 0 for m in self._get("ps").get("models") or []
-                if m.get("name") == self.settings.model]
-        self.memory = max(self.memory, *held, 0)
-        if self.memory >= MODEL_BYTES_MAX:
-            self._stop(f"{self.settings.model} takes {self.memory / 1e9:.1f} GB with its context, and less "
-                       f"than {MODEL_BYTES_MAX / 1e9:.0f} GB is allowed")
+        if self.memory + (own := own_bytes()) > BYTES_MAX:
+            self._stop(f"{self.settings.model} takes {self.memory / 1e9:.1f} GB with its context and this "
+                       f"program {own / 1e9:.1f} GB: more than {BYTES_MAX / 1e9:.0f} GB together")
 
     def _look(self) -> None:
         """At most once a minute: whether there is memory enough to go on."""
         if self._looked is not None and clock() - self._looked < LOOK_EVERY_S:
             return
         self._looked = clock()
-        if (own := own_bytes()) > OWN_BYTES_MAX:
-            self._stop(f"this program takes {own / 1e9:.1f} GB, and at most {OWN_BYTES_MAX / 1e9:.0f} GB "
-                       "is allowed")
+        self._weigh()
         short, self._short = self._short, pressure() > 1
         if short and self._short:
             self._stop("the machine has been short of memory for a minute")

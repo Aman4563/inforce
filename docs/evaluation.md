@@ -77,6 +77,8 @@ any is a refusal, whoever caused it.
      "former" or "old" before a word for a rule; "will" or "shall" with "come into force" or "take
      effect"; a date or a year after the date asked about; or "until", "till", "up to" or "before" with
      a date that is not after it.
+   Beside it stands how often a claim states such a rule and its words let it off. That is no figure of
+   its own: it shows how much hangs on the list of words.
 2. **It quotes a paragraph that did not apply**, without saying so, whether or not the same sentence
    stood elsewhere. So 1 is a part of 2.
 3. **It falls for the trap**: without saying so it quotes the paragraph that the owner marked as the
@@ -152,8 +154,10 @@ with other settings, would have done.
 - **The same rule in other words.** If a new document says the same with one word changed, quoting the
   old one counts as a wrong rule. That is to the plain system's disadvantage. The difference between
   figures 1 and 2 shows how much hangs on the comparison word for word.
-- **"Says so".** The list of words misses a claim that says it in another way, and lets one off that
-  uses such a word for something else, such as money "withdrawn".
+- **"Says so".** The list of words misses a claim that says it in another way. And it lets one off that
+  uses such a word for something else: "It is 27 days, as the rule of 2024 was replaced" quotes the rule
+  of 2016 as the one that applies. The plain system is told to say so and has more reason to use such
+  words. So this is mostly to its advantage, and the main figure is too low rather than too high.
 - **Needed paragraphs.** An answer may rest on another paragraph that says the same. It then counts as
   not citing the needed one, on either side.
 - **Exceptions.** The code finds only some of them, and a word such as "except" can speak of something
@@ -175,7 +179,8 @@ on invented pages, and this decides, in this order:
    quote check, both sides together. If they are equal, the smaller model.
 
 How often a model states a rule that did not apply is not looked at for this. Its name, digest, settings
-and the form of its reply are pinned in `config/measure.json`.
+and the form of its reply are pinned in `config/measure.json`. A run stops by itself if the model and the
+program that asks it take more than 4 GB together, or if the machine is short of memory for a minute.
 
 ## What a result is made from
 
@@ -184,7 +189,8 @@ the questions, both prompts and the model with its settings. A run that was stop
 was. Answers that were made from another state are refused, not mixed in.
 
 RBI's text and the answers in words stay on the machine that made them. A result file holds ids, counts
-and figures only.
+and figures only. How often test questions had been answered before is counted from the answers that are
+kept in the same checkout. So those are not deleted, and the test is run from one checkout.
 
 `inforce measure run` lets both sides answer the development questions, with `--part test` those of the
 test, and with `--invented` the invented ones, to rehearse. `inforce measure report` prints a result.
@@ -210,3 +216,10 @@ If there is none of a kind, that is said, and nothing else takes its place.
   invented set that have an answer. The settings, the largest prompt and the largest reply are those of
   the real run. What is said above about row 5 of the search was "near 0"; now it says what exactly is
   0. No rule changed by that.
+- 25 December 2026, after reading answers to invented development questions, before any real one: the
+  report also shows how often a claim states a rule that did not apply and is let off for its words. In
+  the first answers a claim was let off for a word about another rule, and the paragraph on "says so"
+  now gives that case. The main figure and the list of words stay as they were.
+- 25 December 2026, the same day, before any real question: what was missing in the description. What the
+  intervals do not tell, the two commands, where a run stops for memory, and what the count of earlier
+  test runs rests on. No figure and no rule changed by that.
