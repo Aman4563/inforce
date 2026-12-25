@@ -178,6 +178,12 @@ questions, and not how another model would do.
 - **The same rule in other words.** An old rule counts as wrong if the new one says the same with more than a
   few words changed, to the plain system's disadvantage. The other way round, one word can turn a rule and
   leave 9 of 10 the same, to its advantage: "may" and "shall", "secured" and "unsecured".
+- **Short rows of tables.** A row, or a sentence in one, of fewer than 40 characters always counts as wrong if it
+  is quoted alone and did not apply, although about a quarter stand word for word in a rule that applied: on 26
+  December 2026, 544 of the 1,989 so short, of 4,900 in all.
+- **The lists of words** stand complete in `inforce/measure/words.py`. There "first" and "third" are figures,
+  "limit" is a word for a rule, "framework" and "policy" are not, "notice" and "Act" only in a title, and
+  "2023-24" is read as 2023.
 - **"Say so".** The list misses a claim that says it in another way. And it lets one off that uses such a
   word for something else: money that "was withdrawn", or "It is 27 days, as the rule of 2024 was replaced" on
   the rule of 2016. The plain system is told to say so and has more reason to use such words. So the main

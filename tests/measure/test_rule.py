@@ -17,11 +17,11 @@ from inforce.measure.compare import BESIDE, P_BELOW, exact_test, least_to_show, 
 from inforce.measure.questions import NOT_KNOWN
 from inforce.measure.run import RANKED
 from inforce.measure.search import ROWS, SIDE_ROW
-from inforce.measure.words import says_so
+from inforce.measure.words import said, says_so
 from inforce.pipeline.answer import MAX_CHUNKS
 
-RULE = " ".join((Path(__file__).resolve().parents[2] / "docs" / "evaluation.md").read_text(encoding="utf-8")
-                .split())
+ROOT = Path(__file__).resolve().parents[2]
+RULE = " ".join((ROOT / "docs" / "evaluation.md").read_text(encoding="utf-8").split())
 
 
 def at_least(k: int, n: int, p: float) -> float:
@@ -39,6 +39,15 @@ def at_least(k: int, n: int, p: float) -> float:
     ('in words or in figures: "31-Dec-2023", "31st day of December 2023", "31.12.2023", "2023-12-31", "2023/12/31"',
      all(says_so(f"It held until {day}.", date(2023, 12, 31)) and not says_so(f"It held until {day}.", date(2023, 12, 30))
          for day in ("31-Dec-2023", "31st day of December 2023", "31.12.2023", "2023-12-31", "2023/12/31"))),
+    (("The lists of words** stand complete in `inforce/measure/words.py`. There \"first\" and \"third\" are figures"),
+     said("the first and the third").alike[0] == (1, 3) and (ROOT / "inforce/measure/words.py").exists()),
+    (('"limit" is a word for a rule, "framework" and "policy" are not, "notice" and "Act" only in a title'),
+     [says_so(f"The old {word} said 5.", date(2026, 6, 1)) for word in ("limit", "framework", "policy", "notice", "Act")]
+     == [True, False, False, False, False]
+     and [says_so(f"It is in the 2027 {word}.", date(2026, 6, 1)) for word in ("Framework", "Policy", "Notice", "Act")]
+     == [True, True, False, False]),
+    ('"2023-24" is read as 2023',
+     says_so("It was so until 2023-24.", date(2024, 1, 1)) and not says_so("It was so until 2023-24.", date(2023, 12, 31))),
     ("among the first 5, and among the first 10", RANKED == 10),
     ("gives p below 0.05, two-sided", P_BELOW == 0.05),
     (("1. keywords; 2. vectors instead; 3. both, joined by rank; 4. the reranker reads the first 30; 5. only "
