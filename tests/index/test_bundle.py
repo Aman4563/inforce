@@ -430,8 +430,8 @@ def test_a_manifest_that_is_missing_or_cut_is_refused(small, tmp_path):
     for n in (0, 1, len(data) // 2, len(data) - 3):
         path.write_bytes(data[:n])
         refused(tmp_path, "damaged")
-    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 6, "files": []}',
-                  b'{"schema": 6, "files": {"chunks": 1}}'):
+    for other in (b"[]", b"3", b"{}", b"\xff", *(b'{"schema": %d, "files": %s}' % (bundle.SCHEMA, files)
+                                                for files in (b"[]", b'{"chunks": 1}'))):
         path.write_bytes(other)
         refused(tmp_path, "manifest")
     path.unlink()
@@ -844,7 +844,7 @@ def test_the_graph_says_the_same(source, read):
     assert {i: a for i, a in web.ends.items() if i in ends} == {i: a for i, a in ends.items() if a is not None}
     if source.name == "amended":  # the made-up cases are there
         assert any(adds.values()) and web.numbered_twice()
-        assert [*web.ends.values()] == ["paragraph 7 and Annex II"]
+        assert [*web.ends.values()] == ["paragraph 3", "paragraph 7 and Annex II"]
         assert any(c.by_ended for cs in web.paragraph_changes.values() for c in cs)
         assert any(a.ended for i in web.docs for a in web.document_amendments(i, date.max))
     for on in DATES:

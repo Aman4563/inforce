@@ -10,7 +10,7 @@ import { labelOf } from "../../src/shared/names.ts";
 import { type Note, noteText } from "../../src/shared/status.ts";
 import {
   type Line, amendingText, apartLine, dayLines, doubts, foundText, inDays, laterLine, lifeText, listsLine, noteLine, nothingLine, openFrom, paragraphsText,
-  pastLine, plain, readLine, relativeText, stepLine, why, withdrawal, withdrewLine,
+  pastLine, plain, readLine, relativeText, stepLine, subjectScope, why, withdrawal, withdrewLine,
 } from "../../src/shared/words.ts";
 import { folderReader, made } from "./shared.ts";
 
@@ -34,18 +34,25 @@ const NOTHING: Day = {
 
 test("above what a search finds stands how many, how many by subject, and which rules can be found so", () => {
   const data = small();
-  const scope = "By subject a search finds only rules that were in force on 22 December 2026 or issued since 2025: 3 of those held here.";
-  assert.equal(foundText(data, 7, 0), "7 rules found.");
-  assert.equal(foundText(data, 1, 0), "1 rule found.");
-  assert.equal(foundText(data, 7, 5), `7 rules found, 5 of them by their subject. ${scope}`);
-  assert.equal(foundText(data, 7, 1), `7 rules found, 1 of them by its subject. ${scope}`);
-  assert.equal(foundText(data, 5, 5), `5 rules found by their subject. ${scope}`);
-  assert.equal(foundText(data, 1, 1, "RBI issued it later."), `1 rule found by its subject. RBI issued it later. ${scope}`);
-  assert.equal(foundText(data, 2, 0, "RBI issued them later."), "2 rules found. RBI issued them later.");
-  assert.equal(foundText(data, 4, 4, null, true), `Nothing here has all of that. 4 rules have a part of it as their subject. ${scope}`);
-  assert.equal(foundText(data, 1, 1, null, true), `Nothing here has all of that. 1 rule has a part of it as its subject. ${scope}`);
+  const scope = subjectScope(data);
+  assert.equal(scope, "By subject a search finds only rules that were in force on 22 December 2026 or issued since 2025: 3 of those held here.");
+  assert.equal(foundText(7, 0, scope), "7 rules found.");
+  assert.equal(foundText(1, 0, scope), "1 rule found.");
+  assert.equal(foundText(7, 5, scope), `7 rules found, 5 of them by their subject. ${scope}`);
+  assert.equal(foundText(7, 1, scope), `7 rules found, 1 of them by its subject. ${scope}`);
+  assert.equal(foundText(5, 5, scope), `5 rules found by their subject. ${scope}`);
+  assert.equal(foundText(1, 1, scope, "RBI issued it later."), `1 rule found by its subject. RBI issued it later. ${scope}`);
+  assert.equal(foundText(2, 0, scope, "RBI issued them later."), "2 rules found. RBI issued them later.");
+  assert.equal(foundText(4, 4, scope, null, true), `Nothing here has all of that. 4 rules have a part of it as their subject. ${scope}`);
+  assert.equal(foundText(1, 1, scope, null, true), `Nothing here has all of that. 1 rule has a part of it as its subject. ${scope}`);
   const unread = { ...data, timeline: { ...data.timeline, as_of: null } };
-  assert.match(foundText(unread, 1, 1), /only rules that were in force when we read RBI's lists or issued since 2025: 3 of/);
+  assert.match(subjectScope(unread), /only rules that were in force when we read RBI's lists or issued since 2025: 3 of/);
+  // the year is that of the oldest one that no longer applied, and not written into the page
+  const [ended] = [...data.docs.values()].filter((d) => d.search_words && data.graph.statusOn(d.id, data.timeline.as_of!).status !== "in_force");
+  const older = { ...data, docs: new Map([...data.docs, [ended!.id, { ...ended!, issued: "2019-03-04" }]]) };
+  assert.match(subjectScope(older), /or issued since 2019: 3 of/);
+  const all = { ...data, docs: new Map([...data.docs].map(([id, { search_words: words, ...d }]) => [id, id === ended!.id || !words ? d : { ...d, search_words: words }])) };
+  assert.match(subjectScope(all), /only rules that were in force on 22 December 2026: 2 of/);
 });
 
 test("where nothing is found, the newest lists of Directions are offered", () => {

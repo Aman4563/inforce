@@ -3,7 +3,7 @@ import type { Data } from "../shared/bundle.ts";
 import type { Changes } from "../shared/changes.ts";
 import { daysBetween, longDate } from "../shared/dates.ts";
 import { biggestDay } from "../shared/timeline.ts";
-import { type Line, count, many, missingLine } from "../shared/words.ts";
+import { type Line, count, many, missingLine, withWords } from "../shared/words.ts";
 import { h, line } from "./dom.ts";
 
 export function about(root: HTMLElement, data: Data, changes: Changes, open: (id: string) => void): void {
@@ -88,15 +88,15 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
 }
 
 /** Where the search words come from, by which some rules are found by their subject. */
-function subjects({ docs, timeline }: Data, part: (title: string, ...text: Line) => HTMLElement): HTMLElement[] {
-  const own = [...docs.values()].flatMap((d) => d.search_words ?? []);
-  const rules = [...docs.values()].filter((d) => d.search_words !== undefined).length;
+function subjects(data: Data, part: (title: string, ...text: Line) => HTMLElement): HTMLElement[] {
+  const own = [...data.docs.values()].flatMap((d) => d.search_words ?? []);
+  const { rules, which } = withWords(data);
   if (rules === 0) return [];
   const example = own.find((w) => w === "gold loan") ?? own.find((w) => w.includes("gold")) ?? own[0]!;
   return [part(
     "By subject",
     `RBI's titles name few subjects. So ${many(rules, "rule")} held here ${rules === 1 ? "has" : "have"} search words besides, such as “${example}”: ` +
-      `only rules that were in force ${timeline.as_of === null ? "when RBI's lists were read" : `on ${longDate(timeline.as_of)}`} or issued since 2025. ` +
+      `only ${which}. ` +
       "A language model wrote these words, from the whole text of a short rule and from the headings and some paragraphs of a long one, " +
       "and nobody has confirmed them yet. " +
       "They say what a rule is about, not what it says.",

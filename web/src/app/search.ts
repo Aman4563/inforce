@@ -6,7 +6,7 @@ import { Finder } from "../shared/find.ts";
 import { see } from "../shared/look.ts";
 import { nameOf, numberOf } from "../shared/names.ts";
 import { biggestDay } from "../shared/timeline.ts";
-import { type Line, count, foundText, laterLine, listsLine, missingLine } from "../shared/words.ts";
+import { type Line, count, foundText, laterLine, listsLine, missingLine, subjectScope } from "../shared/words.ts";
 import { h, line, sign, timed } from "./dom.ts";
 
 const MOST = 8;
@@ -18,6 +18,7 @@ export class Search {
   readonly #data: Data;
   readonly #changes: Changes;
   readonly #finder: Finder;
+  readonly #scope: string;
   readonly #open: (id: string) => void;
   readonly #input: HTMLInputElement;
   readonly #found: HTMLElement;
@@ -30,6 +31,7 @@ export class Search {
     this.#data = data;
     this.#changes = changes;
     this.#finder = new Finder(data);
+    this.#scope = subjectScope(data);
     this.#open = open;
     this.#input = h("input", {
       id: "query", type: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false", enterkeyhint: "search",
@@ -117,7 +119,7 @@ export class Search {
     ];
     const later = laterLine(this.#data, hits.map((h) => h.id), this.#on);
     const first = total > hits.length ? ` The first ${count(hits.length)}:` : "";
-    const found: Line = [foundText(this.#data, total, by_subject, later, part), ...(part && lists.length > 0 ? [" ", ...lists] : []), first];
+    const found: Line = [foundText(total, by_subject, this.#scope, later, part), ...(part && lists.length > 0 ? [" ", ...lists] : []), first];
     this.#said.replaceChildren(...line(total > 0 ? found : nothing, this.#open, (find, most) => this.list(find, most)));
     this.#found.replaceChildren(...hits.map((hit) => this.#item(hit.id, hit.number, null, hit.words)));
   }

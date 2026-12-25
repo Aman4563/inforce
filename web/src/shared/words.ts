@@ -306,21 +306,32 @@ export function listsLine(data: Lists): Line {
   return places.length === 0 ? [] : ["Look through ", ...namedPlaces(places), " held here."];
 }
 
-/** Above what a search found: how many, and how many of them by their subject only. `later` says if RBI issued
- * all of them after the date, and `part` if none has more than a part of what was typed. Not every rule can be
- * found by its subject, so that is said as well. */
-export function foundText(
-  data: Pick<Data, "docs" | "timeline">, total: number, bySubject: number, later: string | null = null, part = false,
-): string {
+/** The rules that have search words, so that a search finds them by their subject: how many, and which. */
+export function withWords(data: Pick<Data, "docs" | "timeline" | "graph">): { rules: number; which: string } {
+  const rules = [...data.docs.values()].filter((d) => d.search_words !== undefined);
+  const read = data.timeline.as_of;
+  const on = read ?? rules.map((d) => d.issued).sort().at(-1) ?? "";
+  // the others are newer ones that had ended by then
+  const [oldest] = rules.filter((d) => data.graph.statusOn(d.id, on).status !== "in_force").map((d) => d.issued).sort();
+  const which = `rules that were in force ${read === null ? "when we read RBI's lists" : `on ${longDate(read)}`}` +
+    (oldest === undefined ? "" : ` or issued since ${oldest.slice(0, 4)}`);
+  return { rules: rules.length, which };
+}
+
+/** Not every rule can be found by its subject. This stands where one was. */
+export function subjectScope(data: Pick<Data, "docs" | "timeline" | "graph">): string {
+  const { rules, which } = withWords(data);
+  return `By subject a search finds only ${which}: ${count(rules)} of those held here.`;
+}
+
+/** Above what a search found: how many, and how many of them by their subject only, with the `scope` of that.
+ * `later` says if RBI issued all of them after the date, and `part` if none has more than a part of what was typed. */
+export function foundText(total: number, bySubject: number, scope: string, later: string | null = null, part = false): string {
   const its = bySubject === 1 ? "its subject" : "their subject";
   const how = bySubject === 0 ? "" : bySubject === total ? ` by ${its}` : `, ${count(bySubject)} of them by ${its}`;
-  const read = data.timeline.as_of;
-  const scope = bySubject === 0 ? null
-    : `By subject a search finds only rules that were in force ${read === null ? "when we read RBI's lists" : `on ${longDate(read)}`} ` +
-      `or issued since 2025: ${count([...data.docs.values()].filter((d) => d.search_words !== undefined).length)} of those held here.`;
   const found = part ? `Nothing here has all of that. ${many(total, "rule")} ${total === 1 ? "has" : "have"} a part of it as ${its}.`
     : `${many(total, "rule")} found${how}.`;
-  return [found, later, scope].filter((s) => s !== null).join(" ");
+  return [found, later, bySubject === 0 ? null : scope].filter((s) => s !== null).join(" ");
 }
 
 /** What stands under "What replaced it" if nothing is known to have done so. */
