@@ -42,6 +42,32 @@ test("a day on which nothing changes is quiet", () => {
   assert.ok(!isQuiet(small().changes.on("2027-04-01")));
 });
 
+// RBI lists some rules as withdrawn without a day. The files then have the day its site was read.
+test("a rule ends on a day only if RBI gives that day", () => {
+  let past = 0;
+  for (const { data: { graph, docs }, changes } of sets) {
+    for (const d of changes.days.map((day) => changes.on(day))) {
+      const given = (id: string) => graph.statusOn(id, d.day).by.some((e) => graph.edges.get(e)!.effective === d.day);
+      for (const id of [...d.end, ...d.endOthers]) assert.ok(given(id), `${id} on ${d.day}`);
+      for (const id of [...d.past, ...d.pastOthers]) {
+        assert.ok(!given(id), `${id} on ${d.day}`);
+        assert.deepEqual([addDays(d.day, -1), d.day].map((on) => see(graph, id, on).look), ["unknown", "off"], id);
+      }
+      assert.ok(d.past.every((id) => docs.has(id)) && d.pastOthers.every((id) => !docs.has(id)));
+      past += d.past.length + d.pastOthers.length;
+    }
+  }
+  assert.ok(past >= 5);
+});
+
+test("the day on which RBI's site was read is no day of change", () => {
+  const { changes } = small();
+  const day = changes.on("2026-12-22");
+  assert.deepEqual([day.end, day.endOthers, day.past, day.pastOthers.length], [[], [], [], 5]);
+  assert.ok(isQuiet(day));
+  assert.ok(changes.after("2026-12-21", 1).every((d) => d.day > "2026-12-22"));
+});
+
 test("the next days are in order, after the one asked for, and none is quiet", () => {
   for (const { data, changes } of sets) {
     for (const on of ["1990-01-01", "2025-11-27", "2025-11-28", "2026-12-25", "2027-03-31"]) {
@@ -97,6 +123,7 @@ test("no rule changes its look on a day that is not listed", () => {
       for (const id of data.docs.keys()) {
         const [was, is] = [see(data.graph, id, eve).look, see(data.graph, id, day).look];
         if (was === is) continue;
+        if (changes.on(day).past.includes(id)) continue; // the line for the day says so
         const d = listed.get(day);
         assert.ok(d, `${id} goes from ${was} to ${is} on ${day}`);
         const named = [...d.begin, ...d.end, ...d.unsettled, ...d.changed.map((c) => c.doc)];

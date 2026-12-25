@@ -103,3 +103,12 @@ test("a rule in force after the day on which RBI's site was read says so on its 
   await slider(page).press("ArrowRight");
   await expect(page.locator(".rule-state")).toContainText("This is what RBI's site said on 22 December 2026. What it has published since is not in here.");
 });
+
+test("the day on which RBI's site was read is not shown as the end of a rule", async ({ page }) => {
+  await open(page, "small", "#date=2026-12-21&rule=rbi:nt:12711");
+  await expect(page.locator('.life[data-role="self"] .life-days')).toHaveText(/ – by 22 Dec 2026$/);
+  await expect(page.getByRole("button", { name: /^Next change/ })).toContainText("1 Apr 2027");
+  await slider(page).press("ArrowRight");
+  await expect(page.locator("#day-note")).toHaveText(
+    "RBI's site, read on this day, names 5 rules known by number as ended, but not when.");
+});

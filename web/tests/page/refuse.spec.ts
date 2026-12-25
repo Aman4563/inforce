@@ -53,15 +53,9 @@ test("a fault in the page itself", async ({ page }) => {
 });
 
 test("a fault in the page while it is used", async ({ page }) => {
-  await page.addInitScript(() => {
-    const own = Element.prototype.replaceChildren;
-    Element.prototype.replaceChildren = function (...children) {
-      if ((window as any).broken && this.matches(".rule-state")) throw new Error("broken on purpose");
-      own.apply(this, children);
-    };
-  });
   await open(page, "small");
-  await page.evaluate(() => { (window as any).broken = true; });
+  // from now on the page's own code fails where it writes on the rule's card
+  await page.locator(".rule-state").evaluate((e) => { Object.assign(e, { replaceChildren: null }); });
   await slider(page).press("ArrowRight");
   await refused(page, "Something in this page is broken.");
 });

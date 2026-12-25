@@ -1,5 +1,5 @@
 // From the smallest phone to a wide screen, and at 200% zoom, everything fits and can be hit.
-import { daysOf, expect, open, places, slider, test } from "./shared.ts";
+import { cut, daysOf, expect, open, places, slider, test } from "./shared.ts";
 
 const SIZES = [[320, 640], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1920, 1080]] as const;
 
@@ -39,6 +39,17 @@ for (const [width, height] of SIZES) {
     }
   });
 }
+
+test("no name or number is cut off, at any width", async ({ page }) => {
+  for (const [site, at] of [["small", "#date=2025-11-27&rule=rbi:nt:12848"], ["small", "#date=2027-01-01&rule=rbi:md:12951"], ["doubt", "#date=2027-01-01&rule=rbi:md:12961"]] as const) {
+    await open(page, site, at);
+    for (const width of [320, 390, 768, 1060, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await cut(page), `${at} at ${width} px`).toEqual([]);
+    }
+    await page.goto("about:blank");
+  }
+});
 
 test("the keys and a screen reader go through the desk in the order in which it is seen", async ({ page }) => {
   await open(page, "small");

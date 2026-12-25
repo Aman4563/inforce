@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { type Data, graphOf, readData } from "../../src/shared/bundle.ts";
 import { type Amending, Changes, type Day } from "../../src/shared/changes.ts";
-import { addDays, longDate } from "../../src/shared/dates.ts";
+import { addDays, longDate, shortDate } from "../../src/shared/dates.ts";
 import { type Seen, see } from "../../src/shared/look.ts";
 import { labelOf } from "../../src/shared/names.ts";
 import { type Note, noteText } from "../../src/shared/status.ts";
 import {
-  type Line, amendingText, dayLines, doubts, inDays, noteLine, paragraphsText, plain, readLine, why,
+  type Line, amendingText, dayLines, doubts, inDays, lifeText, noteLine, paragraphsText, plain, readLine, why,
 } from "../../src/shared/words.ts";
 import { folderReader, made } from "./shared.ts";
 
@@ -42,7 +42,7 @@ test("paragraphs, as one would say them", () => {
 
 test("a day on which rules are amended, by how much is known of it", () => {
   const day = (by: Partial<Amending>[]): Day => ({
-    day: "2026-01-01", begin: [], end: [], unsettled: [], endOthers: [], withdrawn: 0,
+    day: "2026-01-01", begin: [], end: [], unsettled: [], endOthers: [], past: [], pastOthers: [], withdrawn: 0,
     changed: by.map((a, i) => ({ doc: String(i), by: [{ by: "x", named: [], adds: false, unplaced: null, over: false, ...a }] })),
   });
   const named = [{ para: "a", number: "1", effect: "replaced" as const }];
@@ -225,6 +225,40 @@ test("a rule that ended on a day that RBI does not give says so once", () => {
       const line = text(why(data, seen));
       assert.equal(line.split(longDate(seen.status.since!)).length, 2, line);
       assert.match(line, /gives no day/);
+    }
+  }
+});
+
+test("the day on which RBI's site was read is not called the end of a rule", () => {
+  const id = "rbi:nt:12848";
+  const read = "2026-12-22";
+  const data = changed((files) => {
+    for (const e of files.graph.edges) if (e.dst === id) Object.assign(e, { effective: null, observed: read });
+  });
+  const said = (d: Data) => text(dayLines(new Changes(d).on(read)));
+  assert.equal(said(data), "RBI's site, read on this day, names 1 rule held here and 5 others as ended, but not when.");
+  assert.equal(said(small()), "RBI's site, read on this day, names 5 rules known by number as ended, but not when.");
+  const day = new Changes(data).on(read);
+  assert.equal(text(dayLines({ ...day, pastOthers: [] })), "RBI's site, read on this day, names 1 rule held here as ended, but not when.");
+  assert.equal(lifeText(data.graph, id), "8 May 2025 – by 22 Dec 2026");
+  assert.equal(lifeText(small().graph, id), "8 May 2025 – 28 Nov 2025");
+});
+
+test("the days of a rule in short say if it may have ended earlier", () => {
+  for (const { data: { graph, docs, stubs } } of sets) {
+    for (const id of [...docs.keys(), ...stubs.keys()]) {
+      const said = lifeText(graph, id);
+      const end = graph.endOf(id);
+      assert.doesNotMatch(said, /undefined|null|\d{4}-\d{2}/, id);
+      if (end === null) {
+        assert.match(said, /^(from \d{1,2} \w{3} \d{4})?$/, id);
+        continue;
+      }
+      assert.ok(said.endsWith(shortDate(end)), `${id}: ${said}`);
+      const by = graph.statusOn(id, end).by.map((e) => graph.edges.get(e)!);
+      const eve = see(graph, id, addDays(end, -1)).look;
+      if (by.every((e) => e.effective === null)) assert.match(said, /\bby /, id);
+      if (eve !== "unknown") assert.doesNotMatch(said, /\bby /, id);
     }
   }
 });

@@ -6,7 +6,7 @@ import { dayNumber, longDate, shortDate } from "../shared/dates.ts";
 import type { Families, Relative } from "../shared/family.ts";
 import { see } from "../shared/look.ts";
 import { nameOf } from "../shared/names.ts";
-import { count } from "../shared/words.ts";
+import { count, endOf, lifeText } from "../shared/words.ts";
 import { h } from "./dom.ts";
 
 /** How many of a kind are drawn. The others are counted, and listed below. */
@@ -17,11 +17,8 @@ interface Life {
   role: "before" | "self" | "after";
   start: string | null;
   end: string | null;
-}
-
-function daysOf({ start, end }: Life): string {
-  if (end === null) return start === null ? "" : `from ${shortDate(start)}`;
-  return start === null ? `until ${shortDate(end)}` : `${shortDate(start)} – ${shortDate(end)}`;
+  /** It may have ended before that day. */
+  early: boolean;
 }
 
 export class Lives {
@@ -36,9 +33,10 @@ export class Lives {
   constructor(data: Data, changes: Changes, families: Families, id: string, open: (id: string) => void) {
     this.#data = data;
     const { graph } = data;
-    const life = (role: Life["role"]) => (r: { id: string }): Life => ({
-      id: r.id, role, start: graph.startOf(r.id).start, end: graph.endOf(r.id),
-    });
+    const life = (role: Life["role"]) => ({ id }: { id: string }): Life => {
+      const end = endOf(graph, id);
+      return { id, role, start: graph.startOf(id).start, end: end?.day ?? null, early: end?.early ?? false };
+    };
     const { before, after } = families.of(id);
     // the newest of what it replaced say the most about it
     const near = (all: Relative[]) =>
@@ -57,11 +55,11 @@ export class Lives {
       bar.style.left = `${this.#at(l.start === null ? this.#from : dayNumber(l.start))}%`;
       bar.style.right = `${100 - this.#at(l.end === null ? this.#to : dayNumber(l.end))}%`;
       const row = h(
-        "li", { class: "life", "data-role": l.role },
+        "li", { class: "life", "data-role": l.role, "data-early": l.early },
         l.role === "self"
           ? h("span", { class: "life-name" }, name)
           : h("button", { type: "button", class: "life-name to-rule", onclick: () => open(l.id) }, name),
-        h("span", { class: "life-days num" }, daysOf(l)),
+        h("span", { class: "life-days num" }, lifeText(graph, l.id)),
         h(
           "div", { class: "track" }, bar,
           ...(l.role === "self" ? [...new Set(amended)].map((day) => {

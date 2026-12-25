@@ -1,6 +1,7 @@
 import { type Page, test as base, expect } from "@playwright/test";
 import { type Data, readData } from "../../src/shared/bundle.ts";
 import { Changes } from "../../src/shared/changes.ts";
+import { dayLines, plain } from "../../src/shared/words.ts";
 import { folderReader, made } from "../unit/shared.ts";
 import { type Site, address } from "./sites.ts";
 
@@ -50,9 +51,10 @@ export function dataOf(site: Site): Promise<Data> {
   return read.get(site)!;
 }
 
-/** Every day on which something that the page shows changes, and one on which nothing does. */
+/** Every day of which the page has something to say, and one of which it has nothing. */
 export async function daysOf(site: Site): Promise<string[]> {
-  return [TODAY, ...new Changes(await dataOf(site)).after("0001-01-01", 1e6).map((d) => d.day)];
+  const changes = new Changes(await dataOf(site));
+  return [TODAY, ...changes.days.filter((d) => !/^Nothing/.test(plain(dayLines(changes.on(d))[0]!)))];
 }
 
 /** Goes to each day in turn, and gives every place that the chart, the tiles and what follows them
@@ -70,6 +72,13 @@ export async function places(page: Page, days: string[]): Promise<string[]> {
     }
     return [...seen].map(([at, on]) => `${at} on ${on}`);
   }, days);
+}
+
+/** The words that do not fit their place, so that a part of them can't be read. */
+export function cut(page: Page): Promise<string[]> {
+  return page.evaluate(() => [...document.querySelectorAll<HTMLElement>("body *")]
+    .filter((e) => e.clientWidth > 1 && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === "hidden")
+    .map((e) => `${e.className}: ${e.textContent!.trim().slice(0, 40)}`));
 }
 
 export const slider = (page: Page) => page.getByRole("slider", { name: "Date" });

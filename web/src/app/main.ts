@@ -95,7 +95,7 @@ class Page {
     byId("as-of").textContent =
       asOf === null ? "" : `As RBI's site had it on ${longDate(asOf)}. What RBI has published since is not in here.`;
     // room for the longest of what a day may bring, so that nothing below it moves with the date
-    const longest = [...new Set(this.#changes.after("0001-01-01", 1e6).map(brings))].sort((a, b) => b.length - a.length);
+    const longest = [...new Set(this.#changes.days.map((d) => brings(this.#changes.on(d))))].sort((a, b) => b.length - a.length);
     this.#arrange();
     for (const width of [COLUMN, PHONE]) width.addEventListener("change", () => this.#arrange());
     byId("day-note").after(...longest.slice(0, 8).map((text) => h("p", { class: "room", "aria-hidden": "true" }, text)));

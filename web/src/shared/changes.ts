@@ -35,6 +35,11 @@ export interface Day {
   changed: { doc: string; by: Amending[] }[];
   /** Other rules that end by a link of another kind than RBI's lists of withdrawn circulars. */
   endOthers: string[];
+  /** Held rules that had ended by this day, RBI does not say when. The day is only the one on which
+   * its site was read, so this is no change. */
+  past: string[];
+  /** The same of other rules. */
+  pastOthers: string[];
   /** How many circulars RBI's lists say it withdrew. */
   withdrawn: number;
 }
@@ -137,6 +142,11 @@ export class Changes {
       .map(([doc, bys]) => ({ doc, by: [...bys.values()].sort((a, b) => (a.by < b.by ? -1 : 1)) }));
   }
 
+  /** Every day of which the files say anything, in order. On some of them nothing changes. */
+  get days(): readonly string[] {
+    return this.#days;
+  }
+
   /** What changes on the day. */
   on(day: string): Day {
     const known = this.#known.get(day);
@@ -144,7 +154,7 @@ export class Changes {
     const { graph, docs, timeline } = this.#data;
     const eve = addDays(day, -1);
     const out: Day = {
-      day, begin: this.#begins.get(day) ?? [], end: [], unsettled: [], endOthers: [],
+      day, begin: this.#begins.get(day) ?? [], end: [], unsettled: [], endOthers: [], past: [], pastOthers: [],
       changed: this.#changed(day),
       withdrawn: timeline.withdrawn.find((w) => w.day === day)?.circulars ?? 0,
     };
@@ -152,8 +162,10 @@ export class Changes {
       const [was, is] = [see(graph, id, eve), see(graph, id, day)];
       if (was.look === is.look) continue;
       if (is.look === "off") {
-        if (docs.has(id)) out.end.push(id);
-        else if (is.status.by.every((e) => graph.edges.get(e)!.type !== "WITHDRAWN_BY")) out.endOthers.push(id);
+        const by = is.status.by.map((e) => graph.edges.get(e)!);
+        if (by.every((e) => e.effective === null)) (docs.has(id) ? out.past : out.pastOthers).push(id);
+        else if (docs.has(id)) out.end.push(id);
+        else if (by.every((e) => e.type !== "WITHDRAWN_BY")) out.endOthers.push(id);
       } else if (docs.has(id) && !out.begin.includes(id)) {
         out.unsettled.push(id);
       }

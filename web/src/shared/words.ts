@@ -2,10 +2,10 @@
 // changes on a day. Every number and date in them comes from the data.
 import type { Data } from "./bundle.ts";
 import type { Amending, Day, Named } from "./changes.ts";
-import { daysBetween, longDate } from "./dates.ts";
-import { type Seen, changesIn } from "./look.ts";
+import { addDays, daysBetween, longDate, shortDate } from "./dates.ts";
+import { type Seen, changesIn, see } from "./look.ts";
 import { labelOf } from "./names.ts";
-import { type AmendmentOn, type Edge, type EdgeType, type Note, edgeDate } from "./status.ts";
+import { type AmendmentOn, type Edge, type EdgeType, type Graph, type Note, edgeDate } from "./status.ts";
 
 /** A piece of a sentence: words, or the name of another rule that can be opened. */
 export type Part = string | { id: string; text: string };
@@ -145,6 +145,22 @@ function openLines(data: Known, seen: Seen): Line[] {
 
 /** Notes on a rule that may have ended before the day that is known. */
 const ENDS_EARLY: Note["kind"][] = ["undated", "two_dates", "exception", "cited"];
+const mayHaveEnded = (seen: Seen): boolean => seen.look === "unknown" && seen.status.notes.some((n) => ENDS_EARLY.includes(n.kind));
+
+/** The day of a rule's end, and whether it may have ended before it. */
+export function endOf(graph: Graph, id: string): { day: string; early: boolean } | null {
+  const day = graph.endOf(id);
+  return day === null ? null : { day, early: mayHaveEnded(see(graph, id, addDays(day, -1))) };
+}
+
+/** From when to when a rule held, in short, as for a drawing. */
+export function lifeText(graph: Graph, id: string): string {
+  const { start } = graph.startOf(id);
+  const end = endOf(graph, id);
+  if (end === null) return start === null ? "" : `from ${shortDate(start)}`;
+  if (start === null) return `${end.early ? "ended by" : "until"} ${shortDate(end.day)}`;
+  return `${shortDate(start)} – ${end.early ? "by " : ""}${shortDate(end.day)}`;
+}
 
 /** What is known already to end the rule on a later day. */
 function aheadLines(data: Known, seen: Seen): Line[] {
@@ -165,8 +181,7 @@ function aheadLines(data: Known, seen: Seen): Line[] {
   if (end) {
     const from = source(data, end.src);
     const same = end.effective === graph.startOf(seen.id).start;
-    const early = seen.look === "unknown" && seen.status.notes.some((n) => ENDS_EARLY.includes(n.kind));
-    const day = same ? "the same day" : `${longDate(end.effective!)}${early ? " at the latest" : ""}`;
+    const day = same ? "the same day" : `${longDate(end.effective!)}${mayHaveEnded(seen) ? " at the latest" : ""}`;
     const rest = same ? ", so one of the two dates may be wrong." : ".";
     out.push(isList(end.src) ? [`It ends on ${day}: it is on `, from, rest] : [`It ends on ${day}, ${VERB[end.type]} by `, from, rest]);
   }
@@ -332,7 +347,7 @@ export function amendingText(a: Amending): string {
 export const paragraphsOn = (day: Day): number =>
   new Set(day.changed.flatMap((c) => c.by.flatMap((a) => a.named.map((n) => n.para)))).size;
 
-/** What changes on a day, in three short sentences at most. */
+/** What changes on a day, in a few short sentences. */
 export function dayLines(day: Day): Line[] {
   const out: string[] = [];
   if (day.withdrawn > 0) {
@@ -360,6 +375,13 @@ export function dayLines(day: Day): Line[] {
   if (parts.length > 0) out.push(`Of the rules held here, ${list(parts)}.`);
   if (day.endOthers.length > 0) {
     out.push(`${count(day.endOthers.length)} known by number ${day.endOthers.length === 1 ? "ends" : "end"}.`);
+  }
+  const [past, others] = [day.past.length, day.pastOthers.length];
+  if (past + others > 0) {
+    const rules =
+      past === 0 ? `${many(others, "rule")} known by number`
+      : `${many(past, "rule")} held here${others > 0 ? ` and ${many(others, "other")}` : ""}`;
+    out.push(`RBI's site, read on this day, names ${rules} as ended, but not when.`);
   }
   return (out.length > 0 ? out : ["Nothing that we know of changes on this day."]).map((s) => [s]);
 }

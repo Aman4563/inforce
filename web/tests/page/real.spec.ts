@@ -49,8 +49,9 @@ test("nothing moves out from under the pointer while the date changes, on any da
   }
 });
 
-test("every rule opens, with its own name and the look that the status says", async ({ page }) => {
+test("every rule opens on a phone, with its own name in full and the look that the status says", async ({ page }) => {
   test.setTimeout(180_000);
+  await page.setViewportSize({ width: 390, height: 844 });
   const data = await dataOf("corpus");
   await open(page, "corpus");
   const days = ["2025-11-27", "2025-11-28", TODAY, "2027-04-02"];
@@ -61,7 +62,10 @@ test("every rule opens, with its own name and the look that the status says", as
       const heard = new Promise((r) => addEventListener("hashchange", r, { once: true }));
       location.hash = `#date=${on}&rule=${id}`;
       await heard;
-      out.push(`${document.querySelector("#rule-name")?.textContent}: ${document.querySelector<HTMLElement>(".rule-state")?.dataset.look}`);
+      const cut = [...document.querySelectorAll<HTMLElement>("#rule *")].filter(
+        (e) => e.clientWidth > 1 && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === "hidden");
+      out.push(`${document.querySelector("#rule-name")?.textContent}: ${document.querySelector<HTMLElement>(".rule-state")?.dataset.look}${
+        cut.map((e) => `, cut off: ${e.textContent}`).join("")}`);
     }
     return out;
   }, asked);
