@@ -257,6 +257,18 @@ def test_silence_is_judged_on_the_questions_of_the_comparison():
         assert main_comparison(items, {"plain": plain, "ours": ours})["too_few_answers"] == few
 
 
+def test_on_the_questions_that_decide_it_the_silence_of_the_other_side_is_counted():
+    """Answering half of all is enough to win, and the half left out can be the one where it matters."""
+    got = compared([1] * 6 + [0] * 6, [0] * 12, ours_kw={"refused": ["model"] * 6 + [None] * 6})
+    assert (got["verdict"], got["answered"]["ours"]) == ("plain_worse", 6)
+    assert got["alone"] == {"plain": {"n": 6, "answered": 0}, "ours": {"n": 0, "answered": 0}}
+    # both ways round, and a question on which both did so decides nothing
+    got = compared([1, 1, 1, 1, 0, 0, 0], [0, 0, 0, 1, 1, 1, 0],
+                   plain_kw={"refused": [None, None, None, None, "model", None, "model"]},
+                   ours_kw={"refused": ["model", None, None, None, None, None, "claims"]})
+    assert got["alone"] == {"plain": {"n": 3, "answered": 2}, "ours": {"n": 2, "answered": 1}}
+
+
 def test_with_no_question_there_is_nothing_to_say():
     got = main_comparison([], {"plain": {}, "ours": {}})
     assert (got["n"], got["verdict"]) == (0, "no_questions")

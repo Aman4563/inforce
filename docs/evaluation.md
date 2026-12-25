@@ -150,14 +150,15 @@ measurements, one that goes wrong on 25% in 9 of 10, and one that goes wrong on 
 **What will be said**, with the interval and p behind it. First the counts, for example "On 6 of these 34
 questions the plain system stated a rule that did not apply. Ours did on none, and by construction it cannot."
 Or, if ours did so on more of them, "On 7 of these 34 questions ours stated a rule that did not apply. The plain
-system did on none." Then:
+system did on none." Next, both ways round, how many of the questions that decide it the other side answered: "Of
+the 6 questions on which only plain did so, ours answered 0." A side can be silent on just those. Then:
 
 - *shown:* "A difference is shown.";
 - *not shown:* "No difference is shown. With so few questions a smaller one could be missed, so this says
   neither that the graph helps nor that it does not.";
 - *too few answers:* "No difference is claimed, because" one side "answered fewer than half of them."
 
-In the same breath it says how many of them each side answered and on how many it cited a needed paragraph.
+Last, on how many of all these questions each side answered, and on how many it cited a needed paragraph.
 Behind it stands which questions these are, and in how many groups that share no rule.
 
 ## Intervals
@@ -255,3 +256,5 @@ others about 22 December 2026 or later. It also counted the shares of rules give
   rule on a sailing with 18 of its 20 words.
 - What will be said begins with the counts, and says that ours cannot state such a rule. The old sentence could
   be read as if a rule had applied less often.
+- It also says how many of the questions that decide it the other side answered. A system can answer half of all
+  questions and be silent on just those.

@@ -65,33 +65,52 @@ def test_the_verdict_is_in_the_words_laid_down_before(results, key):
 
 @pytest.mark.parametrize("key, breath", [
     (("test", "dead", "right"),
-     (f"On 34 of these 34 questions {COUNTED} A difference is shown. Of the 34, plain answered 34 and cited a "
-      "needed paragraph on 0, ours answered 34 and cited one on 34.")),
+     (f"On 34 of these 34 questions {COUNTED} Of the 34 questions on which only plain did so, ours answered 34. "
+      "A difference is shown. Of all 34, plain answered 34 and cited a needed paragraph on 0, ours answered 34 and "
+      "cited one on 34.")),
     (("test", "right", "right"),
      (f"On 0 of these 34 questions {COUNTED} No difference is shown. With so few questions a smaller one could be "
-      "missed, so this says neither that the graph helps nor that it does not. Of the 34, plain answered 34 and "
+      "missed, so this says neither that the graph helps nor that it does not. Of all 34, plain answered 34 and "
       "cited a needed paragraph on 34, ours answered 34 and cited one on 34.")),
     (("test", "dead", "silent"),
-     (f"On 34 of these 34 questions {COUNTED} No difference is claimed, because ours answered fewer than half of "
-      "them. Of the 34, plain answered 34 and cited a needed paragraph on 0, ours answered 0 and cited one on 0.")),
+     (f"On 34 of these 34 questions {COUNTED} Of the 34 questions on which only plain did so, ours answered 0. "
+      "No difference is claimed, because ours answered fewer than half of them. Of all 34, plain answered 34 and "
+      "cited a needed paragraph on 0, ours answered 0 and cited one on 0.")),
 ])
 def test_what_is_printed_bold_says_how_much_each_side_answered(results, key, breath):
     """A system that says little states few wrong rules. So nobody can quote the verdict without it."""
     assert f"**Rehearsal: {breath}**\n" in text_of(results, *key)
 
 
+def alone(**sides: tuple[int, int]) -> dict:
+    """On how many questions only that side stated a rule that did not apply, and how many of them the other answered."""
+    return {side: {"n": n, "answered": answered} for side, (n, answered) in sides.items()}
+
+
 def test_the_other_way_round_and_two_silent_sides(results):
     got = copy.deepcopy(read(results["test", "dead", "right"]))
-    got["main"].update(verdict="ours_worse", plain=0, ours=7)
+    got["main"].update(verdict="ours_worse", plain=0, ours=7, alone=alone(plain=(0, 0), ours=(7, 2)))
     round_ = "ours stated a rule that did not apply. The plain system did on none."
-    assert f"**Rehearsal: On 7 of these 34 questions {round_} A difference is shown. Of the 34" in render(got)
+    assert (f"**Rehearsal: On 7 of these 34 questions {round_} Of the 7 questions on which only ours did so, plain "
+            "answered 2. A difference is shown. Of all 34") in render(got)
     assert round_ in said_in_the_rule()
-    got["main"]["plain"] = 1
-    assert "The plain system did on 1. A difference is shown." in render(got)
-    got["main"].update(verdict="too_few_answers", too_few_answers=["plain", "ours"], plain=3, ours=2)
+    got["main"].update(plain=1, alone=alone(plain=(0, 0), ours=(6, 6)))
+    assert "The plain system did on 1. Of the 6 questions" in render(got)
+    got["main"].update(verdict="too_few_answers", too_few_answers=["plain", "ours"], plain=3, ours=2,
+                       alone=alone(plain=(0, 0), ours=(0, 0)))
     # it was not 0, so nothing is said of what cannot be
     assert ("On 3 of these 34 questions the plain system stated a rule that did not apply. Ours did on 2. No difference "
-            "is claimed, because plain and ours answered fewer than half of them. Of the 34") in render(got)
+            "is claimed, because plain and ours answered fewer than half of them. Of all 34") in render(got)
+
+
+def test_it_says_how_many_of_the_questions_that_decide_it_the_other_side_answered(results):
+    got = copy.deepcopy(read(results["test", "dead", "right"]))
+    got["main"].update(plain=6, alone=alone(plain=(6, 0), ours=(0, 0)))
+    breath = "Of the 6 questions on which only plain did so, ours answered 0."
+    assert f"by construction it cannot. {breath} A difference is shown." in render(got) and breath in said_in_the_rule()
+    got["main"].update(plain=3, ours=4, alone=alone(plain=(1, 1), ours=(2, 0)))
+    assert ("The plain system did on 3. Of the 1 question on which only plain did so, ours answered 1. Of the 2 questions "
+            "on which only ours did so, plain answered 0. A difference is shown.") in render(got)
 
 
 def test_nowhere_does_it_sound_as_if_a_rule_applied_less_often(results):

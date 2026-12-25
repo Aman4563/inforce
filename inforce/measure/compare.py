@@ -114,6 +114,7 @@ def main_comparison(items: Sequence[GoldItem],
     answer. ``rows`` has the counts of each side by question. ``plain`` and ``ours`` are on how many
     questions each did so, ``answered`` and ``cited`` on how many it answered and cited a needed paragraph.
     A side that answered fewer than half of them is in ``too_few_answers``, and then nothing is claimed.
+    ``alone`` says on how many only this side did so, and how many of those the other side answered.
     ``beside`` adds up ``BESIDE``."""
     chosen = [it for it in items if decides(it)]
     if not chosen:
@@ -129,6 +130,11 @@ def main_comparison(items: Sequence[GoldItem],
 
     wrong, cites = of("did_not_apply"), of("cites")
     refused = {side: [int(bool(r)) for r in got] for side, got in of("refused").items()}
+
+    def alone(side: str, other: str) -> dict[str, int]:
+        silent = [r for one, two, r in zip(wrong[side], wrong[other], refused[other], strict=True) if one and not two]
+        return {"n": len(silent), "answered": len(silent) - sum(silent)}
+
     answered = {side: len(chosen) - sum(refused[side]) for side in SIDES}
     few = [side for side in SIDES if 2 * answered[side] < len(chosen)]
     diff = difference(wrong["plain"], wrong["ours"], groups)
@@ -138,6 +144,7 @@ def main_comparison(items: Sequence[GoldItem],
         **{side: sum(wrong[side]) for side in SIDES}, "difference": diff, "p": p,
         "least_to_show": least_to_show(len(set(groups))),
         "answered": answered, "cited": {side: sum(map(bool, cites[side])) for side in SIDES},
+        "alone": {"plain": alone("plain", "ours"), "ours": alone("ours", "plain")},
         "too_few_answers": few, "verdict": "too_few_answers" if few else _verdict(diff, p),
         "beside": {side: {k: sum(rows[side][it.id][k] for it in chosen) for k in BESIDE} for side in SIDES},
         "cites": both(cites), "refused_wrongly": both(refused),
