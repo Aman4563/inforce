@@ -4,8 +4,8 @@ A name in the evidence (a ref, a link, a listing row) resolves, in this order, t
 document, an existing stub or one of its aliases, or a new stub:
 
 - a withdrawn-list row becomes a list stub, ``rbi:nt:<id>``/``rbi:md:<id>`` when it links a
-  page and ``rbi:wd:<sha1(source|date|title)[:12]>`` when it does not. A list stub is made
-  even when a held document has the same id, and readers of the graph let the Doc win;
+  page and ``rbi:wd:<sha1(source|date|title|number)[:12]>`` when it does not. A list stub is
+  made even when a held document has the same id, and readers of the graph let the Doc win;
 - a ref that resolves to nothing becomes a ``ref`` stub ``rbi:ref:<canonical_ref>``. If the
   ref sits inside a link to a page we do not hold, that page is an alias of the ref stub,
   not a second node (PSL 2020 is one node, ``rbi:md:11959`` its alias);
@@ -44,9 +44,14 @@ from inforce.models import Doc, Stub, UnreadDoc
 from inforce.refs import canonical_ref, find_ref_spans, find_refs
 
 
-def wd_stub_id(source: str, day: date, title: str) -> str:
-    """The id of a withdrawn-list row with no page: ``rbi:wd:<sha1(source|date|title)[:12]>``."""
-    key = f"{source}|{day.isoformat()}|{title}"
+def wd_stub_id(source: str, day: date, title: str, ref: str | None) -> str:
+    """The id of a withdrawn-list row with no page: ``rbi:wd:<sha1(source|date|title|number)[:12]>``.
+
+    RBI issues one text to several kinds of lenders on one day, each time under another number, so
+    the number belongs to what a circular is. Its letters and digits count, not how RBI spaces
+    them; a row that has none does without."""
+    number = re.sub(r"[^A-Z0-9]", "", (ref or "").upper())
+    key = "|".join([source, day.isoformat(), title, *([number] if number else [])])
     return "rbi:wd:" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
 
 
@@ -54,7 +59,7 @@ def row_node_id(row: ListingRow) -> str:
     """The node a listing row names: its page if it links one, else a ``rbi:wd:`` id."""
     if row.page_kind and row.page_id:
         return f"rbi:{row.page_kind}:{row.page_id}"
-    return wd_stub_id(row.source, row.date, row.title)
+    return wd_stub_id(row.source, row.date, row.title, row.ref)
 
 
 def ref_keys(line: str) -> list[str]:
@@ -327,7 +332,7 @@ class Nodes:
             Stub(
                 doc_id=nid,
                 source=row.source,  # type: ignore[arg-type]  # a wd_* source
-                ref=row.ref,
+                ref=row.ref or None,
                 title=row.title,
                 date=row.date,
                 department=row.department,
@@ -337,7 +342,7 @@ class Nodes:
                 updated=UPDATED_TITLE.search(row.title) is not None,
             )
         )
-        if row.ref is None and row.page_id is None:
+        if not row.ref and row.page_id is None:
             self._unnumbered.setdefault(row.date, []).append(nid)
         return nid
 

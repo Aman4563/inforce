@@ -42,7 +42,7 @@ STUBS = frozenset({
     "rbi:md:12765",  # repealed by a named successor
     # on a withdrawn list that gives no date, so unknown until the day the list was seen
     "rbi:nt:12711", "rbi:nt:12735", "rbi:nt:11564", "rbi:nt:13295", "rbi:nt:13297",
-    "rbi:wd:722b709b8c41", "rbi:wd:8d9493fd7728",
+    "rbi:wd:8aa4d3ed8e5b", "rbi:wd:8d9493fd7728",
     # known by their number only, and superseded or consolidated
     "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21",
     "rbi:ref:CO.FIDD.PCD.NO.S725/04.09.001/2022-23",

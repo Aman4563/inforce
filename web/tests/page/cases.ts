@@ -41,7 +41,7 @@ export const CASES: Case[] = [
     what: "Directions that are withdrawn, their content carried forward",
     rule: "rbi:nt:12848", site: "small", held: true, days: ["2025-11-27", "2025-11-28"],
     look: ["on", "off"], label: ["In force", "No longer in force"],
-    says: [/In force since 8 May 2025\. ?It ends .* A newer rule may have taken its place before that day\./, /Withdrawn from 28 November 2025 by RBI\/2025-26\/100\./],
+    says: [/In force since 8 May 2025\. ?It ends on 28 November 2025, withdrawn by RBI\/2025-26\/100\.$/, /Withdrawn from 28 November 2025 by RBI\/2025-26\/100\./],
   },
   {
     what: "the notice that withdraws thousands at once",

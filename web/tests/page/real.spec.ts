@@ -6,7 +6,7 @@ import { nameOf } from "../../src/shared/names.ts";
 import { longDate } from "../../src/shared/dates.ts";
 import { made } from "../unit/shared.ts";
 import { CASES, check } from "./cases.ts";
-import { TODAY, dataOf, day, daysOf, expect, open, places, slider, test } from "./shared.ts";
+import { TODAY, dataOf, day, daysOf, expect, open, places, slider, test, tile } from "./shared.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -17,15 +17,18 @@ for (const c of HELD) {
 
 test("five of the cases are held", () => expect(HELD).toHaveLength(5));
 
-/** Three days, counted with Python in the files that have this hash: the chart, and the tiles in the
- * order of their key. Other files need numbers of their own. */
+/** Counted with Python in the files that have this hash: the held pages that have a later edition,
+ * those of which it is open from a day on whether they still applied, and for three days the chart and
+ * the tiles in the order of their key. Other files need numbers of their own. */
 const COUNTED = {
-  hash: "34059018",
+  hash: "46e7c756",
+  editions: 51,
+  late: 55,
   days: [
-    ["2025-11-27", "27 November 2025", ["8,428", "1,389"], [119, 0, 2, 27, 93, 15], "Nothing that we know of changes on this day."],
-    ["2025-11-28", "28 November 2025", ["89", "1,372"], [40, 0, 0, 18, 57, 141],
-      "RBI withdraws at least 8,419 circulars. Of the rules held here, 36 begin and 126 end."],
-    ["2026-12-25", "25 December 2026", ["96", "74"], [87, 0, 2, 0, 8, 159], "Nothing that we know of changes on this day."],
+    ["2025-11-27", "27 November 2025", ["9,124", "1,480"], [19, 0, 48, 24, 51, 93, 21], "Nothing that we know of changes on this day."],
+    ["2025-11-28", "28 November 2025", ["99", "1,387"], [39, 0, 3, 11, 4, 57, 142],
+      "RBI withdraws 9,445 circulars by its own count, and 9,191 by ours. Of the rules held here, 36 begin and 121 end."],
+    ["2026-12-25", "25 December 2026", ["96", "74"], [86, 0, 3, 0, 0, 8, 159], "Nothing that we know of changes on this day."],
   ],
 } as const;
 
@@ -34,11 +37,63 @@ test("the numbers of three days are those that were counted apart from the page"
   for (const [on, name, [inForce, unknown], looks, brings] of COUNTED.days) {
     await page.goto("about:blank");
     await open(page, "corpus", `#date=${on}`);
-    await expect(page.locator(".flag")).toContainText(`${inForce} in force${unknown} not known`);
-    await expect(slider(page)).toHaveAttribute("aria-valuetext", `${name}: ${inForce} circulars in force, ${unknown} not known`);
+    await expect(page.locator(".flag")).toContainText(`${inForce} not yet withdrawn${unknown} not known`);
+    await expect(slider(page)).toHaveAttribute("aria-valuetext", `${name}: ${inForce} circulars not yet withdrawn, ${unknown} not known`);
     expect(await page.locator(".looks strong").allTextContents(), on).toEqual(looks.map(String));
     await expect(page.locator("#day-note")).toHaveText(brings);
   }
+  const unsure = page.locator("#about section", { hasText: "Where it is not sure" });
+  await expect(unsure).toContainText(`${COUNTED.editions} pages held here are earlier editions of a yearly text.`);
+  await expect(unsure).toContainText(`${COUNTED.late} pages held here have the sign of an open question from the first 1 July`);
+});
+
+test("of three Directions on one subject only the last looks in force, and the others say what they know", async ({ page }) => {
+  await open(page, "corpus", "#date=2020-01-01&rule=rbi:nt:3622");
+  for (const [id, look] of [["rbi:nt:3622", "edition"], ["rbi:nt:4494", "off"], ["rbi:nt:10621", "on"]] as const) {
+    await expect(await tile(page, "corpus", id), id).toHaveAttribute("data-look", look);
+  }
+  await expect(page.locator(".rule-state")).toContainText("RBI doesn't say when this one stopped applying.");
+  const after = page.locator(".part", { hasText: "What replaced it" });
+  await expect(after).toContainText("RBI doesn't say. A later edition of it exists: ");
+  await after.getByRole("button").click();
+  await expect(page.locator(".numbers")).toContainText("Issued 1 July 2008");
+});
+
+test("four Directions of 2025 that began later than they were issued say when, and never look certain before", async ({ page }) => {
+  const state = page.locator(".rule-state");
+  for (const [id, on, look, head, says] of [
+    ["rbi:nt:12873", "2025-08-01", "later", "Not yet in force", "Begins on 1 October 2025"],
+    ["rbi:nt:12888", "2025-10-01", "doubt", "In force, not yet for all or in full", "from 1 January 2026"],
+    ["rbi:nt:12889", "2025-10-01", "doubt", "In force, not yet for all or in full", "from 1 April 2026"],
+    ["rbi:nt:12878", "2025-10-01", "doubt", "In force, not yet for all or in full", "from 1 January 2026"],
+  ] as const) {
+    await page.goto("about:blank");
+    await open(page, "corpus", `#date=${on}&rule=${id}`);
+    await expect(state, id).toHaveAttribute("data-look", look);
+    await expect(state.locator("strong"), id).toHaveText(head);
+    await expect(state, id).toContainText(says);
+    await expect(state, id).toContainText("We haven't read its own page.");
+  }
+});
+
+test("a rule of which only the day of an update is known is drawn from before the day of its question", async ({ page }) => {
+  await open(page, "corpus", "#date=2023-06-30&rule=rbi:nt:12267"); // which RBI showed by 14 October 2022
+  const life = page.locator('.life[data-role="self"]');
+  for (const part of [".bar.sure", ".bar.open"]) expect((await life.locator(part).boundingBox())!.width, part).toBeGreaterThan(5);
+  await expect(page.locator(".now")).toBeVisible();
+});
+
+test("where nothing is known in the place of a rule, the card lists the Directions of 28 November 2025", async ({ page }) => {
+  await open(page, "corpus", "#date=2020-01-01&rule=rbi:nt:480");
+  const own = page.locator(".rule-state");
+  await expect(own.locator("strong")).toHaveText("Not withdrawn yet, may have lapsed");
+  await expect(own.locator(".step")).toHaveText("Look for newer Directions on the subject from before this date. If none is here, ask RBI.");
+  const after = page.locator(".part", { hasText: "What replaced it" });
+  await expect(after).toContainText("none: for NBFCs, look for its subject among the 35 Directions of 28 November 2025 held here.");
+  await after.getByRole("button", { name: "the 35 Directions of 28 November 2025" }).click();
+  const found = page.locator(".found li");
+  await expect(found).toHaveCount(35);
+  for (const text of await found.allInnerTexts()) expect(text).toMatch(/Directions, 2025[\s\S]*issued 28 Nov 2025/);
 });
 
 test("every tile looks as the status says, on each day of change since November 2025 and on some before", async ({ page }) => {

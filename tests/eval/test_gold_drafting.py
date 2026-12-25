@@ -733,8 +733,10 @@ SNAPSHOT = ROOT / "data" / "snapshot" / "rbi"
 
 @pytest.mark.skipif(not (SNAPSHOT / "docs.jsonl").exists(), reason="the pages are not in the repo")
 def test_the_shipped_list_fits_the_snapshot():
-    snap = read_snapshot(SNAPSHOT)
-    assert len(G.load(snap, Graph(snap))) >= 60
+    """One spare passage is refused: some operators have to follow its rule only from 2028 on."""
+    snap, refused = read_snapshot(SNAPSHOT), []
+    assert len(G.load(snap, Graph(snap), on_refused=refused.append)) >= 60
+    assert [r.split(":")[0] for r in refused] == ["single_fact 21"]
 
 
 # ------------------------------------------------------------------ the command
@@ -746,7 +748,8 @@ def command(listed, tmp_path, monkeypatch):
     write_snapshot(SNAP, tmp_path / "snap")
     write_graph(SNAP, tmp_path / "snap")
     path = listed()
-    monkeypatch.setattr(G, "load", lambda snap, graph, at=path, _load=G.load: _load(snap, graph, at))
+    monkeypatch.setattr(G, "load", lambda snap, graph, at=path, _load=G.load, **more: _load(
+        snap, graph, at, **more))
     monkeypatch.setattr(llm, "check_local_model", lambda model, digest: None)
     calls: list[str] = []
 

@@ -3,17 +3,18 @@
 // the name of the rule and its status in words.
 import type { Data, DocRow } from "../shared/bundle.ts";
 import { shortDate } from "../shared/dates.ts";
-import { LOOKS, type Look, type Seen, see } from "../shared/look.ts";
+import { type Look, type Seen, see } from "../shared/look.ts";
 import { nameOf, numberOf } from "../shared/names.ts";
-import { count } from "../shared/words.ts";
+import { count, pastLine } from "../shared/words.ts";
 import { h, setSign, sign, timed } from "./dom.ts";
 
 /** The words of the key, and what is left out of them to the eye. A tile says its own in full. */
 const KEY: [Look, string, string?][] = [
   ["on", "in force"],
   ["part", "changed since the text we read"],
-  ["doubt", "open question"],
+  ["doubt", "open question, or not in full"],
   ["unknown", "not known"],
+  ["edition", "earlier edition"],
   ["later", "not yet", " in force"],
   ["off", "no longer", " in force"],
 ];
@@ -72,6 +73,7 @@ export class Board {
             );
           }),
         ),
+        h("p", { class: "past-days" }, pastLine(data.timeline)),
       ),
       h("div", { class: "field" }, this.#list, this.#tip),
       h(
@@ -123,7 +125,7 @@ export class Board {
     this.#tip.replaceChildren(
       h("strong", {}, t.name),
       h("span", { class: "num" }, `${numberOf(this.#data, doc.id) ?? ""}`),
-      h("span", { class: "state" }, sign(seen!.look), `On ${shortDate(this.#on)}: ${LOOKS[seen!.look]}`),
+      h("span", { class: "state" }, sign(seen!.look), `On ${shortDate(this.#on)}: ${seen!.head}`),
     );
     this.#tip.hidden = false;
     const field = this.#tip.parentElement!.getBoundingClientRect();

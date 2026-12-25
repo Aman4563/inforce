@@ -27,9 +27,10 @@ every date. ``page_pairs`` lists such pairs, and any with unlike titles, which a
 "rejected", and, if it is inferred, its review is "confirmed". A verified inferred edge that
 is neither confirmed nor rejected is only listed in ``possible``: it never changes a status.
 REPEALS sets "repealed", WITHDRAWN_BY "withdrawn", SUPERSEDES and CONSOLIDATES "superseded",
-MAY_REPEAL "unknown", and RESCINDS_FOR "repealed" for its audience only. An edge with an audience counts only when
-the query names that audience; with no audience asked, an audience edge in force by then
-adds a note ("rescinded for nbfc") instead. AMENDS never changes a document's status.
+MAY_REPEAL and NEW_EDITION_OF "unknown", and RESCINDS_FOR "repealed" for its audience only. An
+edge with an audience counts only when the query names that audience; with no audience asked, an
+audience edge in force by then adds a note ("rescinded for nbfc") instead. AMENDS never changes a
+document's status.
 
 **An edge's date** is its ``effective`` date. A list edge may have none (the withdrawn lists
 give no dates): then its date is ``observed``, when the list was first seen to carry it, and
@@ -40,14 +41,22 @@ consolidated circular's own date when that is later than the consolidating Direc
 **status_on(node, on, audience)**, in order:
 
 1. ``on`` before the node's start (a document's effective date, else its issue date; a
-   stub's date, unless that is an updated version's): ``not_yet_effective``; else, if RBI's
+   stub's date, unless that is an updated version's; or the first day that inforce.graph.later has
+   for it): ``not_yet_effective``; else, if RBI's
    documents give the node's number two dates, it may be two circulars: ``unknown``;
 2. else the earliest qualifying edge dated on or before ``on`` decides; on the same date
    REPEALS (and RESCINDS_FOR) outranks WITHDRAWN_BY, which outranks SUPERSEDES,
    CONSOLIDATES and AMENDS; then the lower edge id;
 3. else, if a qualifying edge with no date was first seen after ``on``, the node may already
    have gone, and if a MAY_REPEAL edge is dated on or before ``on``, it is repealed for some
-   only or not yet for all: ``unknown``;
+   only or not yet for all, or, if its ``matched_by`` is "one of several", RBI ended a text
+   that this node holds and others hold too: ``unknown``. So it is if a NEW_EDITION_OF edge is
+   dated on or before ``on``: a later edition of the same yearly text is out, and RBI does not
+   say when this one stopped applying. The edge with no date asks nothing before the first July 1
+   after the node's issue (``asked_from``), when RBI collected its circulars anew. And it asks nothing
+   if RBI itself dates the end: a REPEALS or SUPERSEDES edge that names the node by its title or its
+   notification number, or by its subject as a person read it, dated after ``on`` and no later than the
+   day on which the list was first seen;
 4. else ``unknown`` if nothing shows that the node was in force on ``on``:
    - it is known only from a citation (a link, ref or unread page stub that RBI's listing of
      current Directions does not show), and no edge has a ``deemed_until`` after ``on``. A
@@ -57,7 +66,13 @@ consolidated circular's own date when that is later than the consolidating Direc
    - or its start is not known, and ``on`` is before the first day RBI is known to have shown
      it (the date of an updated version on a withdrawn list, or the day the listing of
      current Directions was first seen);
-5. else ``in_force``.
+5. else ``in_force``. If only RBI's great notice is known to have ended the node, on a later day, and
+   ``on`` is not before the day that inforce.graph.late_end gives, a note says that it may not have
+   applied any more: "RBI withdrew it only from <day>, with thousands of others, ...". RBI had not
+   withdrawn it yet, so the status stays.
+
+**Of a stub** only the day of its issue is known, unless another document says when it began. So
+soon after it the rule may not have begun, and the status does not say so: ``may_begin_later`` does.
 
 A paragraph that would be in force or unknown is ``not_yet_effective`` on a date before the one
 the page's own endnotes, or a later document that the paragraph names, give its wording
@@ -76,12 +91,15 @@ paragraph goes with it.
 point), the note "wording as updated on <day>; we don't have the text that applied on <on>; it may
 differ" says that the text shown is not the text of that day. The day is the version's date, or
 the latest that an endnote, a "dated ..." in the text or a named later document shows: RBI may
-update a page without saying so at its top.
+update a page without saying so at its top. A text that has not changed since its issue is that of
+an earlier day too, on which the rule applied already.
 
 **StatusResult.** ``since`` is the date the status holds from: the deciding edge's date, the
 start for ``in_force`` (None for a stub with no date), and None for ``not_yet_effective`` and
-``unknown``. ``by`` is the deciding edge, or for ``unknown`` the undated and MAY_REPEAL edges
-that make it unknown (none in steps 1 and 4). ``pending`` lists the qualifying edges dated after ``on``, earliest first.
+``unknown``. ``by`` is the deciding edge, or for ``unknown`` the undated, MAY_REPEAL and
+NEW_EDITION_OF edges that make it unknown (none in steps 1 and 4). ``pending`` lists the
+qualifying edges dated after ``on``, earliest first, without those that only open a question ("one
+of several", and a later edition): they are not known to end this node on any day.
 ``possible`` lists the unconfirmed inferred edges. All three hold edge ids.
 
 **successors(node, on)** are the documents that replaced the node: the sources of its
@@ -109,7 +127,20 @@ from inforce.graph.amendments import (
 from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_changes
 from inforce.graph.clauses import same_title, wording_date
 from inforce.graph.endnotes import page_dates
+from inforce.graph.late_end import next_july, question_from
+from inforce.graph.later import (
+    First,
+    Later,
+    Wait,
+    first_days,
+    later_days,
+    longest_wait,
+    years_after,
+)
+from inforce.graph.repeal_lists import ENDS_PART, ended_part
 from inforce.graph.stubs import CITED
+from inforce.graph.subjects import BY_SUBJECT
+from inforce.graph.texts import BY_NUMBER, BY_TITLE, ONE_OF_SEVERAL, Texts
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
 from inforce.store import Snapshot
@@ -123,6 +154,7 @@ _STATUS_OF: dict[str, Status] = {
     "SUPERSEDES": "superseded",
     "CONSOLIDATES": "superseded",
     "MAY_REPEAL": "unknown",
+    "NEW_EDITION_OF": "unknown",
 }
 # Same-day order: the strongest change decides.
 _RANK: dict[str, int] = {"repealed": 0, "withdrawn": 1, "superseded": 2}
@@ -130,12 +162,12 @@ _RANK: dict[str, int] = {"repealed": 0, "withdrawn": 1, "superseded": 2}
 _NOUN = {
     "REPEALS": "repeal", "RESCINDS_FOR": "rescission", "WITHDRAWN_BY": "withdrawal",
     "SUPERSEDES": "supersession", "CONSOLIDATES": "consolidation", "AMENDS": "amendment",
-    "MAY_REPEAL": "repeal",
+    "MAY_REPEAL": "repeal", "NEW_EDITION_OF": "new edition",
 }
 _VERB = {
     "REPEALS": "repealed", "RESCINDS_FOR": "rescinded", "WITHDRAWN_BY": "withdrawn",
     "SUPERSEDES": "superseded", "CONSOLIDATES": "superseded", "AMENDS": "amended",
-    "MAY_REPEAL": "repealed with an exception",
+    "MAY_REPEAL": "repealed with an exception", "NEW_EDITION_OF": "followed by a new edition",
 }
 _REPLACING = ("SUPERSEDES", "CONSOLIDATES", "REPEALS")
 _REF = "rbi:ref:"
@@ -147,6 +179,11 @@ _WORDING_NOTE = ("wording as updated on {}; we don't have the text that applied 
                  "differ")
 _PART_NOTE = "changed in part by {} from {}; the rest may still hold"
 _DOUBT_NOTE = "a repeal is stated with an exception or a later date; read the passage"
+_SEVERAL_NOTE = ("a repeal names a text that several documents hold, this one among them; it is not "
+                 "known if this one still applies")
+_EDITION_NOTE = "a later edition exists: {}; RBI does not say when this one stopped applying"
+_LATE_END_NOTE = ("RBI withdrew it only from {}, with thousands of others, and says that some of them had "
+                  "become obsolete before; it may not have applied any more on this date")
 _CITED_NOTE = "known only from a citation; RBI's page or list entry for it is not held"
 _START_NOTE = "its start is not known"
 _TWO_DATES_NOTE = "RBI's documents give this number two dates; it may be two circulars"
@@ -189,6 +226,29 @@ def _counts(e: Edge) -> bool:
 def is_possible(e: Edge) -> bool:
     """True if ``e`` is a verified inferred edge still awaiting the owner's review."""
     return e.verified and e.provenance == "inferred" and e.review not in ("confirmed", "rejected")
+
+
+def only_asks(e: Edge) -> bool:
+    """True if ``e`` opens a question on its day, and nothing says that it ends this very node."""
+    return e.type == "NEW_EDITION_OF" or _of_several(e)
+
+
+def _of_several(e: Edge) -> bool:
+    return e.type == "MAY_REPEAL" and e.evidence.matched_by == ONE_OF_SEVERAL
+
+
+def _dates(end: Edge, row: Edge) -> bool:
+    """True if ``end`` says when the node ended that ``row``, a list's, gives without a day: it
+    names this very text, and the list came no earlier. A repeal by a circular's number does not
+    say it: those stand in long lists, which may name what had gone before."""
+    return (end.type in ("REPEALS", "SUPERSEDES") and end.effective is not None
+            and end.evidence.matched_by in (BY_TITLE, BY_NUMBER, BY_SUBJECT)
+            and end.effective <= row.observed)
+
+
+def _undated(edges: list[Edge]) -> list[Edge]:
+    """Those of ``edges``, all into one node, that say it ended, give no day, and leave that open."""
+    return [e for e in edges if e.effective is None and not any(_dates(x, e) for x in edges)]
 
 
 def edge_date(e: Edge) -> date:
@@ -334,12 +394,13 @@ class Graph:
 
     # ---- nodes
 
-    def _title(self, nid: str) -> str:
-        return (self.docs.get(nid) or self.stubs[nid]).title
+    def title(self, doc_id: str) -> str:
+        """The title of a node that is a document."""
+        return (self.docs.get(doc_id) or self.stubs[doc_id]).title
 
     def same_page(self, md: str, nt: str) -> bool:
         """True if the titles of two nodes with one page number agree."""
-        return same_title(self._title(md), self._title(nt))
+        return same_title(self.title(md), self.title(nt))
 
     def wording_date(self, doc_id: str) -> date:
         """The date up to which the held wording of ``doc_id`` has its amendments."""
@@ -348,6 +409,10 @@ class Graph:
     def only_adds(self, e: Edge) -> bool:
         """True if the amendment ``e`` leaves every paragraph held as it is."""
         return only_adds(e.evidence.quote)
+
+    def part_ended(self, e: Edge) -> str | None:
+        """What the amendment ``e`` ends, if it is a row that repeals a part of a document."""
+        return ended_part(e.evidence.quote) if e.extractor == ENDS_PART else None
 
     def numbered_twice(self) -> list[tuple[str, str]]:
         """The distinct nodes that ``rbi:md:N`` and ``rbi:nt:N`` name, for each such N."""
@@ -399,19 +464,60 @@ class Graph:
     def _ids(self, doc_id: str) -> list[str]:
         return [i for i in (doc_id, self._twin.get(doc_id)) if i is not None]
 
+    @cached_property
+    def firsts(self) -> dict[str, First]:
+        """See inforce.graph.later: by document, a first day that it takes a reader to find."""
+        return first_days(self.docs.values(), stubs=self.stubs.values())
+
+    @cached_property
+    def later(self) -> dict[str, list[Later]]:
+        """See inforce.graph.later: by document, whom or what it reaches only after it began."""
+        return later_days(self.docs.values(), stubs=self.stubs.values())
+
+    @cached_property
+    def wait(self) -> Wait:
+        """See inforce.graph.later: how long after their issue the held rules began."""
+        return longest_wait(self.docs.values())
+
     def _start(self, doc_id: str) -> tuple[date | None, date | None]:
         """When ``doc_id`` starts, and, if that is not known, the first day RBI is known to
         have shown it: the date of an updated version, or the listing of current Directions."""
         ids = self._ids(doc_id)
+        read = {i: self.firsts[i].day for i in ids if i in self.firsts}
         held = [self.docs[i] for i in ids if i in self.docs]
         if held:
-            return min(d.effective or d.issued for d in held), None
+            return min(read.get(d.doc_id) or d.effective or d.issued for d in held), None
+        days = [day for day in read.values() if day is not None]
+        return (min(days), None) if days else self._issued(ids)
+
+    def _issued(self, ids: list[str]) -> tuple[date | None, date | None]:
+        """The day of issue of a stub with the ``ids``, and, if that is not known, the first day RBI
+        is known to have shown it."""
         stubs = [self.stubs[i] for i in ids]
         start = min((s.date for s in stubs if s.date and not s.updated), default=None)
         updated = [s.date for s in stubs if s.date and s.updated]
         if start is not None and all(start <= d for d in updated):
             return start, None
         return None, min((*updated, *(s.listed_on for s in stubs if s.listed_on)), default=None)
+
+    def issue_day(self, doc_id: str) -> date | None:
+        """The day of a document's issue. Of a row that gives only that of an update, that one."""
+        ids = self._ids(doc_id)
+        held = [self.docs[i].issued for i in ids if i in self.docs]
+        if held:
+            return min(held)
+        issued, shown = self._issued(ids)
+        return issued or shown
+
+    def may_begin_later(self, doc_id: str, on: date) -> bool:
+        """True if ``on`` is not before the day of issue of ``doc_id``, nothing here says when it
+        began, and that is still open: a held rule took as long to begin (inforce.graph.later)."""
+        ids = self._ids(doc_id)
+        held = [i for i in ids if i in self.docs]
+        issued = self.issue_day(doc_id) if held else self._issued(ids)[0]
+        is_open = (any(i in self.firsts and self.firsts[i].event for i in held) if held
+                   else not any(i in self.firsts or i in self.later for i in ids))
+        return is_open and issued is not None and issued <= on < years_after(issued, self.wait.years)
 
     def _two_dates(self, doc_id: str) -> bool:
         return any(i in self.stubs and self.stubs[i].dates_differ for i in self._ids(doc_id))
@@ -436,6 +542,42 @@ class Graph:
                     for c in self.paragraph_changes.get(nid, ()) if c.effect != "amended"]
         return out
 
+    def known_ends(self, doc_id: str) -> list[Edge]:
+        """The edges that say when a document ended, for everyone. One that asks whether it did, or that
+        nothing confirms, is none."""
+        return [e for e, st in self._edges(doc_id) if st != "unknown" and _counts(e)]
+
+    def next_turn(self, doc_id: str, after: date) -> date:
+        """The next day on which an edge ends a document or asks whether it ended, or ``date.max``."""
+        counted = [e for e, _ in self._edges(doc_id) if _counts(e)]
+        days = [*map(edge_date, counted), *(self.asked_from(doc_id, e) for e in _undated(counted))]
+        return min((day for day in days if day > after), default=date.max)
+
+    def asked_from(self, doc_id: str, row: Edge) -> date:
+        """The day from which ``row``, which says that a document ended and gives no day, leaves it open
+        whether the document still applied: the first July 1 after its issue. Any day, if the issue is not
+        known or if the row was seen before that July 1."""
+        issued = self.issue_day(doc_id)
+        july = next_july(issued) if issued is not None else date.max
+        return july if july <= row.observed else date.min
+
+    def amended_documents(self) -> dict[str, set[str]]:
+        """By document, the others that it amends, by an edge that counts for everyone."""
+        out: dict[str, set[str]] = {}
+        for e in self._by_id.values():
+            src, dst = self.resolve(e.src), self.resolve(e.dst)
+            if e.type == "AMENDS" and _counts(e) and src is not None and dst is not None:
+                own = self._ids(self.doc_of(src))
+                for i in own if self.doc_of(dst) not in own else ():
+                    out.setdefault(i, set()).add(self.doc_of(dst))
+        return out
+
+    def printed_amendments(self) -> dict[str, set[str]]:
+        """By document, the prints that name it in a note on a change (``Texts.noted``): so its text was
+        a part of the rules on the day of each."""
+        noted = Texts(self.docs, self.stubs.values()).noted()
+        return {i: prints for node, prints in noted.items() for i in self._ids(node)}
+
     def _amending(self, para_id: str) -> list[Edge]:
         """The AMENDS edges that name the paragraph, except those the held wording already has
         and those that never took effect."""
@@ -452,7 +594,7 @@ class Graph:
         """When the document of ``node_id`` was withdrawn, repealed or superseded, if ever."""
         if self.resolve(node_id) is None:
             return None
-        last = self.status_on(self.doc_of(node_id), date.max)
+        last = self.bare_status(self.doc_of(node_id), date.max)
         return last.since if last.status in _RANK else None
 
     def _never_applied(self, amends: Edge) -> bool:
@@ -476,6 +618,11 @@ class Graph:
         its page shows, in a note or in its text."""
         return self._page_dates[1]
 
+    @cached_property
+    def question_from(self) -> dict[str, date]:
+        """See inforce.graph.late_end: by document, from which day it is open whether it still applied."""
+        return question_from(self)
+
     def added_after(self, para_id: str, on: date) -> date | None:
         """The date of ``para_id``'s wording by what its page shows, if it is after ``on``."""
         day = self.added_later.get(para_id)
@@ -484,6 +631,14 @@ class Graph:
     def status_on(self, node_id: str, on: date, audience: str | None = None) -> StatusResult:
         """The status of ``node_id`` on ``on`` (see the module docstring). Raises KeyError
         if the id names no held document, paragraph or stub."""
+        return self._status(node_id, on, audience, self.question_from)
+
+    def bare_status(self, node_id: str, on: date) -> StatusResult:
+        """``status_on`` without the note on a late end, which is worked out from this."""
+        return self._status(node_id, on, None, {})
+
+    def _status(self, node_id: str, on: date, audience: str | None,
+                questions: dict[str, date]) -> StatusResult:
         nid = self._node(node_id)
         doc_id = self._para_doc.get(nid, nid)
         start, shown = self._start(doc_id)
@@ -507,7 +662,7 @@ class Graph:
         part = self._in_part(nid)
         pending = [e.edge_id for e in sorted([e for e, _ in applied] + [e for e, _ in part],
                                              key=lambda e: (edge_date(e), e.edge_id))
-                   if e.effective is not None and e.effective > on]
+                   if e.effective is not None and e.effective > on and not only_asks(e)]
         part = [(e, ended) for e, ended in part if edge_date(e) <= on]
         gone = {e.edge_id: ended for e, ended in part if ended is not None and ended <= on}
         by: list[str] = []
@@ -522,8 +677,8 @@ class Graph:
                      if edge_date(e) <= on and st != "unknown"]
             doubts = sorted((e for e, st in applied if st == "unknown" and edge_date(e) <= on),
                             key=lambda e: e.edge_id)
-            undated = sorted((e for e, _ in applied if e.effective is None and e.observed > on),
-                             key=lambda e: e.edge_id)
+            undated = sorted((e for e in _undated([e for e, _ in applied])
+                              if self.asked_from(doc_id, e) <= on < e.observed), key=lambda e: e.edge_id)
             if dated:
                 since, _, _, first, status = min(dated, key=lambda x: x[:3])
                 by = [first.edge_id]
@@ -543,8 +698,12 @@ class Graph:
                 status = "unknown"
                 by = sorted({e.edge_id for e in (*undated, *doubts)})
                 notes.extend(_undated_note(e) for e in undated)
-                if doubts:
+                if not all(only_asks(e) for e in doubts):
                     notes.append(_DOUBT_NOTE)
+                if any(_of_several(e) for e in doubts):
+                    notes.append(_SEVERAL_NOTE)
+                notes.extend(_EDITION_NOTE.format(self.doc_of(e.src)) for e in doubts
+                             if e.type == "NEW_EDITION_OF")
             else:
                 cited = self._cited_only(doc_id)
                 deemed = max((e.deemed_until for e, _ in applied
@@ -568,12 +727,14 @@ class Graph:
             status, since, by = "not_yet_effective", None, []
             notes.append(_LATER_NOTE.format(later.isoformat()))
 
+        if status == "in_force" and doc_id in questions and questions[doc_id] <= on:
+            notes.append(_LATE_END_NOTE.format(self._ended(doc_id)))
         notes += [_PART_NOTE.format(self.doc_of(e.src), edge_date(e).isoformat())
                   for e, _ in part if status == "in_force"]
         doc = self.docs.get(doc_id)
         if doc is not None and status != "not_yet_effective":
             updated = max(doc.version_date, self.last_endnote.get(doc_id, doc.version_date))
-            if on < updated:
+            if on < updated and updated > doc.issued:
                 notes.append(_WORDING_NOTE.format(updated.isoformat(), on.isoformat()))
         return StatusResult(status=status, since=since, by=by, pending=pending,
                             possible=sorted(possible), notes=list(dict.fromkeys(notes)))

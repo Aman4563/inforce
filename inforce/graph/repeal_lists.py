@@ -34,7 +34,8 @@ Direction ... Scale Based Regulation) Directions, 2023": the Direction itself st
 force. ``partial_scope`` finds such a scope in a row, ``intro_scope`` in the sentence that
 opens a list, and ``RepealList.scope`` puts the two together. A scoped row is reported and
 never becomes a repeal of the whole document. The rule prefers a report to a wrong repeal:
-a row that only looks scoped is reported too.
+a row that only looks scoped is reported too. What it does to the document is an amendment, so
+the extractor gives it an AMENDS edge (``ENDS_PART``), and ``ended_part`` says what ends.
 """
 
 # Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
@@ -134,6 +135,7 @@ _OF_FOLLOWING = re.compile(
     r"(?i:of|in|to|from|under|contained\s+in)\s+(?i:(?:each\s+of\s+)?the\s+)?(?i:following)\b"
 )
 _FOLLOWING_PARTS = re.compile(rf"\b(?i:following)\s+(?:[\w-]+\s+){{0,2}}?({_UNIT})(?![\w])")
+ENDS_PART = "repeals_part"  # the extractor of such an edge
 # A lettered item's own label ("a", "(b)", "iv"), as the parser reads a paragraph number.
 _LETTERED = re.compile(r"^\(?(?:[a-z]|[ivx]{1,5})\)?$")
 
@@ -171,6 +173,12 @@ def partial_scope(text: str) -> str | None:
             return m.group(0)
     m = _UNLABELLED.match(text)
     return m.group(1) if m else None
+
+
+def ended_part(row: str) -> str | None:
+    """``partial_scope`` of a row, as a sentence can say it: "paragraph 60 and Annex XVII"."""
+    scope = partial_scope(row)
+    return None if scope is None else re.sub(r"\bPara", "para", scope)
 
 
 def item_scope(p: Paragraph) -> str | None:

@@ -1,5 +1,6 @@
-// How many circulars were in force over the years, with the chosen date as a line that can be
-// dragged, or moved with the keys.
+// How many circulars had begun and were not yet withdrawn over the years, with the chosen date as a
+// line that can be dragged, or moved with the keys. It doesn't call them in force: RBI withdrew most
+// of them long after some had become obsolete.
 import type { Data } from "../shared/bundle.ts";
 import { addDays, dayNumber, fromDayNumber, longDate, monthsIn, shortDate } from "../shared/dates.ts";
 import { biggestDay, heldOn } from "../shared/timeline.ts";
@@ -7,8 +8,7 @@ import { apartLine, count, many, missingLine, withdrawal } from "../shared/words
 import { h, line, s } from "./dom.ts";
 import { type Span, TimeScale } from "./scale.ts";
 
-/** Room above the plot for the numbers at the line, and below it for the years. */
-const TOP = 46;
+/** Room below the plot for the years. That above it, for the numbers at the line, is `--room` in page.css. */
 const BOTTOM = 34;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -67,14 +67,19 @@ export class Chart {
           );
     this.#plot = h("div", { class: "plot" });
     const counted = (...text: (Node | string)[]) => h("p", { class: "counted" }, ...text);
-    const meaning = "“In force” here means begun and not yet withdrawn by RBI. A newer rule may have taken its place earlier.";
+    const meaning =
+      "“Not yet withdrawn” means begun, and not ended by anything that we found. Such a circular may not have applied any more." +
+      (big === null || big.circulars < 2
+        ? ""
+        : ` RBI withdrew ${count(big.circulars)} of them only on ${longDate(big.day)}: its new Directions have taken in what they said, ` +
+          "or they had become obsolete.");
     root.replaceChildren(
       h(
         "figcaption", {},
-        h("h3", {}, "Circulars in force ", h("span", { class: "of" }, `of the ${count(t.known)} we know of`)),
+        h("h3", {}, "Circulars not yet withdrawn ", h("span", { class: "of" }, `of the ${count(t.known)} we know of`)),
         h(
           "ul", { class: "keys" },
-          h("li", {}, h("span", { class: "key in-force", "aria-hidden": "true" }), "In force"),
+          h("li", {}, h("span", { class: "key in-force", "aria-hidden": "true" }), "Not yet withdrawn"),
           h("li", {}, h("span", { class: "key not-known", "aria-hidden": "true" }), "Not known"),
         ),
       ),
@@ -110,8 +115,9 @@ export class Chart {
     this.#scale = scale;
     const most = Math.max(...t.in_force.map((n, i) => n + t.unknown[i]!));
     const marks = ticks(most);
+    const room = parseFloat(getComputedStyle(this.#plot).getPropertyValue("--room"));
     const base = height - BOTTOM;
-    const y = (n: number) => base - (n / marks.at(-1)!) * (base - TOP);
+    const y = (n: number) => base - (n / marks.at(-1)!) * (base - room);
 
     // one value for each pixel is all that can be seen; a day at which many end falls between two
     const at = Array.from({ length: Math.floor(width) + 1 }, (_, x) => ({ x, ...heldOn(t, scale.day(x)) }));
@@ -121,7 +127,7 @@ export class Chart {
     const band = `M${top}L${[...upper].reverse().join("L")}Z`;
 
     this.#past = s("rect", { x: 0, y: 0, height });
-    const line = (x: number, name: string) => s("line", { class: name, x1: x, x2: x, y1: TOP, y2: base });
+    const line = (x: number, name: string) => s("line", { class: name, x1: x, x2: x, y1: room, y2: base });
     const svg = s(
       "svg", { width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" },
       s(
@@ -200,12 +206,12 @@ export class Chart {
     const x = this.#scale.x(on);
     this.#past.setAttribute("width", String(x));
     this.#handle.style.transform = `translateX(${x}px)`;
-    this.#flag.replaceChildren(h("span", { class: "flag-day" }, shortDate(on)), h("strong", { class: "num" }, count(in_force)), " in force", h("span", {}, `${count(unknown)} not known`));
+    this.#flag.replaceChildren(h("span", { class: "flag-day" }, shortDate(on)), h("strong", { class: "num" }, count(in_force)), " not yet withdrawn", h("span", {}, `${count(unknown)} not known`));
     const wide = this.#flag.offsetWidth;
     this.#flag.style.transform = `translateX(${Math.min(Math.max(x - wide / 2, 0), this.#scale.width - wide)}px)`;
     this.#handle.setAttribute("aria-valuenow", String(dayNumber(on)));
     this.#handle.setAttribute(
-      "aria-valuetext", `${longDate(on)}: ${many(in_force, "circular")} in force, ${count(unknown)} not known`);
+      "aria-valuetext", `${longDate(on)}: ${many(in_force, "circular")} not yet withdrawn, ${count(unknown)} not known`);
   }
 
   #listen(): void {
@@ -275,10 +281,10 @@ export class Chart {
       "details", { class: "as-table", ontoggle: () => body.childElementCount || body.append(...rows()) },
       h("summary", {}, "These numbers as a table"),
       h(
-        "div", { class: "scroll", tabindex: 0, role: "group", "aria-label": "Circulars in force, as a table" },
+        "div", { class: "scroll", tabindex: 0, role: "group", "aria-label": "Circulars not yet withdrawn, as a table" },
         h(
           "table", {},
-          h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "On"), h("th", { scope: "col" }, "In force"), h("th", { scope: "col" }, "Not known"))),
+          h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "On"), h("th", { scope: "col" }, "Not yet withdrawn"), h("th", { scope: "col" }, "Not known"))),
           body,
         ),
       ),

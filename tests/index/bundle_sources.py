@@ -21,6 +21,8 @@ from excerpts import excerpts
 
 from inforce.config import load_sources
 from inforce.graph import build_graph
+from inforce.graph.later import First, Later
+from inforce.graph.repeal_lists import ENDS_PART
 from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
 from inforce.index import bundle
@@ -74,7 +76,9 @@ class Amended(Source):
         for d in excerpts().values():  # numbered on from 1, as a whole page is
             paras = [dataclasses.replace(p, ordinal=n, para_id=f"{d.doc_id}/{n:04d}")
                      for n, p in enumerate(d.paragraphs, 1)]
-            docs.append(dataclasses.replace(d, paragraphs=paras))
+            # one page as if RBI had given the day of its update in the title alone
+            told = {"version_date": date(2001, 12, 1)} if d.doc_id == "rbi:nt:421" else {}
+            docs.append(dataclasses.replace(d, paragraphs=paras, **told))
         snap = Snapshot(docs=docs)
         snap.edges = build_graph(snap, [], previous=[]).edges
         md = snap.doc("rbi:md:12942")
@@ -91,9 +95,12 @@ class Amended(Source):
             stub("rbi:ref:RBI/2010-11/902", ref="RBI/2010-11/902", date=date(2010, 7, 2)),
             stub("rbi:ref:RBI/2010-11/904", ref="RBI/2010-11/904", date=date(2010, 7, 4)),
             stub("rbi:nt:99903", source="wd_dor", date=date(2010, 7, 3)),
+            stub("rbi:nt:99905", source="wd_dor", date=date(2010, 7, 5)),
+            stub("rbi:ref:RBI/2010-11/906", source="wd_dor", ref="RBI/2010-11/906", date=date(2010, 7, 6)),
         ]
         snap.edges += [
             px.constructed_edge("REFERS_TO", "rbi:md:12939", "rbi:md:99901", None),
+            px.constructed_edge("REFERS_TO", "rbi:md:12939", "rbi:nt:99905", None),
             dataclasses.replace(
                 px.constructed_edge("REPEALS", "rbi:md:12939", "rbi:ref:RBI/2010-11/902",
                                     date(2026, 6, 1)), deemed_until=date(2026, 6, 1)),
@@ -104,11 +111,38 @@ class Amended(Source):
             dataclasses.replace(px.constructed_edge(
                 "SUPERSEDES", "rbi:md:12939", "rbi:ref:RBI/2010-11/904", date(2025, 11, 28)),
                 edge_id=WAITING, provenance="inferred", review="none"),
+            # the end of a text that several documents hold
+            dataclasses.replace(e := px.constructed_edge(
+                "MAY_REPEAL", "rbi:md:12939", "rbi:nt:99903", date(2026, 6, 1)),
+                evidence=dataclasses.replace(e.evidence, matched_by="one of several")),
+            # the next yearly edition of a text, known only from a list
+            px.constructed_edge("NEW_EDITION_OF", "rbi:ref:RBI/2010-11/904",
+                                "rbi:ref:RBI/2010-11/902", date(2010, 7, 4)),
+            # an amendment that ends a part of its document, in a text that is newer
+            dataclasses.replace(e := px.constructed_edge(
+                "AMENDS", "rbi:nt:13294", "rbi:md:12939", date(2026, 2, 13)), extractor=ENDS_PART,
+                evidence=dataclasses.replace(e.evidence, quote="Paragraph 7 and Annex II of a text | 2025")),
             # amendments that end after they have taken effect
             *(px.constructed_edge("REPEALS", "rbi:md:12939", f"rbi:nt:{n}", date(2027, 3, 1))
               for n in (1173, 13379, 13493, 13494, 13567, 13575)),
         ]
         return snap
+
+    @cache  # noqa: B019
+    def graph(self):
+        """Also with made-up beginnings, which in truth stand in the code and are of RBI's pages."""
+        graph, by = Graph(self.snap()), "rbi:md:12939"
+        graph.firsts = {
+            "rbi:nt:709": First(date(2002, 5, 1)),
+            "rbi:md:12944": First(event="a notice that is not held"),
+            "rbi:nt:99905": First(date(2010, 10, 1), said_in=by),
+        }
+        graph.later = {
+            "rbi:md:12942": [Later(date(2026, 1, 1), part="one part"), Later(date(2026, 4, 1), group="some")],
+            "rbi:nt:99905": [Later(date(2010, 11, 1), group="others", said_in=by)],
+            "rbi:ref:RBI/2010-11/906": [Later(date(2010, 12, 1), part="one part", said_in=by)],
+        }
+        return graph
 
     @cache  # noqa: B019
     def index(self):

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { type Data, graphOf, readData } from "../../src/shared/bundle.ts";
 import { Changes, isQuiet } from "../../src/shared/changes.ts";
-import { addDays } from "../../src/shared/dates.ts";
+import { addDays, nextJuly } from "../../src/shared/dates.ts";
 import { see } from "../../src/shared/look.ts";
+import { amendingText } from "../../src/shared/words.ts";
 import { folderReader, made } from "./shared.ts";
 
 const sets: { name: string; data: Data; changes: Changes }[] = [];
@@ -51,7 +52,8 @@ test("a rule ends on a day only if RBI gives that day", () => {
       for (const id of [...d.end, ...d.endOthers]) assert.ok(given(id), `${id} on ${d.day}`);
       for (const id of [...d.past, ...d.pastOthers]) {
         assert.ok(!given(id), `${id} on ${d.day}`);
-        assert.deepEqual([addDays(d.day, -1), d.day].map((on) => see(graph, id, on).look), ["unknown", "off"], id);
+        assert.equal(see(graph, id, addDays(d.day, -1)).status.status, "unknown", id);
+        assert.equal(see(graph, id, d.day).look, "off", id);
       }
       assert.ok(d.past.every((id) => docs.has(id)) && d.pastOthers.every((id) => !docs.has(id)));
       past += d.past.length + d.pastOthers.length;
@@ -72,16 +74,20 @@ test("an update by RBI that no amendment explains is a change of its day", () =>
   const { data, changes } = small();
   const updates = [...data.docs.keys()].flatMap((id) => changes.updated(id).map((day) => [id, day]));
   assert.deepEqual(updates.sort(), [
-    ["rbi:md:12799", "2026-09-11"], ["rbi:md:12938", "2026-03-10"], ["rbi:md:12951", "2026-07-01"], ["rbi:md:12957", "2026-07-15"],
+    ["rbi:md:12799", "2026-01-19"], ["rbi:md:12799", "2026-08-07"], ["rbi:md:12799", "2026-09-11"],
+    ["rbi:md:12938", "2026-03-10"], ["rbi:md:12951", "2026-07-01"],
+    ["rbi:md:12957", "2026-02-13"], ["rbi:md:12957", "2026-04-01"], ["rbi:md:12957", "2026-07-01"], ["rbi:md:12957", "2026-07-15"],
   ]);
+  assert.deepEqual(changes.on("2026-07-01").updated, ["rbi:md:12951", "rbi:md:12957"]);
   for (const [id, day] of updates as [string, string][]) {
-    assert.deepEqual(changes.on(day).updated, [id]);
+    assert.ok(changes.on(day).updated.includes(id));
     assert.ok(!isQuiet(changes.on(day)), day);
   }
   assert.equal(changes.after("2026-07-01", 1)[0]!.day, "2026-07-15");
-  // of eight rules that RBI updated, six on a day that an amendment names
+  // of ten rules that RBI updated, six on a day that an amendment names
   const doubt = sets[1]!;
-  assert.deepEqual([...doubt.data.docs.keys()].filter((id) => doubt.changes.updated(id).length > 0), ["rbi:md:12939", "rbi:md:12961"]);
+  assert.deepEqual([...doubt.data.docs.keys()].filter((id) => doubt.changes.updated(id).length > 0),
+    ["rbi:md:12939", "rbi:md:12961", "rbi:nt:1113", "rbi:nt:421"]);
 });
 
 test("an update that is explained by an amendment issued that day is not said to be unknown", () => {
@@ -117,6 +123,17 @@ test("what amends a rule, day by day, is what those days say", () => {
   }
 });
 
+test("a row that ends only a part of a rule is among its amendments, with the part", () => {
+  const { data, changes } = sets[1]!;
+  const [by, id, day] = ["rbi:nt:13294", "rbi:md:12939", "2026-02-13"];
+  const own = changes.amending(id).find((x) => x.day === day)!.by.find((a) => a.by === by)!;
+  assert.equal(own.ends, "paragraph 7 and Annex II");
+  assert.ok(own.unplaced !== null, "no note on the page names this amendment");
+  assert.equal(amendingText(own), "ends paragraph 7 and Annex II");
+  const others = [...data.docs.keys()].flatMap((doc) => changes.amending(doc).flatMap((x) => x.by)).filter((a) => a.ends !== undefined);
+  assert.equal(others.length, 1);
+});
+
 test("an amendment that ends is not called one that begins, and is no news of a rule that ended too", () => {
   let over = 0;
   for (const { data, changes } of sets) {
@@ -141,21 +158,69 @@ test("no rule changes its look on a day that is not listed", () => {
     const listed = new Map(changes.after("1900-01-01", 1e6).map((d) => [d.day, d]));
     const said = new Set<string>();
     for (const e of data.graph.edges.values()) for (const d of [e.effective, e.observed]) if (d) said.add(d);
-    for (const d of data.docs.values()) said.add(d.effective ?? d.issued);
+    for (const d of data.docs.values()) said.add(d.effective ?? d.issued).add(d.question_from ?? d.issued).add(nextJuly(d.issued));
     for (const a of data.files.graph.document_amendments) said.add(a.effective);
     for (const day of said) {
       const eve = addDays(day, -1);
       for (const id of data.docs.keys()) {
-        const [was, is] = [see(data.graph, id, eve).look, see(data.graph, id, day).look];
-        if (was === is) continue;
+        const [was, is] = [see(data.graph, id, eve), see(data.graph, id, day)].map(({ look, status }) => (status.status === "unknown" ? "not known" : look));
+        if (was === is) continue; // and an earlier edition is not known either
         if (changes.on(day).past.includes(id)) continue; // the line for the day says so
         const d = listed.get(day);
         assert.ok(d, `${id} goes from ${was} to ${is} on ${day}`);
-        const named = [...d.begin, ...d.end, ...d.unsettled, ...d.changed.map((c) => c.doc)];
+        const named = [...d.begin, ...d.end, ...d.unsettled, ...d.wider, ...d.changed.map((c) => c.doc)];
         assert.ok(named.includes(id), `${id} goes from ${was} to ${is} on ${day}, and the day does not name it`);
       }
     }
   }
+});
+
+test("the day from which it is open if a rule still applied is a day of change", () => {
+  const [id, day] = ["rbi:nt:12848", "2025-07-01"];
+  assert.ok(isQuiet(small().changes.on(day)), "of a circular known by its number only the page says nothing here");
+  const from = (question_from: string) => {
+    const files = structuredClone(small().data.files);
+    const row = files.docs.find((d) => d.id === id)!;
+    delete row.later; // which is another reason for a doubt
+    row.question_from = question_from;
+    return new Changes({ ...small().data, files, graph: graphOf(files), docs: new Map(files.docs.map((d) => [d.id, d])) });
+  };
+  const changes = from(day);
+  assert.deepEqual(changes.on(day).unsettled, [id]);
+  assert.ok(!isQuiet(changes.on(day)));
+  assert.equal(changes.after("2025-06-30", 1)[0]!.day, day);
+  assert.deepEqual(changes.on("2025-11-28").end, small().changes.on("2025-11-28").end);
+  // on the day on which it begins it is only said to begin
+  const [begun, first] = [from("2025-05-08"), "2025-05-08"];
+  assert.deepEqual([begun.on(first).begin, begun.on(first).unsettled], [[id], []]);
+});
+
+test("so is the first July after which a list without a day leaves it open", () => {
+  const id = "rbi:nt:12848"; // of 8 May 2025
+  const files = structuredClone(small().data.files);
+  for (const e of files.graph.edges) if (e.dst === id) Object.assign(e, { effective: null, observed: "2026-12-22" });
+  delete files.docs.find((d) => d.id === id)!.later;
+  const data = { ...small().data, files, graph: graphOf(files), docs: new Map(files.docs.map((d) => [d.id, d])) };
+  assert.deepEqual(["2025-06-30", "2025-07-01"].map((on) => see(data.graph, id, on).look), ["on", "unknown"]);
+  assert.deepEqual(new Changes(data).on("2025-07-01").unsettled, [id]);
+});
+
+test("so is the day of the next yearly edition, but for a rule of which it was open already", () => {
+  const [id, day] = ["rbi:nt:12848", "2025-08-01"];
+  const next = (open: boolean) => {
+    const files = structuredClone(small().data.files);
+    if (open) for (const e of files.graph.edges) if (e.dst === id) Object.assign(e, { effective: null, observed: "2026-12-22" });
+    files.graph.edges.push({
+      ...files.graph.edges.find((e) => e.type === "SUPERSEDES")!, id: "e".repeat(16), type: "NEW_EDITION_OF", src: "rbi:nt:13778", dst: id, effective: day,
+    });
+    delete files.docs.find((d) => d.id === id)!.later;
+    const data = { ...small().data, files, graph: graphOf(files), docs: new Map(files.docs.map((d) => [d.id, d])) };
+    return { looks: ["2025-07-31", day].map((on) => see(data.graph, id, on).look), changes: new Changes(data) };
+  };
+  assert.deepEqual(next(false).looks, ["on", "edition"]);
+  assert.deepEqual(next(false).changes.on(day).unsettled, [id]);
+  assert.deepEqual(next(true).looks, ["unknown", "edition"]);
+  assert.ok(isQuiet(next(true).changes.on(day)));
 });
 
 test("what comes next in all that is held", async (t) => {

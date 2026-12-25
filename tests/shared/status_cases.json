@@ -1093,6 +1093,338 @@
     },
     {
       "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:nt:1",
+          "edge_id": "f9ed1174b6a9e6f9",
+          "effective": null,
+          "evidence": {
+            "doc_id": "rbi:list:wd_dos",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-22",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:list:wd_dos",
+          "type": "WITHDRAWN_BY",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:nt:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "wd_dor",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": true
+        }
+      ],
+      "name": "dates: a row of an update counts from the day of that",
+      "node": "rbi:nt:1",
+      "on": "2017-06-30"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "f9ed1174b6a9e6f9"
+        ],
+        "notes": [
+          "withdrawal date not stated; on RBI's list by 2026-12-22"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:nt:1",
+          "edge_id": "f9ed1174b6a9e6f9",
+          "effective": null,
+          "evidence": {
+            "doc_id": "rbi:list:wd_dos",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-22",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:list:wd_dos",
+          "type": "WITHDRAWN_BY",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": "2016-09-29",
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:nt:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "wd_dor",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": true
+        }
+      ],
+      "name": "dates: a row of an update, from the first July after it",
+      "node": "rbi:nt:1",
+      "on": "2017-07-01"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "50fcae11e7653d8d"
+        ],
+        "notes": [
+          "withdrawal date not stated; on RBI's list by 2026-12-22"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:1",
+          "edge_id": "50fcae11e7653d8d",
+          "effective": null,
+          "evidence": {
+            "doc_id": "rbi:list:wd_dos",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-22",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:list:wd_dos",
+          "type": "WITHDRAWN_BY",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [
+        {
+          "aliases": [],
+          "date": null,
+          "dates_differ": false,
+          "deferred": false,
+          "department": null,
+          "doc_id": "rbi:md:1",
+          "first_seen": null,
+          "listed_on": null,
+          "page_id": 1,
+          "page_state": null,
+          "ref": null,
+          "source": "link",
+          "title": "Frauds in NBFCs, 2016",
+          "updated": false
+        }
+      ],
+      "name": "dates: a row of one with no known issue asks on every day",
+      "node": "rbi:md:1",
+      "on": "2016-09-29"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "d9f3232703c0b8f8"
+        ],
+        "notes": [
+          "withdrawal date not stated; on RBI's list by 2026-12-03"
+        ],
+        "pending": [
+          "db19c9971f912fd1"
+        ],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "db19c9971f912fd1",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "matched_by": "title",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "SUPERSEDES",
+          "verified": true
+        },
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "d9f3232703c0b8f8",
+          "effective": null,
+          "evidence": {
+            "doc_id": "rbi:list:wd_dos",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-03",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:list:wd_dos",
+          "type": "WITHDRAWN_BY",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "dates: a row seen before the end that RBI dates shows an earlier one",
+      "node": "rbi:md:12938",
+      "on": "2026-12-02"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "d9f3232703c0b8f8"
+        ],
+        "notes": [
+          "withdrawal date not stated; on RBI's list by 2026-06-30"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "d9f3232703c0b8f8",
+          "effective": null,
+          "evidence": {
+            "doc_id": "rbi:list:wd_dos",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-06-30",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:list:wd_dos",
+          "type": "WITHDRAWN_BY",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "dates: a row seen before the first July after the issue",
+      "node": "rbi:md:12938",
+      "on": "2026-06-29"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "d9f3232703c0b8f8"
+        ],
+        "notes": [
+          "withdrawal date not stated; on RBI's list by 2026-12-04"
+        ],
+        "pending": [
+          "67eaf1bc2850d2b5"
+        ],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "67eaf1bc2850d2b5",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "REPEALS",
+          "verified": true
+        },
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "d9f3232703c0b8f8",
+          "effective": null,
+          "evidence": {
+            "doc_id": "rbi:list:wd_dos",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:list:wd_dos",
+          "type": "WITHDRAWN_BY",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "dates: an end by a circular's number does not answer for a row",
+      "node": "rbi:md:12938",
+      "on": "2026-12-03"
+    },
+    {
+      "audience": null,
       "constructed": false,
       "expected": {
         "amendments": [],
@@ -1109,6 +1441,200 @@
       "name": "dates: before its issue date",
       "node": "rbi:md:12957",
       "on": "2025-11-27"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [
+          "db19c9971f912fd1"
+        ],
+        "possible": [],
+        "since": "2025-11-28",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "db19c9971f912fd1",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "matched_by": "title",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "SUPERSEDES",
+          "verified": true
+        },
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "d9f3232703c0b8f8",
+          "effective": null,
+          "evidence": {
+            "doc_id": "rbi:list:wd_dos",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:list:wd_dos",
+          "type": "WITHDRAWN_BY",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "dates: the end that RBI dates answers for a row seen later",
+      "node": "rbi:md:12938",
+      "on": "2026-12-03"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "d9f3232703c0b8f8"
+        ],
+        "notes": [
+          "withdrawal date not stated; on RBI's list by 2026-12-04"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": "2026-12-04",
+        "status": "withdrawn",
+        "successors": [
+          "rbi:nt:13778"
+        ]
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "db19c9971f912fd1",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "matched_by": "title",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "SUPERSEDES",
+          "verified": true
+        },
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "d9f3232703c0b8f8",
+          "effective": null,
+          "evidence": {
+            "doc_id": "rbi:list:wd_dos",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:list:wd_dos",
+          "type": "WITHDRAWN_BY",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "dates: the end that RBI dates, on its day",
+      "node": "rbi:md:12938",
+      "on": "2026-12-04"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [
+          "67eaf1bc2850d2b5"
+        ],
+        "possible": [],
+        "since": "2025-11-28",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "67eaf1bc2850d2b5",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "matched_by": "subject",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "REPEALS",
+          "verified": true
+        },
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "d9f3232703c0b8f8",
+          "effective": null,
+          "evidence": {
+            "doc_id": "rbi:list:wd_dos",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:list:wd_dos",
+          "type": "WITHDRAWN_BY",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "dates: the end that a person read of its subject answers for a row too",
+      "node": "rbi:md:12938",
+      "on": "2026-12-03"
+    },
+    {
+      "audience": null,
+      "constructed": false,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": "2019-12-24",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [],
+      "name": "dates: undated withdrawal, before the first July after the issue",
+      "node": "rbi:wd:b11806cb3c2c",
+      "on": "2020-06-30"
     },
     {
       "audience": null,
@@ -1132,6 +1658,29 @@
       "name": "dates: undated withdrawal, before the list was seen",
       "node": "rbi:wd:b11806cb3c2c",
       "on": "2026-12-21"
+    },
+    {
+      "audience": null,
+      "constructed": false,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "2f1356fe6be53e7c"
+        ],
+        "notes": [
+          "withdrawal date not stated; on RBI's list by 2026-12-22"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [],
+      "name": "dates: undated withdrawal, from the first July after the issue",
+      "node": "rbi:wd:b11806cb3c2c",
+      "on": "2020-07-01"
     },
     {
       "audience": null,
@@ -1245,6 +1794,354 @@
     },
     {
       "audience": null,
+      "begins": {
+        "rbi:nt:13778": {
+          "from": "2026-11-20"
+        }
+      },
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": "2026-11-20",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [],
+      "name": "first day: before the issue, and the text is no other for it",
+      "node": "rbi:nt:13778",
+      "on": "2026-11-20"
+    },
+    {
+      "audience": null,
+      "begins": {
+        "rbi:nt:13778": {
+          "from": "2026-11-20"
+        }
+      },
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "not_yet_effective",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [],
+      "name": "first day: the eve of one before the issue",
+      "node": "rbi:nt:13778",
+      "on": "2026-11-19"
+    },
+    {
+      "audience": null,
+      "begins": {
+        "rbi:nt:12407": {
+          "by": "rbi:md:12957",
+          "from": "2022-12-01"
+        }
+      },
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [
+          "f789c8b7253c88c0"
+        ],
+        "possible": [],
+        "since": null,
+        "status": "not_yet_effective",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [],
+      "name": "first day: the eve of the one that another document gives",
+      "node": "rbi:nt:12407",
+      "on": "2022-11-30"
+    },
+    {
+      "audience": null,
+      "begins": {
+        "rbi:nt:12407": {
+          "by": "rbi:md:12957",
+          "from": "2022-12-01"
+        }
+      },
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [
+          "f789c8b7253c88c0"
+        ],
+        "possible": [],
+        "since": "2022-12-01",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [],
+      "name": "first day: the one that another document gives",
+      "node": "rbi:nt:12407",
+      "on": "2022-12-01"
+    },
+    {
+      "audience": null,
+      "begins": {
+        "rbi:nt:13778": {
+          "with": "a notice that is not held"
+        }
+      },
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": "2026-12-04",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [],
+      "name": "first day: with an event of unknown day, it goes by the issue",
+      "node": "rbi:nt:13778",
+      "on": "2026-12-04"
+    },
+    {
+      "audience": "nbfc",
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [
+          "RBI withdrew it only from 2028-01-01, with thousands of others, and says that some of them had become obsolete before; it may not have applied any more on this date"
+        ],
+        "pending": [
+          "50117bdba575fcdc",
+          "7f6147217502dc16"
+        ],
+        "possible": [],
+        "since": "2025-11-28",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12951",
+          "edge_id": "7f6147217502dc16",
+          "effective": "2028-01-01",
+          "evidence": {
+            "doc_id": "rbi:nt:13170",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2028-01-01",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13170",
+          "type": "WITHDRAWN_BY",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "late end: a paragraph has the note of its document, for a kind of firm too",
+      "node": "rbi:md:12951/0010",
+      "on": "2026-12-21",
+      "question_from": {
+        "rbi:md:12951": "2026-12-21"
+      }
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [
+          "RBI withdrew it only from 2028-01-01, with thousands of others, and says that some of them had become obsolete before; it may not have applied any more on this date",
+          "changed in part by rbi:nt:13755 from 2027-04-01; the rest may still hold",
+          "wording as updated on 2027-06-01; we don't have the text that applied on 2027-04-01; it may differ"
+        ],
+        "pending": [
+          "7f6147217502dc16"
+        ],
+        "possible": [],
+        "since": "2025-11-28",
+        "status": "in_force",
+        "successors": [
+          "rbi:nt:13755"
+        ]
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12951/0006",
+          "edge_id": "a3237df136e6ac7f",
+          "effective": "2027-04-01",
+          "evidence": {
+            "doc_id": "rbi:nt:13755",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2027-04-01",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13755",
+          "type": "AMENDS",
+          "verified": true
+        },
+        {
+          "audience": null,
+          "dst": "rbi:md:12951",
+          "edge_id": "7f6147217502dc16",
+          "effective": "2028-01-01",
+          "evidence": {
+            "doc_id": "rbi:nt:13170",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2028-01-01",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13170",
+          "type": "WITHDRAWN_BY",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "last_endnote": {
+        "rbi:md:12951": "2027-06-01"
+      },
+      "name": "late end: before the notes on a change in part and on the wording",
+      "node": "rbi:md:12951/0006",
+      "on": "2027-04-01",
+      "question_from": {
+        "rbi:md:12951": "2026-07-01"
+      }
+    },
+    {
+      "audience": null,
+      "constructed": false,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [
+          "RBI withdrew it only from 2026-01-01, with thousands of others, and says that some of them had become obsolete before; it may not have applied any more on this date"
+        ],
+        "pending": [
+          "f789c8b7253c88c0"
+        ],
+        "possible": [],
+        "since": "2022-11-01",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [],
+      "name": "late end: from the day on which the question opens",
+      "node": "rbi:nt:12407",
+      "on": "2023-07-01"
+    },
+    {
+      "audience": null,
+      "constructed": false,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": "2026-12-04",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [],
+      "name": "late end: no note on the last day of all for a rule without such a day",
+      "node": "rbi:nt:13778",
+      "on": "9999-12-31"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "7b330f110269a060"
+        ],
+        "notes": [
+          "a repeal is stated with an exception or a later date; read the passage"
+        ],
+        "pending": [
+          "1f9acd74bbc5fa54"
+        ],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:nt:12848",
+          "edge_id": "7b330f110269a060",
+          "effective": "2025-08-01",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2025-08-01",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "MAY_REPEAL",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "late end: no note once another question is open",
+      "node": "rbi:nt:12848",
+      "on": "2025-08-01",
+      "question_from": {
+        "rbi:nt:12848": "2025-07-01"
+      }
+    },
+    {
+      "audience": null,
+      "constructed": false,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [
+          "f789c8b7253c88c0"
+        ],
+        "possible": [],
+        "since": "2022-11-01",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [],
+      "extra_stubs": [],
+      "name": "late end: the day before the question opens",
+      "node": "rbi:nt:12407",
+      "on": "2023-06-30"
+    },
+    {
+      "audience": null,
       "constructed": false,
       "expected": {
         "amendments": [],
@@ -1302,7 +2199,7 @@
           "dates_differ": false,
           "deferred": false,
           "department": null,
-          "doc_id": "rbi:wd:14a91faec472",
+          "doc_id": "rbi:wd:06026503f1a8",
           "first_seen": "2026-12-22",
           "listed_on": null,
           "page_id": null,
@@ -1314,7 +2211,7 @@
         }
       ],
       "name": "nodes: a list row carrying a held document's ref names that document",
-      "node": "rbi:wd:14a91faec472",
+      "node": "rbi:wd:06026503f1a8",
       "on": "2026-01-15"
     },
     {
@@ -1352,8 +2249,8 @@
       "extra_edges": [
         {
           "audience": null,
-          "dst": "rbi:wd:d64c30f3831f",
-          "edge_id": "8fc59b0f5810caef",
+          "dst": "rbi:wd:f5b914477cbb",
+          "edge_id": "93c6f93dac091ac8",
           "effective": null,
           "evidence": {
             "doc_id": "rbi:list:wd_rra",
@@ -1375,7 +2272,7 @@
           "dates_differ": false,
           "deferred": false,
           "department": null,
-          "doc_id": "rbi:wd:d64c30f3831f",
+          "doc_id": "rbi:wd:f5b914477cbb",
           "first_seen": "2026-12-22",
           "listed_on": null,
           "page_id": null,
@@ -2391,6 +3288,48 @@
       "expected": {
         "amendments": [],
         "by": [
+          "5444459286165033"
+        ],
+        "notes": [
+          "a repeal names a text that several documents hold, this one among them; it is not known if this one still applies"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "5444459286165033",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13170",
+            "matched_by": "one of several",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13170",
+          "type": "MAY_REPEAL",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "unknown: a repeal names a text that several documents hold",
+      "node": "rbi:md:12938",
+      "on": "2026-12-04"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
           "bfc348f60155e72f"
         ],
         "notes": [
@@ -2425,6 +3364,108 @@
       "name": "unknown: a repeal with an exception",
       "node": "rbi:md:12938",
       "on": "2026-12-21"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "5444459286165033",
+          "bfc348f60155e72f"
+        ],
+        "notes": [
+          "a repeal is stated with an exception or a later date; read the passage",
+          "a repeal names a text that several documents hold, this one among them; it is not known if this one still applies"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "bfc348f60155e72f",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "MAY_REPEAL",
+          "verified": true
+        },
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "5444459286165033",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13170",
+            "matched_by": "one of several",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13170",
+          "type": "MAY_REPEAL",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "unknown: a repeal with an exception and one of several texts",
+      "node": "rbi:md:12938",
+      "on": "2026-12-04"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "f1d06525bb72e2c1"
+        ],
+        "notes": [
+          "a later edition exists: rbi:nt:13778; RBI does not say when this one stopped applying"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "f1d06525bb72e2c1",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "NEW_EDITION_OF",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "unknown: from the day of a later edition",
+      "node": "rbi:md:12938",
+      "on": "2026-12-04"
     },
     {
       "audience": null,
@@ -2527,6 +3568,44 @@
         "amendments": [],
         "by": [],
         "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": "2025-11-28",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "5444459286165033",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13170",
+            "matched_by": "one of several",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13170",
+          "type": "MAY_REPEAL",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "unknown: such a repeal is not announced as one of this document",
+      "node": "rbi:md:12938",
+      "on": "2026-12-03"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
         "pending": [
           "bfc348f60155e72f"
         ],
@@ -2561,6 +3640,142 @@
     },
     {
       "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": "2025-11-28",
+        "status": "in_force",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "f1d06525bb72e2c1",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "NEW_EDITION_OF",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "unknown: the eve of a later edition, which is not announced",
+      "node": "rbi:md:12938",
+      "on": "2026-12-03"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "5444459286165033",
+          "a521bf7b330cde5e",
+          "bfc348f60155e72f",
+          "f1d06525bb72e2c1"
+        ],
+        "notes": [
+          "a repeal is stated with an exception or a later date; read the passage",
+          "a repeal names a text that several documents hold, this one among them; it is not known if this one still applies",
+          "a later edition exists: rbi:md:12951; RBI does not say when this one stopped applying",
+          "a later edition exists: rbi:nt:13778; RBI does not say when this one stopped applying"
+        ],
+        "pending": [],
+        "possible": [],
+        "since": null,
+        "status": "unknown",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "a521bf7b330cde5e",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:md:12951",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:md:12951",
+          "type": "NEW_EDITION_OF",
+          "verified": true
+        },
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "f1d06525bb72e2c1",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "NEW_EDITION_OF",
+          "verified": true
+        },
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "bfc348f60155e72f",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "MAY_REPEAL",
+          "verified": true
+        },
+        {
+          "audience": null,
+          "dst": "rbi:md:12938",
+          "edge_id": "5444459286165033",
+          "effective": "2026-12-04",
+          "evidence": {
+            "doc_id": "rbi:nt:13170",
+            "matched_by": "one of several",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2026-12-04",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13170",
+          "type": "MAY_REPEAL",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "unknown: two later editions, by link, after the other questions",
+      "node": "rbi:md:12938",
+      "on": "2026-12-21"
+    },
+    {
+      "audience": null,
       "constructed": false,
       "expected": {
         "amendments": [],
@@ -2586,7 +3801,9 @@
       "expected": {
         "amendments": [],
         "by": [],
-        "notes": [],
+        "notes": [
+          "RBI withdrew it only from 2026-01-01, with thousands of others, and says that some of them had become obsolete before; it may not have applied any more on this date"
+        ],
         "pending": [
           "f789c8b7253c88c0"
         ],
@@ -2642,6 +3859,45 @@
       "name": "withdrawn: Digital Lending the day before the notice",
       "node": "rbi:nt:12848",
       "on": "2025-11-27"
+    },
+    {
+      "audience": null,
+      "constructed": true,
+      "expected": {
+        "amendments": [],
+        "by": [
+          "1f9acd74bbc5fa54"
+        ],
+        "notes": [],
+        "pending": [],
+        "possible": [],
+        "since": "2025-11-28",
+        "status": "withdrawn",
+        "successors": []
+      },
+      "extra_edges": [
+        {
+          "audience": null,
+          "dst": "rbi:nt:12848",
+          "edge_id": "2b0529805732c607",
+          "effective": "2025-11-01",
+          "evidence": {
+            "doc_id": "rbi:nt:13778",
+            "quote": "constructed; not RBI text"
+          },
+          "extractor": "constructed",
+          "observed": "2025-11-01",
+          "provenance": "explicit",
+          "review": "none",
+          "src": "rbi:nt:13778",
+          "type": "NEW_EDITION_OF",
+          "verified": true
+        }
+      ],
+      "extra_stubs": [],
+      "name": "withdrawn: a dated end decides over a later edition",
+      "node": "rbi:nt:12848",
+      "on": "2025-11-28"
     },
     {
       "audience": null,
@@ -2759,6 +4015,6 @@
       "on": "2026-12-21"
     }
   ],
-  "description": "Shared contract for the in-force calculator: inforce/graph/status.py and any later port must pass every case. Load graph_fixture.json; add the case's 'extra_stubs' to its stubs, its 'extra_edges' to its edges (an extra edge replaces the edge with its edge_id) and its 'last_endnote', if it has one, to the graph's; then status_on(node, on, audience) must equal 'expected' without 'successors' and 'amendments', successors(node, on) must equal 'expected.successors', and document_amendments(<the node's document>, on) must equal 'expected.amendments'. NODES: a held document's id names it, and it wins over a stub with the same id; a stub names a held document that is one of its aliases or carries one of its ref keys, else itself; an alias that is not also an id names what its stub names; 'rbi:ref:<key>' names a held document carrying that key. Any other id is an error. REF KEYS: a document's keys are canonical_ref of every ref that find_refs finds in each line of its 'refs' (both are specified in refs_cases.json); the first document by doc_id wins a key. A stub's keys are those of its 'ref' line, then <key> for its own id and each alias of the form 'rbi:ref:<key>' when find_refs finds exactly that key in it. A line in which find_refs finds no ref (it needs a year, as in 'A.P. (DIR Series) Circular No. 31', a number that comes back every year) gives no key and joins nothing. TWO IDS OF ONE PAGE: if 'rbi:md:N' and 'rbi:nt:N' name two nodes and their titles agree, both ids stay, but every edge into either counts for both (an edge between the two for neither), and both start at the earliest start of the held ones, else of the stubs. Two nodes whose titles do not agree are not joined, and each keeps its own status. Titles agree if, with '(updated as on ...)' removed, lower-cased, and split into runs of 4 or more letters a-z without the words master, direction, directions, reserve, bank and india, they share at least 60% of the shorter one's distinct words. QUALIFYING EDGES into a node are verified, not reviewed 'rejected', and, if provenance is 'inferred', reviewed 'confirmed'. A verified inferred edge reviewed neither 'confirmed' nor 'rejected' goes into 'possible' only and never changes a status. REPEALS sets 'repealed', WITHDRAWN_BY 'withdrawn', SUPERSEDES and CONSOLIDATES 'superseded', MAY_REPEAL 'unknown', RESCINDS_FOR 'repealed'. An edge with an audience counts only when the query's audience equals it; with audience null, one dated on or before 'on' adds the note '<verb> for <audience>' ('rescinded' for RESCINDS_FOR). AMENDS never changes a document's status. AN EDGE'S DATE is 'effective', or 'observed' when effective is null; such an edge adds the note '<kind> date not stated; on RBI's list by <observed>' when it decides or makes the status unknown (kind: withdrawal, supersession, consolidation, repeal, rescission, amendment). START: a document's effective date, else its issue date; a stub's date. The start is unknown for a stub with no date and for one whose 'updated' is true (its date is an updated version's), unless its other id has a date no later than that. A node whose start is unknown has a first day shown: the earliest of the dates of its 'updated' stubs and of its stubs' 'listed_on', if any. STATUS: (1) 'not_yet_effective' if on is before the start. Else 'unknown' if 'dates_differ' is true for the stub (or for its other id), with the note 'RBI's documents give this number two dates; it may be two circulars'. (2) Else the earliest qualifying edge dated on or before 'on' decides; on the same date REPEALS and RESCINDS_FOR outrank WITHDRAWN_BY, which outranks SUPERSEDES, CONSOLIDATES and AMENDS, then the lower edge_id wins. (3) Else 'unknown' if a qualifying edge with null effective has observed after 'on', or a MAY_REPEAL edge is dated on or before 'on' (it decides nothing in step 2, and adds the note 'a repeal is stated with an exception or a later date; read the passage'). (4) Else 'unknown' for a node known only from a citation (a stub whose source is link, ref or page and whose 'listed_on' is null, and its other id too if it has one), with the note 'known only from a citation; RBI's page or list entry for it is not held'. A REFERS_TO edge does not help it, and neither does a later end: here no status-setting edge in the query's scope has decided, and one dated after 'on' says only when it ended. The one exception is a qualifying edge in scope whose 'deemed_until' (absent when unset) is after 'on': the document that ends the node says it was in force until then. The node goes on to (5), and an 'in_force' result adds the note 'the document that ends it says it was in force until <the latest such date>'. (5) Else 'unknown' if the start is unknown and 'on' is before the first day shown, or there is none, with the note 'its start is not known' and, if there is one, '; first shown on <day>'. (6) Else 'in_force'. A paragraph takes its document's start and edges, plus the edges that target it; an AMENDS edge into it dated after the document's version_date counts from its date, and one dated on or before is ignored (the held wording has it). What it does is in 'effects': to each paragraph listed there, so also to sub-paragraphs it does not name (if the edge is not in 'effects', 'amended' for its dst). 'deleted' and 'replaced' supersede the paragraph. 'amended' supersedes nothing: if the result is 'in_force' and the edge is dated on or before 'on', it adds the note 'changed in part by <source document> from <date>; the rest may still hold', before the wording note; if its source ended on or before 'on' and nothing decided in step 2, the status is 'unknown', as for the next rule. Never call a paragraph superseded because an AMENDS edge points at it. So is one whose source document ENDED before the edge's date; a document ends on the 'since' of its status on the last day of all, if that is repealed, withdrawn or superseded. If in step 2 every edge dated on or before 'on' is an AMENDS edge whose source ended on or before 'on', the status is 'unknown', 'since' null and 'by' all of them, with the note 'the amendment that ended it was withdrawn or replaced from <the latest such date>; what applies since is not known'. ENDNOTES: a paragraph that would be 'in_force' or 'unknown', and to which 'added_later' gives a date after 'on', is 'not_yet_effective', with 'since' null, 'by' empty and the note 'added or changed later: by the page's endnotes or a document it names, not in force before <that date>'. THE WORDING NOTE: a held document was last updated on its version_date, or on the date that 'last_endnote' gives it, if that is later. If 'on' is before that day and the status is not 'not_yet_effective', add the note 'wording as updated on <that day>; we don't have the text that applied on <on>; it may differ'. Notes keep this order: audience notes, date notes, the endnote's, the wording note. RESULT: 'since' is the deciding edge's date, the start for 'in_force' (null for a stub with no date), null for 'not_yet_effective' and 'unknown'. 'by' is the deciding edge, or for 'unknown' the undated edges after 'on' and the MAY_REPEAL edges, by edge_id. 'pending' is the qualifying edges that count for the query's audience and have effective after 'on', by date then edge_id. 'possible' is sorted by edge_id. Each note appears once. SUCCESSORS: the document ids (a paragraph src stands for its document), sorted and unique, of qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges into the node (for a paragraph also the AMENDS edges that supersede it or change a part of it), with no audience, dated on or before 'on', whose source document is 'in_force' on 'on'. A node whose 'dates_differ' is true has none. AMENDMENTS warn that a document changes in paragraphs we could not identify: its qualifying AMENDS edges with no audience, dated after its version_date, whose source has not ended before that date, and whose quote does more than add text or reword a heading (the graph's 'only_adds' lists those that do no more; an extra edge never does), by date then edge_id. 'why' is 'paragraphs' for these. Five more kinds are read from the texts and from RBI's list of amendments, and no case here has one: 'date' (the page does not plainly say when it takes effect), 'wording' (it took effect by the version_date, and the endnotes, which name other amendments, do not name it), 'annex' ('names' an annex that is not held), 'page' (RBI lists the amendment and its page is not held; 'effective' is the date in the list) and 'target' (this may be the document it amends, which is for a person to settle). 'edge_id' is null for the last two, and these come first. 'in_effect' is whether the date is on or before 'on'; 'ended' is when the source ended, if on or before 'on'. EXTRAS: an extra edge with extractor 'owner_review' is what an owner's review of a repeal clause produces, over a real quote and verified: its src is the clause paragraph and its quote the clause sentence. An edge's evidence may also carry 'anchor', a paragraph the UI may point to (here the chapter the content now sits under); it is not part of the quote, no rule here reads it, and it is absent when unset. A case with 'constructed' true adds made-up stubs or edges (extractor 'constructed', evidence quote not RBI text) or changes a fixture edge, to test a rule that no fixture page shows; it is never displayed. Other extras are fixture edges in another review or verification state, or stubs from a build that did not hold a page.",
-  "source": "Source: Reserve Bank of India. Excerpt, text unchanged; not endorsed by RBI. https://www.rbi.org.in/Scripts/NotificationUserWithdrawnCircular.aspx, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12957, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12965, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13170&Mode=0, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13755&Mode=0, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13778&Mode=0"
+  "description": "Shared contract for the in-force calculator: inforce/graph/status.py and any later port must pass every case. Load graph_fixture.json; add the case's 'extra_stubs' to its stubs, its 'extra_edges' to its edges (an extra edge replaces the edge with its edge_id) and its 'last_endnote', 'question_from' and 'begins', if it has them, to the graph's; then status_on(node, on, audience) must equal 'expected' without 'successors' and 'amendments', successors(node, on) must equal 'expected.successors', and document_amendments(<the node's document>, on) must equal 'expected.amendments'. NODES: a held document's id names it, and it wins over a stub with the same id; a stub names a held document that is one of its aliases or carries one of its ref keys, else itself; an alias that is not also an id names what its stub names; 'rbi:ref:<key>' names a held document carrying that key. Any other id is an error. REF KEYS: a document's keys are canonical_ref of every ref that find_refs finds in each line of its 'refs' (both are specified in refs_cases.json); the first document by doc_id wins a key. A stub's keys are those of its 'ref' line, then <key> for its own id and each alias of the form 'rbi:ref:<key>' when find_refs finds exactly that key in it. A line in which find_refs finds no ref (it needs a year, as in 'A.P. (DIR Series) Circular No. 31', a number that comes back every year) gives no key and joins nothing. TWO IDS OF ONE PAGE: if 'rbi:md:N' and 'rbi:nt:N' name two nodes and their titles agree, both ids stay, but every edge into either counts for both (an edge between the two for neither), and both start at the earliest start of the held ones, else of the stubs. Two nodes whose titles do not agree are not joined, and each keeps its own status. Titles agree if, with '(updated as on ...)' removed, lower-cased, and split into runs of 4 or more letters a-z without the words master, direction, directions, reserve, bank and india, they share at least 60% of the shorter one's distinct words. QUALIFYING EDGES into a node are verified, not reviewed 'rejected', and, if provenance is 'inferred', reviewed 'confirmed'. A verified inferred edge reviewed neither 'confirmed' nor 'rejected' goes into 'possible' only and never changes a status. REPEALS sets 'repealed', WITHDRAWN_BY 'withdrawn', SUPERSEDES and CONSOLIDATES 'superseded', MAY_REPEAL and NEW_EDITION_OF 'unknown', RESCINDS_FOR 'repealed'. An edge with an audience counts only when the query's audience equals it; with audience null, one dated on or before 'on' adds the note '<verb> for <audience>' ('rescinded' for RESCINDS_FOR). AMENDS never changes a document's status. AN EDGE'S DATE is 'effective', or 'observed' when effective is null; such an edge adds the note '<kind> date not stated; on RBI's list by <observed>' when it decides or makes the status unknown (kind: withdrawal, supersession, consolidation, repeal, rescission, amendment). START: the day 'from' that 'begins' gives, else a document's effective date, else its issue date; a stub's date. An event 'with' which it begins changes nothing. If 'begins' gives no day, the start is unknown for a stub with no date and for one whose 'updated' is true (its date is an updated version's), unless its other id has a date no later than that. A node whose start is unknown has a first day shown: the earliest of the dates of its 'updated' stubs and of its stubs' 'listed_on', if any. STATUS: (1) 'not_yet_effective' if on is before the start. Else 'unknown' if 'dates_differ' is true for the stub (or for its other id), with the note 'RBI's documents give this number two dates; it may be two circulars'. (2) Else the earliest qualifying edge dated on or before 'on' decides; on the same date REPEALS and RESCINDS_FOR outrank WITHDRAWN_BY, which outranks SUPERSEDES, CONSOLIDATES and AMENDS, then the lower edge_id wins. (3) Else 'unknown' if a qualifying edge with null effective has observed after 'on' and 'on' is not before the first July 1 after the node's issue (the earliest 'issued' of the held document's ids, else the start without 'begins', else the first day shown; if there is none, or if that July 1 is after the edge's observed, any day will do), unless a qualifying REPEALS or SUPERSEDES edge into the node, whose evidence's 'matched_by' is 'title', 'notification number' or 'subject', has effective no later than that observed: RBI itself says when the node ended. Or 'unknown' if a MAY_REPEAL or NEW_EDITION_OF edge is dated on or before 'on' (they decide nothing in step 2, and add notes in this order: for a MAY_REPEAL edge 'a repeal is stated with an exception or a later date; read the passage', or, if its evidence's 'matched_by' is 'one of several', 'a repeal names a text that several documents hold, this one among them; it is not known if this one still applies'; for each NEW_EDITION_OF edge, by edge_id, 'a later edition exists: <source document>; RBI does not say when this one stopped applying'). (4) Else 'unknown' for a node known only from a citation (a stub whose source is link, ref or page and whose 'listed_on' is null, and its other id too if it has one), with the note 'known only from a citation; RBI's page or list entry for it is not held'. A REFERS_TO edge does not help it, and neither does a later end: here no status-setting edge in the query's scope has decided, and one dated after 'on' says only when it ended. The one exception is a qualifying edge in scope whose 'deemed_until' (absent when unset) is after 'on': the document that ends the node says it was in force until then. The node goes on to (5), and an 'in_force' result adds the note 'the document that ends it says it was in force until <the latest such date>'. (5) Else 'unknown' if the start is unknown and 'on' is before the first day shown, or there is none, with the note 'its start is not known' and, if there is one, '; first shown on <day>'. (6) Else 'in_force'. A paragraph takes its document's start and edges, plus the edges that target it; an AMENDS edge into it dated after the document's version_date counts from its date, and one dated on or before is ignored (the held wording has it). What it does is in 'effects': to each paragraph listed there, so also to sub-paragraphs it does not name (if the edge is not in 'effects', 'amended' for its dst). 'deleted' and 'replaced' supersede the paragraph. 'amended' supersedes nothing: if the result is 'in_force' and the edge is dated on or before 'on', it adds the note 'changed in part by <source document> from <date>; the rest may still hold', before the wording note; if its source ended on or before 'on' and nothing decided in step 2, the status is 'unknown', as for the next rule. Never call a paragraph superseded because an AMENDS edge points at it. So is one whose source document ENDED before the edge's date; a document ends on the 'since' of its status on the last day of all, if that is repealed, withdrawn or superseded. If in step 2 every edge dated on or before 'on' is an AMENDS edge whose source ended on or before 'on', the status is 'unknown', 'since' null and 'by' all of them, with the note 'the amendment that ended it was withdrawn or replaced from <the latest such date>; what applies since is not known'. ENDNOTES: a paragraph that would be 'in_force' or 'unknown', and to which 'added_later' gives a date after 'on', is 'not_yet_effective', with 'since' null, 'by' empty and the note 'added or changed later: by the page's endnotes or a document it names, not in force before <that date>'. A LATE END: if the result is 'in_force', 'question_from' gives a day for the node's document, and 'on' is not before it, add the note 'RBI withdrew it only from <the day on which the document ENDED, as above>, with thousands of others, and says that some of them had become obsolete before; it may not have applied any more on this date'. The status stays: RBI had not withdrawn it yet. THE WORDING NOTE: a held document was last updated on its version_date, or on the date that 'last_endnote' gives it, if that is later. If that day is after its issue, 'on' is before it and the status is not 'not_yet_effective', add the note 'wording as updated on <that day>; we don't have the text that applied on <on>; it may differ'. Notes keep this order: audience notes, date notes, the endnote's, that of a late end, those of changes in part, the wording note. RESULT: 'since' is the deciding edge's date, the start for 'in_force' (null for a stub with no date), null for 'not_yet_effective' and 'unknown'. 'by' is the deciding edge, or for 'unknown' the undated edges after 'on' and the MAY_REPEAL and NEW_EDITION_OF edges, by edge_id. 'pending' is the qualifying edges that count for the query's audience and have effective after 'on', by date then edge_id, without the MAY_REPEAL edges of 'one of several' and the NEW_EDITION_OF edges. 'possible' is sorted by edge_id. Each note appears once. SUCCESSORS: the document ids (a paragraph src stands for its document), sorted and unique, of qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges into the node (for a paragraph also the AMENDS edges that supersede it or change a part of it), with no audience, dated on or before 'on', whose source document is 'in_force' on 'on'. A node whose 'dates_differ' is true has none. AMENDMENTS warn that a document changes in paragraphs we could not identify: its qualifying AMENDS edges with no audience, dated after its version_date, whose source has not ended before that date, and whose quote does more than add text or reword a heading (the graph's 'only_adds' lists those that do no more; an extra edge never does), by date then edge_id. 'why' is 'paragraphs' for these. Five more kinds are read from the texts and from RBI's list of amendments, and no case here has one: 'date' (the page does not plainly say when it takes effect), 'wording' (it took effect by the version_date, and the endnotes, which name other amendments, do not name it), 'annex' ('names' an annex that is not held), 'page' (RBI lists the amendment and its page is not held; 'effective' is the date in the list) and 'target' (this may be the document it amends, which is for a person to settle). 'edge_id' is null for the last two, and these come first. 'in_effect' is whether the date is on or before 'on'; 'ended' is when the source ended, if on or before 'on'. EXTRAS: an extra edge with extractor 'owner_review' is what an owner's review of a repeal clause produces, over a real quote and verified: its src is the clause paragraph and its quote the clause sentence. An edge's evidence may also carry 'anchor', a paragraph the UI may point to (here the chapter the content now sits under); it is not part of the quote, no rule here reads it, and it is absent when unset. A case with 'constructed' true adds made-up stubs or edges (extractor 'constructed', evidence quote not RBI text) or changes a fixture edge, to test a rule that no fixture page shows; it is never displayed. Other extras are fixture edges in another review or verification state, or stubs from a build that did not hold a page.",
+  "source": "Source: Reserve Bank of India. Excerpt, text unchanged; not endorsed by RBI. https://www.rbi.org.in/Scripts/NotificationUserWithdrawnCircular.aspx, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12951, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12957, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12965, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13170&Mode=0, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13755&Mode=0, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13778&Mode=0"
 }

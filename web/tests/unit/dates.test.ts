@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, dayNumber, fromDayNumber, longDate, monthsIn, parseDate, shortDate, todayInIndia } from "../../src/shared/dates.ts";
+import {
+  addDays, dayNumber, fromDayNumber, longDate, monthsIn, nextJuly, parseDate, shortDate, todayInIndia, yearsAfter,
+} from "../../src/shared/dates.ts";
 
 test("a day has one number, in any zone", () => {
   assert.equal(dayNumber("1970-01-01"), 0);
@@ -10,6 +12,12 @@ test("a day has one number, in any zone", () => {
   assert.equal(addDays("2024-02-28", 1), "2024-02-29");
   assert.equal(addDays("2025-02-28", 1), "2025-03-01");
   assert.equal(addDays("2026-01-01", -1), "2025-12-31");
+});
+
+test("a day some years on, and the next 1 July", () => {
+  assert.deepEqual(["2025-08-29", "2024-02-29"].map((d) => yearsAfter(d, 1)), ["2026-08-29", "2025-03-01"]);
+  assert.deepEqual(["2012-01-01", "2012-06-30", "2012-07-01", "2012-12-31"].map(nextJuly),
+    ["2012-07-01", "2012-07-01", "2013-07-01", "2013-07-01"]);
 });
 
 test("today is the day in India", () => {
