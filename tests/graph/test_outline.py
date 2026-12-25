@@ -89,7 +89,33 @@ def lines(*texts: str) -> list[Paragraph]:
     pytest.param(
         ["5. In this rule:", "(1) 'token value' means N x P.", "Where:", "(i) N is a number.",
          "N is never below 1."],
-        4, [2], id="a line under words that open a list for themselves"),
+        4, [0, 2], id="a line under words that open a list for themselves"),
+    pytest.param(
+        ["4. The lender shall keep:", "(a) a book;", "(2) a file;", "(3) a list."],
+        3, [0], id="an item that begins no list stands beside the line above it"),
+    pytest.param(
+        ["4. The lender shall keep:", "(a) three things: (1) a book;", "(2) a file."],
+        2, [0, 1], id="unless that line holds the item before it"),
+    pytest.param(
+        ["4. The lender shall keep:", "(ia) a book;", "(i) a file."],
+        2, [0], id="the first numeral goes on from one put in as (ia)"),
+    pytest.param(
+        ["4. The lender shall keep:", "(a) what rule 9(1) asks for;", "(2) a file."],
+        2, [0], id="a rule's number with a bracket is no item"),
+    pytest.param(
+        ["4. The form asks for the name.", "The lender shall also give", "(1) the town;",
+         "(2) the day."],
+        3, [0, 1], id="a line with no full stop right above the first item"),
+    pytest.param(
+        ["6. The lender shall:", "Keep the following:", "(i) a book;", "(ii) a file."],
+        3, [0, 1], id="a line with no marker keeps the lines that open its own list"),
+    pytest.param(
+        ["6. The lender shall:", "(1) keep a file:", "It shows the following:", "(i) calls."],
+        3, [0, 1, 2], id="also under an item"),
+    pytest.param(
+        ["4. In this rule:", "(1) 'token value' means N x P.", "Where:", "(i) N is a number; and",
+         "(ii) P is a price.", "Further, these apply:", "(i) a token."],
+        6, [0, 5], id="but not a line of the list that is over"),
 ])
 def test_what_opens_a_list(texts, at, opened_by):
     page = lines(*texts)
@@ -151,3 +177,28 @@ def test_how_far_a_line_reaches(texts, at, last):
     ("(a) A fee is paid.", False), ("13A.1 The fee is small.", False), ("The fee is small.", False)])
 def test_a_number_with_a_letter_was_put_in_between_two_others(text, between):
     assert put_in_between(*lines(text)) is between
+
+
+def opened(at: int, *texts: str) -> list[int]:
+    """The places of the lines that open the lists of the line at ``at``."""
+    paragraphs = lines(*texts)
+    return [paragraphs.index(line) for line in openers(paragraphs, at)]
+
+
+def test_a_rule_without_the_stop_behind_its_number_stands_in_no_list():
+    assert opened(4, "4. The lender shall keep:", "(1) a file:", "(i) a book.",
+                  "5 Alternatively, the lender may keep the following:", "(1) a list;") == [3]
+
+
+def test_a_line_that_holds_an_earlier_item_but_not_the_one_before_opens_nothing():
+    assert opened(2, "4. The lender shall keep:", "(a) two things: (1) a book;", "(3) a list.") == [0]
+
+
+def test_the_first_numeral_does_not_go_on_from_the_second():
+    assert opened(3, "4. The lender shall:", "(i) keep a book;", "(ii) keep a file of",
+                  "(i) a token.") == [0, 2]
+
+
+def test_a_full_stop_inside_a_quotation_is_a_full_stop():
+    assert opened(2, "4. The form asks for the name.", "The lender shall say 'token.'",
+                  "(1) the town;") == [0]

@@ -60,8 +60,8 @@ consolidated circular's own date when that is later than the consolidating Direc
 5. else ``in_force``.
 
 A paragraph that would be in force or unknown is ``not_yet_effective`` on a date before the one
-the page's own endnotes give its wording (inforce.graph.endnotes, ``added_after``): it was added
-or changed later.
+the page's own endnotes, or a later document that the paragraph names, give its wording
+(inforce.graph.endnotes, ``page_dates``): it was added or changed later.
 
 A paragraph has its document's start and edges, plus the AMENDS edges that target it. An
 AMENDS edge dated on or before the held version's date (``clauses.wording_date``) is already in
@@ -75,7 +75,8 @@ paragraph goes with it.
 **The wording note.** When the held text was changed after ``on`` (and the node was in force at some
 point), the note "wording as updated on <day>; we don't have the text that applied on <on>; it may
 differ" says that the text shown is not the text of that day. The day is the version's date, or
-that of the page's latest endnote: RBI may update a page without saying so at its top.
+the latest that an endnote, a "dated ..." in the text or a named later document shows: RBI may
+update a page without saying so at its top.
 
 **StatusResult.** ``since`` is the date the status holds from: the deciding edge's date, the
 start for ``in_force`` (None for a stub with no date), and None for ``not_yet_effective`` and
@@ -107,7 +108,7 @@ from inforce.graph.amendments import (
 )
 from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_changes
 from inforce.graph.clauses import same_title, wording_date
-from inforce.graph.endnotes import added_later, last_endnote
+from inforce.graph.endnotes import page_dates
 from inforce.graph.stubs import CITED
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
@@ -140,7 +141,8 @@ _REPLACING = ("SUPERSEDES", "CONSOLIDATES", "REPEALS")
 _REF = "rbi:ref:"
 _ENDED_NOTE = ("the amendment that ended it was withdrawn or replaced from {}; what applies since "
                "is not known")
-_LATER_NOTE = "added or changed later: by the page's endnote, not in force before {}"
+_LATER_NOTE = ("added or changed later: by the page's endnotes or a document it names, not in "
+               "force before {}")
 _WORDING_NOTE = ("wording as updated on {}; we don't have the text that applied on {}; it may "
                  "differ")
 _PART_NOTE = "changed in part by {} from {}; the rest may still hold"
@@ -460,17 +462,22 @@ class Graph:
     # ---- status
 
     @cached_property
+    def _page_dates(self) -> tuple[dict[str, date], dict[str, date]]:
+        return page_dates(self.docs)
+
+    @cached_property
     def added_later(self) -> dict[str, date]:
-        """See inforce.graph.endnotes: of every held page."""
-        return {k: v for d in self.docs.values() for k, v in added_later(d).items()}
+        """See inforce.graph.endnotes, ``page_dates``: of every held page."""
+        return self._page_dates[0]
 
     @cached_property
     def last_endnote(self) -> dict[str, date]:
-        """See inforce.graph.endnotes: by held document, where its page has a dated note."""
-        return {i: day for i, d in self.docs.items() if (day := last_endnote(d)) is not None}
+        """See inforce.graph.endnotes, ``page_dates``: by held document, the last change that
+        its page shows, in a note or in its text."""
+        return self._page_dates[1]
 
     def added_after(self, para_id: str, on: date) -> date | None:
-        """The date of ``para_id``'s wording by the page's endnotes, if it is after ``on``."""
+        """The date of ``para_id``'s wording by what its page shows, if it is after ``on``."""
         day = self.added_later.get(para_id)
         return day if day is not None and on < day else None
 

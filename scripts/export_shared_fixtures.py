@@ -50,7 +50,7 @@ from graph_fixtures import (
 
 from inforce.graph.changes import edge_effects
 from inforce.graph.edges import edge_id
-from inforce.graph.endnotes import added_later, last_endnote
+from inforce.graph.endnotes import page_dates
 from inforce.graph.status import Graph
 from inforce.graph.stubs import wd_stub_id
 from inforce.models import Doc, Edge, Evidence, Paragraph, Stub
@@ -70,8 +70,9 @@ GRAPH_DESCRIPTION = (
     "node and 'dst' the affected or older one. 'effects' says, by edge_id, what an AMENDS edge "
     "of a paragraph does to that paragraph and to each one that belongs to it, read from the "
     "texts (inforce/graph/changes.py): 'deleted', 'replaced' or 'amended' (changed in part, or "
-    "not clearly said). 'added_later' gives, by paragraph, the date from which the page's own "
-    "endnotes show its wording, and 'last_endnote', by document, the latest date in them "
+    "not clearly said). 'added_later' gives, by paragraph, the date from which the page's "
+    "endnotes, or a later document that the paragraph names, show its wording, and "
+    "'last_endnote', by document, the latest change that its page shows "
     "(inforce/graph/endnotes.py). Dates are ISO YYYY-MM-DD. Lists are sorted by id."
 )
 
@@ -154,7 +155,8 @@ CASES_DESCRIPTION = (
     "was withdrawn or replaced from <the latest such date>; what applies since is not known'. "
     "ENDNOTES: a paragraph that would be 'in_force' or 'unknown', and to which 'added_later' gives "
     "a date after 'on', is 'not_yet_effective', with 'since' null, 'by' empty and the note 'added "
-    "or changed later: by the page's endnote, not in force before <that date>'. "
+    "or changed later: by the page's endnotes or a document it names, not in force before "
+    "<that date>'. "
     "THE WORDING NOTE: a held document was last updated on its version_date, or on the date that "
     "'last_endnote' gives it, if that is later. If 'on' is before that day "
     "and the status is not 'not_yet_effective', add the note 'wording as updated on <that day>; "
@@ -205,6 +207,7 @@ def fixture_snapshot() -> Snapshot:
 
 
 def graph_json(snap: Snapshot) -> dict[str, Any]:
+    later, changed = page_dates({d.doc_id: d for d in snap.docs})
     docs = []
     for d in sorted(snap.docs, key=lambda d: d.doc_id):
         row = d.to_dict(paragraphs=False)
@@ -216,8 +219,8 @@ def graph_json(snap: Snapshot) -> dict[str, Any]:
         "stubs": [s.to_dict() for s in sorted(snap.stubs, key=lambda s: s.doc_id)],
         "edges": [e.to_dict() for e in sorted(snap.edges, key=lambda e: e.edge_id)],
         "effects": effects_json(snap),
-        "added_later": {k: v.isoformat() for d in snap.docs for k, v in added_later(d).items()},
-        "last_endnote": {d.doc_id: day.isoformat() for d in snap.docs if (day := last_endnote(d))},
+        "added_later": {k: v.isoformat() for k, v in later.items()},
+        "last_endnote": {k: v.isoformat() for k, v in changed.items()},
     }
 
 
@@ -463,7 +466,7 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
               _expected("in_force", sec_start, notes=[sec_note])),
         _case("endnote: the day before the paragraph's wording came", "rbi:md:12957/0009",
               d(2026, 3, 31), _expected("not_yet_effective", notes=[
-                  "added or changed later: by the page's endnote, not in force before 2026-04-01"])),
+                  "added or changed later: by the page's endnotes or a document it names, not in force before 2026-04-01"])),
         _case("endnote: from that day", "rbi:md:12957/0009", d(2026, 4, 1),
               _expected("in_force", sec_start, notes=[wording("2026-07-15", "2026-04-01")])),
         _case("endnote: the wording note runs to the last one", "rbi:md:12951", d(2026, 8, 31),

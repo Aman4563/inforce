@@ -989,3 +989,17 @@ def test_a_plain_right_aligned_date_still_dates_the_page_raw():
             checked += 1
             assert parse_date(plain.text) == doc.issued, (target.doc_id, plain.text)
     assert checked > 100
+
+
+def test_a_footnote_mark_may_be_a_roman_numeral():
+    # one page numbers its notes i, ii, ... xxiii
+    html = read("md12938").replace(
+        "<p>48. Formula",
+        "<p><sup>xii</sup> A token rule for the 5<sup>th</sup> day.</p><p>48. Formula", 1)
+    p = next(p for p in parse_page(html, MD12938).paragraphs if p.text.startswith("xii"))
+    assert [(f.start, f.end, f.text) for f in p.footnotes] == [(0, 3, "xii")]
+
+
+@pytest.mark.parametrize("mark", ["iv", "xviii", "xxiii"])
+def test_long_roman_numerals_are_footnote_marks_too(mark):
+    assert rbi_pages._MARK.fullmatch(mark)

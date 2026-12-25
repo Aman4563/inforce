@@ -51,3 +51,16 @@ item brings what stands under it (`inforce/graph/outline.py`). On an earlier dat
 gives such a paragraph `not_yet_effective`, so the gold check, the answer and its score treat it as
 not in force. Retrieval's hits still carry the document's status for these paragraphs; the answer
 marks them in its prompt and drops quotes of them.
+
+## Changes a page shows only in its text (25 December 2026)
+
+RBI also changes a page without a new date and without an endnote. `page_dates` reads this too:
+
+- A date behind "dated", anywhere on the page, counts as a change of the page. The wording note
+  then runs to that date.
+- A paragraph that links a later document that we hold by its title, issued after the page's last
+  change, is not in force before that document's issue date. The title has to give the year,
+  because every edition of a master circular can have the same one.
+- The line of an endnote has the date of the change it tells of.
+
+A page changed with neither sign still looks unchanged: nothing can be said of it.

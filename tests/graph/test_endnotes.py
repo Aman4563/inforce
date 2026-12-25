@@ -11,7 +11,7 @@ import pytest
 from inforce.graph.endnotes import added_later
 from inforce.graph.status import Graph
 from inforce.index.bundle import BundleGraph
-from inforce.models import Doc, FootnoteMark, Paragraph
+from inforce.models import Doc, FootnoteMark, Link, Paragraph
 from inforce.store import Snapshot
 
 
@@ -237,3 +237,101 @@ def test_the_note_on_the_wording_runs_to_the_last_endnote(files):
     for node in ("rbi:md:1", "rbi:md:1/0001", "rbi:md:1/0002"):
         assert graph.status_on(node, date(2026, 4, 9)).notes == [note]
         assert graph.status_on(node, date(2026, 4, 10)).notes == []
+
+
+def test_a_date_after_dated_anywhere_on_the_page_is_a_change_of_the_page():
+    """RBI has changed pages without a new date at the top and without an endnote: then only a
+    letter or circular that the text names shows it."""
+    doc = dataclasses.replace(page("A token rule.", "A token letter dated April 10, 2026."),
+                              version_date=date(2024, 1, 1))
+    graph = Graph(Snapshot(docs=[doc]))
+    note = ("wording as updated on 2026-04-10; we don't have the text that applied on 2026-04-09; "
+            "it may differ")
+    assert graph.status_on("rbi:md:1/0001", date(2026, 4, 9)).notes == [note]
+    assert graph.status_on("rbi:md:1/0001", date(2026, 4, 10)).notes == []
+
+
+TITLE = "Reserve Bank of India (Token Files) Directions, 2026"
+
+
+def naming(words: str, issued: date = date(2026, 7, 31)) -> Graph:
+    """A page of 2024 whose first line links, with ``words``, a held document of ``issued``."""
+    doc = dataclasses.replace(page(f"A lender shall follow the {words}.", "Other rule."),
+                              version_date=date(2024, 1, 1))
+    link = Link("rbi:md:2", words, 25, 25 + len(words))
+    doc = dataclasses.replace(
+        doc, paragraphs=[dataclasses.replace(doc.paragraphs[0], links=[link]), doc.paragraphs[1]])
+    named = dataclasses.replace(page("A file is kept."), doc_id="rbi:md:2", rbi_id=2, title=TITLE,
+                                issued=issued, effective=issued, version_date=issued, paragraphs=[])
+    return Graph(Snapshot(docs=[doc, named]))
+
+
+@pytest.mark.parametrize("words", [TITLE, TITLE + " (as amended from time to time)"])
+def test_a_line_that_names_a_later_document_by_its_title_dates_from_it(words):
+    graph = naming(words)
+    before = graph.status_on("rbi:md:1/0001", date(2026, 7, 30))
+    assert before.status == "not_yet_effective"
+    assert before.notes == [("added or changed later: by the page's endnotes or a document it "
+                            "names, not in force before 2026-07-31")]
+    assert graph.status_on("rbi:md:1/0001", date(2026, 7, 31)).status == "in_force"
+    other = graph.status_on("rbi:md:1/0002", date(2026, 7, 30))
+    assert other.status == "in_force"
+    assert other.notes[0].startswith("wording as updated on 2026-07-31;")
+
+
+@pytest.mark.parametrize("words, issued", [
+    ("Directions on token files", date(2026, 7, 31)),  # the link could point anywhere since
+    (TITLE, date(2023, 7, 31)),  # not later than the page
+])
+def test_a_link_dates_nothing_unless_the_words_name_a_later_document(words, issued):
+    graph = naming(words, issued)
+    assert graph.added_after("rbi:md:1/0001", date(2024, 6, 1)) is None
+
+
+def test_a_note_at_the_foot_is_no_older_than_the_change_it_tells_of():
+    doc = page(("A ^token ^rule.", "1", "2"), "Other rule.",
+               ("^ Added with effect from March 10, 2026.", "1"), ("^ Ibid.", "2"),
+               ("^ See circular X dated May 1, 2020.", "3"))
+    graph = Graph(Snapshot(docs=[doc]))
+    for line in ("rbi:md:1/0003", "rbi:md:1/0004"):
+        assert graph.status_on(line, date(2026, 3, 9)).status == "not_yet_effective"
+        assert graph.status_on(line, date(2026, 3, 10)).status == "in_force"
+    for line in ("rbi:md:1/0002", "rbi:md:1/0005"):
+        assert graph.status_on(line, date(2026, 3, 9)).status == "in_force"
+
+
+def test_a_rule_number_that_stands_twice_on_the_page_dates_neither():
+    """An endnote that names "paragraph 15A" does not say which of two such rules it means."""
+    once = ("15A. A file is kept.", "16. A book.", (("^ Paragraph 15A inserted vide X dated "
+                                                     "March 10, 2026."), "1"))
+    assert ids(page(*once)) == {1: date(2026, 3, 10)}
+    assert ids(page("15A. A file is kept.", "15A. A file is closed.", *once[1:])) == {}
+
+
+def test_a_document_that_was_only_updated_later_dates_nothing():
+    graph = naming(TITLE, date(2023, 7, 31))
+    named = dataclasses.replace(graph.docs["rbi:md:2"], version_date=date(2026, 7, 31))
+    graph = Graph(Snapshot(docs=[graph.docs["rbi:md:1"], named]))
+    assert graph.added_after("rbi:md:1/0001", date(2024, 6, 1)) is None
+
+
+def test_a_title_that_every_edition_has_dates_nothing():
+    """RBI may lead an old link to a newer edition of the same title."""
+    graph = naming("Master Circular - Token Files")
+    named = dataclasses.replace(graph.docs["rbi:md:2"], title="Master Circular - Token Files")
+    graph = Graph(Snapshot(docs=[graph.docs["rbi:md:1"], named]))
+    assert graph.added_after("rbi:md:1/0001", date(2024, 6, 1)) is None
+
+
+def test_a_date_after_dated_counts_beside_an_older_endnote():
+    d = page(("A ^token rule.", "1"), "A token letter dated April 10, 2026.",
+             ("^ Inserted vide X dated March 10, 2025.", "1"))
+    d = dataclasses.replace(d, version_date=date(2024, 1, 1))
+    assert Graph(Snapshot(docs=[d])).last_endnote == {"rbi:md:1": date(2026, 4, 10)}
+
+
+def test_of_two_notes_on_one_line_the_later_date_counts():
+    d = page(("A ^token ^rule.", "1", "2"),
+             ("^ Added with effect from April 10, 2026. ^ Added with effect from March 10, 2026.",
+              "1", "2"))
+    assert Graph(Snapshot(docs=[d])).added_later["rbi:md:1/0002"] == date(2026, 4, 10)

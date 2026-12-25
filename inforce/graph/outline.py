@@ -14,10 +14,16 @@ does:
 - "(i)" may be the first numeral or the ninth letter. It is the letter where it comes next after
   "(h)" and no line in between introduces a list.
 - An item that comes next in no list, because the page has lost the one before it, goes on with the
-  innermost list of its kind.
+  innermost list of its kind. Where no list is of its kind and it cannot be the first of one, as
+  "(2)", it stands beside the line above it, not under it, unless that line introduces a list or
+  holds the item before it.
+- A list may begin with what was put in before its first item: "(i)" goes on from "(ia)".
 - An item may repeat its marker: "(e) (ii)" after "(e) (i)" goes on with the list inside "(e)".
 - A line with no marker, such as an explanation, stands in the list of the line above it, unless it
   introduces a list of its own.
+- A line with no marker right above a first item opens its list if it introduces one or has no full
+  stop. The list then also has the rules and items that open the list the line stands in, but not
+  if the line begins with a number and no full stop, as "37 The lender": that is a rule of its own.
 """
 
 from __future__ import annotations
@@ -39,6 +45,11 @@ _MARKER = re.compile(
     r"|(\d{1,3}(?=\))|[ivxl]+|[a-z]|[IVXL]+|[A-Z])[.)](?=\s|\(|$))")
 _INTRODUCES = re.compile(r"(?:[:\-]|\b(?:namely|following|below|under)\b\W?)\s*$", re.IGNORECASE)
 _NUMERALS = {"i": 1, "v": 5, "x": 10, "l": 50}
+# the number of a rule on a page that leaves out the full stop behind it: "37 The lender"
+_NO_STOP = re.compile(r"\s*\d{1,3}[A-Z]{0,2} (?=[A-Z])")
+# a marker within a line: "(1)", "1)"; the "(1)" of a reference such as "6(1)" is none
+_WITHIN = re.compile(r"(?<![\w)])\(\s*(\d{1,3}|[ivxl]+|[a-z]|[A-Z])([a-zA-Z]?)\s*\)"
+                     r"|(?<![\w(])(\d{1,3}|[ivxl]+|[a-z])\)")
 
 
 def _bare(p: Paragraph) -> str:
@@ -91,8 +102,23 @@ def _introduces(p: Paragraph) -> bool:
     return _INTRODUCES.search(_bare(p)) is not None
 
 
+def _stops(p: Paragraph) -> bool:
+    """True if ``p`` ends with a full stop."""
+    return _bare(p).rstrip(" \"'\u201d\u2019])").endswith(".")
+
+
 def _next(marker: Marker, last: Marker) -> bool:
-    return any(0 < marker[x] - last[x] <= 1 for x in marker.keys() & last.keys())
+    return any(0 < marker[x] - last[x] <= 1 or (marker[x] == 1 and 1 < last[x] < 2)
+               for x in marker.keys() & last.keys())
+
+
+def _holds(p: Paragraph, marker: Marker) -> bool:
+    """True if ``p`` has, further on than its beginning, the marker that comes before ``marker``."""
+    for m in _WITHIN.finditer(_bare(p), 2):
+        places = _places(m[1] or m[3], m[2] or "")
+        if any(0 < marker.get(key, 0) - v <= 1 for x, v in places.items() for key in ("(" + x, x)):
+            return True
+    return False
 
 
 def _goes_on(marker: Marker, lists: list[tuple[Marker, list[int]]], due: bool) -> int | None:
@@ -114,6 +140,8 @@ def _read(lines: list[Paragraph], rows: bool = False) -> Iterator[tuple[int | No
     The rows of a table are not lines of the rule; with ``rows``, ``lines`` are those of a table."""
     lists: list[tuple[Marker, list[int]]] = []  # the open ones: the last item, the opening lines
     due: list[int] = []  # the opening lines of a list that begins at the next line
+    # of the line above, if it has no marker: the rules and items that open the list it stands in
+    above: list[int] | None = None
     for i, p in enumerate(lines):
         markers = _markers(p) if rows or p.kind != "table_row" else []
         if len(markers) > 1 and any(markers[0] == outer and _next(markers[1], inner)
@@ -126,11 +154,30 @@ def _read(lines: list[Paragraph], rows: bool = False) -> Iterator[tuple[int | No
             if depth is None:
                 k = _goes_on(marker, lists, not due or _introduces(lines[due[-1]]))
             if k is None:
-                lists.append((marker, due if depth is None else own))
+                beside = (depth is None and lists and due and 1 not in marker.values()
+                          and not _introduces(lines[due[-1]])
+                          and not any(_holds(lines[j], marker) for j in {due[-1], i - 1}))
+                if beside:
+                    lists[-1:] = [(marker, lists[-1][1])]
+                else:
+                    opens = own
+                    if depth is None:
+                        opens = due
+                        line = lines[i - 1]
+                        if above is not None and 1 in marker.values() and (
+                                due[-1:] == [i - 1] or (line.kind == "text" and not _stops(line))):
+                            opens = sorted({*due, *above, i - 1})
+                    lists.append((marker, opens))
             else:
                 lists[k:] = [(marker, lists[k][1])]
             if depth is None:
                 depth, own = len(lists), lists[-1][1]
+        above = None
+        if depth is None and p.kind != "heading" and due and not _NO_STOP.match(_bare(p)):
+            stands = due if _introduces(lines[due[-1]]) else due[:-1]
+            above = [j for j in stands if _markers(lines[j]) or rule_number(lines[j])]
+        elif depth is None and p.kind != "heading":
+            above = []
         if p.kind == "heading":
             due = [i] if _introduces(p) else []
         elif depth is not None:
