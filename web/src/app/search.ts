@@ -107,7 +107,7 @@ export class Search {
     if (query.trim() === "") return this.#soon();
     const { graph } = this.#data;
     const standing = (id: string) => (["on", "part", "doubt"].includes(see(graph, id, this.#on).look) ? 0 : 1);
-    const { hits, total, by_subject } = timed("find", () => this.#finder.find(query, this.#most, standing));
+    const { hits, total, by_subject, part } = timed("find", () => this.#finder.find(query, this.#most, standing));
     const left = this.#data.counts.stubs_left_out ?? 0;
     const lists = listsLine(this.#data);
     const nothing: Line = [
@@ -116,8 +116,9 @@ export class Search {
       " Nor are RBI's rules for banks" + (left > 0 ? `, and ${count(left)} withdrawn circulars are only counted in the chart.` : "."),
     ];
     const later = laterLine(this.#data, hits.map((h) => h.id), this.#on);
-    const found = foundText(this.#data, total, by_subject, later) + (total > hits.length ? ` The first ${count(hits.length)}:` : "");
-    this.#said.replaceChildren(...(total > 0 ? [found] : line(nothing, this.#open, (find, most) => this.list(find, most))));
+    const first = total > hits.length ? ` The first ${count(hits.length)}:` : "";
+    const found: Line = [foundText(this.#data, total, by_subject, later, part), ...(part && lists.length > 0 ? [" ", ...lists] : []), first];
+    this.#said.replaceChildren(...line(total > 0 ? found : nothing, this.#open, (find, most) => this.list(find, most)));
     this.#found.replaceChildren(...hits.map((hit) => this.#item(hit.id, hit.number, null, hit.words)));
   }
 

@@ -133,13 +133,37 @@ test("words may come from several entries and the title, but one entry that has 
   assert.deepEqual(subjects(own, "bad loan classification"), [["t1", "bad loan classification"], ["t0", "bad loan", "asset classification"]]);
   assert.deepEqual(subjects(own, "harbour bad loan"), [["t0", "bad loan"]]);
   assert.deepEqual(subjects(own, "nbfc bad loan"), [["t2", "bad loan"]]);
-  assert.deepEqual(subjects(own, "bad loan zebra"), []);
+  assert.deepEqual(subjects(own, "loan zebra"), []);
 });
 
 test("by subject, a rule in force comes first, and one that changes another after it", () => {
   const own = made_up(["Boats (Amendment) Directions", "Boats Directions", "Older rules"], [], [["engine"], ["engine"], ["engine"]]);
   assert.deepEqual(subjects(own, "engine").map(([id]) => id), ["t1", "t2", "t0"]);
   assert.deepEqual(own.find("engine", 12, (id) => (id === "t2" ? 0 : 1)).hits.map((h) => h.id), ["t2", "t1", "t0"]);
+});
+
+test("if nothing has all that was typed, a subject that stands in it whole finds its rule", () => {
+  const own = made_up(["Boats", "Harbours", "Engines (Amendment)", "Engines"], [], [
+    ["escrow account", "core portion"], ["gold loan", "escrow accounts"], ["account"], ["account", "escrow"]]);
+  const found = own.find("the escrow account of a merchant");
+  // those that have more of it come first
+  assert.deepEqual(found.hits.map((h) => [h.id, h.by, ...h.words]), [
+    ["t0", "subject", "escrow account"], ["t1", "subject", "escrow accounts"], ["t3", "subject", "account", "escrow"], ["t2", "subject", "account"]]);
+  assert.deepEqual([found.total, found.by_subject, found.part], [4, 4, true]);
+  assert.deepEqual(subjects(own, "escrow merchants"), [["t3", "escrow"]]);
+  // not if something has all of it, and not for a part of a subject
+  assert.deepEqual([own.find("escrow account").part, own.find("boats").part, own.find("gold merchants").total], [false, false, 0]);
+  assert.equal(own.find("28 November 2031").total, 0);
+});
+
+test("one or two letters before another word are a whole word", () => {
+  const own = made_up(["Companies on a Lending Platform", "Lending by Co-operative Banks", "Transfer of Risk", "Committees"], [], [
+    undefined, undefined, ["co-lending"], ["lending committee"]]);
+  const found = (query: string) => own.find(query).hits.map((h) => [h.id, h.by]);
+  for (const query of ["co-lending", "co lend"]) assert.deepEqual(found(query), [["t1", "title"], ["t2", "subject"]], query);
+  // the last word may still be on its way
+  assert.deepEqual(found("lending co"), [["t0", "title"], ["t1", "title"], ["t2", "subject"], ["t3", "subject"]]);
+  assert.deepEqual(found("com lending"), [["t0", "title"], ["t3", "subject"]]);
 });
 
 test("the forms of a word are one, and two words are not", () => {

@@ -75,7 +75,16 @@ export const SHORT: Readonly<Record<string, string>> = {
 /** By short name, the beginnings of its words that fit "company" and "companies" alike. */
 const LONG = new Map(Object.entries(SHORT).map(([name, words]) => [name, wordsOf(words).map((w) => w.replace(/y$/, ""))]));
 
-const begins = (words: readonly string[], w: string): boolean => words.some((x) => x.startsWith(w));
+/** What was typed: its words, and those of one or two letters before others. These are whole words, as "co" in
+ * "co-lending" is not "companies", while any other may be the beginning of one. */
+interface Typed {
+  words: string[];
+  whole: ReadonlySet<string>;
+}
+
+const typed = (words: string[]): Typed => ({ words, whole: new Set(words.slice(0, -1).filter((w) => w.length < 3)) });
+
+const begins = (words: readonly string[], w: string, whole = false): boolean => words.some((x) => (whole ? x === w : x.startsWith(w)));
 
 // inforce/index/search_words.py has the same small words, and the same two endings
 const SMALL = new Set("a against an and at by for from in of on or the to with".split(" "));
@@ -94,7 +103,7 @@ function subject(text: string): Subject {
 }
 
 /** Whether a word that was typed, perhaps not to the end, is one of the subject in some form. */
-const names = (s: Subject, w: string, asForm: string): boolean => begins(s.words, w) || s.forms.includes(asForm);
+const names = (s: Subject, w: string, asForm: string, whole: boolean): boolean => begins(s.words, w, whole) || s.forms.includes(asForm);
 
 /** Where `asked` stands in a row in `tokens`, its last part perhaps not typed to the end. */
 function placeOf(asked: string[], tokens: string[]): number {
@@ -109,8 +118,9 @@ function placeOf(asked: string[], tokens: string[]): number {
 }
 
 /** A title that has the long form of a short name comes before numbers that have its letters in them.
- * After the titles come subjects: one that has all that was typed, then words of several. */
-const [LONG_NAME, TITLE, SUBJECT, SEVERAL, NONE] = [2.5, 5, 6, 7, 9];
+ * After the titles come subjects: one that has all that was typed, then words of several. Only if nothing has
+ * all of it come subjects that stand in it whole. */
+const [LONG_NAME, TITLE, SUBJECT, SEVERAL, PART, NONE] = [2.5, 5, 6, 7, 8, 9];
 
 /** How well a number fits: 0 is the whole of it, 1 its end, 2 its beginning, 3 a part, 4 a part
  * that was typed without what stands between. */
@@ -126,29 +136,48 @@ function rankOf(asked: Numbered, n: Numbered): number {
 }
 
 /** How well a title fits: with the long form of a short name, by the beginnings of its words, or not. */
-function rankOfTitle(asked: readonly string[], words: readonly string[]): number {
+function rankOfTitle(asked: Typed, words: readonly string[]): number {
   let rank = TITLE;
-  for (const w of asked) {
+  for (const w of asked.words) {
     if (LONG.get(w)?.every((x) => begins(words, x))) rank = LONG_NAME;
-    else if (!begins(words, w)) return NONE;
+    else if (!begins(words, w, asked.whole.has(w))) return NONE;
   }
   return rank;
 }
 
 /** How well the subjects of a rule fit, and which of them do. Words of its title may help. */
-function rankOfSubjects(asked: readonly string[], e: Entry): [number, string[]] {
-  const own = asked.filter((w) => !SMALL.has(w));
+function rankOfSubjects(asked: Typed, e: Entry): [number, string[]] {
+  const own = asked.words.filter((w) => !SMALL.has(w));
   if (own.length === 0 || e.subjects.length === 0) return [NONE, []];
-  const forms = own.map(form);
-  const whole = e.subjects.filter((s) => s.plain.startsWith(asked.join("")) || own.every((w, i) => names(s, w, forms[i]!)));
-  if (whole.length > 0) return [SUBJECT, [whole.reduce((a, b) => (b.words.length < a.words.length ? b : a)).text]];
+  const forms = new Map(own.map((w) => [w, form(w)]));
+  const has = (s: Subject, w: string) => names(s, w, forms.get(w)!, asked.whole.has(w));
+  const all = e.subjects.filter((s) => s.plain.startsWith(asked.words.join("")) || own.every((w) => has(s, w)));
+  if (all.length > 0) return [SUBJECT, [all.reduce((a, b) => (b.words.length < a.words.length ? b : a)).text]];
   const fit = new Set<string>();
-  for (const [i, w] of own.entries()) {
-    const s = e.subjects.find((x) => names(x, w, forms[i]!));
+  for (const w of own) {
+    const s = e.subjects.find((x) => has(x, w));
     if (s) fit.add(s.text);
-    else if (rankOfTitle([w], e.words) === NONE) return [NONE, []];
+    else if (rankOfTitle({ words: [w], whole: asked.whole }, e.words) === NONE) return [NONE, []];
   }
   return fit.size > 0 ? [SEVERAL, [...fit]] : [NONE, []];
+}
+
+/** The subjects of a rule that stand whole in what was typed, and how many of the words typed they have. */
+function partsOf(asked: Typed, e: Entry): [number, string[]] {
+  const forms = new Set(asked.words.filter((w) => !SMALL.has(w)).map(form));
+  const own = (s: Subject) => s.forms.filter((_, i) => !SMALL.has(s.words[i]!));
+  const fit = e.subjects.filter((s) => own(s).every((f) => forms.has(f)));
+  return [new Set(fit.flatMap(own)).size, fit.map((s) => s.text)];
+}
+
+interface Found {
+  hit: Hit;
+  rank: number;
+  /** How many of the words typed it has, where that differs. */
+  has: number;
+  stands: number;
+  after: number;
+  date: string;
 }
 
 export class Finder {
@@ -178,18 +207,23 @@ export class Finder {
     ];
   }
 
-  /** The best `limit` of what fits, how many there are, and how many of them fit by their subject
-   * only. A whole number comes first, then a part of one, then words of a title, then the subject; what
-   * is held before what is not, and new before old. Of those found by title or by subject the ones with
-   * the lowest `standing` come first, and by subject a rule before those that change one. */
+  /** The best `limit` of what fits, how many there are, how many of them fit by their subject only, and
+   * whether they have only a `part` of what was typed. A whole number comes first, then a part of one, then
+   * words of a title, then the subject; what is held before what is not, and new before old. Of those found by
+   * title or by subject the ones with the lowest `standing` come first, and by subject a rule before those
+   * that change one. */
   find(
     query: string, limit = 12, standing: (id: string) => number = () => 0,
-  ): { hits: Hit[]; total: number; by_subject: number } {
-    const words = wordsOf(query);
-    if (words.length === 0) return { hits: [], total: 0, by_subject: 0 };
+  ): { hits: Hit[]; total: number; by_subject: number; part: boolean } {
+    const words = typed(wordsOf(query));
+    if (words.words.length === 0) return { hits: [], total: 0, by_subject: 0, part: false };
     const day = parseDate(query);
     const asked = numbered(query);
-    const found: { hit: Hit; rank: number; stands: number; after: number; date: string }[] = [];
+    const found: Found[] = [];
+    const add = (e: Entry, hit: Pick<Hit, "by" | "number" | "words">, rank: number, has = 0) => found.push({
+      hit: { id: e.id, held: e.held, ...hit }, rank, has, stands: ["title", "subject"].includes(hit.by) ? standing(e.id) : 0,
+      after: Number(hit.by === "subject" && e.changes), date: e.date,
+    });
     for (const e of this.#entries) {
       let rank = NONE;
       let hit: Pick<Hit, "by" | "number" | "words"> = { by: "date", number: null, words: [] };
@@ -207,15 +241,18 @@ export class Finder {
           [rank, hit] = [by, { by: "subject", number: null, words: fit }];
         }
       }
-      if (rank === NONE) continue;
-      found.push({
-        hit: { id: e.id, held: e.held, ...hit }, rank, stands: ["title", "subject"].includes(hit.by) ? standing(e.id) : 0,
-        after: Number(hit.by === "subject" && e.changes), date: e.date,
-      });
+      if (rank !== NONE) add(e, hit, rank);
+    }
+    if (found.length === 0 && day === null) {
+      for (const e of this.#entries) {
+        const [has, fit] = partsOf(words, e);
+        if (has > 0) add(e, { by: "subject", number: null, words: fit }, PART, has);
+      }
     }
     found.sort(
       (a, b) =>
         a.rank - b.rank ||
+        b.has - a.has ||
         a.stands - b.stands ||
         a.after - b.after ||
         Number(b.hit.held) - Number(a.hit.held) ||
@@ -224,7 +261,7 @@ export class Finder {
     );
     return {
       hits: found.slice(0, limit).map((f) => f.hit), total: found.length,
-      by_subject: found.filter((f) => f.hit.by === "subject").length,
+      by_subject: found.filter((f) => f.hit.by === "subject").length, part: found[0]?.rank === PART,
     };
   }
 }

@@ -99,6 +99,16 @@ test("by its subject on a date before it was issued", async ({ page }) => {
       `It shows what came later on a subject, not what held then. ${SCOPE}`);
 });
 
+test("a longer question finds a rule whose subject stands in it, and says that the rest does not fit", async ({ page }) => {
+  await open(page, "small");
+  await page.getByRole("searchbox").fill("silver collateral of a farmer");
+  await expect(said(page)).toHaveText(
+    `Nothing here has all of that. 1 rule has a part of it as its subject. ${SCOPE} Look through the 3 Directions of 28 November 2025 held here.`);
+  await expect(found(page).first()).toContainText("Subject: silver collateral");
+  await said(page).getByRole("button", { name: "the 3 Directions of 28 November 2025" }).click();
+  await expect(found(page)).toHaveCount(3);
+});
+
 test("nothing found is not the same as nothing in force, and the newest lists are offered", async ({ page }) => {
   await open(page, "small");
   await page.getByRole("searchbox").fill("RBI/1999-00/9999");

@@ -42,6 +42,8 @@ test("above what a search finds stands how many, how many by subject, and which 
   assert.equal(foundText(data, 5, 5), `5 rules found by their subject. ${scope}`);
   assert.equal(foundText(data, 1, 1, "RBI issued it later."), `1 rule found by its subject. RBI issued it later. ${scope}`);
   assert.equal(foundText(data, 2, 0, "RBI issued them later."), "2 rules found. RBI issued them later.");
+  assert.equal(foundText(data, 4, 4, null, true), `Nothing here has all of that. 4 rules have a part of it as their subject. ${scope}`);
+  assert.equal(foundText(data, 1, 1, null, true), `Nothing here has all of that. 1 rule has a part of it as its subject. ${scope}`);
   const unread = { ...data, timeline: { ...data.timeline, as_of: null } };
   assert.match(foundText(unread, 1, 1), /only rules that were in force when we read RBI's lists or issued since 2025: 3 of/);
 });
