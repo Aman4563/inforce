@@ -13,6 +13,8 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
   const held = [...data.docs.keys()];
   const doubtful = held.filter((id) => (data.graph.warnings.get(id) ?? []).length > 0).length;
   const updated = held.filter((id) => changes.updated(id).length > 0).length;
+  const edges = [...data.graph.edges.values()];
+  const earlier = new Set(edges.filter((e) => e.type === "NEW_EDITION_OF" && data.docs.has(e.dst)).map((e) => e.dst)).size;
   const part = (title: string, ...text: Line) => h("section", {}, h("h3", {}, title), h("p", {}, ...line(text, open)));
   root.replaceChildren(
     part(
@@ -39,13 +41,17 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
       "Where it is not sure",
       `A program read these pages, not a lawyer. ${many(doubtful, "page")} held here ${doubtful === 1 ? "has" : "have"} an amendment that it ` +
         "could not place. Such a rule has a sign of its own from the day of the amendment, and says what is open. " +
-        `RBI has updated ${many(updated, "page")} held here on a day for which we found no amendment, and their cards say so.`,
+        `RBI has updated ${many(updated, "page")} held here on a day for which we found no amendment, and their cards say so.` +
+        (earlier === 0 ? "" : ` ${many(earlier, "page")} held here ${earlier === 1 ? "is an earlier edition" : "are earlier editions"} of a ` +
+          "yearly text. RBI doesn't say when an edition stopped applying, so it is “Not known” from the day of the next one " +
+          "until RBI withdrew it."),
     ),
   );
 }
 
-/** Rules drawn by lot, when, and of how many nothing that the page said was false. */
-const DRAWN = { on: "2026-12-25", rules: 28, right: 19 };
+/** Pairs of a rule and a date drawn by lot, when, of how many nothing that the page said was false,
+ * and in how many of the others it was the wording alone, which is right by now. */
+const DRAWN = { on: "2026-12-25", pairs: 40, right: 32, worded: 7 };
 
 export function checked(root: HTMLElement, { counts }: Data): void {
   const part = (title: string, text: string) => h("section", {}, h("h3", {}, title), h("p", {}, text));
@@ -58,13 +64,16 @@ export function checked(root: HTMLElement, { counts }: Data): void {
     ),
     part(
       "How it was compared",
-      `${count(DRAWN.rules)} rules were drawn by lot on ${longDate(DRAWN.on)}, and what the page said of each was compared ` +
-        `with RBI's own pages, sentence by sentence. For ${count(DRAWN.right)} nothing was false, for ${count(DRAWN.rules - DRAWN.right)} something was. No lawyer has checked it.`,
+      `${count(DRAWN.pairs)} pairs of a rule and a date were drawn by lot on ${longDate(DRAWN.on)}, half of them where a status had ` +
+        "just been corrected. What the page said of each was compared with RBI's own pages, sentence by sentence. " +
+        `For ${count(DRAWN.right)} nothing was false, for ${count(DRAWN.pairs - DRAWN.right)} something was. In ${count(DRAWN.worded)} of ` +
+        "those it was the wording, which has been corrected since. No lawyer has checked it.",
     ),
     part(
       "What is still open",
-      "The gravest of those faults is still here: a rule can look in force for years after RBI replaced it, where RBI " +
-        "named it by its title or subject and not by its number. The rule's card warns of it.",
+      "The last of those faults is still here: it only amended another rule, and looks in force for years after that " +
+        "one ended, because RBI withdrew it much later. Other amendments look in force too long in the same way, and " +
+        "so do rules whose successor is not held here. The rule's card warns of it.",
     ),
   );
 }

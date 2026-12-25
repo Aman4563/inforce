@@ -105,7 +105,7 @@ test("what is not in here is said at the chart, near the end, and where nothing 
 test("what the page means by its words stands where they are first used", async ({ page }) => {
   await open(page, "small");
   await expect(page.locator(".chart .counted").first()).toHaveText(
-    "“In force” here means begun and not yet withdrawn by RBI. A newer rule may have taken its place earlier.");
+    "“In force” here means begun, and not ended by anything that we found. A newer rule may have taken its place earlier.");
   await expect(page.locator(".chart .counted").nth(1)).toContainText("held here, which means that they were read in full");
   await expect(page.locator("label[for=query]")).toContainText("known only by their number or date, because other documents name them");
 });
@@ -114,7 +114,9 @@ test("near the end it says how it was checked, and what is still wrong", async (
   await open(page, "small");
   const own = page.locator("#checked");
   await expect(own.getByRole("heading", { level: 3 })).toHaveText(["What was hard", "How it was compared", "What is still open"]);
-  await expect(own).toContainText("28 rules were drawn by lot on 25 December 2026, and what the page said of each was compared with RBI's own pages");
-  await expect(own).toContainText("For 19 nothing was false, for 9 something was. No lawyer has checked it.");
-  await expect(own).toContainText("a rule can look in force for years after RBI replaced it");
+  await expect(own).toContainText("40 pairs of a rule and a date were drawn by lot on 25 December 2026, half of them where a status had just been " +
+    "corrected. What the page said of each was compared with RBI's own pages, sentence by sentence.");
+  await expect(own).toContainText("For 32 nothing was false, for 8 something was. In 7 of those it was the wording, which has been corrected since. " +
+    "No lawyer has checked it.");
+  await expect(own).toContainText("it only amended another rule, and looks in force for years after that one ended");
 });

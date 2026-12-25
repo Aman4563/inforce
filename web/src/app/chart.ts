@@ -67,7 +67,7 @@ export class Chart {
           );
     this.#plot = h("div", { class: "plot" });
     const counted = (...text: (Node | string)[]) => h("p", { class: "counted" }, ...text);
-    const meaning = "“In force” here means begun and not yet withdrawn by RBI. A newer rule may have taken its place earlier.";
+    const meaning = "“In force” here means begun, and not ended by anything that we found. A newer rule may have taken its place earlier.";
     root.replaceChildren(
       h(
         "figcaption", {},

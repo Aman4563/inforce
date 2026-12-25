@@ -6,7 +6,7 @@ import { nameOf } from "../../src/shared/names.ts";
 import { longDate } from "../../src/shared/dates.ts";
 import { made } from "../unit/shared.ts";
 import { CASES, check } from "./cases.ts";
-import { TODAY, dataOf, day, daysOf, expect, open, places, slider, test } from "./shared.ts";
+import { TODAY, dataOf, day, daysOf, expect, open, places, slider, test, tile } from "./shared.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -17,15 +17,17 @@ for (const c of HELD) {
 
 test("five of the cases are held", () => expect(HELD).toHaveLength(5));
 
-/** Three days, counted with Python in the files that have this hash: the chart, and the tiles in the
- * order of their key. Other files need numbers of their own. */
+/** Counted with Python in the files that have this hash: the held pages that have a later edition, and
+ * for three days the chart and the tiles in the order of their key. Other files need numbers of
+ * their own. */
 const COUNTED = {
-  hash: "34059018",
+  hash: "4b325c66",
+  editions: 51,
   days: [
-    ["2025-11-27", "27 November 2025", ["8,428", "1,389"], [119, 0, 2, 27, 93, 15], "Nothing that we know of changes on this day."],
-    ["2025-11-28", "28 November 2025", ["89", "1,372"], [40, 0, 0, 18, 57, 141],
-      "RBI withdraws at least 8,419 circulars. Of the rules held here, 36 begin and 126 end."],
-    ["2026-12-25", "25 December 2026", ["96", "74"], [87, 0, 2, 0, 8, 159], "Nothing that we know of changes on this day."],
+    ["2025-11-27", "27 November 2025", ["9,123", "1,487"], [64, 0, 2, 76, 93, 21], "Nothing that we know of changes on this day."],
+    ["2025-11-28", "28 November 2025", ["90", "1,400"], [39, 0, 2, 16, 57, 142],
+      "RBI withdraws 9,445 circulars by its own count, and 9,191 by ours. Of the rules held here, 36 begin and 121 end."],
+    ["2026-12-25", "25 December 2026", ["96", "74"], [86, 0, 3, 0, 8, 159], "Nothing that we know of changes on this day."],
   ],
 } as const;
 
@@ -39,6 +41,20 @@ test("the numbers of three days are those that were counted apart from the page"
     expect(await page.locator(".looks strong").allTextContents(), on).toEqual(looks.map(String));
     await expect(page.locator("#day-note")).toHaveText(brings);
   }
+  await expect(page.locator("#about section", { hasText: "Where it is not sure" })).toContainText(
+    `${COUNTED.editions} pages held here are earlier editions of a yearly text.`);
+});
+
+test("of three Directions on one subject only the last looks in force, and the others say what they know", async ({ page }) => {
+  await open(page, "corpus", "#date=2020-01-01&rule=rbi:nt:3622");
+  for (const [id, look] of [["rbi:nt:3622", "unknown"], ["rbi:nt:4494", "off"], ["rbi:nt:10621", "on"]] as const) {
+    await expect(await tile(page, "corpus", id), id).toHaveAttribute("data-look", look);
+  }
+  await expect(page.locator(".rule-state")).toContainText("RBI doesn't say when this one stopped applying.");
+  const after = page.locator(".part", { hasText: "What replaced it" });
+  await expect(after).toContainText("RBI doesn't say. A later edition of it exists: ");
+  await after.getByRole("button").click();
+  await expect(page.locator(".numbers")).toContainText("Issued 1 July 2008");
 });
 
 test("every tile looks as the status says, on each day of change since November 2025 and on some before", async ({ page }) => {

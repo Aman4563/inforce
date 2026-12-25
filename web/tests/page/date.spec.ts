@@ -99,7 +99,8 @@ test("the days to go to, and any other", async ({ page }) => {
 
 test("what the day brings is said below the date, and from which day the page knows", async ({ page }) => {
   await open(page, "small", "#date=2025-11-28");
-  await expect(page.locator("#day-note")).toHaveText("RBI withdraws at least 7 circulars. Of the rules held here, 4 begin and 1 ends.");
+  await expect(page.locator("#day-note")).toHaveText(
+    "RBI withdraws 9,445 circulars by its own count, and 7 by ours. Of the rules held here, 4 begin and 1 ends.");
   await expect(page.locator("#as-of")).toHaveText("As RBI's site had it on 22 December 2026. What RBI has published since is not in here.");
   await page.getByRole("button", { name: /^Today/ }).click();
   await expect(page.locator("#day-note")).toHaveText("Nothing that we know of changes on this day.");

@@ -117,7 +117,8 @@ test("the day on which RBI's site was read is not shown as the end of a rule", a
 test("a notice that withdraws many says how many, with the numbers that the chart has", async ({ page }) => {
   await open(page, "small", "#rule=rbi:nt:13170");
   await expect(page.locator(".part", { hasText: "What it replaced" })).toContainText(
-    "It withdrew at least 7 circulars from 28 November 2025 and at least 1 from 1 January 2026. It does not say which rule took the place of which.");
+    "It withdrew 9,445 circulars by RBI's own count. We can tell 8 of them apart: 7 from 28 November 2025 and 1 from 1 January 2026. " +
+      "It does not say which rule took the place of which.");
 });
 
 test("an update by RBI of which nothing more is known is said on every date, and stands among the amendments", async ({ page }) => {

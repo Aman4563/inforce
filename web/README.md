@@ -4,8 +4,8 @@
 what changes next. Plain TypeScript, no framework. It works out every status in the browser, from files that
 `inforce bundle build` writes, and asks no other site for anything.
 
-The page itself says what its data lack. "In force" means begun and not yet withdrawn by RBI, and a newer rule may
-have taken its place earlier. Circulars in force that are not Master Directions are not in the data. Where RBI
+The page itself says what its data lack. "In force" means begun, and not ended by anything that was found: a newer
+rule may have taken its place earlier. Circulars in force that are not Master Directions are not in the data. Where RBI
 updated a page and no amendment was found, the rule's card gives the day and says that the change isn't known.
 
 ## Run it

@@ -5,20 +5,21 @@ import type { Page } from "@playwright/test";
 import { expect, open, slider, test } from "./shared.ts";
 
 /** What the app's own data say. None of it may be in the page when it has other files. */
-const OWN = ["8,419", "10,128", "3,549", "6,323", "1,266", "256"];
+const OWN = ["9,191", "10,934", "3,612", "7,066", "1,294", "256"];
 
 /** The chart, and the tiles in the order of their key: in force, changed since, open question, not
  * known, not yet, no longer. */
 const DAYS = {
   small: [
     ["2025-11-27", "27 November 2025", 9, 5, [2, 0, 0, 0, 6, 0], "Nothing that we know of changes on this day."],
-    ["2025-11-28", "28 November 2025", 6, 5, [5, 0, 0, 0, 2, 1], "RBI withdraws at least 7 circulars. Of the rules held here, 4 begin and 1 ends."],
+    ["2025-11-28", "28 November 2025", 6, 5, [5, 0, 0, 0, 2, 1],
+      "RBI withdraws 9,445 circulars by its own count, and 7 by ours. Of the rules held here, 4 begin and 1 ends."],
     ["2026-12-25", "25 December 2026", 6, 0, [6, 0, 0, 0, 1, 1], "Nothing that we know of changes on this day."],
   ],
   doubt: [
-    ["2025-11-27", "27 November 2025", 7, 3, [4, 0, 1, 0, 23, 0], "Nothing that we know of changes on this day."],
-    ["2025-11-28", "28 November 2025", 16, 3, [12, 0, 1, 0, 15, 0], "Of the rules held here, 8 begin."],
-    ["2026-12-25", "25 December 2026", 25, 2, [20, 0, 2, 0, 6, 0], "Nothing that we know of changes on this day."],
+    ["2025-11-27", "27 November 2025", 6, 4, [4, 0, 1, 0, 23, 0], "Nothing that we know of changes on this day."],
+    ["2025-11-28", "28 November 2025", 15, 4, [12, 0, 1, 0, 15, 0], "Of the rules held here, 8 begin."],
+    ["2026-12-25", "25 December 2026", 24, 3, [20, 0, 2, 0, 6, 0], "Nothing that we know of changes on this day."],
   ],
 } as const;
 
@@ -26,14 +27,15 @@ const WORDS = {
   small: [
     "Circulars in force of the 27 we know of", "Of the 8 rules held here", "and the 8 pages held here",
     "among 8 rules held here and 17 known only by their number or date",
-    "7+ withdrawn 28 Nov 2025", "at least 7 withdrawn on 28 November 2025", // the button, and the figure in the chart
+    "9,445 withdrawn 28 Nov 2025", "9,445 withdrawn on 28 November 2025", // the button, and the figure in the chart
+    "RBI's notice of 28 November 2025 counts 9,445, and here 7 end on that day.",
     "8 pages of RBI's, held here", "17 circulars known by number", "1 of them has no number there, only a date",
     "Another 2 from RBI's lists", "0 pages held here have an amendment that it could not place", "RBI has updated 4 pages held here on a day for which we found no amendment",
   ],
   doubt: [
     "Circulars in force of the 34 we know of", "Of the 28 rules held here", "and the 28 pages held here",
-    "among 28 rules held here and 5 known only by their number or date",
-    "28 pages of RBI's, held here", "5 circulars known by number", "2 of them have no number there, only a date",
+    "among 28 rules held here and 6 known only by their number or date",
+    "28 pages of RBI's, held here", "6 circulars known by number", "3 of them have no number there, only a date",
     "2 pages held here have an amendment that it could not place", "RBI has updated 2 pages held here on a day for which we found no amendment",
   ],
 } as const;
