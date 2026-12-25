@@ -63,8 +63,8 @@ paragraph of the collection and 260,000 random strings. The list holds single wo
 the alphabet. A word that the pages only write with a capital letter could be a person's name, so it
 is left out; places, months, offices and the like were read and put back by hand.
 
-It counts too many: over the 1,766 passages in force 0.8% in all, at most 22.5% for one passage. The
-list was made from these pages. With a list from half of the documents, the passages of the other
+It counts too many: over the texts of the 1,766 passages in force 0.9% in all, at most 24.6% for one
+of them. The list was made from these pages. With a list from half of the documents, the passages of the other
 half were counted 8.6% too high, so the list should be made again when the collection grows. The
 counts are those of the main browser model; another model needs its own list.
 
@@ -92,8 +92,9 @@ One draw, with the seed 6143, which was written here before the first search:
   one that stands behind the next heading and names no number, and one that is an item and not a rule
   of its own.
 - A rule that stands before the one it limits and does not name it.
-- One that names a number which no rule of the page has. There is one on the pages in force,
-  `rbi:nt:13407/0045`.
+- One that names a number which no rule of the page has. There are two on the pages in force, both in
+  notices that repeat a line of the Directions they change: `rbi:nt:13255/0009` and
+  `rbi:nt:13407/0045`. On the pages of those Directions it is found.
 - A line that opens a list and turns it only by a word such as "unless", "only" or "restricted" is
   not given to the model. The reader sees it.
 - The words of an exception on a date for which the page has others. It is named, not shown.

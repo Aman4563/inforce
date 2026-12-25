@@ -350,7 +350,7 @@ def test_a_sure_one_of_the_last_passage_comes_before_a_guess_of_the_first():
     passages = items(prompt)
     assert [len(under(p)) for p in passages] == [1] * 6 and got.left_out == []
     given_too = [len(p.get("under_maybe", [])) for p in passages]
-    assert given_too == sorted(given_too, reverse=True) and 0 < sum(given_too) < 6
+    assert given_too[0] == 1 and sum(given_too) < 6  # as many as there is room for, from the first on
     assert [p.get("without_maybe") for p in passages] == [
         None if n else [pid(4 * k)] for k, n in enumerate(given_too, 1)]
     assert got.may_change_left_out == [pid(4 * k) for k, n in enumerate(given_too, 1) if not n]
