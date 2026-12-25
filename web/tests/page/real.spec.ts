@@ -92,7 +92,7 @@ test("where nothing is known in the place of a rule, the card lists the Directio
   await expect(after).toContainText("none: for NBFCs, look for its subject among the 35 Directions of 28 November 2025 held here.");
   await after.getByRole("button", { name: "the 35 Directions of 28 November 2025" }).click();
   await expect(page.locator("#query-said")).toHaveText(
-    "35 rules found. RBI issued these only on 28 November 2025, so none of them applied on 1 January 2020. They show what came later on a subject, not what held then.");
+    "47 rules found. RBI issued these only on 28 November 2025, so none of them applied on 1 January 2020. They show what came later on a subject, not what held then. The first 35:");
   const found = page.locator(".found li");
   await expect(found).toHaveCount(35);
   for (const text of await found.allInnerTexts()) expect(text).toMatch(/Directions, 2025[\s\S]*issued 28 Nov 2025/);
@@ -104,7 +104,7 @@ test("a supervision rule points to the Directions that RBI's text shows, or to b
   await expect(after).toContainText("none: for NBFCs, look for its subject among the 9 Directions of 31 July 2026 held here.");
   await after.getByRole("button", { name: "the 9 Directions of 31 July 2026" }).click();
   await expect(page.locator("#query-said")).toHaveText(
-    "9 rules found. RBI issued these only on 31 July 2026, so none of them applied on 5 May 2022. They show what came later on a subject, not what held then.");
+    "10 rules found. RBI issued these only on 31 July 2026, so none of them applied on 5 May 2022. They show what came later on a subject, not what held then. The first 9:");
   const found = page.locator(".found li");
   await expect(found).toHaveCount(9);
   for (const text of await found.allInnerTexts()) expect(text).toMatch(/Directions, 2026[\s\S]*issued 31 Jul 2026/);

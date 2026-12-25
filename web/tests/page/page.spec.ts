@@ -131,8 +131,8 @@ test("near the end it says who wrote the words by which a rule is found by its s
   await open(page, "small");
   await expect(page.locator("#about section", { hasText: "By subject" }).last()).toContainText(
     "RBI's titles name few subjects. So 3 rules held here have search words besides, such as “lending against gold”: only rules that were in " +
-      "force on 22 December 2026 or issued since 2025. A language model wrote these words, from the whole text of a short rule and from the " +
-      "headings and some paragraphs of a long one, and nobody has confirmed them yet. They say what a rule is about, not what it says.");
+      "force on 22 December 2026 or issued since 2025. A language model wrote these words, from the first part of a short rule and from some " +
+      "headings and paragraphs of a long one, and nobody has confirmed them yet. They say what a rule is about, not what it says.");
   await page.goto("about:blank");
   await open(page, "doubt");
   await expect(page.locator("#about section", { hasText: "By subject" })).toHaveCount(0);

@@ -97,7 +97,7 @@ function subjects(data: Data, part: (title: string, ...text: Line) => HTMLElemen
     "By subject",
     `RBI's titles name few subjects. So ${many(rules, "rule")} held here ${rules === 1 ? "has" : "have"} search words besides, such as “${example}”: ` +
       `only ${which}. ` +
-      "A language model wrote these words, from the whole text of a short rule and from the headings and some paragraphs of a long one, " +
+      "A language model wrote these words, from the first part of a short rule and from some headings and paragraphs of a long one, " +
       "and nobody has confirmed them yet. " +
       "They say what a rule is about, not what it says.",
   )];

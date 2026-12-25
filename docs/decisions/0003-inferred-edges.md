@@ -282,7 +282,7 @@ For 9,166 documents, 112 of them held, the only end that we know is notice 13170
   | 12613 | Supervisory returns | 13587, paragraph 27 | NBFCs |
   | 12032 | Digital payment security controls | 13591, paragraph 70 | NBFCs |
 
-  - **Why they count before anybody has confirmed them.** A list of RBI's already says that each of the nine was withdrawn, and gives no day. The reading adds the day and nothing else. If it is wrong, the rule ended on another day.
+  - **Why they count before anybody has confirmed them.** A list of RBI's already says that each of the nine was withdrawn, and gives no day. The reading adds the day. That settles the time before it too: the five rules that ended for everyone read "in force" until July 30, 2026. Without the reading they would read "unknown" from the first July 1 after their issue. **So if a reading is wrong, the page calls a rule in force that RBI may have ended before.** On every day since its issue, the card says that a language model read the end and that nobody has confirmed it.
   - **What code checks.** Each reading is a line in `inforce/graph/subjects.py`. It makes a link only while the rule is on such a list, the clause is on the page, and the words of its subject are in the title of the rule. The verifier asks for all of that again.
   - **For whom.** The clauses speak of "Non-Banking Financial Companies". The titles of the last four rules do not name NBFCs alone, so they may bind banks and other firms as well, and for those the end is not known. So the link holds for NBFCs only (`audience`), the status for everyone stays "unknown", and the card says both.
   - **What the reader sees.** `matched_by` is "subject", and the card says that a language model read it and nobody has confirmed it.

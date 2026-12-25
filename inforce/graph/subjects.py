@@ -6,9 +6,11 @@ each rule that such a clause was read to mean: the rule, the document that ends 
 both name their subject.
 
 **A language model read them, and nobody has confirmed its reading yet.** Anywhere else, what a model
-proposes changes no status until a person confirms it (inforce.graph.infer). Here it counts because it
-settles less: a list of RBI's says already that the rule was withdrawn, and gives no day. The reading adds
-the day alone. The app says of each such rule whose reading it is.
+proposes changes no status until a person confirms it (inforce.graph.infer). Here it counts because a
+list of RBI's says already that the rule was withdrawn, and gives no day. The reading adds the day. With it
+the rule is in force until then. Without it, it would be "unknown" from the first July 1 after RBI last had it
+in use. So if a reading is wrong, a rule is called in force that may have ended before. The app says of each
+such rule whose reading it is.
 
 A line makes a link only while code finds all of this (``ends``), and the verifier asks for it again:
 
