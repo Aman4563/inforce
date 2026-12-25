@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "check": "tsc -p tsconfig.page.json",
+    "test": "node --test tests/unit/",
     "build:spike": "vite build",
     "spike": "playwright test spike/run.spec.ts --project=spike-chrome"
   },

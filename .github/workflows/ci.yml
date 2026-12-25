@@ -36,6 +36,26 @@ jobs:
       - run: uv run pytest -m "not raw and not live and not llm"
       - run: uv run inforce gold validate --files-only
 
+  web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
+
   authors:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
