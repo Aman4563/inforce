@@ -26,13 +26,23 @@ exception for a number that two rules of the page have, and whatever is found by
 On the pages in force 97 later rules are guesses. 44 of them speak of a repeal and can only mean the
 rule on it. The other 53 were read: 40 do change a rule before them, 13 do not.
 
-**A number alone is no sign of a limit.** On the pages in force 475 lines name another rule of their
-page by its number, and most only refer to it. All were read: 51 are taken as a limit of that rule by
-the wordings in `limits.py`, and four that change it in words of their own are missed (see below).
+**A number alone is no sign of a limit.** On the pages in force 451 lines name another rule of their
+page by its number, and most only refer to it. All were read: 52 are taken as a limit of that rule by
+the wordings in `limits.py`, and five that change it in words of their own are missed (see below).
+
+**So the rules that only name the quoted one are listed, unjudged** (`named_in`). For each other rule
+that names its number, alone or in a list or a range, the reader gets one id: that of the first line
+that does, is in force on the date and does not stand there already as a limit or a guess. So a rule
+that is shown in part is listed too if another line of it names the number. Rows of tables, headings
+and text under no number count as well. A number does not count if the words give it to another
+document: "paragraph 5 of the Loan Directions", "the Loan Directions, 2025 except paragraph 5", or
+under "the following provisions of the Loan Directions:". Nobody has judged what these lines say, so
+nothing is said about them. The model never gets the list: it costs no token and changes no byte of a
+prompt.
 
 **A quote with nothing under it does not mean that there is no exception.** So every claim carries
-the same sentence (`looked_for`): what the code searched for, and that there may be other exceptions,
-here or in other documents.
+the same sentence (`looked_for`): what the code searched for, that rules which only name this one are
+listed apart, unjudged, and that there may be other exceptions, here or in other documents.
 
 **The model gets the exceptions, not the rest of every rule.** Under each passage stands what limits
 its lines and, apart from that, what may change them, together up to 750 tokens of text. An exception
@@ -130,10 +140,16 @@ Before later rules and headings were searched, 33 places on the pages in force w
 where a rule or heading changes a quoted rule and nothing said so. 10 of them are now found as sure
 and 19 as a guess. Four are still missed: `rbi:md:12951/0091`, `rbi:md:12942/0203`,
 `rbi:md:12957/0327` and `rbi:md:13761/0024`. The search was fitted to these 33 places, so on a new page
-more than four in 33 may be missed. The lines that name a rule by its number hold three more that are
-missed: `rbi:md:12956/0070`, `rbi:md:13592/0361` and `rbi:md:13761/0025`. Superseded pages have 267
-more such lines. Those that are not found were read: 15 of them change a rule, 14 by extending a period
-that the other paragraph sets.
+more than four in 33 may be missed. The lines that name a rule by its number hold four more that are
+missed: `rbi:md:12898/0053`, `rbi:md:12956/0070`, `rbi:md:13592/0361` and `rbi:md:13761/0025`. These
+four and `rbi:md:12942/0203` are in `named_in`, unjudged, under the rule whose number they name.
+Superseded pages have 264 more such lines. Those that are not found were read: 15 of them change a
+rule, 14 by extending a period that the other paragraph sets.
+
+`named_in` can name a rule that means something else by the number. Of the 451 lines three do, under
+24 paragraphs: one speaks of an older circular, one of an annex, and one names a number that its page
+has twice. Older notices that change other Directions name the paragraphs of those: on 1 June 2025, 119
+of 8,633 paragraphs with a list have such a line in it.
 
 ## What the page has to show
 
@@ -155,6 +171,11 @@ Under every quote, whether an exception was found or not:
   - `status_unknown`: "It is not known whether this held on your date."
 - "The answering model did not see this." for an exception with `read` false. With `read` None no model
   was asked, and nothing is said.
+- "Also named in paragraphs 45 and 52." for `named_in`: one quiet line below the limits, in the order of
+  the page. It gives the number of the rule that each id stands in, as a link to the line with that id,
+  and for a line under no number the heading above it. It does not say what the lines hold. With no id
+  there is no such line. On 25 December 2026 3,761 of the 15,006 paragraphs in force have one (25.1%),
+  with one id in the middle and seven at most.
 - "The rule goes on in the source here:" for `goes_on`, and "The rule may go on in the source here:"
   for `may_go_on`, with the id. These are more lines of the rule and not its exceptions.
 - The sentence in `looked_for`, under every quote.
