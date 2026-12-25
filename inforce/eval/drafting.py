@@ -7,7 +7,9 @@ The list holds ids and topics only, never text from the pages.
 
 - ``load`` turns the list into ``Source`` records and checks every entry against the snapshot
   first: the passage is held, can be quoted, and has the status its type needs on the date asked
-  about. No model is called while an entry is wrong.
+  about. No model is called while an entry is wrong. One whose rule has an open question on that
+  date, or of which it is not known if it applied (``inforce.eval.certain``), is refused and named:
+  its question would have no certain answer. The rest of the list goes on without it.
 - ``tasks`` writes out the prompts, for a model that is not called from here, and ``answered`` takes
   its answers. That model sees the passages and the prompt and nothing else of this project, so its
   questions cannot be shaped to suit our own search.
@@ -53,6 +55,7 @@ from inforce.eval.candidates import (
     draft_of,
     refuse_hosted,
 )
+from inforce.eval.certain import Doubts
 from inforce.eval.files import Record, read_records, update
 from inforce.eval.gold import Citation, make_id
 from inforce.eval.passages import surroundings, table_header
@@ -165,7 +168,8 @@ _FIELDS = {"before", "passage", "row"}
 
 
 def _source(type: str, e: dict[str, Any], as_of: date, docs: dict[str, Doc], snap: Snapshot,
-            graph: Graph, wrong: Callable[[str], None]) -> Source:
+            graph: Graph, doubts: Doubts, wrong: Callable[[str], None],
+            refuse: Callable[[str], None]) -> Source:
     day = date.fromisoformat(e["on"]) if "on" in e else as_of
     who = tuple(x.strip() for x in e["who"].split("/")) if e.get("who") else ()
     given: dict[str, Any] = {"topic": e["about"]}
@@ -186,7 +190,10 @@ def _source(type: str, e: dict[str, Any], as_of: date, docs: dict[str, Doc], sna
     for (doc, p, quote), ref in zip([*cited, *limits, *seen], [*rule, *also, *beside], strict=True):
         if ref not in beside and not gold.quote_ok(quote, doc):
             wrong(f"{ref} cannot be quoted: it is too long, or its text stands in two places")
-        if _status(graph, p.para_id, day, _entity_of(snap, doc.doc_id)) != "in_force":
+        audience = _entity_of(snap, doc.doc_id)
+        if ref not in beside and (why := doubts.about(p.para_id, day, audience)):
+            refuse(f"{ref} on {day}: {why}")
+        elif _status(graph, p.para_id, day, audience) != "in_force":
             wrong(f"{ref} was not in force on {day}")
     parts = [surroundings(*c) for c in cited]
     citations = tuple(Citation(doc.doc_id, quote) for doc, _, quote in [*cited, *limits])
@@ -227,7 +234,10 @@ def _source(type: str, e: dict[str, Any], as_of: date, docs: dict[str, Doc], sna
         ref = f"{type} {e['old']} > {e['rule'][0]}"
         if not gold.quote_ok(oquote, odoc):
             wrong(f"{e['old']} cannot be quoted: it is too long, or its text stands in two places")
-        if _status(graph, op.para_id, day, _entity_of(snap, doc.doc_id)) == "in_force":
+        audience = _entity_of(snap, doc.doc_id)
+        if why := doubts.about(op.para_id, day, audience):
+            refuse(f"{e['old']} on {day}: {why}")
+        elif _status(graph, op.para_id, day, audience) == "in_force":
             wrong(f"{e['old']} was still in force on {day}")
         if not (_changed(quote, oquote) or e.get("needs")):
             wrong("the new rule has no figure that the old one lacks")
@@ -240,10 +250,14 @@ def _source(type: str, e: dict[str, Any], as_of: date, docs: dict[str, Doc], sna
                   needs=tuple(e.get("needs", ())), beside=tuple(p.para_id for _, p, _ in seen))
 
 
-def load(snap: Snapshot, graph: Graph, path: str | Path = SOURCES_PATH) -> list[Source]:
-    """The sources in ``path``, each checked against the snapshot. ``BadSources`` names them all."""
+def load(snap: Snapshot, graph: Graph, path: str | Path = SOURCES_PATH,
+         on_refused: Callable[[str], None] | None = None) -> list[Source]:
+    """The sources in ``path``, each checked against the snapshot. ``BadSources`` names every entry
+    that is wrong. ``on_refused`` gets the place in the list, such as "in_force_temporal 6", of each
+    that is left out because something about its rule is open on its day, and what that is. Without
+    ``on_refused`` it is wrong like the others, so that nobody gets a shorter list unawares."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
-    docs = {d.doc_id: d for d in snap.docs}
+    docs, doubts = {d.doc_id: d for d in snap.docs}, Doubts(snap, graph)
     as_of = date.fromisoformat(data["as_of"])
     found: list[Source] = []
     bad: list[str] = []
@@ -252,10 +266,18 @@ def load(snap: Snapshot, graph: Graph, path: str | Path = SOURCES_PATH) -> list[
             def wrong(what: str, at: str = f"{type} {n}") -> None:
                 bad.append(f"{at}: {what}")
 
+            open_: list[str] = []
             try:
-                found.append(_source(type, e, as_of, docs, snap, graph, wrong))
+                source = _source(type, e, as_of, docs, snap, graph, doubts, wrong, open_.append)
             except (LookupError, ValueError) as exc:
                 wrong(f"{exc}")
+                continue
+            if not open_:
+                found.append(source)
+            elif on_refused is None:
+                wrong("; ".join(open_))
+            else:
+                on_refused(f"{type} {n}: {'; '.join(open_)}")
     refs = [s.ref for s in found]
     bad += [f"{r} is listed twice" for r in sorted({r for r in refs if refs.count(r) > 1})]
     if bad:

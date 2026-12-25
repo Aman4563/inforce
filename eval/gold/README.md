@@ -183,6 +183,15 @@ says the same is named and left out, so nothing is scored against a text the own
 
 ## Checks
 
+A question needs one certain answer. So `uv run inforce gold draft` refuses a passage of the list if on
+the day asked about its rule has an open question, as the page shows it, or it is not known if it
+applied. It names the passage by its place in the list and its ID, and the next one takes its place.
+It looks at the passages that the answer cites and at the old rule of a trap, not at an exception that
+the question leaves out. A change to an annex that we don't hold counts only for passages that name an
+annex. The check is newer than the drafts: seven dated passages have since been moved to a day on which
+their rule surely applied, and one spare passage is refused. `uv run inforce gold unsure` looks at the
+drafts in the same way. It prints the IDs of those that rest on such a rule, and nothing else of them.
+
 `uv run inforce gold validate --files-only` runs in CI, which holds no pages. It checks that every
 field is there and no other, that IDs and questions are unique, that `id` fits its question, that no
 type has more than its share, that each group is in one part, and that questions which cite the same
