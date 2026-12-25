@@ -547,14 +547,13 @@ def test_an_exception_with_a_line_not_in_force_is_given_in_two_parts():
 
 # ------------------------------------------------------------------ what the reader sees
 
-LOOKED_FOR = ("A program searched this document for provisos, notes, explanations and exceptions of this rule, for "
-              "rules that limit it by its number, for later rules that may change it, and for a heading that says "
-              "whom it does not concern. Rules that only name it by its number are listed apart, unjudged. There may "
-              "be other exceptions, here or in other documents.")
+LOOKED_FOR = ("A program searched this document for exceptions to this rule, and it finds only some of them. Rules "
+              "that only name this one, or stand under the same heading, are listed apart, unjudged. Before you rely "
+              "on it, read the whole rule and the rules around it on RBI's page.")
 
 
 @pytest.mark.parametrize("behind", [[], [SMALL], [NEED], [SMALL, NEED]])
-def test_every_claim_says_what_was_looked_for_and_that_other_exceptions_may_exist(behind):
+def test_every_claim_says_that_the_search_finds_only_some_exceptions(behind):
     d = book_of(KEEPS, *behind, "7. A fee is paid.")
     for reply in (said("A lender keeps a book."), *(said(x, pid(2)) for x in behind[:1])):
         [c] = ask(d, [passage(d, 1, 1)], reply)[0].claims

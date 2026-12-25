@@ -186,11 +186,10 @@ _WHOM = re.compile(
     r"|[(\[][^)\]]*\b(?:other\s+than|excluding|except)\b|[(\[][^)\]]*\sonly\s*[)\]]", re.IGNORECASE)
 
 # What stands under every quote, whether anything was found or not.
-LOOKED_FOR = ("A program searched this document for provisos, notes, explanations and exceptions of "
-              "this rule, for rules that limit it by its number, for later rules that may change it, "
-              "and for a heading that says whom it does not concern. Rules that only name it by its "
-              "number are listed apart, unjudged. There may be other exceptions, here or in other "
-              "documents.")
+LOOKED_FOR = ("A program searched this document for exceptions to this rule, and it finds only some of "
+              "them. Rules that only name this one, or stand under the same heading, are listed apart, "
+              "unjudged. Before you rely on it, read the whole rule and the rules around it on RBI's "
+              "page.")
 
 # the depth of a line in the lists of its rule, and the lines that open them
 _Read = list[tuple[int | None, list[int]]]
