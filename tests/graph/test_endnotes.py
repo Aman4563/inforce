@@ -288,6 +288,18 @@ def test_a_link_dates_nothing_unless_the_words_name_a_later_document(words, issu
     assert graph.added_after("rbi:md:1/0001", date(2024, 6, 1)) is None
 
 
+def test_a_note_at_the_foot_is_no_older_than_the_change_it_tells_of():
+    doc = page(("A ^token ^rule.", "1", "2"), "Other rule.",
+               ("^ Added with effect from March 10, 2026.", "1"), ("^ Ibid.", "2"),
+               ("^ See circular X dated May 1, 2020.", "3"))
+    graph = Graph(Snapshot(docs=[doc]))
+    for line in ("rbi:md:1/0003", "rbi:md:1/0004"):
+        assert graph.status_on(line, date(2026, 3, 9)).status == "not_yet_effective"
+        assert graph.status_on(line, date(2026, 3, 10)).status == "in_force"
+    for line in ("rbi:md:1/0002", "rbi:md:1/0005"):
+        assert graph.status_on(line, date(2026, 3, 9)).status == "in_force"
+
+
 def test_a_rule_number_that_stands_twice_on_the_page_dates_neither():
     """An endnote that names "paragraph 15A" does not say which of two such rules it means."""
     once = ("15A. A file is kept.", "16. A book.", ("^ Paragraph 15A inserted vide X dated "

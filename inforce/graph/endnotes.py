@@ -31,6 +31,8 @@ notes of its own: a mark that they explain is not the page's.
   two others.
 - A note that names the rules it is on ("Paras 15A and 15B inserted vide ..."): each of them.
 
+The note itself came to the foot of the page with the change, so its line has the same date.
+
 **Without a note.** RBI also changes a page and says so nowhere. ``page_dates`` reads two more
 signs from the text itself:
 
@@ -119,8 +121,9 @@ def _read(text: str) -> _Note | None:
     return _Note(day, new, tuple(re.findall(r"\d+[A-Z]*", rules[1])) if rules else ())
 
 
-def _every(paragraphs: list[Paragraph]) -> Iterator[tuple[str, _Note | None]]:
-    """The number of each note on the page and what it says, None where it cannot be read."""
+def _every(paragraphs: list[Paragraph]) -> Iterator[tuple[str, str, _Note | None]]:
+    """The line and the number of each note on the page and what it says, None where it cannot
+    be read."""
     note: _Note | None = None
     for p in paragraphs:
         if not _is_note(p):
@@ -128,14 +131,14 @@ def _every(paragraphs: list[Paragraph]) -> Iterator[tuple[str, _Note | None]]:
             continue
         for label, text in _split(p):
             note = note if _IBID.match(text) else _read(text)
-            yield label, note
+            yield p.para_id, label, note
 
 
 def _notes(paragraphs: list[Paragraph]) -> dict[str, _Note]:
     """What each note number says, where it can be read."""
     out: dict[str, _Note] = {}
     unread: set[str] = set()
-    for label, note in _every(paragraphs):
+    for _, label, note in _every(paragraphs):
         if note is None:
             unread.add(label)
         elif (other := out.get(label)) is None:
@@ -190,7 +193,7 @@ def _last(body: list[Paragraph], at: int, mark: FootnoteMark, new: bool | None,
 def last_endnote(doc: Doc) -> date | None:
     """The latest date that a note on a change gives, whichever wording it is on, or that the
     text gives behind "dated": the page was updated then, or later."""
-    noted = [note.day for _, note in _every(doc.paragraphs) if note]
+    noted = [note.day for _, _, note in _every(doc.paragraphs) if note]
     said = [day for p in doc.paragraphs if (day := _latest(_SAID, p.text))]
     return max(noted + said, default=None)
 
@@ -234,6 +237,9 @@ def page_dates(docs: dict[str, Doc]) -> tuple[dict[str, date], dict[str, date]]:
     changed: dict[str, date] = {}
     for doc_id, doc in docs.items():
         later |= added_later(doc)
+        for para_id, _, note in _every(doc.paragraphs):
+            if note:
+                later[para_id] = max(note.day, later.get(para_id, note.day))
         last = last_endnote(doc)
         since = max(doc.version_date, last or doc.version_date)
         for p in doc.paragraphs:
