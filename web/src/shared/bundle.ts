@@ -48,6 +48,8 @@ export interface EdgeRow extends Edge {
 
 /** How many of all known documents held, from each day to the next one listed. */
 export interface Timeline {
+  /** The day RBI's lists were read. What it has published since is in none of the files. */
+  as_of: string | null;
   known: number;
   days: string[];
   in_force: number[];

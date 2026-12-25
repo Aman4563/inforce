@@ -37,6 +37,7 @@ from inforce.index.bundle_check import BundleError, Quote, copied, sha256
 from inforce.index.chunker import embedder_role
 from inforce.index.dense import read_dense
 from inforce.index.sizes import RECORD_PATH
+from inforce.index.timeline import timeline
 from inforce.models import UnreadDoc
 from inforce.pipeline.retrieve import Query, retrieve, web_retrieval_config
 from inforce.store import (
@@ -145,6 +146,19 @@ def test_the_numbers_over_the_years_are_those_of_every_day(source, built):
                     if e.type == "WITHDRAWN_BY" and e.effective and graph.resolve(e.dst) in known)
     assert {x["day"]: x["circulars"] for x in line["withdrawn"]} == ended
     assert line["withdrawn"] == sorted(line["withdrawn"], key=lambda x: x["day"])
+
+
+def test_the_files_say_from_which_day_they_are(source, built):
+    """What RBI has published since is not in them, and the page has to say so. If its lists were
+    read on different days, the first one counts."""
+    said = json.loads(raw_files(built)["timeline.json"])["as_of"]
+    assert said == {"amended": None}.get(source.name, "2026-12-22")
+    snap = FIXTURE.snap()
+    for days, expected in (((3, 1, None, 2), "2026-12-01"), ((None,), None), ((), None)):
+        lists = [dataclasses.replace(snap.lists[0], list_id=str(n),
+                                     fetched_on=date(2026, 12, d) if d else None)
+                 for n, d in enumerate(days)]
+        assert timeline(dataclasses.replace(snap, lists=lists), FIXTURE.graph())["as_of"] == expected
 
 
 def test_names_hashes_and_nothing_else_in_the_folder(built):

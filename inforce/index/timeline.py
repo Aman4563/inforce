@@ -15,6 +15,10 @@ from inforce.graph.status import Graph
 from inforce.store import Snapshot
 
 
+def _iso(day: date | None) -> str | None:
+    return day.isoformat() if day is not None else None
+
+
 def _dates_of(snap: Snapshot, graph: Graph, known: set[str]) -> dict[str, set[date]]:
     """For each document, every date that anything says of it or of the other address of its page.
     Its status can change on no other day."""
@@ -39,7 +43,9 @@ def _dates_of(snap: Snapshot, graph: Graph, known: set[str]) -> dict[str, set[da
 def timeline(snap: Snapshot, graph: Graph) -> dict[str, Any]:
     """``graph`` must be of ``snap``. ``in_force`` and ``unknown`` say how many of the ``known``
     documents held, and for how many it is not known, from the day in the same place of ``days``
-    until the next one. ``withdrawn`` gives, by day, how many RBI's lists say it withdrew."""
+    until the next one. ``withdrawn`` gives, by day, how many RBI's lists say it withdrew.
+    ``as_of`` is the day those lists were read, the first one if there are more: what RBI has
+    published since is in none of the files. None if the snapshot has no list."""
     known = [i for i in (*graph.docs, *graph.stubs) if graph.resolve(i) == i]
     dates = _dates_of(snap, graph, set(known))
     turns: dict[date, Counter[str]] = defaultdict(Counter)
@@ -62,6 +68,7 @@ def timeline(snap: Snapshot, graph: Graph) -> dict[str, Any]:
     withdrawn = Counter(e.effective for e in snap.edges if e.type == "WITHDRAWN_BY"
                         and e.effective is not None and graph.resolve(e.dst) in dates)
     return {
+        "as_of": _iso(min((x.fetched_on for x in snap.lists if x.fetched_on), default=None)),
         "known": len(known),
         "days": [day.isoformat() for day, _, _ in rows],
         "in_force": [n for _, n, _ in rows],

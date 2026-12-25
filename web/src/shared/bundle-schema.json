@@ -901,6 +901,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "as_of",
         "known",
         "days",
         "in_force",
@@ -908,6 +909,17 @@
         "withdrawn"
       ],
       "properties": {
+        "as_of": {
+          "description": "The day RBI's lists were read. What it has published since is in none of the files.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "known": {
           "type": "integer",
           "minimum": 0
