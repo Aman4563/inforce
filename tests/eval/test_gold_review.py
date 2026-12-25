@@ -1411,6 +1411,16 @@ def test_the_dates_of_a_document_are_shown(tmp_path):
     assert "issued 1 January 2025" in text and "updated 9 March 2026" in text
 
 
+@pytest.mark.parametrize(("updated", "said"), [(date(2026, 3, 9), False), (TODAY, False),
+                                               (date(2026, 6, 2), True)])
+def test_a_page_updated_after_the_date_asked_about_is_said_to_be(tmp_path, updated, said):
+    doc = dataclasses.replace(NEW, version_date=updated)
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    write_snapshot(Snapshot(docs=[doc, OLD], edges=[GONE]), files.snap)
+    _, text, _ = go(files, "q")
+    assert ("The page was updated after the date asked about, and is shown as it is now." in text) is said
+
+
 def unanswerable(found) -> Candidate:
     none = {"model": "model-one", "same_as_generator": True, "answerable_from_these": "no"}
     c = cand("What fee does a covered entity pay to file?", "unanswerable", a=none,

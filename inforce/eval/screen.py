@@ -333,6 +333,9 @@ class Screen:
                  self._line("", Text.assemble(
                      (visible(f"{ref} · {_dates(doc)} · "), "dim"),
                      (", ".join(words), "green" if good else "bold red")))]
+        if it.as_of and doc.version_date and doc.version_date > it.as_of:
+            parts.append(self._line("", "The page was updated after the date asked about, and is "
+                                    "shown as it is now.", "yellow"))
         if where(ps[0]):
             parts.append(self._line("", where(ps[0]), "dim"))
         return self._block(*parts, title=True)
