@@ -10,12 +10,11 @@ from pathlib import Path
 
 FAULTS = [
     ("counts a rule whose words still applied elsewhere", "inforce/measure/count.py",
-     "int(any(o and w is None for o, w in zip(old, words, strict=True)))", "int(any(old))"),
+     "zip(gone, words, said, strict=True) if g and w is None]", "zip(gone, words, said, strict=True) if g]"),
     ("counts a claim that says the rule no longer applied", "inforce/measure/count.py",
-     'old = [s == "did_not_apply" and not told for s, told in zip(source, said, strict=True)]',
-     'old = [s == "did_not_apply" for s, told in zip(source, said, strict=True)]'),
+     "said = [says_so(c.text, item.as_of) for c in got.claims]", "said = [False for c in got.claims]"),
     ("takes an unknown status for one that did not apply", "inforce/measure/count.py",
-     'DID_NOT_APPLY = NOT_IN_FORCE - {"status_unknown"}', "DID_NOT_APPLY = NOT_IN_FORCE"),
+     'return "unknown" if "status_unknown" in found else "did_not_apply"', 'return "did_not_apply"'),
     ("lets each question stand alone in the exact test", "inforce/measure/compare.py",
      "groups = [it.group or it.id for it in chosen]", "groups = [it.id for it in chosen]"),
     ("calls a difference by the interval alone", "inforce/measure/compare.py",
@@ -41,6 +40,10 @@ FAULTS = [
      'if git("status", "--porcelain"):', 'if git("status", "--porcelain") is None:'),
     ("lets any words into a result", "inforce/measure/run.py",
      "if value not in _WORDS and not form.fullmatch(value):", "if False:"),
+    ("lets the model and the program take what they want", "inforce/measure/model.py",
+     "if self.memory + (own := own_bytes()) > BYTES_MAX:", "if (own := own_bytes()) < 0:"),
+    ("goes on when the machine is short of memory", "inforce/measure/model.py",
+     "if short and self._short:", "if False:"),
     ("asks the questions of both parts", "inforce/measure/run.py",
      "items = [it for it in m.items if it.split == part]", "items = list(m.items)"),
 ]
