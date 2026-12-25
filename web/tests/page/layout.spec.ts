@@ -40,6 +40,43 @@ for (const [width, height] of SIZES) {
   });
 }
 
+test("the keys and a screen reader go through the desk in the order in which it is seen", async ({ page }) => {
+  await open(page, "small");
+  const heading = page.locator("#day");
+  // from wide to narrow and back, as with zooming in and out
+  for (const width of [1440, 900, 390, 320, 900, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(heading).toBeVisible();
+    const back = await page.evaluate(() => {
+      const shown = [...document.querySelectorAll<HTMLElement>(
+        ".desk :is(h2, h3, p, button, input, summary, .handle)")].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.matches(".hidden, .story, .tiles *, [aria-hidden]"));
+      const box = (e: HTMLElement) => (e.matches(".handle") ? e.parentElement! : e).getBoundingClientRect();
+      return shown.flatMap((e, i) => {
+        const [a, b] = [shown[i - 1], e];
+        if (!a) return [];
+        const [x, y] = [box(a), box(b)];
+        // the next one is below, or to the right
+        const right = y.top >= x.bottom - 1 || y.left >= x.right - 1 || (y.left >= x.left && y.top >= x.top);
+        return right ? [] : [`${b.textContent!.slice(0, 30)} after ${a.textContent!.slice(0, 30)}`];
+      });
+    });
+    expect(back, `${width} px`).toEqual([]);
+  }
+});
+
+test("a button and the line keep the keyboard when the page gets narrow, as with zooming in", async ({ page }) => {
+  await open(page, "small");
+  for (const own of [page.getByRole("button", { name: /^Today/ }), slider(page)]) {
+    await own.focus();
+    for (const width of [900, 390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.locator(".desk")).toHaveAttribute("data-columns", width > 1040 ? "2" : "1");
+      await expect(page.locator(".plot > svg")).toHaveAttribute("width", String(await page.locator(".plot").evaluate((e) => e.clientWidth)));
+      await expect(own).toBeFocused();
+    }
+  }
+});
+
 test("on a laptop the date and the days to go to are in one row", async ({ page }) => {
   for (const width of [1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });

@@ -191,15 +191,17 @@ export class RuleCard {
     this.#lives?.update(on);
     const data = this.#data;
     const seen = see(data.graph, this.#id, on);
-    this.#state.dataset.look = seen.look;
     const open = doubts(data, seen, on);
     const read = readLine(data, seen, on);
-    this.#state.replaceChildren(
+    const said = [
       h("p", { class: "verdict" }, sign(seen.look), h("span", {}, h("strong", {}, LOOKS[seen.look]), " ", h("span", { class: "then" }, `on ${longDate(on)}`))),
       ...why(data, seen).map((l) => h("p", {}, ...line(l, this.#open))),
       open.length > 0 ? h("ul", { class: "doubts" }, ...open.map((l) => h("li", {}, ...line(l, this.#open)))) : "",
       read === null ? "" : h("p", { class: "read" }, ...line(read, this.#open)),
-    );
+    ];
+    // the look and the words change together
+    this.#state.dataset.look = seen.look;
+    this.#state.replaceChildren(...said);
     if (this.#replaced) this.#replaced.textContent = this.#nothing(seen);
     this.#signs();
     this.#past();

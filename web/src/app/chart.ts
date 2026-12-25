@@ -154,7 +154,9 @@ export class Chart {
       ...marks.slice(1).filter((_, i, all) => all.length < 5 || i % 2 === 1).map((n) => s("text", { class: "tick", x: 0, y: y(n) - 5 }, count(n))),
       ...this.#years(scale, base),
     );
+    const held = document.activeElement === this.#handle;
     this.#plot.replaceChildren(svg, ...(this.#story ? [this.#story] : []), this.#flag, this.#handle);
+    if (held) this.#handle.focus({ preventScroll: true });
     this.#place();
     this.update(this.#on);
   }

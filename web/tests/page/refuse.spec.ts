@@ -1,7 +1,7 @@
 // With other data files than its own the page shows no rule at all, and says so in plain words.
 import type { Page, Route } from "@playwright/test";
 import { address } from "./sites.ts";
-import { expect, test } from "./shared.ts";
+import { day, expect, open, slider, test } from "./shared.ts";
 
 test.use({ mayFail: true });
 
@@ -50,4 +50,29 @@ test("a fault in the page itself", async ({ page }) => {
   await page.addInitScript(() => { Object.defineProperty(window, "ResizeObserver", { value: undefined }); });
   await page.goto(address("small"));
   await refused(page, "Something in this page is broken.");
+});
+
+test("a fault in the page while it is used", async ({ page }) => {
+  await page.addInitScript(() => {
+    const own = Element.prototype.replaceChildren;
+    Element.prototype.replaceChildren = function (...children) {
+      if ((window as any).broken && this.matches(".rule-state")) throw new Error("broken on purpose");
+      own.apply(this, children);
+    };
+  });
+  await open(page, "small");
+  await page.evaluate(() => { (window as any).broken = true; });
+  await slider(page).press("ArrowRight");
+  await refused(page, "Something in this page is broken.");
+});
+
+test("a fault in something else than the page leaves it alone", async ({ page }) => {
+  await open(page, "small");
+  await page.evaluate(() => {
+    setTimeout(() => { throw new Error("somebody else's"); });
+    dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop completed with undelivered notifications." }));
+  });
+  await slider(page).press("ArrowRight");
+  await expect(day(page)).toHaveText("26 December 2026");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

@@ -49,6 +49,26 @@ test("nothing moves out from under the pointer while the date changes, on any da
   }
 });
 
+test("every rule opens, with its own name and the look that the status says", async ({ page }) => {
+  test.setTimeout(180_000);
+  const data = await dataOf("corpus");
+  await open(page, "corpus");
+  const days = ["2025-11-27", "2025-11-28", TODAY, "2027-04-02"];
+  const asked = [...data.docs.keys(), ...data.stubs.keys()].map((id, i) => [id, days[i % days.length]!] as const);
+  const shown = await page.evaluate(async (all) => {
+    const out: string[] = [];
+    for (const [id, on] of all) {
+      const heard = new Promise((r) => addEventListener("hashchange", r, { once: true }));
+      location.hash = `#date=${on}&rule=${id}`;
+      await heard;
+      out.push(`${document.querySelector("#rule-name")?.textContent}: ${document.querySelector<HTMLElement>(".rule-state")?.dataset.look}`);
+    }
+    return out;
+  }, asked);
+  expect(shown).toEqual(asked.map(([id, on]) => `${nameOf(data, id)}: ${see(data.graph, id, on).look}`));
+  console.log(`${shown.length} rules opened`);
+});
+
 test.describe("how long it takes", () => {
   test.use({ ownClock: true });
 

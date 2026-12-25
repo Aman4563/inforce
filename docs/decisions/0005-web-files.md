@@ -37,7 +37,7 @@ these files: `docs`, `stubs`, `refs`, `graph` and `timeline`. Its build puts tho
 and leaves out the passages, the quotes and the **vectors**. So what is said below about vectors does not
 concern it. What it does publish is titles of the held pages, numbers, dates and links between rules.
 
-With its code and two typefaces a visit is 3,342,826 bytes, or 397,865 with gzip (measured on 2026-12-25).
+With its code and two typefaces a visit is about 3.3 MB, or 0.4 MB with gzip (measured on 2026-12-25).
 Nothing else is loaded: the headers in `web/vercel.json` forbid a request to any other place.
 
 ## What the app must check

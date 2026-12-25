@@ -16,6 +16,9 @@ import { tour } from "./tour.ts";
 
 declare const __BUNDLE_HASH__: string;
 
+/** One column, and a phone. page.css has the same two widths. */
+const [COLUMN, PHONE] = [matchMedia("(max-width: 1040px)"), matchMedia("(max-width: 720px)")];
+
 /** The date rests when it has not moved for so long. Only then is all drawn that takes longer. */
 const REST = 140;
 
@@ -93,6 +96,8 @@ class Page {
       asOf === null ? "" : `As RBI's site had it on ${longDate(asOf)}. What RBI has published since is not in here.`;
     // room for the longest of what a day may bring, so that nothing below it moves with the date
     const longest = [...new Set(this.#changes.after("0001-01-01", 1e6).map(brings))].sort((a, b) => b.length - a.length);
+    this.#arrange();
+    for (const width of [COLUMN, PHONE]) width.addEventListener("change", () => this.#arrange());
     byId("day-note").after(...longest.slice(0, 8).map((text) => h("p", { class: "room", "aria-hidden": "true" }, text)));
 
     this.#card.show(this.#rule, this.#on);
@@ -108,6 +113,20 @@ class Page {
     this.#draw();
     this.#settle();
     if (asked.on === null && asked.rule === null) this.#tour();
+  }
+
+  /** On a narrow page the chart comes right after the date, and what else belongs to the date after
+   * the chart. It moves in the page itself and not only to the eye, so the keys and a screen reader
+   * go through it as it is seen. */
+  #arrange(): void {
+    const held = document.activeElement;
+    const [day, notes, asOf] = [byId("day"), byId("day-note").parentElement!, byId("as-of")];
+    const plot = byId("chart").querySelector(".plot")!;
+    day.parentElement!.append(this.#days, notes, asOf);
+    if (COLUMN.matches) plot.after(asOf);
+    if (PHONE.matches) plot.after(notes, this.#days);
+    day.closest<HTMLElement>(".desk")!.dataset.columns = COLUMN.matches ? "1" : "2";
+    if (held instanceof HTMLElement && held !== document.activeElement) held.focus({ preventScroll: true });
   }
 
   // ---- the date
@@ -267,6 +286,7 @@ class Page {
 /** Other files than the page was made for could show a rule as in force that is not. So it says
  * what is wrong, and shows no rule at all. */
 function refuse(e: unknown): void {
+  if (!document.getElementById("app")) return; // it has said so already
   const why = e instanceof BundleError ? e.why : "fault";
   const words = {
     unreachable: ["The rules could not be loaded.", "Check your connection, then load the page again."],
@@ -291,6 +311,12 @@ function refuse(e: unknown): void {
       h("button", { type: "button", class: "strong", onclick: () => location.reload() }, "Load again")),
   );
 }
+
+// A fault while the page is used could leave the words of one date under another. Only one in the
+// page's own code counts: a browser's extension may have faults too.
+addEventListener("error", ({ error }) => {
+  if (error instanceof Error && error.stack?.includes(import.meta.url)) refuse(error);
+});
 
 try {
   const data = await readData(read, __BUNDLE_HASH__);

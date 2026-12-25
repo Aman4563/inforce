@@ -47,9 +47,9 @@
     --focus: #ff8a5c;
     --shade: none;
 
-    --on-ground: #7ea0ff; --on-edge: #7ea0ff; --on-ink: #071027;
-    --part-ground: #1a2c5e; --part-edge: #7ea0ff; --part-ink: #b4c8ff;
-    --doubt-ground: #45210f; --doubt-edge: #ff9565; --doubt-ink: #ffb592;
+    --on-ground: #6489fa; --on-edge: #6489fa; --on-ink: #071027;
+    --part-ground: #1a2c5e; --part-edge: #6489fa; --part-ink: #b4c8ff;
+    --doubt-ground: #45210f; --doubt-edge: #e97440; --doubt-ink: #ffb592;
     --unknown-ground: #0e1629; --unknown-hatch: #2c3857; --unknown-edge: #8694b4; --unknown-ink: #ccd6ee;
     --later-ground: transparent; --later-edge: #7f93cc; --later-ink: #a9bdf5;
     --off-ground: #19233d; --off-edge: #19233d; --off-ink: #8390ae;
@@ -64,9 +64,9 @@
   --link: #a9c1ff;
   --focus: #ff9a6e;
 
-  --on-ground: #7ea0ff; --on-edge: #7ea0ff; --on-ink: #071027;
-  --part-ground: #1f3677; --part-edge: #7ea0ff; --part-ink: #c4d4ff;
-  --doubt-ground: #4a2413; --doubt-edge: #ff9a6e; --doubt-ink: #ffbf9f;
+  --on-ground: #6489fa; --on-edge: #6489fa; --on-ink: #071027;
+  --part-ground: #1f3677; --part-edge: #6489fa; --part-ink: #c4d4ff;
+  --doubt-ground: #4a2413; --doubt-edge: #e97440; --doubt-ink: #ffbf9f;
   --unknown-ground: #0c1836; --unknown-hatch: #30427a; --unknown-edge: #7f90be; --unknown-ink: #d3dcf4;
   --later-ground: transparent; --later-edge: #7f93cc; --later-ink: #a9bdf5;
   --off-ground: #162448; --off-edge: #162448; --off-ink: #6f80ad;
@@ -182,12 +182,12 @@ figcaption, .board-head { display: flex; flex-wrap: wrap; justify-content: space
 .grid { stroke: rgb(255 255 255 / 9%); }
 .split { stroke: rgb(255 255 255 / 16%); }
 .base { stroke: rgb(255 255 255 / 30%); }
-.area { fill: rgb(126 160 255 / 17%); }
-.area.past { fill: rgb(126 160 255 / 30%); }
+.area { fill: rgb(100 137 250 / 20%); }
+.area.past { fill: rgb(100 137 250 / 36%); }
 .band { fill: url(#hatch); }
 .hatch-ground { fill: transparent; }
 .hatch-line { stroke: rgb(174 187 220 / 55%); stroke-width: 1.6; }
-.top-line { fill: none; stroke: #8fadff; stroke-width: 2; stroke-linejoin: round; }
+.top-line { fill: none; stroke: var(--on-ground); stroke-width: 2; stroke-linejoin: round; }
 .plot text { font: 500 13px "Red Hat Mono", ui-monospace, monospace; fill: var(--soft); }
 .plot .year.main { fill: var(--ink); font-weight: 600; }
 .handle { position: absolute; left: -1px; top: 34px; bottom: 34px; width: 2px; background: #ffffff; will-change: transform; }
@@ -368,6 +368,7 @@ section.find, section.next, section.about { padding-block: clamp(48px, 7vw, 84px
   .desk { grid-template-columns: minmax(0, 1fr); }
   .when { grid-template-columns: minmax(0, 1fr); }
   .days { justify-content: start; }
+  .as-of { margin-top: 0; }
   .plot { height: 300px; }
   .find { grid-template-columns: minmax(0, 1fr); }
 }
@@ -387,14 +388,9 @@ section.find, section.next, section.about { padding-block: clamp(48px, 7vw, 84px
      column of its own, as the parts of a grid would stick only in their own row. */
   .desk { width: 100%; border-radius: 22px; padding-block: 22px 26px; display: flex; flex-direction: column; gap: 16px; }
   .when, .chart { display: contents; }
-  figcaption { order: 1; }
-  .plot { order: 2; margin-top: -6px; }
-  .notes { order: 3; margin-top: -6px; }
-  .days { order: 4; }
-  .as-of { order: 5; margin-top: 0; }
-  .counted { order: 6; }
-  .chart > .as-table { order: 7; margin-top: -8px; }
-  .board { order: 8; margin-top: 12px; }
+  .plot, .notes { margin-top: -6px; }
+  .chart > .as-table { margin-top: -8px; }
+  .board { margin-top: 12px; }
   .plot { height: 232px; position: sticky; top: 0; z-index: 2; }
   .plot::before { content: ""; position: absolute; inset: 0 calc(-1 * clamp(16px, 3vw, 36px)); background: var(--card); }
   .plot svg { position: relative; }
