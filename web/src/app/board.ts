@@ -66,7 +66,10 @@ export class Board {
           ...KEY.map(([look, words, rest]) => {
             const n = h("strong", { class: "num" }, "0");
             this.#counts.set(look, n);
-            return h("li", {}, h("span", { class: "tile small", "data-look": look }, sign(look)), h("span", {}, n, ` ${words}`, rest && h("span", { class: "hidden" }, rest)));
+            return h(
+              "li", {}, h("span", { class: "tile small", "data-look": look }, sign(look)), n,
+              h("span", {}, ` ${words}`, rest && h("span", { class: "hidden" }, rest)),
+            );
           }),
         ),
       ),

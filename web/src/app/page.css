@@ -259,7 +259,8 @@ tbody tr:last-child > * { border-bottom: 0; }
 .looks { display: grid; grid-template: repeat(3, auto) / minmax(0, 1.55fr) minmax(0, 1fr); grid-auto-flow: column; gap: 6px 10px; }
 .looks li { text-wrap: balance; }
 .looks .tile { flex: none; }
-.looks strong { color: var(--ink); font-weight: 650; }
+/* room for three digits: the words break into lines at the same place on every date */
+.looks strong { flex: none; min-width: 3ch; color: var(--ink); font-weight: 650; text-align: right; }
 .field { position: relative; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, 22px); gap: 4px; justify-content: start; }
 .tile { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 6px; }
