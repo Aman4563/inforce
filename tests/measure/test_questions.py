@@ -83,6 +83,22 @@ def test_an_answer_that_was_changed_after_the_owner_accepted_it(paths):
         read(paths)
 
 
+def test_the_seal_shows_a_change_that_was_made_in_both_files(paths):
+    """Then the two agree, and nothing but the seal tells."""
+    changed = change(paths["items"], 0, answer="Something else.")
+    (n,) = [n for n, r in enumerate(read_records(paths["accepted"])) if r["id"] == changed]
+    change(paths["accepted"], n, answer="Something else.")
+    with pytest.raises(Unconfirmed, match=changed):
+        read(paths)
+
+
+def test_the_seal_shows_a_change_that_the_public_file_does_not_hold(paths):
+    record = read_records(paths["accepted"])[0]
+    change(paths["accepted"], 0, provenance={**record["provenance"], "checked_on": "2020-01-01"})
+    with pytest.raises(Unconfirmed, match=record["id"]):
+        read(paths)
+
+
 @pytest.mark.parametrize("over", [{"question": "What else?"}, {"as_of": "2020-01-01"}, {"entity": "nbfc"}])
 def test_a_public_question_that_is_not_as_the_owner_accepted_it(paths, over):
     changed = change(paths["items"], 0, **over)
