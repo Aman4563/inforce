@@ -110,6 +110,7 @@ def test_a_year_alone(words, on, so):
     # each of these is several numbers
     ("two, three or four", [2, 3, "or", 4]), ("between two and three", ["between", 2, "and", 3]), ("ten twenty", [10, 20]),
     ("30 60", [30, 60]), ("5 lakh and 10 men", [500_000, "and", 10, "men"]), ("two hundred (and ten)", [200, "and", 10]),
+    ("paragraphs 1,2 and 13", ["paragraphs", 1, 2, "and", 13]),
     ("2/2021", [2, 2021]), ("twenty eleven", [20, 11]), ("30-60 days", [30, 60, "days"]),
     # a letter behind a figure belongs to it only in an ordinal
     ("form 15G", ["form", 15, "g"]), ("the 3rds", ["the", 3, "rds"]),

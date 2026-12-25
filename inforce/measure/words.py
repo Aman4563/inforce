@@ -85,15 +85,15 @@ def is_amount(text: str, end: int) -> bool:
 TURNING = ("not", "no", "never", "nor", "neither", "nothing", "only", "except", "unless", "without")
 _NOT = ((re.compile(r"\bcan(?:'|no)t\b"), "can not"), (re.compile(r"\bwon't\b"), "will not"),
         (re.compile(r"\bshan't\b"), "shall not"), (re.compile(r"n't\b"), " not"))
-_TOKEN = re.compile(r"[^\W\d_]+|(\d+(?:,\d+)*(?:\.\d+)?)(?:(?:st|nd|rd|th)\b)?")
-_UNITS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
-          "seventeen eighteen nineteen"), (
-          "zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth "
-          "fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth")
-_TENS = ("twenty thirty forty fifty sixty seventy eighty ninety",
-         "twentieth thirtieth fortieth fiftieth sixtieth seventieth eightieth ninetieth")
-_VALUES = {w: n for row in _UNITS for n, w in enumerate(row.split())} | {
-    w: 10 * n for row in _TENS for n, w in enumerate(row.split(), 2)}
+_TOKEN = re.compile(r"[^\W\d_]+|(\d+(?:,\d{2,3})*(?:\.\d+)?)(?:(?:st|nd|rd|th)\b)?")
+_VALUES = {w: step * n for step, first, words in (
+    (1, 0, ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+            "sixteen seventeen eighteen nineteen")),
+    (1, 0, ("zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth "
+            "thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth")),
+    (10, 2, "twenty thirty forty fifty sixty seventy eighty ninety"),
+    (10, 2, "twentieth thirtieth fortieth fiftieth sixtieth seventieth eightieth ninetieth"),
+) for n, w in enumerate(words.split(), first)}
 _SCALES = {w: 10**n for n, words in (
     (2, "hundred hundreds hundredth"), (3, "thousand thousands thousandth"), (5, "lakh lakhs lac lacs"),
     (6, "million millions mn"), (7, "crore crores cr"), (9, "billion billions bn"), (12, "trillion trillions"),
