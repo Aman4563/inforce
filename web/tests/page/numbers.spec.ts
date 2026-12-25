@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test";
 import { expect, open, slider, test } from "./shared.ts";
 
 /** What the app's own data say. None of it may be in the page when it has other files. */
-const OWN = ["9,191", "10,934", "3,612", "7,066", "1,294", "256"];
+const OWN = ["9,191", "10,934", "3,612", "7,066", "371", "256"];
 
 /** The chart (not yet withdrawn, not known), and the tiles in the order of their key: in force, changed
  * since, open question, not known, earlier edition, not yet, no longer. */
