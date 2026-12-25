@@ -143,9 +143,11 @@ def test_an_exception_elsewhere_that_names_the_rule_by_its_number():
     assert "under" not in second
 
 
-def test_a_number_that_could_mean_two_rules_leads_to_neither():
+def test_a_number_that_could_mean_two_rules_may_change_each_of_them():
     d = book_of(KEEPS, FEE, "# Annex", "5. A form is sent.", "6. Paragraph 5 shall not apply to a small lender.")
-    assert ["under" in item for item in given(d, (1,), (4,))] == [False, False]
+    first, second = given(d, (1,), (4,))
+    assert first["under_maybe"] == [{"id": pid(5), "text": d.paragraphs[4].text}] and "under" not in first
+    assert second["under_maybe"] == [pid(5)] and "under" not in second
 
 
 NEED = "6. A small lender need not keep one."  # it may speak of rule 5, or of something else
@@ -436,12 +438,25 @@ def test_passages_that_are_too_long_are_left_out_from_the_last():
     shown = [p["id"] for p in items(prompt)]
     assert shown == [c.chunk_id for c in chunks[: len(shown)]] and 1 <= len(shown) < 6
     assert [h.chunk_id for h in got.passages] == shown
+    assert got.no_room == [c.chunk_id for c in chunks[len(shown):]]
 
 
 def test_with_a_question_that_leaves_no_room_the_model_is_not_asked():
     d, chunks = long_book(1, 300, 50)
     got, prompts = ask(d, chunks, question="Which book is kept" + " by a lender" * 1300 + "?")
     assert prompts == [] and got.refused and got.passages == []
+    assert got.no_room == [chunks[0].chunk_id]
+    got, _ = ask(d, chunks)
+    assert got.refused and got.no_room == []
+
+
+def test_a_prompt_leaves_17_tokens_for_the_chat_around_it():
+    d = book_of(KEEPS, FEE)
+    _, [short] = ask(d, [passage(d, 1, 1)], question="Why" + " a" * 100)
+    longest = 100 + 3_696 - 17 - tokens_at_most(short)
+    _, [prompt] = ask(d, [passage(d, 1, 1)], question="Why" + " a" * longest)
+    assert tokens_at_most(prompt) == 3_696 - 17
+    assert ask(d, [passage(d, 1, 1)], question="Why" + " a" * (longest + 1))[1] == []
 
 
 @pytest.mark.parametrize("seed", range(6))
@@ -566,6 +581,13 @@ def test_the_reader_sees_an_exception_that_the_model_was_not_given():
     assert "under" not in items(prompt)[0]
     [limit] = got.claims[0].rules[0].limits
     assert (limit.para_ids, limit.text, limit.read) == ([pid(2)], d.paragraphs[1].text, False)
+
+
+def test_an_exception_of_which_the_model_was_given_a_part_was_not_read():
+    d = book_of(KEEPS, "Provided that a small lender keeps:", words("(a) a list", 800), FEE)
+    got, [prompt] = ask(d, [passage(d, 1, 1, 2)], said("A lender keeps a book."))
+    assert items(prompt)[0]["without"] == [pid(3)]
+    assert [(x.para_ids, x.read) for x in got.claims[0].rules[0].limits] == [([pid(2), pid(3)], False)]
 
 
 def test_the_reader_sees_the_line_that_opens_the_list_of_an_exception():

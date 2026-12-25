@@ -131,7 +131,8 @@ class Answer:
     holds no claim to count; ``bad_replies`` counts those. ``need_more`` is the last reply's.
     ``exceptions`` are those the model was given last, by id, and ``left_out`` the ids of those that
     limit its passages and did not fit, or whose words on the date are not held. ``may_change`` and
-    ``may_change_left_out`` are the same for later rules that only may change its passages."""
+    ``may_change_left_out`` are the same for rules that only may change its passages. ``no_room`` are
+    the ids of the passages for which the question and the instructions left no room."""
 
     claims: list[VerifiedClaim]
     refused: bool
@@ -146,6 +147,7 @@ class Answer:
     left_out: list[str] = field(default_factory=list)
     may_change: dict[str, Chunk] = field(default_factory=dict)
     may_change_left_out: list[str] = field(default_factory=list)
+    no_room: list[str] = field(default_factory=list)
 
 
 # ------------------------------------------------------------------ the quote check
@@ -380,6 +382,7 @@ def answer(
     given = reading and (reading.exceptions, reading.left_out, reading.may_change,
                          reading.may_change_left_out)
     shown = reading.passages if reading else {}
+    no_room = [h.chunk_id for h in held if h.chunk_id not in shown]
     return Answer(
         claims, not claims, [h for h in hits if h.chunk_id is None or h.chunk_id in shown], dropped,
-        retries, trace, check.need_more, not_in_force, bad_replies, *(given or ()))
+        retries, trace, check.need_more, not_in_force, bad_replies, *(given or ()), no_room=no_room)

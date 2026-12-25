@@ -19,20 +19,20 @@ A line that opens a list, and the first line of a rule, also have what limits th
 **By number.** "Paragraphs 5 to 9 shall not apply ...", "Nothing in paragraph 5 shall apply ...",
 "Notwithstanding paragraph 5, ...", "These Directions except paragraph 5 shall apply ...", "The
 period in paragraph 5 stands changed ..." and "One that does not meet paragraph 5 ..." limit rules
-that may stand far away. The number has to lead to exactly one rule of the page; those that do not
-are kept in ``unclear``. What limits an exception in this way comes along with it. A rule that begins
+that may stand far away. What limits an exception in this way comes along with it. A rule that begins
 with "However" or "Notwithstanding the conditions above" limits the one right before it in the same
 way. So does a heading that says whom its part does not concern, "(not applicable to ...)": it
 limits every line up to the next heading.
 
 **A guess** is a later rule that speaks like a limit but does not say of which rule: "The above shall
 not apply ...", "In exceptional cases ...", "Exceptions". It may change every rule before it, up to
-the last heading, or it speaks of something else. So the line between what is sure and what is a
-guess is whether the words say whose limit it is. A guess is marked (``maybe``), and so is all that
-is found by way of one, and it is shown apart.
+the last heading, or it speaks of something else. A number that two rules of the page have is a guess
+for each of them. So the line between what is sure and what is a guess is whether the words say whose
+limit it is. A guess is marked (``maybe``), and so is all that is found by way of one, and it is
+shown apart.
 
-An exception in another document is not found, nor a later rule that speaks like a limit only in its
-second sentence.
+An exception in another document is not found, nor one that names a number which no rule of the page
+has, nor a later rule that speaks like a limit only in its second sentence.
 
 **On a date** only what is in force is shown. Where the page has other words than those of the date,
 an exception may have stood there too, so its paragraphs are named (``limits_not_held``).
@@ -47,7 +47,7 @@ from datetime import date
 from itertools import groupby
 from typing import TYPE_CHECKING
 
-from inforce.graph.outline import _bare, _read
+from inforce.graph.outline import Marker, _bare, _holds, _markers, _next, _read
 from inforce.models import Paragraph
 from inforce.pipeline.in_force import UNSURE, Note, lines_in_force
 from inforce.pipeline.whole_rule import Number, Reach, Rules, parse_number
@@ -80,6 +80,8 @@ _SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z(\"'\u201c\u2018])")
 # a line that is nothing but its marker word: "Provided that,", "Notes:"
 _ALONE = re.compile(_MARK + r"(?:provided(?:\s+further)?(?:\s+that)?|\w+)\W*$", re.IGNORECASE)
 _BREAKS_OFF = re.compile(r"[\w,]\s*$")
+# a line that begins a list of its own: "Note: (1) ..."
+_LISTS = re.compile(r"[^.;]*?[:,\u2013\u2014-]\s*\(?(?:1|a|i)\)", re.IGNORECASE)
 _NOTES = re.compile(r"[\W_]*(?:notes\b|note\W*$)", re.IGNORECASE)
 # a note to a table, in the row or the line behind it
 _STAR = re.compile(r"[\s|]*[*@#$\u2020\u2021]+\s*[A-Za-z]")
@@ -114,6 +116,8 @@ _NAMES = [re.compile(p, re.IGNORECASE) for p in (
     (rf"\b(?:do(?:es)?|did)\s+not\s+(?:meet|satisfy|fulfil)\b(?:\s+\w+){{0,8}}?\s+{_PARA}\s*"
      rf"(?P<a>{_LIST})"))]
 _MAY_NAME = re.compile(r"para|section|except", re.IGNORECASE)  # one of these is in each of them
+# "These Directions except ... shall not apply": what stands behind it is what does apply
+_EXCEPT = re.compile(r"\bexcept\b(?:\s+(?!shall\b)\w+){0,5}\s*$", re.IGNORECASE)
 _MARKED = re.compile(r"\b\d*\[(\d+[A-Z]*)\]")  # a number put in later: "5 to 3[9A]"
 _ELSEWHERE = re.compile(rf"\b{_PARA}\s*({_LIST})\s+of\s+(?!(?:these|this)\b)", re.IGNORECASE)
 
@@ -166,42 +170,38 @@ def _limits(p: Paragraph, item: bool) -> bool:
         _SAYS.search(s) and (not item or _BACK.search(s)) for s in later)
 
 
-def _numbers_in(listed: str) -> Iterator[tuple[str, Number, Number]]:
-    """The numbers of "5, 7 to 9", each as written, and from which rule to which: from 5 to 5, and
-    from 7 to 9."""
-    before: tuple[str, Number] | None = None
+def _naming(text: str) -> list[re.Match[str]]:
+    """Where ``text`` names the rules that it limits."""
+    return [m for names in _NAMES for m in names.finditer(text)
+            if not _EXCEPT.search(text, 0, m.start())]
+
+
+def _numbers_in(listed: str) -> Iterator[tuple[Number, Number]]:
+    """The numbers of "5, 7 to 9", each as from which rule to which: from 5 to 5, and from 7 to 9."""
+    before: Number | None = None
     listed = re.sub(_PROVISO, "", listed, flags=re.IGNORECASE)
     for m in re.finditer(rf"(\bto\s+(?:{_PARA}\s*)?)?({_ONE})", listed, re.IGNORECASE):
-        said = re.match(r"\d+[A-Z]*(?:\.\d+)*", m[2])[0]
-        number = parse_number(said)
-        if m[1] and before and before[1] < number:
-            yield f"{before[0]} to {said}", before[1], number
+        number = parse_number(re.match(r"\d+[A-Z]*(?:\.\d+)*", m[2])[0])
+        if m[1] and before and before < number:
+            yield before, number
             before = None
             continue
         if before:
-            yield before[0], before[1], before[1]
-        before = said, number
+            yield before, before
+        before = number
     if before:
-        yield before[0], before[1], before[1]
-
-
-def _written(number: Number) -> str:
-    return ".".join(f"{n}{late}" for n, late in number)
+        yield before, before
 
 
 class Limits:
-    """The lines of a page that limit others. ``paragraphs`` are all its lines, in order.
-    ``unclear`` are the numbers that do not lead to exactly one rule: the place of the line that
-    names one, the number as written, and how many rules have it."""
+    """The lines of a page that limit others. ``paragraphs`` are all its lines, in order."""
 
     def __init__(self, paragraphs: list[Paragraph]) -> None:
         self.paragraphs = paragraphs
         self.rules = Rules(paragraphs)
-        self.unclear: list[tuple[int, str, int]] = []
         self._over: list[set[Limit]] = [set() for _ in paragraphs]
-        self._whole = list(range(len(paragraphs)))  # the last line of what each line begins
-        for reach in dict.fromkeys(self.rules.reach(i) for i in range(len(paragraphs))):
-            self._within(reach)
+        self._ends = list(range(len(paragraphs)))
+        self._done: set[Reach] = set()  # the rules looked into so far
         self._headings()
         self._by_number()
         self._later_rules()
@@ -210,6 +210,7 @@ class Limits:
         """What limits the line ``at``: first the lines of its own rule, in the page's order, then
         those elsewhere, with what limits them from elsewhere; and last, in the same order, what
         only may change it. What is found by way of a guess is one."""
+        self._within(self.rules.reach(at))
         found = new = self._over[at]
         while new:
             new = {y if y.maybe or not x.maybe else replace(y, maybe=True)
@@ -241,8 +242,17 @@ class Limits:
             maybe = reach.doubt if why is None or why in UNSURE else None
         return rest, maybe
 
+    def _whole(self, at: int) -> int:
+        """The last line of what the line ``at`` begins."""
+        self._within(self.rules.reach(at))
+        return self._ends[at]
+
     def _within(self, reach: Reach) -> None:
-        """Notes for each line of a rule what limits it there."""
+        """Notes for each line of a rule what limits it there. Only the rules asked for are looked
+        into: a prompt has a few rules of a long page."""
+        if reach in self._done:
+            return
+        self._done.add(reach)
         places = [i for i in range(reach.first, reach.last + 1) if self.rules.reach(i) == reach]
         # a heading that is an item opens a list as any other item does
         lines = [replace(p, kind="text") if p.kind == "heading" and self.rules.is_item(i) else p
@@ -256,7 +266,7 @@ class Limits:
                 ends[k] = ends[n]
         numbered = self.rules.number(reach.first) is not None
         for k, end in enumerate(ends):
-            self._whole[places[k]] = reach.last if numbered and k == 0 else places[end]
+            self._ends[places[k]] = reach.last if numbered and k == 0 else places[end]
             if not limits[k] or (k == 0 and read[k][0] is None):
                 continue
             low, high = _region(k, end, lines, read)
@@ -271,6 +281,8 @@ class Limits:
         the line that finishes it."""
         p, end = lines[k], k
         alone = _ALONE.match(_bare(p)) is not None
+        lists = p.kind == "text" and _LISTS.match(_bare(p)) is not None
+        last: Marker | None = None  # of the items behind it that go on with that list
         for n in range(k + 1, len(lines)):
             depth, own = read[n]
             if lines[n].kind == "heading":
@@ -284,10 +296,14 @@ class Limits:
                     end == k or not _limits(lines[n], False)):
                 within = True
             elif depth is None and _limits(lines[n], False):  # one of its own, or in between
-                item = next((i for i in range(n + 1, len(lines)) if read[i][0] is not None), None)
-                within = item is not None and any(k <= i <= end for i in read[item][1])
+                after = next((i for i in range(n + 1, len(lines)) if read[i][0] is not None), None)
+                within = after is not None and any(k <= i <= end for i in read[after][1])
             else:
                 within = any(k <= i <= end for i in own)
+                if not within and lists and depth is not None:
+                    marker = _markers(lines[n])[0]
+                    within = _next(marker, last) if last else _holds(p, marker)
+                    last = marker
             if not within:
                 break
             end = n
@@ -303,7 +319,8 @@ class Limits:
                 self._over[at].add(limit)
 
     def _by_number(self) -> None:
-        """Notes the lines that limit a rule by its number, wherever they stand."""
+        """Notes the lines that limit a rule by its number, wherever they stand. It is a guess if
+        the page has the number more than once, or not both ends of "5 to 9"."""
         starts: dict[Number, list[int]] = {}
         for i in range(len(self.paragraphs)):
             if (number := self.rules.number(i)) is not None:
@@ -312,30 +329,26 @@ class Limits:
             if p.kind == "table_row" or not _MAY_NAME.search(p.text):
                 continue
             text = _MARKED.sub(r"\1", _bare(p))
-            named = [(m.end(), *x) for names in _NAMES for m in names.finditer(text)
-                     for x in _numbers_in(m["a"] or m["b"])]
+            named = [(m.end(), *x) for m in _naming(text) for x in _numbers_in(m["a"] or m["b"])]
             if not named:
                 continue
             # the numbers that the rule takes from another document, and where in this line
             foreign = [(m.start(), *x) for m in _ELSEWHERE.finditer(text) for x in _numbers_in(m[1])]
             foreign += [(-1, *x) for q in self.paragraphs[self.rules.reach(at).first : at]
                         for m in _ELSEWHERE.finditer(_bare(q)) for x in _numbers_in(m[1])]
-            for end, said, low, high in named:
-                if any(there < end and a <= high and low <= b for there, _, a, b in foreign):
+            for end, low, high in named:
+                if any(there < end and a <= high and low <= b for there, a, b in foreign):
                     continue
-                rules = {n: starts.get(n, []) for n in (low, high)}
-                if any(len(places) != 1 for places in rules.values()):
-                    self.unclear.append((at, said, max(len(x) for x in rules.values())))
-                    continue
-                rules |= {n: places for n, places in starts.items() if low < n < high}
-                self.unclear += [(at, _written(n), len(places)) for n, places in rules.items()
-                                 if len(places) > 1]
-                for first in (places[0] for places in rules.values() if len(places) == 1):
-                    last = self.rules.reach(first).last
-                    limit = Limit(at, self._whole[at], far=not first <= at <= last)
-                    for i in range(first, last + 1):
-                        if not limit.first <= i <= limit.last:
-                            self._over[i].add(limit)
+                for number, places in starts.items():
+                    if not low <= number <= high:
+                        continue
+                    sure = len(places) == 1 and low in starts and high in starts
+                    for first in places:
+                        last = self.rules.reach(first).last
+                        limit = Limit(at, self._whole(at), far=not first <= at <= last, maybe=not sure)
+                        for i in range(first, last + 1):
+                            if not limit.first <= i <= limit.last:
+                                self._over[i].add(limit)
 
     def _later_rules(self) -> None:
         """Notes the numbered rules that say by the word they begin with that they limit the one
@@ -353,13 +366,12 @@ class Limits:
             if turns := _NEXT.match(words) is not None:
                 rules = [i for i in starts[:n] if len(self.rules.number(i)) <= len(number)][-1:]
                 rules = [i for i in rules if self.rules.number(i) < number]
-            elif (_BEGINS.match(words) or _SPEAKS.search(first)) and not any(
-                    names.search(first) for names in _NAMES):
+            elif (_BEGINS.match(words) or _SPEAKS.search(first)) and not _naming(first):
                 part = max((i for i in heads if i < at), default=-1)
                 rules = [i for i in starts[:n] if i > part]
             else:
                 continue
-            limit = Limit(at, self._whole[at], far=True, maybe=not turns)
+            limit = Limit(at, self._whole(at), far=True, maybe=not turns)
             for before in rules:
                 for i in range(before, min(self.rules.reach(before).last + 1, at)):
                     self._over[i].add(limit)

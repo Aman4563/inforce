@@ -54,7 +54,7 @@ def _at_most(piece: str) -> int:
         return words[piece][1]
     size, first, rest = len(piece.encode("utf-8")), piece[0], piece[1:]
     if first == " " and rest:
-        joins = rest[0].isascii() and not rest[0].isspace()
+        joins = rest[0].isascii() and rest[0].isprintable()
         return words[rest][0] if rest in words else size - joins
     # "\nThe" in JSON is a backslash, an "n" and the word
     signs = 1 if first == "n" or first in SIGNS else 0

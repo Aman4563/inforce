@@ -10,10 +10,11 @@ from itertools import pairwise
 import pytest
 from pipeline_fixtures import ROOT, book_of, constructed_edge, page
 
+from inforce.graph.outline import openers
 from inforce.graph.status import Graph
 from inforce.index.chunker import load_tokenizer
 from inforce.index.passages import index_chunks
-from inforce.pipeline.in_force import Note
+from inforce.pipeline.in_force import Note, lines_in_force
 from inforce.pipeline.limits import Limits, limits_in_force
 from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot
 
@@ -121,6 +122,22 @@ def test_a_marker_word_alone_on_its_line_takes_the_lines_behind_it(begins):
     assert limits(5, *texts) == []
     texts[3] = "this shall not apply to a small lender."
     assert limits(1, *texts) == [2, 3, 4]
+
+
+@pytest.mark.parametrize("begins", ["Note: (1)", "Notes - 1)", "Provided that: (1)", "Explanation: Here, (1)"])
+def test_a_note_that_begins_a_list_on_its_own_line_takes_the_items_behind_it(begins):
+    texts = ["5. A lender has two duties:", "(i) It keeps a book.", f"{begins} A small lender may keep a list.",
+             "(2) The list is blue:", "(a) light; or", "(b) dark.", "(3) It is closed at night.",
+             "(ii) It pays a fee.", "6. A token is blue."]
+    assert [limits(at, *texts) for at in (1, 7)] == [[2, 3, 4, 5, 6], []]
+
+
+def test_the_list_around_a_note_goes_on_behind_it():
+    texts = ["5. A lender keeps a book of:", "(1) blue tokens;", "Note: (1) Blue is a colour.",
+             "(2) Red is another one.", "(2) red tokens.", "6. A fee is paid."]
+    assert [limits(at, *texts) for at in (1, 4)] == [[2, 3], []]
+    texts[2:4] = ["Note: The tokens in (1) are paid."]  # it only speaks of an item
+    assert [limits(at, *texts) for at in (1, 3)] == [[2], []]
 
 
 def test_a_proviso_that_breaks_off_goes_on_in_the_next_line():
@@ -346,7 +363,9 @@ def test_an_exception_elsewhere_that_names_the_rule_by_its_number(said, rules):
     "(1) Section 6 shall not apply to a lender:",
     "(1) Notwithstanding paragraph 6 of the Directions, no fee is paid by a lender:",
     "(1) Nothing contained in paragraph 6 of the Test Bank (Tokens) Directions, 2031 shall apply:",
-    "(1) Nothing in paragraph 6 shall change how the fee is paid by a lender:"])
+    "(1) Nothing in paragraph 6 shall change how the fee is paid by a lender:",
+    "(1) These Directions except paragraph 6 shall not apply to a lender:",
+    "(1) All duties except those listed in paragraphs 5 to 6 above will not be applicable to a lender:"])
 def test_a_number_that_the_sentence_does_not_limit(said):
     assert [at for at in range(1, 7) if far(at, *book(said))] == []
 
@@ -381,23 +400,28 @@ def test_two_rules_that_except_each_other_are_not_followed_round():
     assert [far(at, *texts) for at in range(2)] == [[1], [0]]
 
 
-def test_a_number_that_two_rules_have_names_neither():
+def test_a_number_that_two_rules_have_may_change_both():
     texts = ["2. This Direction is about books.", "# Test Bank (Tokens) Directions, 2031",
              "1. A lender keeps a book.", "2. The book is blue.",
              "3. Paragraph 2 shall not apply to a small lender, and paragraph 8 shall not apply at all.",
              "4. Paragraph 1 shall not apply to a new lender."]
-    found = Limits(page(*texts))
-    assert [[x.first for x in found.of(at)] for at in range(6)] == [[], [], [5], [], [], []]
-    assert found.unclear == [(4, "2", 2), (4, "8", 0)]
+    assert [far(at, *texts) for at in range(6)] == [[], [], [5], [], [], []]
+    assert [may_change(at, *texts) for at in range(6)] == [[4], [], [], [4], [], []]
 
 
-def test_a_number_inside_a_range_that_two_rules_have_is_left_out_and_counted():
+def test_a_number_inside_a_range_that_two_rules_have_may_change_both():
     texts = ["1. This Direction is about books.", "2. It is short.",
              "# Test Bank (Tokens) Directions, 2031", "2. A lender keeps a book.", "3. The book is blue.",
              "4. Paragraphs 1 to 3 shall not apply to a small lender."]
-    found = Limits(page(*texts))
-    assert [[x.first for x in found.of(at)] for at in range(6)] == [[5], [], [], [], [5], []]
-    assert found.unclear == [(5, "2", 2)]
+    assert [far(at, *texts) for at in range(6)] == [[5], [], [], [], [5], []]
+    assert [may_change(at, *texts) for at in range(6)] == [[], [5], [], [5], [], []]
+
+
+def test_a_range_that_ends_with_a_number_of_no_rule_may_change_the_rules_in_it():
+    texts = ["1. This Direction is about books.", "2. A lender keeps a book.", "3. The book is blue.",
+             "9. Paragraphs 2 to 5 shall not apply to a small lender."]
+    assert [far(at, *texts) for at in range(4)] == [[], [], [], []]
+    assert [may_change(at, *texts) for at in range(4)] == [[], [3], [3], []]
 
 
 def test_an_exception_that_names_its_own_rule_is_not_elsewhere():
@@ -408,6 +432,16 @@ def test_an_exception_that_names_its_own_rule_is_not_elsewhere():
 
 
 # ------------------------------------------------------------------ on the date asked about
+
+
+def test_a_page_read_once_has_the_same_opening_lines_as_each_line_by_itself():
+    d = book_of("These words come first:", "(1) a book;", "(2) a list.", *LIST, "| Token | Fee", "| (1) blue | 1",
+                "Provided that a small lender keeps:", "(a) a card; or", "(b) a note.", "# B. Fees",
+                "6. A fee is paid by:", "(1) a lender.", "7. A token is blue.")
+    graph, places = Graph(Snapshot(docs=[d])), range(len(d.paragraphs))
+    found = [lines_in_force(graph, d.doc_id, [i], AFTER, None).openers for i in places]
+    assert found == [openers(d.paragraphs, i) for i in places]
+    assert [len(x) for x in found] == [0, 1, 1, 0, 1, 2, 2, 1, 0, 0, 0, 2, 2, 0, 0, 1, 0]
 
 
 def shown(at: int, day: date, *texts: str, gone: str | None = None) -> list[tuple[str, bool]]:

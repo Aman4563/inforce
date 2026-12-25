@@ -30,5 +30,10 @@ def test_a_word_that_is_not_listed_counts_by_its_letters():
     assert tokens_at_most("a zzyzxqv") == 1 + 7  # the space goes with the word
 
 
+@pytest.mark.parametrize("sign", ["\x7f", "\u02fe"])
+def test_a_space_counts_where_the_sign_behind_it_is_not_joined_to_it(sign):
+    assert tokens_at_most(f" {sign}" * 3) == 3 * (1 + len(sign.encode("utf-8")))  # as the tokenizer counts
+
+
 def test_a_letter_outside_ascii_counts_by_its_bytes():
     assert tokens_at_most("\u0915") == 3
