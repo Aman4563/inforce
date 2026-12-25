@@ -7,11 +7,13 @@ or come after it (inforce.graph.endnotes).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from weakref import WeakKeyDictionary
 
-from inforce.graph.outline import openers
+from inforce.graph.outline import _read, rule_number
 
 if TYPE_CHECKING:
     from inforce.graph.status import Graph
@@ -22,6 +24,9 @@ NOT_IN_FORCE = frozenset({
     "replaced", "deleted", "withdrawn", "repealed", "not_yet_in_force", "added_later",
     "status_unknown",
 })
+# of these, the ones that leave open what stood there on the date: the page has later or earlier
+# words, or nothing tells the status
+UNSURE = frozenset({"added_later", "replaced", "status_unknown"})
 
 
 @dataclass(frozen=True)
@@ -63,31 +68,65 @@ def _reason(graph: Graph, node_id: str, status: str, as_of: date) -> str:
 def quote_in_force(
     graph: Graph, chunk: Chunk, span: tuple[int, int], as_of: date, entity: str | None
 ) -> QuoteStatus:
-    """The quote at ``chunk.text[span[0]:span[1]]`` on ``as_of`` for ``entity``.
+    """The quote at ``chunk.text[span[0]:span[1]]`` on ``as_of`` for ``entity``."""
+    start, end = (chunk.start + x for x in span)
+    doc = graph.docs.get(chunk.doc_id)
+    held = doc.paragraphs if doc else []
+    touched = [i for i, p in enumerate(held) if p.start < end and start < p.end]
+    return lines_in_force(graph, chunk.doc_id, touched, as_of, entity)
+
+
+def lines_in_force(
+    graph: Graph, doc_id: str, places: list[int], as_of: date, entity: str | None
+) -> QuoteStatus:
+    """The paragraphs of ``doc_id`` at ``places`` on ``as_of`` for ``entity``.
 
     The notes are the graph's own on the document and on each paragraph (the wording of the date
     not held, a paragraph changed in part), and each amendment in effect that does not say which
     paragraphs it changes.
     """
-    start, end = (chunk.start + x for x in span)
-    doc = graph.docs.get(chunk.doc_id)
+    doc = graph.docs.get(doc_id)
     held = doc.paragraphs if doc else []
-    touched = [i for i, p in enumerate(held) if p.start < end and start < p.end]
-    paragraphs = [held[i] for i in touched]
-    opened = {q.ordinal: q for i in touched for q in openers(held, i)}
+    paragraphs = [held[i] for i in places]
+    opened = {q.ordinal: q for i in places for q in _once(_openers, graph, doc_id)[i]}
     opening = [q for _, q in sorted(opened.items()) if q not in paragraphs]
-    reason: str | None = None
-    notes: list[Note] = []
-    of_document: set[str] = set()  # not said again of each paragraph
-    for node in (chunk.doc_id, *(p.para_id for p in (*opening, *paragraphs))):
+    reason, of_document = _once(_document, graph, doc_id, as_of, entity)
+    notes, said = list(of_document), {n.text for n in of_document}
+    for node in (p.para_id for p in (*opening, *paragraphs)):
         result = graph.status_on(node, as_of, entity)
         if result.status != "in_force" and reason is None:
             reason = _reason(graph, node, result.status, as_of)
-        texts = list(result.notes)
-        if node == chunk.doc_id:
-            texts += [a.note for a in graph.document_amendments(node, as_of) if a.in_effect]
-            of_document.update(texts)
-        else:
-            texts = [t for t in texts if t not in of_document]
-        notes += [Note(node, t) for t in dict.fromkeys(texts)]
+        notes += [Note(node, t) for t in dict.fromkeys(result.notes) if t not in said]
     return QuoteStatus(paragraphs, opening, reason, notes)
+
+
+# A prompt asks about many lines of a few pages. What is the same for all lines of a page is worked
+# out once, and kept as long as the graph.
+_KEPT: WeakKeyDictionary[Graph, dict[tuple[Any, ...], Any]] = WeakKeyDictionary()
+
+
+def _once(make: Callable[..., Any], graph: Graph, *args: Any) -> Any:
+    kept = _KEPT.setdefault(graph, {})
+    if (make, *args) not in kept:
+        kept[make, *args] = make(graph, *args)
+    return kept[make, *args]
+
+
+def _document(
+    graph: Graph, doc_id: str, as_of: date, entity: str | None
+) -> tuple[str | None, list[Note]]:
+    """Why the document is not in force, or None, and the notes on it."""
+    result = graph.status_on(doc_id, as_of, entity)
+    amended = [a.note for a in graph.document_amendments(doc_id, as_of) if a.in_effect]
+    reason = None if result.status == "in_force" else _reason(graph, doc_id, result.status, as_of)
+    return reason, [Note(doc_id, t) for t in dict.fromkeys([*result.notes, *amended])]
+
+
+def _openers(graph: Graph, doc_id: str) -> list[list[Paragraph]]:
+    """For each line of a held document the lines that ``outline.openers`` gives, but with each rule
+    read once and not again for every line."""
+    lines = graph.docs[doc_id].paragraphs
+    tops = [i for i, p in enumerate(lines) if i == 0 or rule_number(p) is not None]
+    return [[lines[top + i] for i in own] if p.kind == "text" else []
+            for top, end in zip(tops, [*tops[1:], len(lines)])
+            for p, (_, own) in zip(lines[top:end], _read(lines[top:end]))]

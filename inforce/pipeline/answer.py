@@ -29,10 +29,19 @@ In a reply that is, each claim is kept or dropped on its own.
 
 **answer** shows the model at most ``MAX_CHUNKS`` passages, at most ``UPCOMING_CHUNKS`` of them
 upcoming ones, marked "not yet effective"; those are there to be read, not quoted. Each list keeps
-retrieval's order, and the upcoming never take the last place from the rules in force. A question
-that retrieval marked ``out_of_scope`` is refused without asking the model. If no claim survives and the model did not refuse,
-it is asked once more, told what failed. With still none, the answer is refused. ``passages`` is
-always the hits that were, or would have been, shown, including any with no text.
+retrieval's order, and the upcoming never take the last place from the rules in force. What limits a
+passage stands under it, as far as the prompt has room (inforce.pipeline.prompt). A question that
+retrieval marked ``out_of_scope`` is refused without asking the model. If no claim survives and the
+model did not refuse, it is asked once more, told what failed; that prompt has the same limit, so it
+may hold fewer exceptions. With still none, the answer is refused. ``passages`` is always the hits
+that were, or would have been, shown, including any with no text.
+
+**What a reader has to see** comes with each claim, made by the code whatever the model says:
+``rules`` has, for each quoted paragraph, everything the code finds that limits it on the date, or
+may change it, whether the model was given it or not, the ids of the rules that only name its number
+or stand under the same heading, which nobody has judged, and where its rule goes on in the source.
+The code finds only some of the exceptions, and ``looked_for`` says so under every claim, with the
+same words.
 """
 
 from __future__ import annotations
@@ -41,13 +50,15 @@ import json
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from inforce import llm as offline_llm
 from inforce.pipeline.in_force import NOT_IN_FORCE, Note, quote_in_force
+from inforce.pipeline.limits import LOOKED_FOR, Limits, QuotedRule, rules_quoted
+from inforce.pipeline.prompt import compose
+from inforce.pipeline.prompt_tokens import tokens_at_most
 from inforce.pipeline.retrieve import Hit, Query, Result
 from inforce.pipeline.trace import Trace
 from inforce.textnorm import find_normalized, normalize, normalize_with_map
@@ -56,7 +67,6 @@ if TYPE_CHECKING:
     from inforce.graph.status import Graph
     from inforce.models import Chunk
 
-PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / "answer.md"
 MIN_QUOTE_CHARS = 12
 MAX_CLAIM_QUOTE_CHARS = 400
 MAX_TEXT_CHARS = 300
@@ -64,6 +74,7 @@ MAX_CLAIMS = 6
 MAX_CHUNKS = 6
 UPCOMING_CHUNKS = 2
 MAX_ECHO_CHARS = 200  # of a failed claim's field, in the retry
+ECHO_TOKENS_MAX = 800  # of all the failed claims there; the exceptions need room too
 _JOINERS = ".,/\u2044"  # what holds the parts of one figure together: 12.5, 1,000, 1/2
 _CURRENCY = r"(?:\u20b9|\$|\u20ac|\u00a3|(?<![^\W\d_])(?:Rs\.?|INR|USD|US ?\$))"
 _MINUS = r"(?:\(-\) ?|(?<![\w)\]])-)"
@@ -77,16 +88,18 @@ _PIECES = (
         rf"(?:{_MINUS})?(?:{_CURRENCY} ?)?(?:{_MINUS})?\d+(?:[.,/\u2044]\d+)*(?: \d{{2,3}}(?!\w))*"
         rf"\w*(?:/-)?(?: ?%| ?(?:{_SCALE}|{_UNIT})(?![^\W\d_]))*", re.IGNORECASE),
 )
-_STATUS = {"in_force": "in force", "not_yet_effective": "not yet effective"}
 
 
 @dataclass(frozen=True)
 class VerifiedClaim:
     """``quote`` is the passage's own characters, ``chunk_text[span[0]:span[1]]``, not the
-    model's copy of them. The other offsets are into the document's ``Doc.text``: ``doc_span`` is
-    the quote, and ``paragraph_span`` runs from the line that opens its list, if it is in one,
-    else from the first paragraph it touches, to the end of the last, which may be beyond the
-    passage. ``para_ids`` are those it touches."""
+    model's copy of them. ``chunk_id`` is the passage, or for an exception the id of its first
+    paragraph (``Answer.exceptions``). The other offsets are into the document's ``Doc.text``:
+    ``doc_span`` is the quote, and ``paragraph_span`` runs from the line that opens its list, if it
+    is in one, else from the first paragraph it touches, to the end of the last, which may be beyond
+    the passage. ``para_ids`` are those it touches, and ``rules`` has one entry for each of them.
+    ``looked_for`` is the same for every claim, so that a quote with nothing under it does not read as
+    a rule without an exception."""
 
     text: str
     chunk_id: str
@@ -97,6 +110,8 @@ class VerifiedClaim:
     para_ids: list[str]
     paragraph_span: tuple[int, int]
     notes: list[Note]
+    rules: list[QuotedRule] = field(default_factory=list)
+    looked_for: str = field(default=LOOKED_FOR, init=False)
 
 
 @dataclass(frozen=True)
@@ -114,7 +129,11 @@ class ClaimsCheck:
 class Answer:
     """``dropped`` counts the claims that failed the quote check, and ``not_in_force`` those that
     passed it and were not in force, both over both tries. A reply that was not the JSON asked for
-    holds no claim to count; ``bad_replies`` counts those. ``need_more`` is the last reply's."""
+    holds no claim to count; ``bad_replies`` counts those. ``need_more`` is the last reply's.
+    ``exceptions`` are those the model was given last, by id, and ``left_out`` the ids of those that
+    limit its passages and did not fit, or whose words on the date are not held. ``may_change`` and
+    ``may_change_left_out`` are the same for what only may change its passages. ``no_room`` are
+    the ids of the passages that did not fit: the last ones, if the question or the others are long."""
 
     claims: list[VerifiedClaim]
     refused: bool
@@ -125,6 +144,11 @@ class Answer:
     need_more: str | None = None
     not_in_force: int = 0
     bad_replies: int = 0
+    exceptions: dict[str, Chunk] = field(default_factory=dict)
+    left_out: list[str] = field(default_factory=list)
+    may_change: dict[str, Chunk] = field(default_factory=dict)
+    may_change_left_out: list[str] = field(default_factory=list)
+    no_room: list[str] = field(default_factory=list)
 
 
 # ------------------------------------------------------------------ the quote check
@@ -225,7 +249,7 @@ def _well_formed(claim: Any) -> bool:
 
 def _claim(
     claim: dict[str, str], chunk: Chunk, spans: list[tuple[int, int]], graph: Graph, as_of: date,
-    entity: str | None,
+    entity: str | None, pages: dict[str, Limits], given: Mapping[str, set[int]] | None,
 ) -> VerifiedClaim | str:
     """The claim at the first of ``spans`` that is in force, else why the first of them is not."""
     doc = graph.docs.get(chunk.doc_id)
@@ -236,21 +260,28 @@ def _claim(
         found = quote_in_force(graph, chunk, span, as_of, entity)
         if found.reason is None:
             first = (found.openers or found.paragraphs)[0]
+            page = pages.get(doc.doc_id) or pages.setdefault(doc.doc_id, Limits(doc.paragraphs))
+            rules = rules_quoted(
+                page, [p.ordinal - 1 for p in found.paragraphs], graph, doc.doc_id, as_of, entity,
+                None if given is None else given.get(doc.doc_id, set()))
             return VerifiedClaim(
                 claim["text"], chunk.chunk_id, chunk.text[span[0] : span[1]], span, chunk.doc_id,
                 (chunk.start + span[0], chunk.start + span[1]),
                 [p.para_id for p in found.paragraphs], (first.start, found.paragraphs[-1].end),
-                found.notes)
+                found.notes, rules)
         why = why or found.reason
     return why
 
 
 def check_claims(
-    raw: str, chunks: Mapping[str, Chunk], graph: Graph, as_of: date, entity: str | None
+    raw: str, chunks: Mapping[str, Chunk], graph: Graph, as_of: date, entity: str | None,
+    pages: dict[str, Limits] | None = None, given: Mapping[str, set[int]] | None = None,
 ) -> ClaimsCheck:
-    """Each claim of the reply ``raw``, kept or dropped. ``chunks`` maps the id of each passage
-    the model was shown to its chunk; a claim is looked for in the passage it names and nowhere
-    else. ``graph`` must be of the snapshot the chunks were cut from."""
+    """Each claim of the reply ``raw``, kept or dropped. ``chunks`` maps the id of each passage and
+    exception the model was shown to its chunk; a claim is looked for in the one it names and nowhere
+    else. ``graph`` must be of the snapshot the chunks were cut from. ``given`` are the lines the
+    model was shown, by document, and ``pages`` the limits of the documents, if they are at hand."""
+    pages = {} if pages is None else pages
     data = _reply(raw)
     if data is None:
         return ClaimsCheck([], [{"claim": raw, "reason": "bad_json"}])
@@ -271,7 +302,7 @@ def check_claims(
             if not clear:
                 reason = "footnote_in_figure" if spans else "quote_not_found"
             else:
-                verified = _claim(claim, chunk, clear, graph, as_of, entity)
+                verified = _claim(claim, chunk, clear, graph, as_of, entity, pages, given)
                 if isinstance(verified, VerifiedClaim):
                     kept.append(verified)
                     continue
@@ -283,36 +314,6 @@ def check_claims(
 # ------------------------------------------------------------------ the answer
 
 
-def _passage(hit: Hit, chunk: Chunk, graph: Graph, q: Query) -> dict[str, Any]:
-    out: dict[str, Any] = {
-        "id": hit.chunk_id, "status": _STATUS.get(hit.status.status, hit.status.status),
-        "text": chunk.text}
-    found = quote_in_force(graph, chunk, (0, len(chunk.text)), q.as_of, q.entity)
-    rules = [p for p in found.paragraphs if p.kind != "heading"]
-    later = [p for p in rules if graph.added_after(p.para_id, q.as_of) is not None]
-    notes = list(dict.fromkeys(n.text for n in found.notes))
-    if later and len(later) == len(rules):
-        out["status"] = "added or changed later"
-    elif later:
-        notes += [f"added or changed later, not in force on the date asked: the part beginning "
-                  f"{p.text[:60]!r}" for p in later]
-    if hit.paragraphs or hit.amendments:
-        notes.append("an amendment changes some of this passage or its document")
-    if notes:
-        out["notes"] = notes
-    return out
-
-
-def _prompt(q: Query, passages: list[dict[str, str]]) -> str:
-    asked = (
-        f"Question: {json.dumps(q.text, ensure_ascii=False)}\n"
-        f"Date asked about: {q.as_of.isoformat()}\n"
-        f"Kind of firm: {q.entity or 'not stated'}"
-    )
-    instructions = PROMPT_PATH.read_text(encoding="utf-8").strip()
-    return "\n\n".join((instructions, asked, offline_llm.untrusted_block(passages)))
-
-
 def _echo(dropped: dict[str, Any]) -> dict[str, str]:
     """A failed claim to send back: the model's own text, so cut short and kept as data."""
     claim = dropped["claim"]
@@ -321,14 +322,20 @@ def _echo(dropped: dict[str, Any]) -> dict[str, str]:
     return {**out, "reason": dropped["reason"]}
 
 
-def _again(prompt: str, check: ClaimsCheck, bad_reply: bool) -> str:
+def _again(check: ClaimsCheck, bad_reply: bool) -> str:
+    """What the second prompt ends with: what failed, with as many of the claims as fit."""
     what = "It gave no claim and did not refuse."
     if bad_reply:
         what = "It was not the JSON object asked for (bad_json)."
     elif check.dropped:
-        what = "Every claim failed the check:\n" + offline_llm.untrusted_block(
-            [_echo(d) for d in check.dropped])
-    return f"{prompt}\n\nYour last reply could not be used. {what}\nReply again, or refuse."
+        failed = [_echo(d) for d in check.dropped]
+        while failed and tokens_at_most(offline_llm.untrusted_block(failed)) > ECHO_TOKENS_MAX:
+            failed.pop()
+        reasons = ", ".join(dict.fromkeys(d["reason"] for d in check.dropped))
+        what = f"Every claim failed the check ({reasons})."
+        if failed:
+            what += "\n" + offline_llm.untrusted_block(failed)
+    return f"\n\nYour last reply could not be used. {what}\nReply again, or refuse."
 
 
 def answer(
@@ -337,24 +344,30 @@ def answer(
 ) -> Answer:
     """See the module docstring. ``chunks`` maps chunk ids to chunks, and must hold every
     passage of ``result`` that is shown; ``graph`` is the one ``result`` was retrieved with.
-    ``max_chunks`` can lower ``MAX_CHUNKS``, not raise it. With no passage to show, the model is
-    not asked."""
+    ``max_chunks`` can lower ``MAX_CHUNKS``, not raise it. With no passage to show, or none that the
+    question leaves room for, the model is not asked."""
     total = max(0, min(max_chunks, MAX_CHUNKS))
     room = total - 1 if result.in_force else total  # the last place is a rule in force's
     upcoming = result.upcoming[: max(0, min(UPCOMING_CHUNKS, room))]
     hits = [*result.in_force[: total - len(upcoming)], *upcoming]
-    shown = {h.chunk_id: chunks[h.chunk_id] for h in hits if h.chunk_id is not None}
     trace = Trace(spans=list(result.trace.spans))
-    if result.out_of_scope or not shown:
+    held = [h for h in hits if h.chunk_id is not None]
+    if result.out_of_scope or not held:
         return Answer([], True, hits, 0, 0, trace)
-    prompt = first = _prompt(
-        q, [_passage(h, shown[h.chunk_id], graph, q) for h in hits if h.chunk_id is not None])
-    dropped = not_in_force = bad_replies = 0
-    for retries in (0, 1):
-        with trace.span("generate"):
-            raw = llm(prompt)
+    pages: dict[str, Limits] = {}
+    dropped = not_in_force = bad_replies = retries = 0
+    check, reading, suffix = ClaimsCheck([], [], True), None, ""
+    for attempt in (0, 1):
+        found = compose(q, held, chunks, graph, pages, suffix)
+        if found is None:
+            break
+        reading, retries = found, attempt
+        with trace.span("generate") as span:
+            span.counts.update(reading.counts)
+            raw = llm(reading.prompt)
         with trace.span("verify") as span:
-            check = check_claims(raw, shown, graph, q.as_of, q.entity)
+            quotable = {**reading.passages, **reading.exceptions, **reading.may_change}
+            check = check_claims(raw, quotable, graph, q.as_of, q.entity, pages, reading.lines)
             bad_reply = _reply(raw) is None
             stale = sum(d["reason"] in NOT_IN_FORCE for d in check.dropped)
             failed = 0 if bad_reply else len(check.dropped) - stale
@@ -365,8 +378,12 @@ def answer(
         bad_replies += bad_reply
         if check.kept or check.refuse:
             break
-        prompt = _again(first, check, bad_reply)
+        suffix = _again(check, bad_reply)
     claims = [] if check.refuse else check.kept
+    given = reading and (reading.exceptions, reading.left_out, reading.may_change,
+                         reading.may_change_left_out)
+    shown = reading.passages if reading else {}
+    no_room = [h.chunk_id for h in held if h.chunk_id not in shown]
     return Answer(
-        claims, not claims, hits, dropped, retries, trace, check.need_more, not_in_force,
-        bad_replies)
+        claims, not claims, [h for h in hits if h.chunk_id is None or h.chunk_id in shown], dropped,
+        retries, trace, check.need_more, not_in_force, bad_replies, *(given or ()), no_room=no_room)

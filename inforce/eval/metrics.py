@@ -39,6 +39,7 @@ per-item values, such as the retrieval measures.
 
 from __future__ import annotations
 
+from collections import ChainMap
 from collections.abc import Mapping, Sequence
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -137,6 +138,7 @@ def _counts(
     """``(num, den)`` of each answer metric for one item."""
     answerable = _answerable(item)
     spans = _spans(item, graph) if answerable else []
+    chunks = ChainMap(answer.exceptions, chunks)  # a claim may quote an exception to a passage
     cited = [chunks[i] for i in dict.fromkeys(c.chunk_id for c in answer.claims)]
     answered = bool(answer.claims) and not answer.refused
     # asked of the graph again, not read off the claim
@@ -169,8 +171,8 @@ def answer_metrics(
     ``answers`` maps each item's id to its answer: ``claims`` (each with a ``chunk_id`` and a
     ``span`` in that chunk's text), ``refused``, ``dropped``, ``not_in_force``, ``bad_replies`` and
     ``passages`` (hits). There must be exactly one for every item, so that a missing answer cannot
-    flatter a ratio. ``chunks`` holds every chunk they name; a gold quote and a chunk meet by their
-    offsets in the document.
+    flatter a ratio. ``chunks`` holds every passage they name, and an answer's ``exceptions`` the
+    other pieces; a gold quote and a chunk meet by their offsets in the document.
     """
     ids = [item.id for item in items]
     if len(set(ids)) != len(ids) or set(ids) != set(answers):

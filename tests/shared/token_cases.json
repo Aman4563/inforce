@@ -1,0 +1,107 @@
+{
+ "about": "Invented texts and how many tokens the browser's answer model (role llm_main in models.lock.json) counts in each. scripts/export_token_counts.py fills in the counts.",
+ "ordinary": [
+  {
+   "text": "A small lender shall keep a register of blue tokens for each borrower, and close it on the last working day of the month.",
+   "tokens": 26
+  },
+  {
+   "text": "5. A lender shall pay a fee of ₹1,250 for each lost token within 30 days of the end of the quarter.",
+   "tokens": 31
+  },
+  {
+   "text": "Provided that a lender with fewer than twelve borrowers may keep the register as a list.\nProvided further that the list is closed at night.",
+   "tokens": 29
+  },
+  {
+   "text": "(1) blue tokens;\n(2) red tokens; and\n(3) tokens lent to another lender under paragraph 14 (2) of these Directions.",
+   "tokens": 34
+  },
+  {
+   "text": "[{\"id\": \"rbi:md:1#0001\", \"status\": \"in force\", \"text\": \"5. A lender keeps a book.\\nProvided that a small lender may keep a list.\"}, {\"id\": \"rbi:md:1#0002\", \"notes\": [\"The wording of the date is not held.\"], \"status\": \"in force\", \"text\": \"6. The book is closed at night.\"}]",
+   "tokens": 100
+  },
+  {
+   "text": "The borrower's statement (see Annex II) is sent by e-mail, post-paid, on or before 31 March 2027.",
+   "tokens": 31
+  },
+  {
+   "text": "| Token | Fee per month\n| blue | ₹10\n| red | nil",
+   "tokens": 18
+  }
+ ],
+ "unusual": [
+  {
+   "text": "",
+   "tokens": 0
+  },
+  {
+   "text": " ",
+   "tokens": 1
+  },
+  {
+   "text": "\n\n\n   \t\r\n",
+   "tokens": 3
+  },
+  {
+   "text": "xqzvkjwpfghtrbnmlsdc",
+   "tokens": 13
+  },
+  {
+   "text": "XQZ-VKJ/WPF_GHT;RBN:MLS",
+   "tokens": 15
+  },
+  {
+   "text": "NoSpaceBetweenTheseCapitalisedWordsAtAll",
+   "tokens": 9
+  },
+  {
+   "text": "0123456789 9876543210 3.14159 1/2 12% 2nd",
+   "tokens": 40
+  },
+  {
+   "text": "ऋणदाता प्रत्येक उधारकर्ता के लिए एक पंजी रखेगा और उसे महीने के अंत में बंद करेगा।",
+   "tokens": 73
+  },
+  {
+   "text": "قرض دہندہ ہر ماہ ایک فہرست رکھے گا۔",
+   "tokens": 26
+  },
+  {
+   "text": "貸し手は毎月帳簿を締めます。",
+   "tokens": 15
+  },
+  {
+   "text": "½ ² ③ Ⅳ m² 10³ ₂",
+   "tokens": 17
+  },
+  {
+   "text": "é ä क़ क़ ﬁnance oﬃce",
+   "tokens": 15
+  },
+  {
+   "text": "🙂🙂 👩‍👩‍👧 ✔️ → • – — … “quoted” ‘also’ «this»",
+   "tokens": 26
+  },
+  {
+   "text": "''''\"\"\"\\\\\\\\((((]]]]}}}}<<<<>>>>----____****####",
+   "tokens": 15
+  },
+  {
+   "text": "it's they're we've I'm she'll he'd DON'T IT'S x'sword",
+   "tokens": 19
+  },
+  {
+   "text": "\\n\\nThe\\nlender\\tkeeps\\\"a\\\"book\\u003cb\\u003e",
+   "tokens": 23
+  },
+  {
+   "text": "https://example.org/a/very/long/path?with=parameters&and=more#part-2",
+   "tokens": 22
+  },
+  {
+   "text": "​  ﻿ zero​width",
+   "tokens": 8
+  }
+ ]
+}
