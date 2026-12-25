@@ -1133,7 +1133,7 @@ def gold_draft(
     draft goes through the same check in code, and the ones that pass wait for the owner. Passages
     that have a sound draft are not exported again. Exit 1 when the list does not fit the snapshot,
     the answers do not fit the tasks, or one is to change what the owner has answered or edited.
-    --answers waits until no review is open."""
+    --answers stops with an error while a review is open."""
     from inforce.eval import handover
     from inforce.eval.candidates import refuse_hosted
     from inforce.eval.drafting import (
