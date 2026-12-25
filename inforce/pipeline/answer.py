@@ -38,9 +38,10 @@ that were, or would have been, shown, including any with no text.
 
 **What a reader has to see** comes with each claim, made by the code whatever the model says:
 ``rules`` has, for each quoted paragraph, everything the code finds that limits it on the date, or
-may change it, whether the model was given it or not, and where its rule goes on in the source. What
-the code does not find it cannot say, so ``looked_for`` says under every claim, with the same words,
-what was looked for and that other exceptions may exist.
+may change it, whether the model was given it or not, the ids of the rules that only name its number,
+which nobody has judged, and where its rule goes on in the source. What the code does not find it
+cannot say, so ``looked_for`` says under every claim, with the same words, what was looked for and
+that other exceptions may exist.
 """
 
 from __future__ import annotations

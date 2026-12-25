@@ -16,6 +16,7 @@ from inforce.browser_config import PROMPT_TOKENS_MAX
 from inforce.graph.status import Graph, StatusResult
 from inforce.models import Chunk, Doc
 from inforce.pipeline.answer import answer
+from inforce.pipeline.limits import Limits
 from inforce.pipeline.prompt import EXCEPTION_TOKENS_MAX, FRAME_TOKENS
 from inforce.pipeline.prompt_tokens import tokens_at_most
 from inforce.pipeline.retrieve import Hit, Query, Result
@@ -538,8 +539,9 @@ def test_an_exception_with_a_line_not_in_force_is_given_in_two_parts():
 # ------------------------------------------------------------------ what the reader sees
 
 LOOKED_FOR = ("A program searched this document for provisos, notes, explanations and exceptions of this rule, for "
-              "rules that name it by number, for later rules that may change it, and for a heading that says "
-              "whom it does not concern; there may be other exceptions, here or in other documents.")
+              "rules that limit it by its number, for later rules that may change it, and for a heading that says "
+              "whom it does not concern. Rules that only name it by its number are listed apart, unjudged. There may "
+              "be other exceptions, here or in other documents.")
 
 
 @pytest.mark.parametrize("behind", [[], [SMALL], [NEED], [SMALL, NEED]])
@@ -573,6 +575,26 @@ def test_the_reader_sees_what_may_change_a_rule_apart_from_what_limits_it():
         ([pid(3), pid(4)], True, True), ([pid(6)], True, True)]
     assert [x.text for x in rule.may_change] == ["\n".join(p.text for p in d.paragraphs[2:4]), d.paragraphs[5].text]
     assert rule.goes_on is None
+
+
+def test_a_rule_that_only_names_the_quoted_one_is_listed_for_the_reader_and_changes_no_byte_of_a_prompt():
+    seen = []
+    for number in "58":
+        d = book_of(KEEPS, SMALL, NEED, f"7. A clerk signs the book of paragraph {number}.", "8. A token is blue.")
+        got, prompts = ask(d, [passage(d, 1, 1), passage(d, 2, 5)], said("A cat is kept."),
+                           said("A lender keeps a book."))
+        [rule] = got.claims[0].rules
+        seen.append((rule.named_in, [p.encode() for p in prompts]))
+        assert len(prompts) == 2 and not any(pid(4) in p or "clerk" in p for p in prompts)
+        assert [x.text for x in (*rule.limits, *rule.may_change)] == [SMALL, NEED]
+    (listed, prompts), (others, same) = seen
+    assert (listed, others) == ([pid(4)], []) and prompts == same
+
+
+def test_no_prompt_is_made_with_the_rules_that_only_name_another(monkeypatch):
+    monkeypatch.setattr(Limits, "named_in", lambda *_: pytest.fail("asked for a prompt"))
+    [item] = given(book_of(KEEPS, SMALL, "6. A clerk signs the book of paragraph 5."), (1,))
+    assert item["under"] == [{"id": pid(2), "text": SMALL}]
 
 
 def test_the_reader_sees_an_exception_that_the_model_was_not_given():

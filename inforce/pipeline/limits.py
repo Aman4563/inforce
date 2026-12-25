@@ -20,8 +20,9 @@ A line that opens a list, and the first line of a rule, also have what limits th
 paragraph 5 shall apply ...", "Notwithstanding paragraph 5, ...", "These Directions except paragraph
 5 shall apply ...", "The period in paragraph 5 stands changed ...", "What is held under paragraph 5
 may be written back ...", "One that does not meet paragraph 5 ..." and "... is exempt from paragraph
-5" limit rules that may stand far away. A line that only names a rule does not. What limits an
-exception in this way comes along with it. A rule that begins with "However" or "Notwithstanding the
+5" limit rules that may stand far away. A line that only names a rule does not, but it may change it
+in words that are not known here, so the reader gets its id (``Limits.named_in``). What limits an
+exception by number comes along with it. A rule that begins with "However" or "Notwithstanding the
 conditions above" limits the one right before it in the same way. So does a heading that says whom
 its part does not concern, "(not applicable to ...)", "(other than ...)" or "(... only)": it limits
 every line up to the next heading.
@@ -46,6 +47,7 @@ import re
 from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import date
+from functools import cached_property
 from itertools import groupby
 from typing import TYPE_CHECKING
 
@@ -148,6 +150,22 @@ _EXCEPT = re.compile(r"\bexcept\b(?:\s+(?!shall\b)\w+){0,5}\s*$", re.IGNORECASE)
 _MARKED = re.compile(r"\b\d*\[(\d+[A-Z]*)\]")  # a number put in later: "5 to 3[9A]"
 _ELSEWHERE = re.compile(rf"\b{_PARA}\s*({_LIST})\s+of\s+(?!(?:these|this)\b)", re.IGNORECASE)
 
+# For the reader's list: where a line names a rule at all, if only to refer to it.
+_REFERS = re.compile(rf"\b{_PARA}[\s-]*(?:nos?\b\.?\s*)?(?P<a>{_LIST})"
+                     rf"|\b(?:section|clause)s?\s+(?P<b>{_LIST})(?=\s+{_HERE})", re.IGNORECASE)
+# A number of another document: "paragraph 5 of the Loan Directions", "the Loan Directions, 2025 except
+# paragraph 5". One "of Chapter II" or "of the Master Directions" is a number of this page.
+_OF_OTHERS = re.compile(
+    rf"\b{_PARA}[\s-]*(?:nos?\b\.?\s*)?(?P<a>{_LIST})(?:\s+except\s+{_LIST})?\s+of\s+"
+    r"(?!(?:these|this|chapter)\b|the\s+(?:md|(?:master\s+)?directions?)\s*(?:[^\w\s]|$))"
+    rf"|\bdirections?\W+\d{{4}}\W+(?:except|excluding|under)\b(?:\s+\w+){{0,5}}?\s+{_PARA}\s*"
+    rf"(?P<b>{_LIST})", re.IGNORECASE)
+# A line that gives all the numbers under it to another document. The second is an amendment's.
+_GIVES = re.compile(
+    r"\bfollowing\s+(?:provisions|paragraphs|instructions)\s+of\s+(?!(?:these|this)\b)"
+    r"|\bdirections\s+(?:shall\s+)?(?:modif(?:y|ies)|are\s+amended)\b[^:]*:\s*$", re.IGNORECASE)
+_JOINED = re.compile(r"(?<=[\d)])\s*(?:and\s*/\s*)?(to|and|or)\s*(?=[\d(])")  # "5 to7", "5 and / or 7"
+
 _NUMBER = re.compile(r"[\W_]*(?:\d+\[)?[\W_]*\d+[A-Z]*(?:\s?\.\s?\d+[A-Z]*)*[\W_]*")
 # A numbered rule that begins so turns on the one right before it.
 _NEXT = re.compile(r"(?:however|notwithstanding\s+the\s+\w+\s+above)\b", re.IGNORECASE)
@@ -165,9 +183,10 @@ _WHOM = re.compile(
 
 # What stands under every quote, whether anything was found or not.
 LOOKED_FOR = ("A program searched this document for provisos, notes, explanations and exceptions of "
-              "this rule, for rules that name it by number, for later rules that may change it, and "
-              "for a heading that says whom it does not concern; there may be other exceptions, here "
-              "or in other documents.")
+              "this rule, for rules that limit it by its number, for later rules that may change it, "
+              "and for a heading that says whom it does not concern. Rules that only name it by its "
+              "number are listed apart, unjudged. There may be other exceptions, here or in other "
+              "documents.")
 
 # the depth of a line in the lists of its rule, and the lines that open them
 _Read = list[tuple[int | None, list[int]]]
@@ -222,6 +241,11 @@ def _numbers_in(listed: str) -> Iterator[tuple[Number, Number]]:
         before = number
     if before:
         yield before, before
+
+
+def _referred(names: re.Pattern[str], text: str) -> list[tuple[int, Number, Number]]:
+    """The numbers that ``names`` finds in ``text``, each with the place where its list begins."""
+    return [(m.start(), *x) for m in names.finditer(text) for x in _numbers_in(m["a"] or m["b"])]
 
 
 class Limits:
@@ -381,6 +405,36 @@ class Limits:
                             if not limit.first <= i <= limit.last:
                                 self._over[i].add(limit)
 
+    @cached_property
+    def _named(self) -> dict[int, list[int]]:
+        """The lines that name each numbered rule by its number, by the rule's first line. Only the
+        reader's part asks for it, so no prompt waits for it."""
+        texts = [_JOINED.sub(r" \1 ", re.sub(r"\d*\[(\d+[A-Z]*)\]", r"\1", _bare(p)))
+                 for p in self.paragraphs]
+        named = {i: [] for i in range(len(texts)) if self.rules.number(i) is not None}
+        for at, text in enumerate(texts):
+            if not (found := _referred(_REFERS, text)):
+                continue
+            rule = self.rules.reach(at)
+            others = _referred(_OF_OTHERS, text) + [  # those that the rule named before count too
+                (-1, *x) for t in texts[rule.first : at] for _, *x in _referred(_OF_OTHERS, t)]
+            # an amendment names the rules that it quotes, and otherwise those of another page
+            quotes = any(map(_GIVES.search, texts[rule.first : at + 1]))
+            for place, low, high in found:
+                if not any(there <= place and a <= high and low <= b for there, a, b in others):
+                    for first, lines in named.items():
+                        if low <= self.rules.number(first) <= high and (
+                                not quotes or rule.first < first <= max(rule.last, at + 1)):
+                            lines.append(at)
+        return named
+
+    def named_in(self, at: int) -> list[int]:
+        """The lines that name the rule of the line ``at`` by its number and stand outside it, in the
+        page's order, whatever they say of it."""
+        rules = [(first, self.rules.reach(first).last) for first in self._named if first <= at]
+        return sorted({i for first, last in rules if at <= last for i in self._named[first]
+                       if not first <= i <= last})
+
     def _later_rules(self) -> None:
         """Notes the numbered rules that say by the word they begin with that they limit the one
         before them, and those that speak like a limit but do not say of what: they may change every
@@ -498,7 +552,9 @@ class QuotedRule:
     words that are not held, and where its rule goes on in the source behind what is shown, or may
     go on, each by the id of the first paragraph there. ``may_change`` and ``may_change_not_held``
     are the same for later rules that speak like a limit but do not say of which rule: a guess, to be
-    shown as one and apart from what is sure."""
+    shown as one and apart from what is sure. ``named_in`` holds an id for each other rule that names
+    this one by its number and is in force: its first line that does and is not shown here already.
+    Nobody has judged what it says, so it stands apart from both, and the model never gets it."""
 
     para_id: str
     limits: list[RuleLimit]
@@ -507,6 +563,7 @@ class QuotedRule:
     not_held: list[NotHeld] = field(default_factory=list)
     may_change: list[RuleLimit] = field(default_factory=list)
     may_change_not_held: list[NotHeld] = field(default_factory=list)
+    named_in: list[str] = field(default_factory=list)
 
 
 def _wanted(limits: Limits, quoted: Collection[int],
@@ -577,15 +634,20 @@ def rules_quoted(limits: Limits, quoted: list[int], graph: Graph, doc_id: str, a
             exceptions = [replace(x, read=all(place[i] in given for i in x.para_ids))
                           for x in exceptions]
         found.append((at, exceptions, limits_not_held(limits, [at], graph, doc_id, as_of, entity, others)))
-    shown = {*quoted, *(place[i] for _, exceptions, not_held in found for i in (
+    known = [{*quoted, *(place[i] for i in (
         *(i for x in exceptions for i in (*x.para_ids, *(opener for opener, _ in x.openers))),
-        *(i for x in not_held for i in x.para_ids)))}
+        *(i for x in not_held for i in x.para_ids)))} for _, exceptions, not_held in found]
+    shown = {i for own in known for i in own}
     out = []
-    for at, exceptions, not_held in found:
+    for (at, exceptions, not_held), own in zip(found, known, strict=True):
         behind, maybe = limits.goes_on(at, shown, why_not)
+        named: dict[int, str] = {}  # of each rule the first line that names this one
+        for i in limits.named_in(at):
+            if i not in own and why_not(i) is None:
+                named.setdefault(limits.rules.reach(i).first, lines[i].para_id)
         out.append(QuotedRule(
             lines[at].para_id, [x for x in exceptions if not x.maybe],
             None if behind is None else lines[behind].para_id,
             None if maybe is None else lines[maybe].para_id, [x for x in not_held if not x.maybe],
-            [x for x in exceptions if x.maybe], [x for x in not_held if x.maybe]))
+            [x for x in exceptions if x.maybe], [x for x in not_held if x.maybe], [*named.values()]))
     return out

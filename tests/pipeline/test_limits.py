@@ -15,7 +15,7 @@ from inforce.graph.status import Graph
 from inforce.index.chunker import load_tokenizer
 from inforce.index.passages import index_chunks
 from inforce.pipeline.in_force import Note, lines_in_force
-from inforce.pipeline.limits import Limits, limits_in_force
+from inforce.pipeline.limits import Limits, limits_in_force, rules_quoted
 from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot
 
 
@@ -632,6 +632,136 @@ def test_an_exception_changed_in_part_says_so():
     assert first.notes == []
     assert second.notes == [Note(
         "rbi:md:1/0003", "changed in part by rbi:md:2 from 2026-02-01; the rest may still hold")]
+
+
+# ------------------------------------------------------------------ rules that only name it
+
+
+def named_in(at: int, *texts: str, day: date = AFTER, gone: str | None = None,
+             quoted: tuple[int, ...] = ()) -> list[int]:
+    """The places of the lines listed under the quoted line ``at`` because they name the number of its rule.
+    ``quoted``: what is quoted with it. ``gone`` as in ``shown``."""
+    d = book_of(*texts)
+    other = dataclasses.replace(d, doc_id="rbi:md:2", rbi_id=2, paragraphs=[])
+    edges = [constructed_edge("WITHDRAWN_BY", "rbi:md:2", gone, date(2026, 2, 1))] if gone else []
+    graph = Graph(Snapshot(docs=[d, other], edges=edges))
+    [rule, *_] = rules_quoted(Limits(d.paragraphs), [at, *quoted], graph, "rbi:md:1", day, None)
+    return [int(i[-4:]) - 1 for i in rule.named_in]
+
+
+def clerk(does: str) -> list[str]:
+    """Rules 5, 6, 6A and 7, and rule 9 with an item that says what a clerk ``does``."""
+    return ["# Chapter II - Books", "5. A lender keeps a book.", "6. The book lists:", "(1) blue tokens;",
+            "(2) red tokens.", "6A. It is closed at night.", "7. The fee is small.", "# Chapter III - Clerks",
+            "9. Each day a clerk:", does, "(2) goes home.", "10. A token is blue."]
+
+
+@pytest.mark.parametrize("does, rules", [
+    ("(1) signs the book of paragraph 5;", "5"),
+    ("(1) reads paragraphs 5 to 6A aloud;", "5 6 6A"),
+    ("(1) reads paragraphs 5, 6(2) and 7 of these Directions aloud;", "5 6 7"),
+    ("(1) reads paragraphs 5 to7 aloud;", "5 6 6A 7"),
+    ("(1) reads paragraph 5 and / or 7 aloud;", "5 7"),
+    ("(1) reads paragraphs 5 to  [6A] and 7 aloud;", "5 6 6A 7"),
+    ("(1) counts the tokens of paragraph-6(2);", "6"),
+    ("(1) counts the tokens of para no. 6;", "6"),
+    ("(1) takes the fee of section 7 of these Directions;", "7"),
+    ("(1) takes the fee of clause 7 of these Directions;", "7"),
+    ("(1) reads paragraphs 6 and 7 of Chapter II aloud;", "6 7"),
+    ("(1) takes the fee of paragraph 7 of the Master Directions;", "7"),
+    ("(1) takes the fee of paragraph 7 of the MD;", "7"),
+    ("(1) reads the Invented Loan Directions, 2025 and paragraph 5;", "5"),
+    ("(1) counts what was lent on March 31, 2025 under paragraph 5;", "5"),
+    ("(1) reads paragraph 5 of the Invented Loan Directions and takes the fee of paragraph 7;", "7"),
+    ("(1) signs the book of paragraph 5 and reads paragraph 5 of the Invented Loan Directions;", "5"),
+    # these are numbers of another document, and one that no rule of the page has
+    ("(1) reads paragraphs 5 to 7 of the Invented Loan Directions aloud;", ""),
+    ("(1) reads paragraph 5 of the Master Direction on Cards aloud;", ""),
+    ("(1) reads section 5 of the Invented Cards Act aloud;", ""),
+    ("(1) reads paragraph 6 except 6(2) of the Invented Loan Directions aloud;", ""),
+    ("(1) reads the Invented Loan Directions, 2025 except paragraphs 5 to 7;", ""),
+    ("(1) reads the Invented Loan Directions, 2025, excluding what is contained in paragraph 5;", ""),
+    ("(1) reads the Invented Loan Directions, 2025, under the proviso to paragraph 5;", ""),
+    ("(1) reads paragraph 8 aloud;", ""),
+])
+def test_a_rule_that_only_names_another_by_its_number_is_listed(does, rules):
+    for rule, lines in {"5": [1], "6": [2, 3, 4], "6A": [5], "7": [6], "9": [8, 9, 10], "10": [11]}.items():
+        for at in lines:
+            assert named_in(at, *clerk(does)) == [9] * (rule in rules.split()), (rule, at)
+
+
+def test_a_number_that_the_naming_rule_took_from_another_document_before():
+    texts = ["5. A lender keeps a book.", "9. A clerk reads paragraph 5 of the Invented Loan Directions:",
+             "(1) with paragraph 5 goes a card."]
+    assert named_in(0, *texts) == []
+
+
+def test_numbers_under_a_line_that_gives_them_to_another_document():
+    texts = ["5. A lender keeps a book.", "9. A clerk knows the following provisions of the Invented Loan Directions, 2025:",
+             "(1) cards (paragraphs 4 to 7);", "(2) what a clerk under paragraph 5 does."]
+    assert named_in(0, *texts) == []
+    for says in ("9. A clerk knows the following provisions of these Directions:",
+                 "9. The duties of a clerk, as amended from time to time, are as under:"):
+        assert named_in(0, texts[0], says, *texts[2:]) == [2]
+
+
+@pytest.mark.parametrize("says", ["These Amendment Directions modify the Invented Loan Directions, 2025 as under:",
+                                  "The Directions are amended as provided below:"])
+def test_an_amendment_names_the_rules_it_quotes_and_not_its_own(says):
+    texts = ["3. The Amendment Directions begin in May.", f"4. {says}", "(1) Paragraph 3 loses the word blue.",
+             "(2) Paragraphs 8A and 8B come in as under:", "8A. A token is blue.", "8B. A card is red.",
+             "5. A fee is paid."]
+    assert named_in(0, *texts) == named_in(6, *texts) == []
+    assert named_in(4, *texts) == named_in(5, *texts) == [3]
+    assert named_in(4, *texts[:5]) == [3]  # no later number shows that 8A is quoted
+
+
+def test_each_rule_is_listed_once_and_in_the_order_of_the_page():
+    texts = ["4. A clerk has the key of paragraph 5.", "5. A lender keeps a book:", "(1) as in paragraph 5(2); or",
+             "(2) on a card.", "# Chapter III - Cards", "(Paragraph 5 is about cards too.)", "7. A card is:",
+             "(1) as big as the book of paragraph 5;", "(2) as blue as the book of paragraph 5.", "8. The fees:",
+             "| Card | As in paragraph 5 |", "| Book | As in paragraph 5 |", "# Annex II (see paragraph 5)",
+             "A card is blue."]
+    assert named_in(1, *texts) == named_in(2, *texts) == named_in(3, *texts) == [0, 5, 7, 10, 12]
+
+
+def test_what_is_shown_as_a_limit_or_a_guess_is_not_listed_too():
+    texts = ["5. A lender keeps a book.", "6. Paragraph 5 shall not apply to a new lender.",
+             "7. A small lender need not sign the book of paragraph 5.", "8. For the cards of paragraph 5:",
+             "(1) paragraph 5 shall not apply on Sundays;", "(2) the fee is that of paragraph 5."]
+    d = book_of(*texts)
+    [rule] = rules_quoted(Limits(d.paragraphs), [0], Graph(Snapshot(docs=[d])), "rbi:md:1", AFTER, None)
+    assert [x.text for x in rule.limits] == [texts[1], texts[4]] and rule.limits[1].openers[0][1] == texts[3]
+    assert [x.text for x in rule.may_change] == [texts[2]]
+    # rule 8 is shown in part only, and what else it says of rule 5 is not
+    assert named_in(0, *texts) == [5]
+    assert named_in(0, *texts[:5]) == []
+
+
+def test_each_quoted_paragraph_has_its_own_list():
+    d = book_of("5. A lender keeps a book.", "6. A fee is paid.",
+                "7. Paragraph 5 shall not apply to one that has paid the fee of paragraph 6.")
+    five, six = rules_quoted(Limits(d.paragraphs), [0, 1], Graph(Snapshot(docs=[d])), "rbi:md:1", AFTER, None)
+    assert ([x.para_ids for x in five.limits], five.named_in) == ([["rbi:md:1/0003"]], [])
+    assert (six.limits, six.named_in) == ([], ["rbi:md:1/0003"])
+
+
+def test_a_line_that_is_quoted_too_is_not_listed():
+    texts = ["5. A lender keeps a book.", "6. A clerk signs the book of paragraph 5."]
+    assert named_in(0, *texts) == [1]
+    assert named_in(0, *texts, quoted=(1,)) == []
+
+
+def test_a_rule_that_only_names_another_is_listed_by_a_line_in_force_on_the_date():
+    texts = ["5. A lender keeps a book.", "6. A clerk:", "(1) signs the book of paragraph 5;",
+             "(2) reads paragraph 5 aloud."]
+    assert named_in(0, *texts, day=BEFORE, gone="rbi:md:1/0003") == [2]
+    assert named_in(0, *texts, gone="rbi:md:1/0003") == [3]
+    assert named_in(0, *texts, gone="rbi:md:1/0002") == []
+    added = [texts[0], "1[6. A clerk signs the book of paragraph 5.]", "7. A fee is paid.",
+             "^1 Added with effect from March 10, 2026."]
+    assert named_in(0, *added, day=date(2026, 3, 9)) == []
+    assert named_in(0, *added, day=date(2026, 3, 10)) == [1]
 
 
 # ------------------------------------------------------------------ over the local collection
