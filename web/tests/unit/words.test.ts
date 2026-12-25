@@ -713,8 +713,17 @@ test("what to do next is said where a rule may have lapsed, but not where the ca
   assert.equal(next(small(), "rbi:md:12957", "2026-12-25"), null);
   const doubt = sets[1]!.data;
   const [edition, by] = [doubt.graph.resolve("rbi:ref:RBI/2010-11/902")!, "2012-01-01"];
-  assert.equal(see(doubt.graph, edition, by).look, "edition");
-  assert.equal(next(doubt, edition, by), null);
+  for (const on of [by, "2010-07-04"]) { // the second in the first year after its issue
+    assert.equal(see(doubt.graph, edition, on).look, "edition");
+    assert.equal(next(doubt, edition, on), null);
+  }
+  // as long as one that we have not read may not have begun, its own text says more than any newer one
+  const own = "Look up its own text at RBI: it should say from when it applies.";
+  assert.equal(next(doubt, edition, "2010-07-03"), own);
+  for (const on of ["2022-11-01", "2023-07-01", "2023-10-31"]) assert.equal(next(small(), "rbi:nt:12407", on), own, on);
+  assert.equal(next(small(), "rbi:nt:12407", "2023-11-01"), step);
+  assert.equal(next(small(), "rbi:nt:12407", "2022-10-31"), null, "it is not issued yet");
+  assert.equal(next(doubt, "rbi:md:12944", "2025-12-01"), null, "its page is held, and says with what it begins");
   // where a later document repeals it with an exception, that one is to be read, and is named
   const excepted = changed(({ graph }) => {
     const e = graph.edges.find((e) => e.type === "SUPERSEDES")!;

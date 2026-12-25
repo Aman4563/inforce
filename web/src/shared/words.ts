@@ -324,7 +324,7 @@ const NO_LEAD: Note["kind"][] = ["undated", "two_dates", "several", "cited"];
  * to read. */
 export function stepLine(data: Known, seen: Seen): string | null {
   const { status, look } = seen;
-  if (look !== "off" && isUnread(data, seen.id) && data.graph.mayBeginLater(seen.id, seen.on)) {
+  if (look === "doubt" && isUnread(data, seen.id) && data.graph.mayBeginLater(seen.id, seen.on)) {
     return "Look up its own text at RBI: it should say from when it applies.";
   }
   const lost = isLate(status) || (look === "unknown" && status.notes.some((n) => NO_LEAD.includes(n.kind)));

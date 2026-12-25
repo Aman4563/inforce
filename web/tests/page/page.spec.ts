@@ -108,7 +108,7 @@ test("what the page means by its words stands where they are first used", async 
     "“Not yet withdrawn” means begun, and not ended by anything that we found. Such a circular may not have applied any more. " +
       "RBI withdrew 7 of them only on 28 November 2025: its new Directions have taken in what they said, or they had become obsolete.");
   await expect(page.locator(".chart .keys")).toHaveText("Not yet withdrawnNot known");
-  await expect(page.locator(".chart .counted").nth(1)).toContainText("held here, which means that they were read in full");
+  await expect(page.locator(".chart .counted").nth(1)).toContainText("held here, which means that a program read them in full");
   await expect(page.locator("label[for=query]")).toContainText("known only by their number or date, because other documents name them");
 });
 
@@ -123,7 +123,19 @@ test("near the end it says how long it is open when a rule began that is known b
 test("near the end it says from when a rule is open that RBI ended without a day", async ({ page }) => {
   await open(page, "small");
   await expect(page.locator("#about section", { hasText: "Where it is not sure" })).toContainText(
-    "Of 5 rules we know that RBI ended them, but not when. They are “Not known” from the first 1 July after their issue on.");
+    "Of 5 rules we know that RBI ended them, but not when. They are “Not known” from the first 1 July after their issue on, or after " +
+      "the last amendment to them that is linked here.");
+});
+
+test("near the end it says how much a language model read that nobody has confirmed", async ({ page }) => {
+  await open(page, "doubt");
+  await expect(page.locator("#about section", { hasText: "Where it is not sure" })).toContainText(
+    "What the program could not read, a language model did: when 1 rule ended, as RBI's text names only its subject, and how 7 rules begin, " +
+      "for whom or in what part. Nobody has confirmed these readings yet.");
+  await page.goto("about:blank");
+  await open(page, "small");
+  await expect(page.locator("#about section", { hasText: "Where it is not sure" })).toContainText(
+    "What the program could not read, a language model did: how 1 rule begins, for whom or in what part. Nobody has confirmed this reading yet.");
 });
 
 test("near the end it says how it was checked, and what is still open", async ({ page }) => {
@@ -131,10 +143,10 @@ test("near the end it says how it was checked, and what is still open", async ({
   const own = page.locator("#checked");
   await expect(own.getByRole("heading", { level: 3 })).toHaveText(["What was hard", "How it was compared", "What is still open"]);
   await expect(own).toContainText("40 pairs of a rule and a date were drawn by lot on 25 December 2026, half of them where a status had just been " +
-    "corrected. What the page said of each was compared with RBI's own pages, sentence by sentence.");
+    "corrected. A language model compared what the page said of each with RBI's own pages, sentence by sentence.");
   await expect(own).toContainText("For 32 nothing was false. What was false for the other 8 has been corrected since.");
   await expect(own).toContainText("Then 20 more were drawn, only of rules that the page has in force without an open question on a day before " +
     "28 November 2025. Nothing on RBI's pages speaks against any of the 20. For 2 of them the page gave the day of issue as the first day, though " +
-    "RBI's text names another beginning, and their cards say so now. No lawyer has checked any of this.");
+    "RBI's text names another beginning, and their cards say so now. No person has repeated this yet, and no lawyer has checked any of it.");
   await expect(own).toContainText("We don't know which of the rules with the sign of an open question still applied.");
 });

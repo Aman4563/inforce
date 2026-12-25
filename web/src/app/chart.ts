@@ -87,7 +87,7 @@ export class Chart {
       h("p", { class: "counted meaning" }, meaning),
       counted(
         `This counts RBI's lists of withdrawn circulars and the ${many(data.docs.size, "page")} held here, which means ` +
-          `that they were read in full. ${apartLine(t.withdrawn)}`,
+          `that a program read them in full. ${apartLine(t.withdrawn)}`,
       ),
       counted(
         "Rules in force for banks and other firms are not in it, so the fall looks deeper than it was. ",

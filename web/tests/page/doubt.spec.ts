@@ -93,7 +93,9 @@ test("an end for some firms only, of a rule on a list without a day", async ({ p
   const after = page.locator(".part", { hasText: "What replaced it" });
   await expect(after).toContainText("repealed it for NBFCs from 28 November 2025");
   await after.getByRole("button").click();
-  await expect(page.locator(".part", { hasText: "What it replaced" })).toContainText("repealed for NBFCs from 28 November 2025");
+  const before = page.locator(".part", { hasText: "What it replaced" });
+  await before.getByRole("button", { name: /^Show \d+ more$/ }).click();
+  await expect(before).toContainText("repealed for NBFCs from 28 November 2025");
 });
 
 test("an earlier edition of a yearly text", async ({ page }) => {
