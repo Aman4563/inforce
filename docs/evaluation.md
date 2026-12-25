@@ -147,17 +147,18 @@ measurements, one that goes wrong on 25% in 9 of 10, and one that goes wrong on 
 
 **No difference is claimed if either side answers fewer than half of these questions.**
 
-**What will be said**, with the counts, the interval and p behind it:
+**What will be said**, with the interval and p behind it. First the counts, for example "On 6 of these 34
+questions the plain system stated a rule that did not apply. Ours did on none, and by construction it cannot."
+Or, if ours did so on more of them, "On 7 of these 34 questions ours stated a rule that did not apply. The plain
+system did on none." Then:
 
-- *shown:* "On these questions the plain system stated a rule that did not apply more often than ours", or
-  the other way round;
-- *not shown:* "On these questions no difference was shown", and behind it "With so few questions a smaller
-  one could be missed, so this says neither that the graph helps nor that it does not";
-- *too few answers:* "No difference is claimed on these questions, because" one side "answered fewer than
-  half of them".
+- *shown:* "A difference is shown.";
+- *not shown:* "No difference is shown. With so few questions a smaller one could be missed, so this says
+  neither that the graph helps nor that it does not.";
+- *too few answers:* "No difference is claimed, because" one side "answered fewer than half of them."
 
-The same sentence says how many of them each side answered and on how many it cited a needed paragraph. Behind
-it stands which questions these are, and in how many groups that share no rule.
+In the same breath it says how many of them each side answered and on how many it cited a needed paragraph.
+Behind it stands which questions these are, and in how many groups that share no rule.
 
 ## Intervals
 
@@ -252,3 +253,5 @@ others about 22 December 2026 or later. It also counted the shares of rules give
 - "31-Dec-2023", "31st day of December 2023" and "2023/12/31" are dates. They were not read, or as a year alone.
 - The paragraph marked as the trap is no longer let off by "nearly". An invented one on an auction had been, for a
   rule on a sailing with 18 of its 20 words.
+- What will be said begins with the counts, and says that ours cannot state such a rule. The old sentence could
+  be read as if a rule had applied less often.

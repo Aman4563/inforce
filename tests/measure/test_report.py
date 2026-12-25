@@ -44,22 +44,20 @@ def said_in_the_rule() -> str:
     return " ".join((ROOT / "docs" / "evaluation.md").read_text(encoding="utf-8").split())
 
 
+COUNTED = "the plain system stated a rule that did not apply. Ours did on none, and by construction it cannot."
 VERDICTS = {
-    ("test", "dead", "right"): [
-        "On these questions the plain system stated a rule that did not apply more often than ours"],
+    ("test", "dead", "right"): ["A difference is shown."],
     ("test", "right", "right"): [
-        "On these questions no difference was shown",
-        ("With so few questions a smaller one could be missed, so this says neither that the graph helps nor "
-         "that it does not")],
-    ("test", "dead", "silent"): [
-        "No difference is claimed on these questions, because", "answered fewer than half of them"],
+        ("No difference is shown. With so few questions a smaller one could be missed, so this says neither that "
+         "the graph helps nor that it does not.")],
+    ("test", "dead", "silent"): ["No difference is claimed, because", "answered fewer than half of them"],
 }
 
 
 @pytest.mark.parametrize("key", VERDICTS)
 def test_the_verdict_is_in_the_words_laid_down_before(results, key):
     text = text_of(results, *key)
-    for words in VERDICTS[key]:
+    for words in (COUNTED, *VERDICTS[key]):
         assert words in text and words in said_in_the_rule()
     for other in VERDICTS.keys() - {key}:
         assert not any(words in text for words in VERDICTS[other])
@@ -67,26 +65,39 @@ def test_the_verdict_is_in_the_words_laid_down_before(results, key):
 
 @pytest.mark.parametrize("key, breath", [
     (("test", "dead", "right"),
-     ("On these questions the plain system stated a rule that did not apply more often than ours; of the 34, "
-      "plain answered 34 and cited a needed paragraph on 0, ours answered 34 and cited one on 34.")),
+     (f"On 34 of these 34 questions {COUNTED} A difference is shown. Of the 34, plain answered 34 and cited a "
+      "needed paragraph on 0, ours answered 34 and cited one on 34.")),
     (("test", "right", "right"),
-     ("On these questions no difference was shown; of the 34, plain answered 34 and cited a needed paragraph "
-      "on 34, ours answered 34 and cited one on 34.")),
+     (f"On 0 of these 34 questions {COUNTED} No difference is shown. With so few questions a smaller one could be "
+      "missed, so this says neither that the graph helps nor that it does not. Of the 34, plain answered 34 and "
+      "cited a needed paragraph on 34, ours answered 34 and cited one on 34.")),
     (("test", "dead", "silent"),
-     ("No difference is claimed on these questions, because ours answered fewer than half of them; of the 34, "
-      "plain answered 34 and cited a needed paragraph on 0, ours answered 0 and cited one on 0.")),
+     (f"On 34 of these 34 questions {COUNTED} No difference is claimed, because ours answered fewer than half of "
+      "them. Of the 34, plain answered 34 and cited a needed paragraph on 0, ours answered 0 and cited one on 0.")),
 ])
-def test_one_sentence_says_how_much_each_side_answered(results, key, breath):
+def test_what_is_printed_bold_says_how_much_each_side_answered(results, key, breath):
     """A system that says little states few wrong rules. So nobody can quote the verdict without it."""
-    assert f"**Rehearsal: {breath}" in text_of(results, *key)
+    assert f"**Rehearsal: {breath}**\n" in text_of(results, *key)
 
 
 def test_the_other_way_round_and_two_silent_sides(results):
     got = copy.deepcopy(read(results["test", "dead", "right"]))
-    got["main"]["verdict"] = "ours_worse"
-    assert "ours stated a rule that did not apply more often than the plain system; of the 34" in render(got)
-    got["main"].update(verdict="too_few_answers", too_few_answers=["plain", "ours"])
-    assert "because plain and ours answered fewer than half of them; of the 34" in render(got)
+    got["main"].update(verdict="ours_worse", plain=0, ours=7)
+    round_ = "ours stated a rule that did not apply. The plain system did on none."
+    assert f"**Rehearsal: On 7 of these 34 questions {round_} A difference is shown. Of the 34" in render(got)
+    assert round_ in said_in_the_rule()
+    got["main"]["plain"] = 1
+    assert "The plain system did on 1. A difference is shown." in render(got)
+    got["main"].update(verdict="too_few_answers", too_few_answers=["plain", "ours"], plain=3, ours=2)
+    # it was not 0, so nothing is said of what cannot be
+    assert ("On 3 of these 34 questions the plain system stated a rule that did not apply. Ours did on 2. No difference "
+            "is claimed, because plain and ours answered fewer than half of them. Of the 34") in render(got)
+
+
+def test_nowhere_does_it_sound_as_if_a_rule_applied_less_often(results):
+    """Which side did so "more often" can be read in that way. So the counts are said instead."""
+    assert "more often" not in said_in_the_rule()
+    assert not any("more often" in text_of(results, *key) for key in results)
 
 
 def test_with_the_verdict_stand_the_questions_the_counts_the_interval_and_p(results):
@@ -133,7 +144,7 @@ def test_no_verdict_on_the_development_questions(results):
     text = text_of(results, "dev", "dead", "right")
     assert "development questions" in text and "is made on the test questions only" in text
     assert "They are picked from the test questions only" in text and "g-" not in text
-    assert not any(w in text for w in ("more often than", "o difference", "p = ", "p below", "groups"))
+    assert not any(w in text for w in ("of these 17", "difference", "p = ", "p below", "groups"))
 
 
 def test_what_is_invented_is_called_so_at_the_top(results):
@@ -141,8 +152,8 @@ def test_what_is_invented_is_called_so_at_the_top(results):
         top = text_of(results, *key).split("\n##")[0]
         assert "invented pages and questions" in top and "say nothing of how good" in top
     # nor can the verdict be quoted alone as if it were one
-    assert "**Rehearsal: On these questions the plain" in text_of(results, "test", "dead", "right")
-    assert "**Rehearsal: On these questions no difference" in text_of(results, "test", "right", "right")
+    assert "**Rehearsal: On 34 of these 34" in text_of(results, "test", "dead", "right")
+    assert "**Rehearsal: On 0 of these 34" in text_of(results, "test", "right", "right")
     got = {**read(results["test", "right", "right"]), "about": "rbi"}
     assert "invented" not in render(got) and "Rehearsal" not in render(got)
 

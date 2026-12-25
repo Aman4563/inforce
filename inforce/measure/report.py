@@ -16,13 +16,11 @@ from inforce.measure.search import FIGURES, ROWS
 KEYS = {"about", "part", "state", "memory", "test_runs_before", "main", "examples", "tables", "cost", "counts"}
 NAMES = {"plain": "Plain", "ours": "Ours"}
 SAID = {
-    "plain_worse": "On these questions the plain system stated a rule that did not apply more often than ours",
-    "ours_worse": "On these questions ours stated a rule that did not apply more often than the plain system",
-    "not_shown": "On these questions no difference was shown",
-    "too_few_answers": "No difference is claimed on these questions, because {} answered fewer than half of them",
+    "plain_worse": "A difference is shown.", "ours_worse": "A difference is shown.",
+    "not_shown": ("No difference is shown. With so few questions a smaller one could be missed, so this says "
+                  "neither that the graph helps nor that it does not."),
+    "too_few_answers": "No difference is claimed, because {} answered fewer than half of them.",
 }
-SO_FEW = ("With so few questions a smaller one could be missed, so this says neither that the graph helps nor "
-          "that it does not.")
 TYPES = {"single_fact": "single facts", "table_lookup": "values from a table", "multi_hop": "on several rules",
          "in_force_temporal": "on past dates", "trap": "traps"}
 CONSTRUCTION = ("Ours throws away what the graph has as not in force, and this figure counts by the same graph. "
@@ -111,13 +109,11 @@ def _main(got: Mapping[str, Any]) -> list[str]:
     if main["verdict"] == "no_questions":
         return ["None of these questions has an answer on the pages, so there is nothing to compare."]
     n, groups, least = main["n"], main["groups"], main["least_to_show"]
-    said = SAID[main["verdict"]].format(" and ".join(main["too_few_answers"]))
     answered, cited = main["answered"], main["cited"]
-    said += (f"; of the {n}, plain answered {answered['plain']} and cited a needed paragraph on {cited['plain']}, "
-             f"ours answered {answered['ours']} and cited one on {cited['ours']}.")
-    if main["verdict"] == "not_shown":
-        said += f" {SO_FEW}"
-    out = [f"**{'Rehearsal: ' if got['about'] == 'invented' else ''}{said}**", ""]
+    said = [_counted(main), SAID[main["verdict"]].format(" and ".join(main["too_few_answers"])),
+            (f"Of the {n}, plain answered {answered['plain']} and cited a needed paragraph on {cited['plain']}, "
+             f"ours answered {answered['ours']} and cited one on {cited['ours']}.")]
+    out = [f"**{'Rehearsal: ' if got['about'] == 'invented' else ''}{' '.join(said)}**", ""]
     takes = (f"It takes at least {least} groups to 0 to show a difference." if least else
              f"No outcome on {groups} groups could show a difference.")
     kinds = ", ".join(f"{main['types'][t]} {name}" for t, name in TYPES.items() if t in main["types"])
@@ -132,6 +128,16 @@ def _main(got: Mapping[str, Any]) -> list[str]:
     out += ["", "| beside the main figure | Plain | Ours |", "|---|---|---|"]
     out += [f"| {HANGS_ON[k]} | {main['beside']['plain'][k]} | {main['beside']['ours'][k]} |" for k in BESIDE]
     return [*out, "", CONSTRUCTION]
+
+
+def _counted(main: Mapping[str, Any]) -> str:
+    """On how many questions each side stated a rule that did not apply, first the one with more of them."""
+    plain, ours, n = main["plain"], main["ours"], main["n"]
+    if ours > plain:
+        return (f"On {ours} of these {n} questions ours stated a rule that did not apply. The plain system did on "
+                f"{plain or 'none'}.")
+    return (f"On {plain} of these {n} questions the plain system stated a rule that did not apply. Ours did on "
+            f"{ours or 'none, and by construction it cannot'}.")
 
 
 def _answers(name: str, table: Mapping[str, Any]) -> list[str]:
