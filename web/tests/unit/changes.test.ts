@@ -55,6 +55,17 @@ test("the next days are in order, after the one asked for, and none is quiet", (
   }
 });
 
+test("what amends a rule, day by day, is what those days say", () => {
+  for (const { data, changes } of sets) {
+    for (const d of changes.after("1900-01-01", 1e6)) {
+      for (const c of d.changed) {
+        assert.deepEqual(changes.amending(c.doc).find((x) => x.day === d.day)?.by, c.by, `${c.doc} on ${d.day}`);
+      }
+    }
+    assert.ok([...data.docs.keys()].some((id) => changes.amending(id).length > 0));
+  }
+});
+
 // A rule may not turn on a day that the page passes over in silence.
 test("no rule changes its look on a day that is not listed", () => {
   for (const { data, changes } of sets) {

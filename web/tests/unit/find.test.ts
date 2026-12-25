@@ -17,8 +17,8 @@ const ids = (query: string) => finder.find(query).hits.map((h) => h.id);
 test("a number, whole, in part, and in other spellings", () => {
   for (const query of [
     "RBI/2026-27/306", "rbi/2026-27/306", "RBI/2026-2027/306", "2026-27/306", "RBI 2026-27 306",
-    "DOR.STR.REC.258/21-04-177/2026-27", "DOR.STR.REC.258/21.04.177/2026-27", "dor str rec 258",
-    "DOR.STR.REC.258", "dorstrrec258",
+    "dorstrrec258", "dor str rec 258", "DOR.STR.REC.258", "DOR.STR.REC.258/21-04-177/2026-27",
+    "DOR.STR.REC.258/21.04.177/2026-27",
   ]) {
     assert.equal(first(query), "rbi:nt:13755", query);
   }

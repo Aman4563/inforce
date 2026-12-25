@@ -51,6 +51,8 @@ export class Changes {
   readonly #ends = new Map<string, Set<string>>();
   readonly #begins = new Map<string, string[]>();
   readonly #known = new Map<string, Day>();
+  /** By held rule, the days on which something amends it. */
+  readonly #amended = new Map<string, Set<string>>();
 
   constructor(data: Data) {
     this.#data = data;
@@ -60,23 +62,27 @@ export class Changes {
       days.add(day);
       map.set(day, [...(map.get(day) ?? []), value]);
     };
+    const amended = (id: string, day: string) => {
+      days.add(day);
+      this.#amended.set(id, (this.#amended.get(id) ?? new Set()).add(day));
+    };
     for (const id of data.docs.keys()) {
       const { start } = graph.startOf(id);
       if (start !== null) put(this.#begins, start, id);
       for (const c of changesIn(graph, id)) {
-        days.add(c.effective);
-        if (c.by_ended !== null) days.add(c.by_ended);
+        amended(id, c.effective);
+        if (c.by_ended !== null) amended(id, c.by_ended);
       }
-      for (const a of graph.documentAmendments(id, "9999-12-31")) {
-        days.add(a.effective);
-      }
+      for (const a of graph.documentAmendments(id, "9999-12-31")) amended(id, a.effective);
     }
     for (const e of graph.edges.values()) {
       if (e.type === "REFERS_TO" || e.audience !== null) continue;
       if (e.type === "AMENDS") {
         // one whose document had ended before its day never took effect
         const ended = graph.endOf(e.src);
-        if (qualifies(e) && !(ended !== null && ended < edgeDate(e))) put(this.#amends, edgeDate(e), e);
+        if (!qualifies(e) || (ended !== null && ended < edgeDate(e))) continue;
+        put(this.#amends, edgeDate(e), e);
+        if (data.docs.has(graph.docOf(e.dst))) amended(graph.docOf(e.dst), edgeDate(e));
         continue;
       }
       const dst = graph.docOf(e.dst);
@@ -150,6 +156,14 @@ export class Changes {
     }
     this.#known.set(day, out);
     return out;
+  }
+
+  /** What amends a held rule, day by day. */
+  amending(id: string): { day: string; by: Amending[] }[] {
+    return [...(this.#amended.get(id) ?? [])].sort().flatMap((day) => {
+      const own = this.on(day).changed.find((c) => c.doc === id);
+      return own ? [{ day, by: own.by }] : [];
+    });
   }
 
   /** The next days after `on` on which something changes, at most `limit` of them. */

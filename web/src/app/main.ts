@@ -1,0 +1,273 @@
+// Puts the page together: one date and one rule, and everything that shows them.
+import { BundleError, type Data, type Reader, readData } from "../shared/bundle.ts";
+import { Changes } from "../shared/changes.ts";
+import { addDays, longDate, shortDate, todayInIndia } from "../shared/dates.ts";
+import { Families } from "../shared/family.ts";
+import { count, dayLines, paragraphsOn, plain } from "../shared/words.ts";
+import { about } from "./about.ts";
+import { Board } from "./board.ts";
+import { Chart, biggestDay, heldOn, spanOf } from "./chart.ts";
+import { byId, goTo, h } from "./dom.ts";
+import { Next } from "./next.ts";
+import { RuleCard } from "./rule.ts";
+import type { Span } from "./scale.ts";
+import { Search } from "./search.ts";
+import { tour } from "./tour.ts";
+
+declare const __BUNDLE_HASH__: string;
+
+/** The date rests when it has not moved for so long. Only then is all drawn that takes longer. */
+const REST = 140;
+
+const read: Reader = async (path) => {
+  const answer = await fetch(new URL(`bundle/${path}`, document.baseURI), { credentials: "omit" });
+  if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
+  return answer.arrayBuffer();
+};
+
+/** The rule to begin with: the one of which most paragraphs change next. */
+function firstRule(data: Data, changes: Changes, today: string): string {
+  const next = changes.after(today, 1e6).find((d) => paragraphsOn(d) > 0) ?? changes.after("0001-01-01", 1e6).reverse().find((d) => paragraphsOn(d) > 0);
+  const most = next?.changed
+    .map((c) => ({ doc: c.doc, n: c.by.reduce((n, a) => n + a.named.length, 0) }))
+    .sort((a, b) => b.n - a.n)[0];
+  return most?.doc ?? [...data.docs.keys()][0]!;
+}
+
+class Page {
+  readonly #data: Data;
+  readonly #changes: Changes;
+  readonly #span: Span;
+  readonly #chart: Chart;
+  readonly #board: Board;
+  readonly #card: RuleCard;
+  readonly #search: Search;
+  readonly #next: Next;
+  readonly #first: string;
+  readonly #field: HTMLInputElement;
+  readonly #days = byId("days");
+  readonly #said = h("p", { class: "hidden", role: "status" });
+  #today = todayInIndia(new Date());
+  #on: string;
+  #rule: string;
+  #frame = 0;
+  #rest: ReturnType<typeof setTimeout> | undefined;
+  /** Does the line move, so that a screen reader hears the date from it already? */
+  #dragged = false;
+
+  constructor(data: Data) {
+    this.#data = data;
+    this.#changes = new Changes(data);
+    this.#span = spanOf(data.timeline, this.#today);
+    this.#first = firstRule(data, this.#changes, this.#today);
+    const asked = this.#asked();
+    this.#on = asked.on ?? this.#today;
+    this.#rule = asked.rule ?? this.#first;
+
+    const open = (id: string) => this.open(id);
+    this.#chart = new Chart(byId("chart"), data, this.#span, this.#on, (day) => {
+      this.#dragged = true;
+      this.show(day);
+    }, () => this.#settle());
+    this.#board = new Board(byId("board"), data, open);
+    this.#card = new RuleCard(byId("rule"), data, this.#changes, new Families(data), open);
+    this.#search = new Search(byId("find-box"), data, this.#changes, this.#first, open);
+    this.#next = new Next(byId("next-days"), data, this.#changes, open, (day) => {
+      this.show(day);
+      goTo(byId("day"));
+    });
+    about(byId("about-text"), data);
+    byId("credit").textContent = data.attribution;
+    this.#field = h("input", {
+      type: "date", id: "date", min: this.#span.first, max: this.#span.last,
+      onchange: () => this.#field.value !== "" && this.#field.validity.valid && this.show(this.#field.value),
+    });
+    byId("day").after(this.#said);
+
+    this.#card.show(this.#rule, this.#on);
+    this.#board.mark(this.#rule);
+    addEventListener("hashchange", () => this.#follow());
+    document.addEventListener("visibilitychange", () => this.#newDay());
+    for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href^='#']")) {
+      a.addEventListener("click", (e) => {
+        e.preventDefault(); // the address holds the date and the rule
+        goTo(byId(a.hash.slice(1)));
+      });
+    }
+    this.#draw();
+    this.#settle();
+    if (asked.on === null && asked.rule === null) this.#tour();
+  }
+
+  // ---- the date
+
+  show(day: string): void {
+    const { first, last } = this.#span;
+    this.#on = day < first ? first : day > last ? last : day;
+    if (this.#frame === 0) {
+      this.#frame = requestAnimationFrame(() => {
+        this.#frame = 0;
+        this.#draw();
+      });
+    }
+    clearTimeout(this.#rest);
+    this.#rest = setTimeout(() => this.#settle(), REST);
+  }
+
+  /** What is drawn on every step of the line. */
+  #draw(): void {
+    const on = this.#on;
+    byId("day").textContent = longDate(on);
+    byId("day-note").textContent = dayLines(this.#changes.on(on)).map(plain).join(" ");
+    this.#chart.update(on);
+    this.#board.update(on);
+    this.#card.drag(on);
+  }
+
+  /** What is drawn when the line rests. */
+  #settle(): void {
+    clearTimeout(this.#rest);
+    if (this.#frame !== 0) {
+      cancelAnimationFrame(this.#frame);
+      this.#frame = 0;
+      this.#draw();
+    }
+    const on = this.#on;
+    this.#card.update(on);
+    this.#board.settle();
+    this.#next.update(on);
+    this.#search.update(on);
+    this.#marks();
+    const asOf = this.#data.timeline.as_of;
+    byId("as-of").textContent =
+      asOf === null ? ""
+      : on > asOf ? `As RBI's site had it on ${longDate(asOf)}. What RBI has published since is not in here.`
+      : `As RBI's site had it on ${longDate(asOf)}.`;
+    if (!this.#dragged) {
+      const { in_force, unknown } = heldOn(this.#data.timeline, on);
+      this.#said.textContent = `${longDate(on)}: ${count(in_force)} circulars in force, ${count(unknown)} not known.`;
+    }
+    this.#dragged = false;
+    this.#keep();
+  }
+
+  /** The days to go to. */
+  #marks(): void {
+    const big = biggestDay(this.#data.timeline);
+    const next = this.#changes.after(this.#on, 1)[0];
+    const days: [string, string, string][] = [
+      ["today", "Today", this.#today],
+      ...(big === null ? [] : [
+        ["eve", "The day before", addDays(big.day, -1)],
+        ["big", `${count(big.circulars)} withdrawn`, big.day],
+      ] as [string, string, string][]),
+      ...(next ? [["next", "Next change", next.day] as [string, string, string]] : []),
+    ];
+    const held = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.mark : undefined;
+    this.#days.replaceChildren(
+      ...days.map(([key, name, day]) =>
+        h(
+          "button",
+          { type: "button", "data-mark": key, "aria-pressed": day === this.#on ? "true" : "false", onclick: () => this.show(day) },
+          h("span", {}, name), h("strong", {}, shortDate(day)),
+        ),
+      ),
+      h("label", { class: "field-date" }, h("span", {}, "Any date"), this.#field),
+    );
+    if (held) this.#days.querySelector<HTMLElement>(`[data-mark="${held}"]`)?.focus({ preventScroll: true });
+    if (document.activeElement !== this.#field) this.#field.value = this.#on;
+  }
+
+  /** A page left open overnight goes on with the new day, if it showed today. */
+  #newDay(): void {
+    const today = todayInIndia(new Date());
+    if (document.hidden || today === this.#today) return;
+    const follows = this.#on === this.#today;
+    this.#today = today;
+    if (follows) this.show(today);
+    else this.#settle();
+  }
+
+  #tour(): void {
+    const big = biggestDay(this.#data.timeline);
+    if (big === null || big.day >= this.#today) return;
+    const [from, to] = [this.#chart.place(addDays(big.day, -40)), this.#chart.place(this.#today)];
+    if (to - from < 20) return;
+    tour((share) => {
+      this.#dragged = true; // nobody asked for it, so nobody has to hear it
+      this.show(share === 1 ? this.#today : this.#chart.dayAt(from + (to - from) * share));
+    });
+  }
+
+  // ---- the rule
+
+  open(id: string): void {
+    this.#rule = id;
+    this.#card.show(id, this.#on);
+    this.#board.mark(id);
+    this.#keep();
+    goTo(this.#card.heading);
+  }
+
+  // ---- the address of the page, which holds both
+
+  #asked(): { on: string | null; rule: string | null } {
+    const given = new URLSearchParams(location.hash.slice(1));
+    const [day, rule] = [given.get("date") ?? "", given.get("rule") ?? ""];
+    const real = /^\d{4}-\d\d-\d\d$/.test(day) && addDays(day, 0) === day;
+    return {
+      on: real && day >= this.#span.first && day <= this.#span.last ? day : null,
+      rule: this.#data.docs.has(rule) || this.#data.stubs.has(rule) ? rule : null,
+    };
+  }
+
+  #keep(): void {
+    const own = [
+      ...(this.#on === this.#today ? [] : [`date=${this.#on}`]),
+      ...(this.#rule === this.#first ? [] : [`rule=${this.#rule}`]),
+    ].join("&");
+    const url = own === "" ? location.pathname + location.search : `#${own}`;
+    if (own !== location.hash.slice(1)) history.replaceState(null, "", url);
+  }
+
+  #follow(): void {
+    const { on, rule } = this.#asked();
+    if (rule !== null && rule !== this.#rule) this.open(rule);
+    if (on !== null) this.show(on);
+  }
+}
+
+/** Other files than the page was made for could show a rule as in force that is not. So it says
+ * what is wrong, and shows no rule at all. */
+function refuse(e: unknown): void {
+  const why = e instanceof BundleError ? e.why : "fault";
+  const words = {
+    unreachable: ["The rules could not be loaded.", "Check your connection, then load the page again."],
+    other: [
+      "The rules that came with this page are not the ones it was made for.",
+      "It shows none rather than a wrong one. The site may have been updated a moment ago: load the page again.",
+    ],
+    damaged: [
+      "The rules did not arrive whole.",
+      "The page checks every file and shows no rule from a damaged one. Load the page again.",
+    ],
+    fault: ["Something in this page is broken.", "It shows no rule rather than a wrong one. Loading it again may help."],
+  }[why];
+  console.error(e);
+  byId("app").remove();
+  const box = byId("trouble");
+  box.hidden = false;
+  box.append(
+    h("div", { class: "trouble", role: "alert" },
+      h("h2", {}, words[0]!), h("p", {}, words[1]!),
+      h("button", { type: "button", class: "strong", onclick: () => location.reload() }, "Load again")),
+  );
+}
+
+try {
+  const data = await readData(read, __BUNDLE_HASH__);
+  new Page(data);
+  byId("app").removeAttribute("aria-busy");
+} catch (e) {
+  refuse(e);
+}
