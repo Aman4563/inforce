@@ -169,12 +169,20 @@ test("one or two letters before another word are a whole word", () => {
 
 test("the forms of a word are one, and two words are not", () => {
   for (const same of ["loan loans", "lend lending lenders", "auditor audit audits auditing", "fee fees", "charge charges charged", "policy policies",
-    "process processes", "loss losses", "management manager manage", "settlement settle", "authorisation authorized", "tokenisation tokens", "atm atms"]) {
+    "security securities", "facility facilities", "process processes", "loss losses", "management manager manage", "settlement settle", "authorisation authorized", "tokenisation tokens", "atm atms"]) {
     assert.equal(new Set(same.split(" ").map(form)).size, 1, same);
   }
-  for (const [a, b] of [["gold", "goods"], ["loan", "loss"], ["penal", "penalty"], ["fee", "feed"], ["rate", "ratio"]] as const) {
+  for (const [a, b] of [["gold", "goods"], ["loan", "loss"], ["penal", "penalty"], ["fee", "feed"], ["rate", "ratio"],
+    ["securitisation", "security"], ["securitised", "securities"]] as const) {
     assert.notEqual(form(a), form(b));
   }
+});
+
+test("a word is found in both of its spellings, with an s and with a z, also while it is typed", () => {
+  const own = made_up(["Securitisation of Tokens", "Size of Boats", "Cloud rules"], [], [undefined, ["organization of boats"], ["cloud security"]]);
+  const found = (query: string) => own.find(query).hits.map((h) => h.id);
+  for (const query of ["securitisation", "securitization", "Securitiz", "securitis"]) assert.deepEqual(found(query), ["t0"], query);
+  for (const query of ["organisation", "organization", "organiz", "size", "siz"]) assert.deepEqual(found(query), ["t1"], query);
 });
 
 test("the search words in the files find their rule", () => {

@@ -56,8 +56,9 @@ function numbered(text: string): Numbered {
   return { text, tokens, plain: tokens.join("") };
 }
 
-/** The words of a text, as titles and questions have them: letters or figures. */
-const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** The words of a text, as titles and questions have them: letters or figures. One that is spelled with an s
+ * or with a z, such as "organisation", has the s here. */
+const wordsOf = (text: string): string[] => text.toLowerCase().replace(/iz(?=[aei]|\b)/g, "is").match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** The short names that people use, and the words that the titles have for them. */
 export const SHORT: Readonly<Record<string, string>> = {
@@ -86,14 +87,15 @@ const typed = (words: string[]): Typed => ({ words, whole: new Set(words.slice(0
 
 const begins = (words: readonly string[], w: string, whole = false): boolean => words.some((x) => (whole ? x === w : x.startsWith(w)));
 
-// inforce/index/search_words.py has the same small words, and the same two endings
+// inforce/index/search_words.py has the same small words, and the same endings
 const SMALL = new Set("a against an and at by for from in of on or the to with".split(" "));
-const ENDING = /^(.{4,}?)(?:i[sz]ations?|ations?|ments?|i[sz]ing|i[sz]e[ds]?|ings?|ies|ers?|ors?|ed|es|al|e|y)$/;
+const ITIES = /ities$/;
+const ENDING = /^(.{4,}?)(?:i[sz]ations?|ations?|ments?|i[sz]ing|i[sz]e[ds]?|ings?|ies|ers?|ors?|ed|es|al|e|(?<!it)y)$/;
 const PLURAL = /^(.{2,}[^s])s$/;
 
 /** What the forms of a word have in common: "lend" for lending and lenders. */
 export function form(word: string): string {
-  const shorter = word.replace(ENDING, "$1").replace(PLURAL, "$1");
+  const shorter = word.replace(ITIES, "ity").replace(ENDING, "$1").replace(PLURAL, "$1");
   return shorter === word ? word : form(shorter);
 }
 

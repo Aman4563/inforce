@@ -42,7 +42,7 @@ HELD = {"rbi:md:1": rule()}
 
 @pytest.mark.parametrize("words", [
     "loan loans", "lend lending lenders", "auditor auditors audit auditing audits", "fee fees", "case cases",
-    "charge charges charged charging", "policy policies", "company companies", "process processes processing",
+    "charge charges charged charging", "policy policies", "company companies", "security securities", "facility facilities", "process processes processing",
     "business businesses", "loss losses", "manage management managing manager", "settle settlement settlements",
     "authorisation authorise authorised authorized authorization", "tokenisation tokenise tokens token",
     "outsource outsourcing outsourced", "approve approval approved", "director directors", "kyc", "atm atms"])
@@ -52,7 +52,8 @@ def test_the_forms_of_a_word_are_one(words):
 
 @pytest.mark.parametrize("a, b", [
     ("gold", "goods"), ("loan", "loss"), ("credit", "card"), ("bank", "banker's"), ("penal", "penalty"),
-    ("audit", "authority"), ("fee", "feed"), ("gas", "ga"), ("rate", "ratio")])
+    ("audit", "authority"), ("fee", "feed"), ("gas", "ga"), ("rate", "ratio"), ("securitisation", "security"),
+    ("securitised", "securities"), ("unit", "unity")])
 def test_two_words_are_not_taken_for_one(a, b):
     assert form(a) != form(b)
 

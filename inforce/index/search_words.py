@@ -35,15 +35,17 @@ LEAST, MOST = 5, 15  # entries for a rule
 LONGEST = 4  # words in an entry
 SINCE = 2025  # rules of this year and later have search words also when they no longer hold
 SMALL = frozenset(["a", "against", "an", "and", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"])
-# web/src/shared/find.ts has the same small words, and the same two endings
-_ENDING = re.compile(r"^(.{4,}?)(?:i[sz]ations?|ations?|ments?|i[sz]ing|i[sz]e[ds]?|ings?|ies|ers?|ors?|ed|es|al|e|y)$")
+# web/src/shared/find.ts has the same small words, and the same endings. The y of "security" stays, as "securitisation"
+# is another word
+_ITIES = re.compile(r"ities$")
+_ENDING = re.compile(r"^(.{4,}?)(?:i[sz]ations?|ations?|ments?|i[sz]ing|i[sz]e[ds]?|ings?|ies|ers?|ors?|ed|es|al|e|(?<!it)y)$")
 _PLURAL = re.compile(r"^(.{2,}[^s])s$")
 
 
 def form(word: str) -> str:
     """What the forms of a word have in common: "lend" for lending and lenders."""
     while True:
-        shorter = _PLURAL.sub(r"\1", _ENDING.sub(r"\1", word))
+        shorter = _PLURAL.sub(r"\1", _ENDING.sub(r"\1", _ITIES.sub("ity", word)))
         if shorter == word:
             return word
         word = shorter
