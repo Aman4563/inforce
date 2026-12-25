@@ -369,6 +369,27 @@ test("RBI's last update without an amendment that we know of is said on every da
     /RBI last updated its text on 1 July 2026\. What it said on 1 December 2025 may differ\.$/);
 });
 
+test("of several updates that no amendment explains the last one is said, and as RBI's last only if it is", () => {
+  const id = "rbi:md:12957"; // the head of its page has 15 July 2026
+  const line = (last: string, on: string) => {
+    const data = changed((files) => {
+      files.docs.find((d) => d.id === id)!.updates = ["2026-03-02", "2026-09-01"];
+      files.graph.last_endnote[id] = last;
+    });
+    return text(why(data, see(data.graph, id, on), new Changes(data).updated(id))).replace("In force since 28 November 2025. ", "");
+  };
+  assert.equal(line("2026-09-01", "2026-08-01"),
+    "RBI last updated this text on 1 September 2026. What changed isn't known here, so what it said on 1 August 2026 may differ.");
+  // an amendment explains a later one
+  assert.equal(line("2026-10-01", "2026-08-01"),
+    "RBI updated this text on 1 September 2026. What changed isn't known here, so what it said on 1 August 2026 may differ. " +
+      "RBI last updated its text on 1 October 2026. What it said on 1 August 2026 may differ.");
+  assert.equal(line("2026-10-01", "2026-09-15"),
+    "RBI updated this text on 1 September 2026. What changed isn't known here. " +
+      "RBI last updated its text on 1 October 2026. What it said on 15 September 2026 may differ.");
+  assert.equal(line("2026-10-01", "2026-12-25"), "RBI updated this text on 1 September 2026. What changed isn't known here.");
+});
+
 test("a day on which RBI updated a rule, and nothing here says how, is not one without changes", () => {
   const changes = new Changes(small());
   assert.equal(text(dayLines(changes.on("2026-07-15"))), "RBI updates the text of 1 rule held here: what changed isn't known.");
@@ -382,17 +403,22 @@ test("where RBI counts otherwise than we do, both numbers are said", () => {
   assert.equal(text(dayLines({ ...NOTHING, withdrawn: 7 })), "RBI withdraws at least 7 circulars.");
   assert.equal(text(dayLines({ ...NOTHING, withdrawn: 7, rbi_count: 7 })), "RBI withdraws 7 circulars.");
   assert.equal(text(dayLines({ ...NOTHING, withdrawn: 1207, rbi_count: 1300 })),
-    "RBI withdraws 1,300 circulars by its own count. We can tell 1,207 of them apart.");
+    "RBI withdraws 1,300 circulars by its own count, and 1,207 by ours.");
   const [first, second] = [{ day: "2025-11-28", circulars: 1207 }, { day: "2026-01-01", circulars: 1 }];
   assert.equal(plain(withdrewLine([first, second])),
     "It withdrew at least 1,207 circulars from 28 November 2025 and at least 1 from 1 January 2026. " +
       "It does not say which rule took the place of which.");
-  assert.equal(plain(withdrewLine([{ ...first, rbi_count: 1300 }, { ...second, rbi_count: 1 }])),
-    "It withdrew 1,300 circulars from 28 November 2025 by RBI's own count (we can tell 1,207 of them apart) and 1 from 1 January 2026. " +
+  // the notice counts all that it withdraws, also what goes on a later day
+  assert.equal(plain(withdrewLine([{ ...first, rbi_count: 1300 }, second])),
+    "It withdrew 1,300 circulars by RBI's own count. We can tell 1,208 of them apart: 1,207 from 28 November 2025 and 1 from 1 January 2026. " +
+      "It does not say which rule took the place of which.");
+  assert.equal(plain(withdrewLine([{ ...first, rbi_count: 1208 }, second])),
+    "It withdrew 1,208 circulars by RBI's own count: 1,207 from 28 November 2025 and 1 from 1 January 2026. " +
       "It does not say which rule took the place of which.");
   assert.equal(apartLine([first, second]), "Circulars that we can't tell apart count once.");
-  assert.equal(apartLine([{ ...first, rbi_count: 1300 }, { ...second, rbi_count: 1 }]),
-    "Circulars that we can't tell apart count once. RBI's own count for 28 November 2025 is 1,300, and here it is 1,207.");
+  assert.equal(apartLine([{ ...first, rbi_count: 1207 }, second]), "Circulars that we can't tell apart count once.");
+  assert.equal(apartLine([{ ...first, rbi_count: 1300 }, second]),
+    "Circulars that we can't tell apart count once. RBI's notice of 28 November 2025 counts 1,300, and here 1,207 end on that day.");
 });
 
 test("a rule that does not bind everyone yet says whom, and from when", () => {

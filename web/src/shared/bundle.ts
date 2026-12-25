@@ -67,7 +67,8 @@ export interface Timeline {
   days: string[];
   in_force: number[];
   unknown: number[];
-  /** By day, how many it withdrew that we can tell apart; and its own count, where it gives one. */
+  /** By day, how many it withdrew that we can tell apart. On the day of a notice that gives a number,
+   * `rbi_count` is that one: it counts also those that go on a later day. */
   withdrawn: { day: string; circulars: number; rbi_count?: number | null }[];
 }
 

@@ -207,19 +207,19 @@ function aheadLines(data: Known, seen: Seen): Line[] {
   return out;
 }
 
-/** When RBI last updated the text, if what it said on the date may differ, or if nothing here says
- * what changed. `updates` are the days of which that is so. */
+/** When RBI updated the text, if what it said on the date may differ, or if nothing here says what
+ * changed. `updates` are the days of which that is so, in order. */
 function textLines(data: Known, seen: Seen, updates: readonly string[]): Line[] {
   const note = seen.status.notes.find((n) => n.kind === "wording");
-  const own = data.docs.get(seen.id)?.version_date;
-  if (own === undefined || !updates.includes(own)) return note ? [noteLine(data, note)] : [];
-  const same = note?.updated === own;
+  const own = updates.at(-1);
+  if (own === undefined) return note ? [noteLine(data, note)] : [];
+  const last = own === (note?.updated ?? data.docs.get(seen.id)?.version_date);
   return [
     [
-      `RBI ${note && !same ? "" : "last "}updated this text on ${longDate(own)}. What changed isn't known here` +
-        (same ? `, so what it said on ${longDate(note.on)} may differ.` : "."),
+      `RBI ${last ? "last " : ""}updated this text on ${longDate(own)}. What changed isn't known here` +
+        (note && note.on < own ? `, so what it said on ${longDate(note.on)} may differ.` : "."),
     ],
-    ...(note && !same ? [noteLine(data, note)] : []),
+    ...(note && !last ? [noteLine(data, note)] : []), // of the last one, an amendment is known
   ];
 }
 
@@ -385,26 +385,21 @@ export function amendingText(a: Amending): string {
 export const paragraphsOn = (day: Day): number =>
   new Set(day.changed.flatMap((c) => c.by.flatMap((a) => a.named.map((n) => n.para)))).size;
 
-/** How many circulars RBI withdrew on a day, by its own count. The files may not have that one, and
- * two that we can't tell apart are one in them: then it is at least as many as they have. */
-function withdrawn({ circulars, rbi_count }: Omit<Withdrawal, "day">, unit = true): { text: string; differs: boolean } {
-  const n = rbi_count ?? circulars;
-  return { text: `${rbi_count == null ? "at least " : ""}${unit ? many(n, "circular") : count(n)}`, differs: n !== circulars };
-}
-
-/** What a notice withdrew, by day, with the numbers that the sentences for those days have. */
+/** What a notice withdrew, by day. If it gives a number, that is of all its days. Otherwise there may
+ * be more than we count: two that we can't tell apart are one in the files. */
 export function withdrewLine(days: readonly Withdrawal[]): Line {
-  const parts = days.map((w, i) => {
-    const { text, differs } = withdrawn(w, i === 0);
-    return `${text} from ${longDate(w.day)}${differs ? ` by RBI's own count (we can tell ${count(w.circulars)} of them apart)` : ""}`;
-  });
-  return [`It withdrew ${list(parts)}. It does not say which rule took the place of which.`];
+  const own = days.reduce((sum, w) => sum + (w.rbi_count ?? 0), 0);
+  const ours = days.reduce((sum, w) => sum + w.circulars, 0);
+  const least = (n: number, i: number) => `at least ${i === 0 ? many(n, "circular") : count(n)}`;
+  const parts = list(days.map((w, i) => `${own === 0 ? least(w.circulars, i) : count(w.circulars)} from ${longDate(w.day)}`));
+  const all = own === 0 ? "" : `${many(own, "circular")} by RBI's own count${own === ours ? "" : `. We can tell ${count(ours)} of them apart`}: `;
+  return [`It withdrew ${all}${parts}. It does not say which rule took the place of which.`];
 }
 
 /** Why the chart may count fewer than RBI. */
 export function apartLine(days: readonly Withdrawal[]): string {
-  const others = days.filter((w) => withdrawn(w).differs)
-    .map((w) => ` RBI's own count for ${longDate(w.day)} is ${count(w.rbi_count!)}, and here it is ${count(w.circulars)}.`);
+  const others = days.filter((w) => w.rbi_count != null && w.rbi_count !== w.circulars)
+    .map((w) => ` RBI's notice of ${longDate(w.day)} counts ${count(w.rbi_count!)}, and here ${count(w.circulars)} end on that day.`);
   return `Circulars that we can't tell apart count once.${others.join("")}`;
 }
 
@@ -412,8 +407,9 @@ export function apartLine(days: readonly Withdrawal[]): string {
 export function dayLines(day: Day): Line[] {
   const out: string[] = [];
   if (day.withdrawn > 0) {
-    const { text, differs } = withdrawn({ circulars: day.withdrawn, rbi_count: day.rbi_count });
-    out.push(`RBI withdraws ${text}${differs ? ` by its own count. We can tell ${count(day.withdrawn)} of them apart` : ""}.`);
+    const { withdrawn: ours, rbi_count: own } = day;
+    const both = own !== null && own !== ours ? ` by its own count, and ${count(ours)} by ours` : "";
+    out.push(`RBI withdraws ${own === null ? "at least " : ""}${many(own ?? ours, "circular")}${both}.`);
   }
   // each amended rule counts once, by the most that is known of its amendments
   const rules = { named: 0, adds: 0, other: 0 };
