@@ -57,7 +57,7 @@ from typing import TYPE_CHECKING, Any
 from inforce import llm as offline_llm
 from inforce.pipeline.in_force import NOT_IN_FORCE, Note, quote_in_force
 from inforce.pipeline.limits import LOOKED_FOR, Limits, QuotedRule, rules_quoted
-from inforce.pipeline.prompt import compose
+from inforce.pipeline.prompt import Reading, compose
 from inforce.pipeline.prompt_tokens import tokens_at_most
 from inforce.pipeline.retrieve import Hit, Query, Result
 from inforce.pipeline.trace import Trace
@@ -282,6 +282,17 @@ def check_claims(
     else. ``graph`` must be of the snapshot the chunks were cut from. ``given`` are the lines the
     model was shown, by document, and ``pages`` the limits of the documents, if they are at hand."""
     pages = {} if pages is None else pages
+    return each_claim(raw, chunks, lambda claim, chunk, spans: _claim(
+        claim, chunk, spans, graph, as_of, entity, pages, given))
+
+
+def each_claim(
+    raw: str, chunks: Mapping[str, Chunk],
+    judge: Callable[[dict[str, str], Chunk, list[tuple[int, int]]], VerifiedClaim | str],
+) -> ClaimsCheck:
+    """The reply ``raw`` with each claim whose quote is not in the passage that it names dropped. Of
+    the others ``judge`` gets the claim, the passage and every place of the quote there, and returns
+    the claim to keep, or why it is dropped."""
     data = _reply(raw)
     if data is None:
         return ClaimsCheck([], [{"claim": raw, "reason": "bad_json"}])
@@ -302,7 +313,7 @@ def check_claims(
             if not clear:
                 reason = "footnote_in_figure" if spans else "quote_not_found"
             else:
-                verified = _claim(claim, chunk, clear, graph, as_of, entity, pages, given)
+                verified = judge(claim, chunk, clear)
                 if isinstance(verified, VerifiedClaim):
                     kept.append(verified)
                     continue
@@ -340,12 +351,14 @@ def _again(check: ClaimsCheck, bad_reply: bool) -> str:
 
 def answer(
     q: Query, result: Result, llm: Callable[[str], str], chunks: Mapping[str, Chunk],
-    graph: Graph, max_chunks: int = MAX_CHUNKS,
+    graph: Graph, max_chunks: int = MAX_CHUNKS, *,
+    sheet: Callable[..., Reading | None] = compose, check: Callable[..., ClaimsCheck] = check_claims,
 ) -> Answer:
     """See the module docstring. ``chunks`` maps chunk ids to chunks, and must hold every
     passage of ``result`` that is shown; ``graph`` is the one ``result`` was retrieved with.
     ``max_chunks`` can lower ``MAX_CHUNKS``, not raise it. With no passage to show, or none that the
-    question leaves room for, the model is not asked."""
+    question leaves room for, the model is not asked. ``sheet`` writes the prompt and ``check`` reads
+    the reply: another system is measured in the same way with its own two (inforce.measure.plain)."""
     total = max(0, min(max_chunks, MAX_CHUNKS))
     room = total - 1 if result.in_force else total  # the last place is a rule in force's
     upcoming = result.upcoming[: max(0, min(UPCOMING_CHUNKS, room))]
@@ -356,9 +369,9 @@ def answer(
         return Answer([], True, hits, 0, 0, trace)
     pages: dict[str, Limits] = {}
     dropped = not_in_force = bad_replies = retries = 0
-    check, reading, suffix = ClaimsCheck([], [], True), None, ""
+    checked, reading, suffix = ClaimsCheck([], [], True), None, ""
     for attempt in (0, 1):
-        found = compose(q, held, chunks, graph, pages, suffix)
+        found = sheet(q, held, chunks, graph, pages, suffix)
         if found is None:
             break
         reading, retries = found, attempt
@@ -367,23 +380,23 @@ def answer(
             raw = llm(reading.prompt)
         with trace.span("verify") as span:
             quotable = {**reading.passages, **reading.exceptions, **reading.may_change}
-            check = check_claims(raw, quotable, graph, q.as_of, q.entity, pages, reading.lines)
+            checked = check(raw, quotable, graph, q.as_of, q.entity, pages, reading.lines)
             bad_reply = _reply(raw) is None
-            stale = sum(d["reason"] in NOT_IN_FORCE for d in check.dropped)
-            failed = 0 if bad_reply else len(check.dropped) - stale
-            span.counts.update(kept=len(check.kept), dropped=failed, not_in_force=stale,
+            stale = sum(d["reason"] in NOT_IN_FORCE for d in checked.dropped)
+            failed = 0 if bad_reply else len(checked.dropped) - stale
+            span.counts.update(kept=len(checked.kept), dropped=failed, not_in_force=stale,
                                bad_reply=int(bad_reply))
         dropped += failed
         not_in_force += stale
         bad_replies += bad_reply
-        if check.kept or check.refuse:
+        if checked.kept or checked.refuse:
             break
-        suffix = _again(check, bad_reply)
-    claims = [] if check.refuse else check.kept
+        suffix = _again(checked, bad_reply)
+    claims = [] if checked.refuse else checked.kept
     given = reading and (reading.exceptions, reading.left_out, reading.may_change,
                          reading.may_change_left_out)
     shown = reading.passages if reading else {}
     no_room = [h.chunk_id for h in held if h.chunk_id not in shown]
     return Answer(
         claims, not claims, [h for h in hits if h.chunk_id is None or h.chunk_id in shown], dropped,
-        retries, trace, check.need_more, not_in_force, bad_replies, *(given or ()), no_room=no_room)
+        retries, trace, checked.need_more, not_in_force, bad_replies, *(given or ()), no_room=no_room)

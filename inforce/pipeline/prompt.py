@@ -76,6 +76,11 @@ class Reading:
     counts: dict[str, int]
 
 
+def has_room(prompt: str) -> bool:
+    """Whether ``prompt``, with what the chat puts around it, is within the limit."""
+    return tokens_at_most(prompt) + FRAME_TOKENS <= PROMPT_TOKENS_MAX
+
+
 def compose(
     q: Query, hits: Sequence[Hit], chunks: Mapping[str, Chunk], graph: Graph,
     pages: dict[str, Limits], suffix: str = "",
@@ -173,7 +178,7 @@ class _Sheet:
                 more[f"under{end}"] = [entry for guess, entry in self.under[at] if guess == maybe]
                 more[f"without{end}"] = self._without(at, maybe)
             items.append(item | {name: entries for name, entries in more.items() if entries})
-        return _prompt(self.q, items) + self.suffix
+        return write(self.q, items) + self.suffix
 
     def _elsewhere(self, doc: Doc, places: list[int]) -> Iterator[dict[str, Any] | str]:
         """Names the lines ``places``, which stand in the prompt already: each run of them by the id
@@ -187,7 +192,7 @@ class _Sheet:
                     "id": name, "begins": _first_words(doc, run, lines)}
 
     def fits(self) -> bool:
-        return tokens_at_most(self.text()) + FRAME_TOKENS <= PROMPT_TOKENS_MAX
+        return has_room(self.text())
 
     def fill(self) -> Reading:
         used = [0] * len(self.items)
@@ -294,14 +299,15 @@ def _passage(hit: Hit, chunk: Chunk, graph: Graph, q: Query) -> dict[str, Any]:
 
 
 @cache
-def _instructions() -> str:
-    return PROMPT_PATH.read_text(encoding="utf-8").strip()
+def _instructions(path: Path) -> str:
+    return path.read_text(encoding="utf-8").strip()
 
 
-def _prompt(q: Query, passages: list[dict[str, Any]]) -> str:
+def write(q: Query, passages: list[dict[str, Any]], instructions: Path = PROMPT_PATH) -> str:
+    """The prompt: the instructions, the question with its date and kind of firm, the passages."""
     asked = (
         f"Question: {json.dumps(q.text, ensure_ascii=False)}\n"
         f"Date asked about: {q.as_of.isoformat()}\n"
         f"Kind of firm: {q.entity or 'not stated'}"
     )
-    return "\n\n".join((_instructions(), asked, offline_llm.untrusted_block(passages)))
+    return "\n\n".join((_instructions(instructions), asked, offline_llm.untrusted_block(passages)))

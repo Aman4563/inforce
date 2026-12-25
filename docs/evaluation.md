@@ -32,8 +32,9 @@ questions had been answered before.
 **The answers**, by the same small model on this machine, with the same settings:
 
 - **Plain** gets the first passages of row 4, each with the title and the date of issue of its
-  document. It is told the date asked about, and that a later document can have replaced an earlier
-  one. It gets no status, no limits and no link to a successor.
+  document. It is told the date asked about, that a later document can have replaced an earlier one,
+  and to say so if it states a rule that did not apply then. It gets no status, no limits and no link
+  to a successor.
 - **Ours** is what `inforce/pipeline/answer.py` gives with row 5.
 
 Both get at most six passages and a prompt of at most 3,696 tokens as the project counts them. Passages
@@ -194,4 +195,5 @@ If there is none of a kind, that is said, and nothing else takes its place.
 
 ## Changes since
 
-None.
+- 25 December 2026, before any answer was counted: the plain system is also told to say so if it states
+  a rule that did not apply. Otherwise it could be right about that and have no reason to write it.
