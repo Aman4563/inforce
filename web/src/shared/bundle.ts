@@ -11,7 +11,7 @@ import {
   type Stub,
 } from "./status.ts";
 
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 const MANIFEST = "manifest.json";
 /** Every file there must be, and the one there may be. */
 const FILES: Record<string, "json" | "bin"> = {
@@ -29,7 +29,7 @@ export interface Later {
   from: string;
 }
 
-/** `later` and `updates` are only there where they say something. */
+/** `later`, `updates` and `question_from` are only there where they say something. */
 export interface DocRow extends Doc {
   kind: "md" | "nt";
   title: string;

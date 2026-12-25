@@ -50,8 +50,8 @@ from inforce.store import (
 )
 
 SCHEMA = json.loads((ROOT / "web/src/shared/bundle-schema.json").read_text(encoding="utf-8"))
-DATES = (date(2003, 1, 1), date(2025, 6, 1), date(2026, 1, 15), date(2026, 12, 22), date(2027, 1, 1),
-         date(2027, 3, 1), date(2027, 4, 1), date.max)
+DATES = (date(2003, 1, 1), date(2023, 7, 1), date(2025, 6, 1), date(2025, 11, 27), date(2026, 1, 15),
+         date(2026, 12, 22), date(2027, 1, 1), date(2027, 3, 1), date(2027, 4, 1), date.max)
 QUESTIONS = (
     "minimum ticket size for securitisation notes",
     "which paragraphs on securitisation notes are substituted from April 2027",
@@ -201,6 +201,18 @@ def test_the_files_say_what_begins_later_and_what_rbi_changed(source, built):
         assert {"rbi:md:12939", "rbi:md:12156"} <= set(changed)
 
 
+def test_the_files_say_from_when_it_is_open_if_a_rule_still_applied(source, built, read):
+    """That rests on titles, and those of documents that we do not hold are in no file."""
+    graph = source.graph()
+    files = raw_files(built)
+    rows = [d for name in ("docs.json", "stubs.json") for d in json.loads(files[name])]
+    days = {d["id"]: graph.question_from[d["id"]] for d in rows if d["id"] in graph.question_from}
+    assert {d["id"]: d["question_from"] for d in rows if "question_from" in d} == {
+        i: day.isoformat() for i, day in days.items()}
+    assert read[1].question_from == days
+    assert bool(days) == (source.name != "amended")  # that one lacks the notice
+
+
 def test_names_hashes_and_nothing_else_in_the_folder(built):
     manifest = json.loads((built / "manifest.json").read_bytes())
     listed = {f["path"] for f in manifest["files"].values()}
@@ -348,8 +360,8 @@ def test_a_manifest_that_is_missing_or_cut_is_refused(small, tmp_path):
     for n in (0, 1, len(data) // 2, len(data) - 3):
         path.write_bytes(data[:n])
         refused(tmp_path, "damaged")
-    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 4, "files": []}',
-                  b'{"schema": 4, "files": {"chunks": 1}}'):
+    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 5, "files": []}',
+                  b'{"schema": 5, "files": {"chunks": 1}}'):
         path.write_bytes(other)
         refused(tmp_path, "manifest")
     path.unlink()
@@ -444,17 +456,18 @@ def test_a_part_that_is_not_a_table_is_refused(small, tmp_path, part, value):
     refused(tmp_path, f"has no {part}", read_bundle, embedder=FIXTURE.index().embedder)
 
 
-@pytest.mark.parametrize("schema", [1, 2, 3])
+@pytest.mark.parametrize("schema", [1, 2, 3, 4])
 def test_a_bundle_of_an_older_schema_is_refused_by_its_number(tmp_path, schema):
-    """Schema 2 had no dates from the endnotes: without them a later rule reads as in force."""
+    """Schema 2 had no dates from the endnotes: without them a later rule reads as in force. Schema 4
+    did not say of a late end that the rule may not have applied up to it."""
     (tmp_path / "manifest.json").write_text(json.dumps({"schema": schema}))
-    refused(tmp_path, f"the bundle has schema {schema}, not 4")
+    refused(tmp_path, f"the bundle has schema {schema}, not 5")
 
 
 def test_a_bundle_of_another_kind_is_refused(small, tmp_path):
     embedder = FIXTURE.index().embedder
-    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=3))
-    refused(tmp_path / "a", "schema 3, not 4")
+    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=4))
+    refused(tmp_path / "a", "schema 4, not 5")
     sign(copy(small, tmp_path / "b"), lambda m: m["models"]["embedder"].update(revision="0" * 40))
     refused(tmp_path / "b", "another embedder", read_bundle, embedder=embedder)
     sign(copy(small, tmp_path / "c"), lambda m: m["retrieval"].update(variant="text"))
@@ -782,8 +795,9 @@ def test_links_a_person_refused_stay_out_and_open_ones_go_in(tmp_path):
     assert shipped[WAITING]["provenance"] == "inferred"
     assert shipped[WAITING]["review"] == "none"
     assert b"constructed" not in b"".join(raw_files(tmp_path / "out").values())
+    on = date(2026, 12, 22)
     for i in ("rbi:ref:RBI/2010-11/901", "rbi:ref:RBI/2010-11/904"):
-        assert graph.status_on(i, DATES[3]) == source.graph().status_on(i, DATES[3])
+        assert graph.status_on(i, on) == source.graph().status_on(i, on)
 
 
 def test_stubs_left_out_are_only_those_nothing_leads_to(source, read, built):

@@ -33,7 +33,8 @@ test("a rule is lit only if it is in force and nothing about it is in doubt", (t
         const unplaced = graph.documentAmendments(id, on).some((a) => a.in_effect);
         const changed = (doc.get(id) ?? []).some((c) => c.effective <= on);
         const later = (data.docs.get(id)?.later ?? []).some((l) => l.from > on);
-        const plain = status.status === "in_force" && !may && !unplaced && !changed && !later;
+        const late = status.notes.some((n) => n.kind === "late_end");
+        const plain = status.status === "in_force" && !may && !unplaced && !changed && !later && !late;
         assert.equal(look === "on", plain, `${id} on ${on}: ${look}`);
         const ended = ["withdrawn", "repealed", "superseded"].includes(status.status);
         assert.equal(look === "off", ended, `${id} on ${on}: ${look}`);
@@ -91,6 +92,23 @@ test("a rule that does not bind everyone yet, or not all of it, is not lit until
     assert.deepEqual(looks(graph, "rbi:md:12957", "2027-05-01"), ["doubt", "on"]);
     assert.equal(see(graph, "rbi:nt:12848", "2025-11-27").look, "on", "no other rule");
   }
+});
+
+test("a rule that RBI only withdrew years later is not lit once it is open if it still applied", () => {
+  const [held, known, day] = ["rbi:nt:12848", "rbi:nt:12407", "2025-07-01"];
+  const from = (question_from?: string) => withMore((f) => {
+    const row = f.docs.find((d) => d.id === held)!;
+    delete row.later; // which is another reason for a doubt
+    if (question_from) row.question_from = question_from;
+  });
+  const graph = from(day);
+  assert.deepEqual(looks(from(), held, day), ["on", "on"]);
+  assert.deepEqual(looks(graph, held, day), ["on", "doubt"]);
+  assert.deepEqual(looks(graph, held, "2025-11-28"), ["doubt", "off"]);
+  // so it is for one that is known by its number only
+  assert.deepEqual(looks(graph, known, "2023-07-01"), ["on", "doubt"]);
+  assert.deepEqual(looks(graph, known, "2026-01-01"), ["doubt", "off"]);
+  assert.equal(see(graph, known, "2023-07-01").label, "In force, with an open question");
 });
 
 test("an amendment that is not placed puts a rule in doubt from its day, also after it has ended", () => {

@@ -9,7 +9,8 @@ export type Look =
   | "on"
   /** In force, but some of its paragraphs have been changed since the wording that is known. */
   | "part"
-  /** In force, but something that would change or replace it is not settled, or not for everyone. */
+  /** In force, but something that would change or replace it is not settled, or not for everyone; or
+   * RBI withdrew it only years later, and it may have stopped applying before. */
   | "doubt"
   | "unknown"
   | "later"
@@ -62,9 +63,14 @@ export function laterOn(graph: Graph, id: string, on: string): Later[] {
   return (doc?.later ?? []).filter((l) => l.from > on).sort((a, b) => (a.from < b.from ? -1 : 1));
 }
 
+/** Is it open whether a rule still applied, as nothing but RBI's notice on thousands of circulars is
+ * known to have ended it? */
+export const isLate = (status: StatusResult): boolean => status.notes.some((n) => n.kind === "late_end");
+
 function lookInForce(graph: Graph, id: string, on: string, status: StatusResult): Look {
   const changes = changesIn(graph, id).filter((c) => c.effective <= on);
   if (
+    isLate(status) ||
     laterOn(graph, id, on).length > 0 ||
     status.possible.some((e) => edgeDate(graph.edges.get(e)!) <= on) ||
     graph.documentAmendments(id, on).some((a) => a.in_effect) ||

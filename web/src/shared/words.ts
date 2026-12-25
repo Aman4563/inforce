@@ -4,9 +4,9 @@ import type { Data } from "./bundle.ts";
 import type { Amending, Day, Named } from "./changes.ts";
 import { addDays, daysBetween, longDate, shortDate } from "./dates.ts";
 import { type Relative, printedOn } from "./family.ts";
-import { type Seen, changesIn, laterOn, see } from "./look.ts";
+import { type Seen, changesIn, isLate, laterOn, see } from "./look.ts";
 import { labelOf } from "./names.ts";
-import { questionLines } from "./reasons.ts";
+import { lateEndLine, questionLines } from "./reasons.ts";
 import { type AmendmentOn, type Edge, type EdgeType, type Graph, type Note, edgeDate, onlyAsks } from "./status.ts";
 import type { Withdrawal } from "./timeline.ts";
 
@@ -104,6 +104,8 @@ export function noteLine(data: Known, note: Note): Line {
       return [`The document that ended it says it was in force until ${longDate(note.until)}.`];
     case "later":
       return [`Added or changed later: not in force before ${longDate(note.day)}.`];
+    case "late_end":
+      return lateEndLine(note.day);
     case "in_part":
       return [
         "Changed in part by ", source(data, note.by),
@@ -174,7 +176,8 @@ function openLines(data: Known, seen: Seen): Line[] {
 
 /** Notes on a rule that may have ended before the day that is known. */
 const ENDS_EARLY: Note["kind"][] = ["undated", "two_dates", "exception", "several", "edition", "cited"];
-const mayHaveEnded = (seen: Seen): boolean => seen.look === "unknown" && seen.status.notes.some((n) => ENDS_EARLY.includes(n.kind));
+const mayHaveEnded = (seen: Seen): boolean =>
+  isLate(seen.status) || (seen.look === "unknown" && seen.status.notes.some((n) => ENDS_EARLY.includes(n.kind)));
 
 /** The day of a rule's end, and whether it may have ended before it. */
 export function endOf(graph: Graph, id: string): { day: string; early: boolean } | null {
@@ -191,8 +194,8 @@ export function lifeText(graph: Graph, id: string): string {
   return `${shortDate(start)} – ${end.early ? "by " : ""}${shortDate(end.day)}`;
 }
 
-/** What is known already to end the rule on a later day. RBI withdrew many rules long after it had
- * replaced them, so of one that is only withdrawn it says that too. */
+/** What is known already to end the rule on a later day, and from when before that it is not sure
+ * that the rule still applied. Once it isn't, `doubts` says so, with the end. */
 function aheadLines(data: Known, seen: Seen): Line[] {
   const { graph } = data;
   const own = [seen.id, graph.twinOf(seen.id)];
@@ -208,13 +211,13 @@ function aheadLines(data: Known, seen: Seen): Line[] {
       " repeals it with an exception, or from a later day.",
     ]);
   }
-  if (end) {
+  if (end && !isLate(seen.status)) {
     const same = end.effective === graph.startOf(seen.id).start;
     const day = same ? "the same day" : `${longDate(end.effective!)}${endOf(graph, seen.id)?.early ? " at the latest" : ""}`;
-    const replaced = end.type === "WITHDRAWN_BY" && seen.look !== "later" && seen.look !== "unknown";
+    const open = (data.docs.get(seen.id) ?? data.stubs.get(seen.id))?.question_from;
     const rest =
       same ? ", so one of the two dates may be wrong."
-      : replaced ? ". A newer rule may have taken its place before that day."
+      : open !== undefined && seen.status.status === "in_force" ? `. From ${longDate(open)} on it is not sure that it still applied.`
       : ".";
     out.push(isList(end.src)
       ? [`It ends on ${day}: it is on `, source(data, end.src), rest]
@@ -274,8 +277,9 @@ export function why(data: Known, seen: Seen, updates: readonly string[] = []): L
   } else if (look === "unknown") {
     lines = openLines(data, seen);
   } else {
+    const since = isLate(status) ? "It began on" : "In force since";
     lines = [
-      start !== null ? [`In force since ${longDate(start)}.`] : noteLine(data, { kind: "no_start", shown }),
+      start !== null ? [`${since} ${longDate(start)}.`] : noteLine(data, { kind: "no_start", shown }),
       ...(data.docs.has(seen.id)
         ? []
         : [["The date is the one that RBI's documents give for it. We have not read its own page."]]),
@@ -339,9 +343,14 @@ export function doubts(data: Data | (Known & Pick<Data, "files">), seen: Seen, o
       g.named.set(c.named, { para: c.named, number: paragraphNumber(data, c.named), effect });
     }
   }
-  const out = laterOn(graph, seen.id, on).map(({ group, part, from }): Line => [
-    group !== undefined ? `Not for everyone yet: ${group} from ${longDate(from)}.` : `Not all of it yet: ${part} from ${longDate(from)}.`,
-  ]);
+  const out: Line[] = seen.status.notes.flatMap((n) =>
+    n.kind === "late_end" ? [lateEndLine(n.day, source(data, graph.edges.get(graph.statusOn(seen.id, n.day).by[0]!)!.src))] : [],
+  );
+  for (const { group, part, from } of laterOn(graph, seen.id, on)) {
+    out.push([
+      group !== undefined ? `Not for everyone yet: ${group} from ${longDate(from)}.` : `Not all of it yet: ${part} from ${longDate(from)}.`,
+    ]);
+  }
   /** The amendments of which some paragraphs are known, and others are not. */
   const inPart = new Set<string>();
   for (const a of graph.documentAmendments(seen.id, on)) {

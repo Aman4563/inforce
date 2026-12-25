@@ -76,14 +76,16 @@ GRAPH_DESCRIPTION = (
     "'added_later' gives, by paragraph, the date from which the page's "
     "endnotes, or a later document that the paragraph names, show its wording, and "
     "'last_endnote', by document, the latest change that its page shows "
-    "(inforce/graph/endnotes.py). Dates are ISO YYYY-MM-DD. Lists are sorted by id."
+    "(inforce/graph/endnotes.py). 'question_from' gives, by document, the day from which it is open "
+    "whether it still applied, because only RBI's notice that withdrew thousands at once is known to "
+    "have ended it (inforce/graph/late_end.py). Dates are ISO YYYY-MM-DD. Lists are sorted by id."
 )
 
 CASES_DESCRIPTION = (
     "Shared contract for the in-force calculator: inforce/graph/status.py and any later port "
     "must pass every case. Load graph_fixture.json; add the case's 'extra_stubs' to its "
     "stubs, its 'extra_edges' to its edges (an extra edge replaces the edge with its "
-    "edge_id) and its 'last_endnote', if it has one, to the graph's; then "
+    "edge_id) and its 'last_endnote' and 'question_from', if it has them, to the graph's; then "
     "status_on(node, on, audience) must equal 'expected' without "
     "'successors' and 'amendments', successors(node, on) must equal 'expected.successors', and "
     "document_amendments(<the node's document>, on) must equal 'expected.amendments'. "
@@ -166,11 +168,16 @@ CASES_DESCRIPTION = (
     "a date after 'on', is 'not_yet_effective', with 'since' null, 'by' empty and the note 'added "
     "or changed later: by the page's endnotes or a document it names, not in force before "
     "<that date>'. "
+    "A LATE END: if the result is 'in_force', 'question_from' gives a day for the node's document, and "
+    "'on' is not before it, add the note 'RBI withdrew it only from <the day on which the document "
+    "ENDED, as above>, with thousands of others, and says that some of them had become obsolete before; "
+    "it may not have applied any more on this date'. The status stays: RBI had not withdrawn it yet. "
     "THE WORDING NOTE: a held document was last updated on its version_date, or on the date that "
     "'last_endnote' gives it, if that is later. If 'on' is before that day "
     "and the status is not 'not_yet_effective', add the note 'wording as updated on <that day>; "
     "we don't have the text that applied on <on>; it may differ'. Notes keep this order: "
-    "audience notes, date notes, the endnote's, the wording note. "
+    "audience notes, date notes, the endnote's, that of a late end, those of changes in part, the "
+    "wording note. "
     "RESULT: 'since' is the deciding edge's date, the start for 'in_force' (null for a stub "
     "with no date), null for 'not_yet_effective' and 'unknown'. 'by' is the deciding edge, "
     "or for 'unknown' the undated edges after 'on' and the MAY_REPEAL and NEW_EDITION_OF edges, by "
@@ -234,6 +241,7 @@ def graph_json(snap: Snapshot) -> dict[str, Any]:
                             if e.type == "AMENDS" and only_adds(e.evidence.quote)),
         "added_later": {k: v.isoformat() for k, v in later.items()},
         "last_endnote": {k: v.isoformat() for k, v in changed.items()},
+        "question_from": {k: v.isoformat() for k, v in Graph(snap).question_from.items()},
     }
 
 
@@ -253,7 +261,7 @@ def _paragraph(para_id: str, doc_id: str) -> Paragraph:
 
 
 def graph_from_fixture(graph: dict[str, Any], case: dict[str, Any]) -> Graph:
-    """The Graph of a case: graph_fixture.json plus the case's extra stubs, edges and date."""
+    """The Graph of a case: graph_fixture.json plus the case's extra stubs, edges and dates."""
     docs = [
         Doc.from_dict({k: v for k, v in row.items() if k != "para_ids"},
                       paragraphs=[_paragraph(p, row["doc_id"]) for p in row["para_ids"]])
@@ -267,6 +275,8 @@ def graph_from_fixture(graph: dict[str, Any], case: dict[str, Any]) -> Graph:
     g.added_later = {k: date.fromisoformat(v) for k, v in graph["added_later"].items()}
     last = graph["last_endnote"] | case.get("last_endnote", {})
     g.last_endnote = {k: date.fromisoformat(v) for k, v in last.items()}
+    asked = graph["question_from"] | case.get("question_from", {})
+    g.question_from = {k: date.fromisoformat(v) for k, v in asked.items()}
     return g
 
 
@@ -289,8 +299,10 @@ def _expected(status: str, since: date | None = None, by=(), pending=(), possibl
 
 def _case(name: str, node: str, on: date, expected: dict[str, Any], audience: str | None = None,
           extra_edges=(), extra_stubs=(), constructed: bool = False,
-          last_endnote: dict[str, str] | None = None) -> dict[str, Any]:
-    return ({"last_endnote": last_endnote} if last_endnote else {}) | {
+          last_endnote: dict[str, str] | None = None,
+          question_from: dict[str, str] | None = None) -> dict[str, Any]:
+    dates = {"last_endnote": last_endnote, "question_from": question_from}
+    return {k: v for k, v in dates.items() if v} | {
         "name": name,
         "node": node,
         "on": on.isoformat(),
@@ -406,6 +418,12 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
     excepted = "a repeal is stated with an exception or a later date; read the passage"
     shared_text = ("a repeal names a text that several documents hold, this one among them; it is not "
                    "known if this one still applies")
+    def late(day: str) -> str:
+        return (f"RBI withdrew it only from {day}, with thousands of others, and says that some of them had "
+                "become obsolete before; it may not have applied any more on this date")
+
+    goes_later = constructed_edge("WITHDRAWN_BY", notice, "rbi:md:12951", date(2028, 1, 1))
+    may_dl = constructed_edge("MAY_REPEAL", "rbi:nt:13778", DL, date(2025, 8, 1))
     follows = [f"a later edition exists: {e.src}; RBI does not say when this one stopped applying"
                for e in sorted(editions, key=lambda e: e.edge_id)]
 
@@ -439,7 +457,8 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         _case("withdrawn: Digital Lending by the notice", DL, d(2025, 11, 28),
               _expected("withdrawn", d(2025, 11, 28), by=[wd_dl])),
         _case("withdrawn: '@' row the day before its footnote date", "rbi:nt:12407",
-              d(2025, 12, 31), _expected("in_force", d(2022, 11, 1), pending=[wd_at])),
+              d(2025, 12, 31), _expected("in_force", d(2022, 11, 1), pending=[wd_at],
+                                         notes=[late("2026-01-01")])),
         _case("withdrawn: '@' row from its footnote date", "rbi:nt:12407", d(2026, 1, 1),
               _expected("withdrawn", d(2026, 1, 1), by=[wd_at])),
         _case("withdrawn: an unverified edge decides nothing", DL, d(2026, 12, 21),
@@ -448,6 +467,28 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         _case("withdrawn: a rejected edge decides nothing", DL, d(2026, 12, 21),
               _expected("in_force", dl_start),
               extra_edges=[dataclasses.replace(wd_dl_edge, review="rejected")]),
+        # nothing but that notice ends it: from a day on it is open whether it still applied
+        _case("late end: the day before the question opens", "rbi:nt:12407", d(2023, 6, 30),
+              _expected("in_force", d(2022, 11, 1), pending=[wd_at])),
+        _case("late end: from the day on which the question opens", "rbi:nt:12407", d(2023, 7, 1),
+              _expected("in_force", d(2022, 11, 1), pending=[wd_at], notes=[late("2026-01-01")])),
+        _case("late end: a paragraph has the note of its document, for a kind of firm too", para26,
+              d(2026, 12, 21), _expected("in_force", sec_start, pending=[amend26, goes_later.edge_id],
+                                         notes=[late("2028-01-01")]),
+              audience="nbfc", extra_edges=[goes_later], constructed=True,
+              question_from={"rbi:md:12951": "2026-12-21"}),
+        _case("late end: no note once another question is open", DL, d(2025, 8, 1),
+              _expected("unknown", by=[may_dl.edge_id], pending=[wd_dl], notes=[excepted]),
+              extra_edges=[may_dl], constructed=True, question_from={DL: "2025-07-01"}),
+        _case("late end: before the notes on a change in part and on the wording", in_part, d(2027, 4, 1),
+              _expected("in_force", sec_start, pending=[goes_later.edge_id], notes=[
+                  late("2028-01-01"),
+                  "changed in part by rbi:nt:13755 from 2027-04-01; the rest may still hold",
+                  wording("2027-06-01", "2027-04-01")], successors=["rbi:nt:13755"]),
+              extra_edges=[part, goes_later], constructed=True,
+              last_endnote={"rbi:md:12951": "2027-06-01"}, question_from={"rbi:md:12951": "2026-07-01"}),
+        _case("late end: no note on the last day of all for a rule without such a day", "rbi:nt:13778",
+              d.max, _expected("in_force", d(2026, 12, 4))),
         # withdrawn, content carried forward: inferred edges need confirmation
         _case("carried forward: Digital Lending, proposed, is only possible", DL,
               d(2026, 12, 21),

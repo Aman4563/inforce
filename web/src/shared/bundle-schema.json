@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 4
+      "const": 5
     },
     "index_hash": {
       "$ref": "#/$defs/sha256"
@@ -505,6 +505,9 @@
             "items": {
               "$ref": "#/$defs/date"
             }
+          },
+          "question_from": {
+            "$ref": "#/$defs/question_from"
           }
         }
       }
@@ -581,6 +584,9 @@
               "unparsed",
               null
             ]
+          },
+          "question_from": {
+            "$ref": "#/$defs/question_from"
           }
         }
       },
@@ -1053,6 +1059,10 @@
         }
       },
       "maxItems": 500
+    },
+    "question_from": {
+      "$ref": "#/$defs/date",
+      "description": "From this day on, until RBI withdrew the document, it is open whether it still applied: only the notice that withdrew thousands at once is known to have ended it (inforce/graph/late_end.py). Only if there is such a day."
     }
   }
 }

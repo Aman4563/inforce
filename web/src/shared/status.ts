@@ -38,8 +38,14 @@ export interface Edge {
   evidence?: { matched_by: string | null };
 }
 
+/** What a document has if only RBI's notice that withdrew thousands at once is known to have ended it:
+ * the day from which it is open whether it still applied (inforce/graph/late_end.py). */
+interface LateEnd {
+  question_from?: string;
+}
+
 /** A document whose page is held. */
-export interface Doc {
+export interface Doc extends LateEnd {
   id: string;
   refs: readonly string[];
   issued: string;
@@ -49,7 +55,7 @@ export interface Doc {
 }
 
 /** A document that is known, and not held. */
-export interface Stub {
+export interface Stub extends LateEnd {
   id: string;
   source: string;
   ref: string | null;
@@ -111,6 +117,7 @@ export type Note =
   | { kind: "no_start"; shown: string | null }
   | { kind: "deemed"; until: string }
   | { kind: "later"; day: string }
+  | { kind: "late_end"; day: string }
   | { kind: "in_part"; by: string; from: string }
   | { kind: "wording"; updated: string; on: string };
 
@@ -192,6 +199,11 @@ export function noteText(note: Note): string {
       return (
         "added or changed later: by the page's endnotes or a document it names, not in force before " +
         note.day
+      );
+    case "late_end":
+      return (
+        `RBI withdrew it only from ${note.day}, with thousands of others, and says that some of them had ` +
+        "become obsolete before; it may not have applied any more on this date"
       );
     case "in_part":
       return `changed in part by ${note.by} from ${note.from}; the rest may still hold`;
@@ -549,7 +561,9 @@ export class Graph {
       [status, since, by] = ["not_yet_effective", null, []];
       notes.push({ kind: "later", day: later });
     }
+    const asked = (this.docs.get(doc) ?? this.stubs.get(doc))!.question_from;
     if (status === "in_force") {
+      if (asked !== undefined && asked <= on) notes.push({ kind: "late_end", day: this.endOf(doc)! });
       for (const [e] of part) notes.push({ kind: "in_part", by: this.docOf(e.src), from: edgeDate(e) });
     }
     const held = this.docs.get(doc);

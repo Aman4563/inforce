@@ -11,7 +11,7 @@
     "rbi:md:12957/0016": "2026-07-15",
     "rbi:md:12957/0017": "2026-07-15"
   },
-  "description": "The graph that 'inforce graph build' makes from the committed RBI fixture pages and listings (tests/fixtures/rbi), the input of every case in status_cases.json. 'docs' are the held documents without their text; 'para_ids' lists each document's paragraphs in order (a paragraph id is '<doc_id>/<ordinal:04d>'). 'stubs' are nodes for documents not held: withdrawn-list rows, linked pages and refs that resolve to nothing held. 'edges' are every extracted edge, verified against its evidence; 'src' is the acting or newer node and 'dst' the affected or older one. 'effects' says, by edge_id, what an AMENDS edge of a paragraph does to that paragraph and to each one that belongs to it, read from the texts (inforce/graph/changes.py): 'deleted', 'replaced' or 'amended' (changed in part, or not clearly said). 'only_adds' lists the AMENDS edges whose clause only adds text or rewords a heading (inforce/graph/amend_clauses.py), so that every paragraph held still holds. 'added_later' gives, by paragraph, the date from which the page's endnotes, or a later document that the paragraph names, show its wording, and 'last_endnote', by document, the latest change that its page shows (inforce/graph/endnotes.py). Dates are ISO YYYY-MM-DD. Lists are sorted by id.",
+  "description": "The graph that 'inforce graph build' makes from the committed RBI fixture pages and listings (tests/fixtures/rbi), the input of every case in status_cases.json. 'docs' are the held documents without their text; 'para_ids' lists each document's paragraphs in order (a paragraph id is '<doc_id>/<ordinal:04d>'). 'stubs' are nodes for documents not held: withdrawn-list rows, linked pages and refs that resolve to nothing held. 'edges' are every extracted edge, verified against its evidence; 'src' is the acting or newer node and 'dst' the affected or older one. 'effects' says, by edge_id, what an AMENDS edge of a paragraph does to that paragraph and to each one that belongs to it, read from the texts (inforce/graph/changes.py): 'deleted', 'replaced' or 'amended' (changed in part, or not clearly said). 'only_adds' lists the AMENDS edges whose clause only adds text or rewords a heading (inforce/graph/amend_clauses.py), so that every paragraph held still holds. 'added_later' gives, by paragraph, the date from which the page's endnotes, or a later document that the paragraph names, show its wording, and 'last_endnote', by document, the latest change that its page shows (inforce/graph/endnotes.py). 'question_from' gives, by document, the day from which it is open whether it still applied, because only RBI's notice that withdrew thousands at once is known to have ended it (inforce/graph/late_end.py). Dates are ISO YYYY-MM-DD. Lists are sorted by id.",
   "docs": [
     {
       "doc_id": "rbi:md:12799",
@@ -965,6 +965,11 @@
   "only_adds": [
     "5febb15657e13de0"
   ],
+  "question_from": {
+    "rbi:nt:12407": "2023-07-01",
+    "rbi:nt:12835": "2025-07-01",
+    "rbi:nt:12836": "2025-07-01"
+  },
   "source": "Source: Reserve Bank of India. Excerpt, text unchanged; not endorsed by RBI. https://www.rbi.org.in/Scripts/NotificationUserWithdrawnCircular.aspx, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12799, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12965, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13170&Mode=0, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13755&Mode=0, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13778&Mode=0",
   "stubs": [
     {

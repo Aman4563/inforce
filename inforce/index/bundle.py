@@ -31,12 +31,13 @@ up for a test.
 **Without the text** some things have to be worked out here, because the code that does so reads
 the page: ``wording_date``, which paragraphs are rules, what each amendment does to a paragraph,
 the warnings for a whole document, which passage states an amendment, and which two ids are one
-page. So do whom a rule binds only later (inforce.graph.later) and on which days RBI changed a
-text without a link that says how (inforce.graph.updates): a document has ``later`` or ``updates``
-only if there is something to say. All else (a status on a date, what replaced a rule) the app
-works out for itself, as
-inforce.graph.status does. ``read_bundle`` gives back an index and a graph that ``retrieve`` takes
-with ``web_retrieval_config``; the tests hold its results to those of the local index.
+page. So do whom a rule binds only later (inforce.graph.later), on which days RBI changed a text
+without a link that says how (inforce.graph.updates), and from which day it is open whether a
+document still applied (inforce.graph.late_end, which needs titles that no file holds): a document
+has ``later``, ``updates`` or ``question_from`` only if there is something to say. All else (a
+status on a date, what replaced a rule) the app works out for itself, as inforce.graph.status does.
+``read_bundle`` gives back an index and a graph that ``retrieve`` takes with ``web_retrieval_config``;
+the tests hold its results to those of the local index.
 
 **Ids** are canonical: a stub that names a held document is replaced by it. A stub is left out if
 the app has no way to reach it: no reference with a year names it, and nothing but a withdrawn list
@@ -92,7 +93,9 @@ from inforce.store import Snapshot
 if TYPE_CHECKING:
     from inforce.config import Sources
 
-SCHEMA = 4  # 1 had the keyword counts, 2 no dates from the endnotes, 3 no numbers over the years
+# 1 had the keyword counts, 2 no dates from the endnotes, 3 no numbers over the years, 4 did not say
+# from when it is open if a rule still applied
+SCHEMA = 5
 CAP_BYTES = 6_000_000  # of all files, as a browser downloads them
 MANIFEST = "manifest.json"
 RAW_DIR = Path("data/raw")  # where the commands look for the raw pages, unless told
@@ -151,15 +154,20 @@ def _doc_row(d: Doc, graph: Graph, links: bool, later: Iterable[Later] = (),
         "later": [_later_row(x) for x in later], "updates": [x.isoformat() for x in changed],
     }
     row = {k: v for k, v in row.items() if v or k not in ("later", "updates")}
-    return {**row, "url": url} if links else row
+    return {**row, **_question(d.doc_id, graph), **({"url": url} if links else {})}
 
 
-def _stub_row(s: Stub) -> dict[str, Any]:
+def _stub_row(s: Stub, graph: Graph) -> dict[str, Any]:
     return {
         "id": s.doc_id, "source": s.source, "ref": s.ref, "date": _iso(s.date),
         "updated": s.updated, "dates_differ": s.dates_differ, "listed_on": _iso(s.listed_on),
-        "page_state": s.page_state,
+        "page_state": s.page_state, **_question(s.doc_id, graph),
     }
+
+
+def _question(doc_id: str, graph: Graph) -> dict[str, str]:
+    day = graph.question_from.get(doc_id)
+    return {"question_from": day.isoformat()} if day is not None else {}
 
 
 def _twins(graph: Graph) -> list[tuple[str, str]]:
@@ -342,7 +350,7 @@ def build_bundle(
         "chunks": [_chunk_row(c) for c in idx.chunks],
         "docs": [_doc_row(d, graph, sources.rbi.deepLinks, later.get(i, ()), changed.get(i, ()))
                  for i, d in sorted(graph.docs.items())],
-        "stubs": [_stub_row(s) for s in facts.stubs],
+        "stubs": [_stub_row(s, graph) for s in facts.stubs],
         "refs": facts.refs,
         "graph": facts.graph_file(),
         "timeline": timeline(snap, graph),
@@ -415,7 +423,8 @@ def _replace(folder: Path, files: dict[str, bytes]) -> None:
 class BundleGraph(Graph):
     """A graph from the files, with what the pages' text settles taken from them."""
 
-    def __init__(self, snap: Snapshot, data: dict[str, Any], wording: dict[str, date]) -> None:
+    def __init__(self, snap: Snapshot, data: dict[str, Any], wording: dict[str, date],
+                 questions: dict[str, date]) -> None:
         self._twin_ids = [(md, nt) for md, nt in data["twins"]]
         self._wording = wording
         self.adds = {e["id"]: e.get("only_adds", False) for e in data["edges"]}
@@ -433,6 +442,7 @@ class BundleGraph(Graph):
         self.paragraph_changes = changes
         self.added_later = {k: date.fromisoformat(v) for k, v in data["added_later"].items()}
         self.last_endnote = {k: date.fromisoformat(v) for k, v in data["last_endnote"].items()}
+        self.question_from = questions
 
     def numbered_twice(self) -> list[tuple[str, str]]:
         return self._twin_ids
@@ -573,7 +583,9 @@ def read_bundle(
                       e["evidence"]["matched_by"]),
              "", True, e["review"], _day(e["deemed_until"]))
         for e in g["edges"]]
-    graph = BundleGraph(Snapshot(docs=docs, stubs=stubs, edges=edges), g, wording)
+    questions = {d["id"]: date.fromisoformat(d["question_from"])
+                 for d in (*data["docs"], *data["stubs"]) if "question_from" in d}
+    graph = BundleGraph(Snapshot(docs=docs, stubs=stubs, edges=edges), g, wording, questions)
 
     chunks = [Chunk(c["id"], c["doc"], int(c["id"].rsplit("#", 1)[1]),
                     [f"{c['doc']}/{n:04d}" for n in range(c["first"], c["last"] + 1)],

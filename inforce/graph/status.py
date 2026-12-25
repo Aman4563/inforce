@@ -63,7 +63,10 @@ consolidated circular's own date when that is later than the consolidating Direc
    - or its start is not known, and ``on`` is before the first day RBI is known to have shown
      it (the date of an updated version on a withdrawn list, or the day the listing of
      current Directions was first seen);
-5. else ``in_force``.
+5. else ``in_force``. If only RBI's great notice is known to have ended the node, on a later day, and
+   ``on`` is not before the day that inforce.graph.late_end gives, a note says that it may not have
+   applied any more: "RBI withdrew it only from <day>, with thousands of others, ...". RBI had not
+   withdrawn it yet, so the status stays.
 
 A paragraph that would be in force or unknown is ``not_yet_effective`` on a date before the one
 the page's own endnotes, or a later document that the paragraph names, give its wording
@@ -117,6 +120,7 @@ from inforce.graph.amendments import (
 from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_changes
 from inforce.graph.clauses import same_title, wording_date
 from inforce.graph.endnotes import page_dates
+from inforce.graph.late_end import question_from
 from inforce.graph.stubs import CITED
 from inforce.graph.texts import BY_NUMBER, BY_TITLE, ONE_OF_SEVERAL
 from inforce.models import Doc, Edge, Stub
@@ -160,6 +164,8 @@ _DOUBT_NOTE = "a repeal is stated with an exception or a later date; read the pa
 _SEVERAL_NOTE = ("a repeal names a text that several documents hold, this one among them; it is not "
                  "known if this one still applies")
 _EDITION_NOTE = "a later edition exists: {}; RBI does not say when this one stopped applying"
+_LATE_END_NOTE = ("RBI withdrew it only from {}, with thousands of others, and says that some of them had "
+                  "become obsolete before; it may not have applied any more on this date")
 _CITED_NOTE = "known only from a citation; RBI's page or list entry for it is not held"
 _START_NOTE = "its start is not known"
 _TWO_DATES_NOTE = "RBI's documents give this number two dates; it may be two circulars"
@@ -364,12 +370,13 @@ class Graph:
 
     # ---- nodes
 
-    def _title(self, nid: str) -> str:
-        return (self.docs.get(nid) or self.stubs[nid]).title
+    def title(self, doc_id: str) -> str:
+        """The title of a node that is a document."""
+        return (self.docs.get(doc_id) or self.stubs[doc_id]).title
 
     def same_page(self, md: str, nt: str) -> bool:
         """True if the titles of two nodes with one page number agree."""
-        return same_title(self._title(md), self._title(nt))
+        return same_title(self.title(md), self.title(nt))
 
     def wording_date(self, doc_id: str) -> date:
         """The date up to which the held wording of ``doc_id`` has its amendments."""
@@ -443,6 +450,12 @@ class Graph:
             return start, None
         return None, min((*updated, *(s.listed_on for s in stubs if s.listed_on)), default=None)
 
+    def issue_day(self, doc_id: str) -> date | None:
+        """The day of a document's issue. Of a row that gives only that of an update, that one."""
+        held = [self.docs[i].issued for i in self._ids(doc_id) if i in self.docs]
+        start, shown = self._start(doc_id)
+        return min(held) if held else start or shown
+
     def _two_dates(self, doc_id: str) -> bool:
         return any(i in self.stubs and self.stubs[i].dates_differ for i in self._ids(doc_id))
 
@@ -466,6 +479,27 @@ class Graph:
                     for c in self.paragraph_changes.get(nid, ()) if c.effect != "amended"]
         return out
 
+    def known_ends(self, doc_id: str) -> list[Edge]:
+        """The edges that say when a document ended, for everyone. One that asks whether it did, or that
+        nothing confirms, is none."""
+        return [e for e, st in self._edges(doc_id) if st != "unknown" and _counts(e)]
+
+    def next_turn(self, doc_id: str, after: date) -> date:
+        """The next day on which an edge ends a document or asks whether it ended, or ``date.max``."""
+        return min((day for e, _ in self._edges(doc_id) if _counts(e) and (day := edge_date(e)) > after),
+                   default=date.max)
+
+    def amended_documents(self) -> dict[str, set[str]]:
+        """By document, the others that it amends, by an edge that counts for everyone."""
+        out: dict[str, set[str]] = {}
+        for e in self._by_id.values():
+            src, dst = self.resolve(e.src), self.resolve(e.dst)
+            if e.type == "AMENDS" and _counts(e) and src is not None and dst is not None:
+                own = self._ids(self.doc_of(src))
+                for i in own if self.doc_of(dst) not in own else ():
+                    out.setdefault(i, set()).add(self.doc_of(dst))
+        return out
+
     def _amending(self, para_id: str) -> list[Edge]:
         """The AMENDS edges that name the paragraph, except those the held wording already has
         and those that never took effect."""
@@ -482,7 +516,7 @@ class Graph:
         """When the document of ``node_id`` was withdrawn, repealed or superseded, if ever."""
         if self.resolve(node_id) is None:
             return None
-        last = self.status_on(self.doc_of(node_id), date.max)
+        last = self.bare_status(self.doc_of(node_id), date.max)
         return last.since if last.status in _RANK else None
 
     def _never_applied(self, amends: Edge) -> bool:
@@ -506,6 +540,11 @@ class Graph:
         its page shows, in a note or in its text."""
         return self._page_dates[1]
 
+    @cached_property
+    def question_from(self) -> dict[str, date]:
+        """See inforce.graph.late_end: by document, from which day it is open whether it still applied."""
+        return question_from(self)
+
     def added_after(self, para_id: str, on: date) -> date | None:
         """The date of ``para_id``'s wording by what its page shows, if it is after ``on``."""
         day = self.added_later.get(para_id)
@@ -514,6 +553,14 @@ class Graph:
     def status_on(self, node_id: str, on: date, audience: str | None = None) -> StatusResult:
         """The status of ``node_id`` on ``on`` (see the module docstring). Raises KeyError
         if the id names no held document, paragraph or stub."""
+        return self._status(node_id, on, audience, self.question_from)
+
+    def bare_status(self, node_id: str, on: date) -> StatusResult:
+        """``status_on`` without the note on a late end, which is worked out from this."""
+        return self._status(node_id, on, None, {})
+
+    def _status(self, node_id: str, on: date, audience: str | None,
+                questions: dict[str, date]) -> StatusResult:
         nid = self._node(node_id)
         doc_id = self._para_doc.get(nid, nid)
         start, shown = self._start(doc_id)
@@ -603,6 +650,8 @@ class Graph:
             status, since, by = "not_yet_effective", None, []
             notes.append(_LATER_NOTE.format(later.isoformat()))
 
+        if status == "in_force" and doc_id in questions and questions[doc_id] <= on:
+            notes.append(_LATE_END_NOTE.format(self._ended(doc_id)))
         notes += [_PART_NOTE.format(self.doc_of(e.src), edge_date(e).isoformat())
                   for e, _ in part if status == "in_force"]
         doc = self.docs.get(doc_id)

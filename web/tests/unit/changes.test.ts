@@ -144,7 +144,7 @@ test("no rule changes its look on a day that is not listed", () => {
     const listed = new Map(changes.after("1900-01-01", 1e6).map((d) => [d.day, d]));
     const said = new Set<string>();
     for (const e of data.graph.edges.values()) for (const d of [e.effective, e.observed]) if (d) said.add(d);
-    for (const d of data.docs.values()) said.add(d.effective ?? d.issued);
+    for (const d of data.docs.values()) said.add(d.effective ?? d.issued).add(d.question_from ?? d.issued);
     for (const a of data.files.graph.document_amendments) said.add(a.effective);
     for (const day of said) {
       const eve = addDays(day, -1);
@@ -159,6 +159,26 @@ test("no rule changes its look on a day that is not listed", () => {
       }
     }
   }
+});
+
+test("the day from which it is open if a rule still applied is a day of change", () => {
+  const [id, day] = ["rbi:nt:12848", "2025-07-01"];
+  assert.ok(isQuiet(small().changes.on(day)), "of a circular known by its number only the page says nothing here");
+  const from = (question_from: string) => {
+    const files = structuredClone(small().data.files);
+    const row = files.docs.find((d) => d.id === id)!;
+    delete row.later; // which is another reason for a doubt
+    row.question_from = question_from;
+    return new Changes({ ...small().data, files, graph: graphOf(files), docs: new Map(files.docs.map((d) => [d.id, d])) });
+  };
+  const changes = from(day);
+  assert.deepEqual(changes.on(day).unsettled, [id]);
+  assert.ok(!isQuiet(changes.on(day)));
+  assert.equal(changes.after("2025-06-30", 1)[0]!.day, day);
+  assert.deepEqual(changes.on("2025-11-28").end, small().changes.on("2025-11-28").end);
+  // on the day on which it begins it is only said to begin
+  const [begun, first] = [from("2025-05-08"), "2025-05-08"];
+  assert.deepEqual([begun.on(first).begin, begun.on(first).unsettled], [[id], []]);
 });
 
 test("what comes next in all that is held", async (t) => {

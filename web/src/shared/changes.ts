@@ -31,7 +31,7 @@ export interface Day {
   /** Held rules, by what happens to them. */
   begin: string[];
   end: string[];
-  /** Held rules of which it is not known from this day whether they still hold. */
+  /** Held rules of which it is open from this day whether they still hold. */
   unsettled: string[];
   /** Held rules that from this day bind more firms, or in more parts. */
   wider: string[];
@@ -65,6 +65,8 @@ export class Changes {
   readonly #amends = new Map<string, Edge[]>();
   readonly #ends = new Map<string, Set<string>>();
   readonly #begins = new Map<string, string[]>();
+  /** The held rules of which it is open from a day on whether they still applied, by that day. */
+  readonly #asked = new Map<string, string[]>();
   readonly #known = new Map<string, Day>();
   /** By held rule, the days on which something amends it. */
   readonly #amended = new Map<string, Set<string>>();
@@ -115,8 +117,9 @@ export class Changes {
       if (twin !== null) ends.add(twin);
       days.add(edgeDate(e));
     }
-    for (const { id, issued, version_date, updates = [], later = [] } of data.docs.values()) {
+    for (const { id, issued, version_date, updates = [], later = [], question_from } of data.docs.values()) {
       for (const { from } of later) put(this.#wider, from, id);
+      if (question_from !== undefined) put(this.#asked, question_from, id);
       const own = [...new Set([version_date, ...updates])].filter((d) => d > issued && !explained.get(id)?.has(d)).sort();
       this.#updated.set(id, own);
       for (const day of own) put(this.#updates, day, id);
@@ -193,6 +196,10 @@ export class Changes {
       } else if (docs.has(id) && !out.begin.includes(id)) {
         out.unsettled.push(id);
       }
+    }
+    for (const id of this.#asked.get(day) ?? []) {
+      const [was, is] = [see(graph, id, eve).look, see(graph, id, day).look];
+      if (was !== is && is === "doubt" && !out.begin.includes(id) && !out.unsettled.includes(id)) out.unsettled.push(id);
     }
     const named = out.past.length + out.pastOthers.length;
     // most of them are only counted, and until this day they are "not known"

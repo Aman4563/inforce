@@ -75,6 +75,7 @@ test("the comparison sees each part of the files that is left out", async () => 
     ["that a date is of an update", (d) => d.stubs.forEach((s) => (s.updated = false))],
     ["when RBI listed it", (d) => d.stubs.forEach((s) => (s.listed_on = null))],
     ["the date of the wording", (d) => d.docs.forEach((x) => (x.version_date = x.issued))],
+    ["from when it is open if a rule still applied", (d) => d.stubs.forEach((s) => delete s.question_from)],
   ];
   const unseen = without.filter(([, change]) =>
     sets.every(({ files, groups }) => {

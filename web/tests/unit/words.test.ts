@@ -105,6 +105,7 @@ test("each note of the status has words, with every date and number that it has"
     { kind: "no_start", shown: null },
     { kind: "deemed", until: day },
     { kind: "later", day },
+    { kind: "late_end", day },
     { kind: "in_part", by: "rbi:nt:13755", from: day },
     { kind: "wording", updated: day, on: other },
   ];
@@ -118,6 +119,9 @@ test("each note of the status has words, with every date and number that it has"
     if (note.kind === "audience") assert.ok(plain(line).includes(note.audience));
   }
 });
+
+/** Is it open whether the rule still applied, as RBI withdrew it only with thousands of others? */
+const late = (seen: Seen): boolean => seen.status.notes.some((n) => n.kind === "late_end");
 
 /** Everything that the page says of a rule. */
 const said = (data: Data, seen: Seen, on: string) => [...why(data, seen), ...doubts(data, seen, on)];
@@ -155,9 +159,12 @@ test("every status is explained, by its date and by what set it", () => {
           // only what is known by its day; one that RBI merely listed by a day is not announced
           // one that may have ended before does so "at the latest"; one of which only the beginning is not known does not
           const eve = see(data.graph, id, addDays(end, -1));
-          const early = eve.look === "unknown" && eve.status.notes.some((n) => ["undated", "two_dates", "exception", "several", "edition", "cited"].includes(n.kind));
+          const early = late(eve) || (eve.look === "unknown" && eve.status.notes.some((n) => ["undated", "two_dates", "exception", "several", "edition", "cited"].includes(n.kind)));
           const known = early ? " at the latest" : "";
-          if (e.effective !== null) assert.match(all, new RegExp(`ends on (${longDate(end)}${known}|the same day)[,:]`), `${id} on ${on}: ${all}`);
+          const ahead = new RegExp(`ends on (${longDate(end)}${known}|the same day)[,:]`);
+          // one of which it is open whether it still applied says so in a sentence of its own, with the day
+          if (late(seen)) assert.match(all, new RegExp(`^(It began on|We don't know when it began\\.) .* ?RBI withdrew it only on ${longDate(end)}, by `), `${id} on ${on}: ${all}`);
+          if (e.effective !== null) assert.equal(ahead.test(all), !late(seen), `${id} on ${on}: ${all}`);
         }
         if (seen.status.notes.some((n) => n.kind === "wording")) assert.match(all, /may differ/);
       }
@@ -200,7 +207,51 @@ test("after the day on which RBI's site was read, a rule says that it may have c
 test("a rule that is known to end says when, before it does", () => {
   const on = "2025-11-27";
   const line = text(why(small(), see(small().graph, "rbi:nt:12848", on)));
-  assert.equal(line, "In force since 8 May 2025. It ends on 28 November 2025, withdrawn by RBI/2025-26/100. A newer rule may have taken its place before that day.");
+  assert.equal(line, "In force since 8 May 2025. It ends on 28 November 2025, withdrawn by RBI/2025-26/100.");
+});
+
+test("a rule that RBI only withdrew with thousands of others says from when it may not have applied any more", () => {
+  const [held, known] = ["rbi:nt:12848", "rbi:nt:12407"];
+  const data = changed((files) => {
+    const row = files.docs.find((d) => d.id === held)!;
+    delete row.later; // which is another reason for a doubt
+    row.question_from = "2025-07-01";
+  });
+  const line = (id: string, on: string) => text(said(data, see(data.graph, id, on), on));
+  assert.equal(line(held, "2025-05-07"),
+    "Begins on 8 May 2025. It ends on 28 November 2025 at the latest, withdrawn by RBI/2025-26/100.");
+  assert.equal(line(held, "2025-06-30"),
+    "In force since 8 May 2025. It ends on 28 November 2025 at the latest, withdrawn by RBI/2025-26/100. " +
+      "From 1 July 2025 on it is not sure that it still applied.");
+  for (const on of ["2025-07-01", "2025-11-27"]) {
+    assert.equal(line(held, on),
+      "It began on 8 May 2025. RBI withdrew it only on 28 November 2025, by RBI/2025-26/100 with thousands of others, " +
+        "and says that some of them had become obsolete before. So it may not have applied any more on this date.");
+  }
+  assert.equal(line(held, "2025-11-28"), "Withdrawn from 28 November 2025 at the latest, by RBI/2025-26/100.");
+  assert.equal(line(known, "2025-12-31"),
+    "It began on 1 November 2022. The date is the one that RBI's documents give for it. We have not read its own page. " +
+      "RBI withdrew it only on 1 January 2026, by RBI/2025-26/100 with thousands of others, and says that some of them " +
+      "had become obsolete before. So it may not have applied any more on this date.");
+  assert.equal(lifeText(data.graph, held), "8 May 2025 – by 28 Nov 2025");
+  assert.equal(text(dayLines(new Changes(data).on("2025-07-01"))), "Of the rules held here, 1 becomes uncertain.");
+});
+
+test("the doubt about a late end comes before the others, and does not hide them", () => {
+  const [id, on] = ["rbi:nt:12848", "2025-09-30"];
+  const data = changed(({ docs, graph }) => {
+    docs.find((d) => d.id === id)!.question_from = "2025-07-01";
+    docs.find((d) => d.id === id)!.later = [{ group: "small operators", from: "2025-10-01" }];
+    const other = graph.edges.find((e) => e.type === "SUPERSEDES")!;
+    graph.edges.push({ ...other, id: "f".repeat(16), type: "MAY_REPEAL", src: "rbi:nt:13778", dst: id, effective: "2025-10-15" });
+  });
+  const seen = see(data.graph, id, on);
+  const lines = doubts(data, seen, on).map(plain);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0]!, /^RBI withdrew it only on 28 November 2025, by /);
+  assert.equal(lines[1], "Not for everyone yet: small operators from 1 October 2025.");
+  assert.equal(text(why(data, seen)),
+    "It began on 8 May 2025. From 15 October 2025 it may no longer hold: RBI/2026-27/325 repeals it with an exception, or from a later day.");
 });
 
 /** The small data with something changed in them. */
@@ -268,9 +319,9 @@ test("the days of a rule in short say if it may have ended earlier", () => {
       }
       assert.ok(said.endsWith(shortDate(end)), `${id}: ${said}`);
       const by = graph.statusOn(id, end).by.map((e) => graph.edges.get(e)!);
-      const eve = see(graph, id, addDays(end, -1)).look;
-      if (by.every((e) => e.effective === null)) assert.match(said, /\bby /, id);
-      if (eve !== "unknown") assert.doesNotMatch(said, /\bby /, id);
+      const eve = see(graph, id, addDays(end, -1));
+      if (by.every((e) => e.effective === null) || late(eve)) assert.match(said, /\bby /, id);
+      else if (eve.look !== "unknown") assert.doesNotMatch(said, /\bby /, id);
     }
   }
 });
@@ -324,10 +375,12 @@ test("a rule that may have ended before its last day says so on every date", () 
       if (end === null) continue;
       const seen = see(data.graph, id, end);
       if (data.graph.edges.get(seen.status.by[0]!)!.effective === null) continue; // "may have been earlier" is in its own words
-      const before = text(why(data, see(data.graph, id, addDays(end, -1))));
+      const eve = see(data.graph, id, addDays(end, -1));
+      const before = late(eve) ? "at the latest" : text(why(data, eve));
       const { start } = data.graph.startOf(id);
       if (start === end) continue; // it says that one of the two days may be wrong
       for (const on of [...(start === null ? [] : [addDays(start, -1), start]), end, "2027-07-01"]) {
+        if (late(see(data.graph, id, on))) continue; // in question from its first day on
         const after = text(why(data, see(data.graph, id, on)));
         assert.equal(/at the latest/.test(after), /at the latest/.test(before), `${id} on ${on}: ${before} | ${after}`);
       }
@@ -407,7 +460,7 @@ test("RBI's last update without an amendment that we know of is said on every da
     "Begins on 28 November 2025. RBI last updated this text on 15 July 2026. What changed isn't known here.");
   // one that RBI has never updated, and one of which the amendment of that day is known
   assert.equal(line("rbi:nt:12848", "2025-11-27"),
-    "In force since 8 May 2025. It ends on 28 November 2025, withdrawn by RBI/2025-26/100. A newer rule may have taken its place before that day.");
+    "In force since 8 May 2025. It ends on 28 November 2025, withdrawn by RBI/2025-26/100.");
   const doubt = sets[1]!.data;
   assert.deepEqual(new Changes(doubt).updated("rbi:md:12942"), []);
   assert.match(text(why(doubt, see(doubt.graph, "rbi:md:12942", "2025-12-01"))),
@@ -495,21 +548,21 @@ test("an amendment that has itself ended is said to have", () => {
     /^RBI\/2026-27\/17 changes Annex I from 27 April 2026\. We don't hold that annex\. RBI\/2026-27\/17 itself ended on 1 March 2027\. What applies since is not known\./);
 });
 
-test("a rule in force that RBI only withdrew later says that a newer one may have taken its place before", () => {
-  const caveat = / A newer rule may have taken its place before that day\./;
+test("a rule in force says from when it is not sure that it still applied, up to that day and only if there is one", () => {
   let said = 0;
   for (const { data, name } of sets) {
     const { graph } = data;
-    for (const id of [...data.docs.keys(), ...data.stubs.keys()]) {
-      const end = graph.endOf(id);
-      if (end === null) continue;
-      const seen = see(graph, id, addDays(end, -1));
-      const last = graph.edges.get(see(graph, id, end).status.by[0]!)!;
-      const lit = seen.look !== "unknown" && seen.look !== "later" && seen.look !== "off";
-      // a rule that names the one it replaces tells the day of that itself
-      const expected = lit && last.type === "WITHDRAWN_BY";
-      assert.equal(caveat.test(text(why(data, seen))), expected, `${name} ${id} before ${end}`);
-      if (expected) said++;
+    for (const row of [...data.docs.values(), ...data.stubs.values()]) {
+      const { id, question_from: day } = row;
+      const { start } = graph.startOf(id);
+      for (const on of day === undefined ? [start, "2025-11-27"] : [addDays(day, -1), day]) {
+        if (on === null) continue;
+        const seen = see(graph, id, on);
+        const lit = ["on", "part", "doubt"].includes(seen.look) && !late(seen);
+        const words = /From (\d{1,2} \w+ \d{4}) on it is not sure that it still applied\./.exec(text(why(data, seen)));
+        assert.equal(words?.[1], lit && day !== undefined ? longDate(day) : undefined, `${name} ${id} on ${on}`);
+        if (words) said++;
+      }
     }
   }
   assert.ok(said > 0);

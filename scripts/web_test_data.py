@@ -15,10 +15,11 @@ web/tests/unit/python.test.ts works the same out from the data files and compare
 
 **What is compared.** Every held page, every other document in the files, and every paragraph that an
 amendment changes or that came later than its page, with one of each page that never changed. On
-each day on which a link takes effect or was seen, or a held page or paragraph begins or is updated;
-the day before and the day after; and ``OTHERS``. A document that is not held is compared on its own
-dates too. A result is all of it: status, since when, by what, what is to come, what may be, the
-notes word for word, what replaced it, and for a document the amendments that are not placed.
+each day on which a link takes effect or was seen, or a held page or paragraph begins, is updated, or
+is in question for its late end; the day before and the day after; and ``OTHERS``. A document that is
+not held is compared on its own dates too. A result is all of it: status, since when, by what, what is
+to come, what may be, the notes word for word, what replaced it, and for a document the amendments that
+are not placed.
 """
 
 from __future__ import annotations
@@ -63,6 +64,7 @@ def _days(graph: Graph, files: dict[str, Any]) -> set[date]:
     said |= {x[k] for x in files["graph"]["document_amendments"] for k in ("effective", "ended")}
     days = {date.fromisoformat(d) for d in said if d is not None}
     days |= {*graph.added_later.values(), *graph.last_endnote.values()}
+    days |= {graph.question_from[i] for i in graph.docs if i in graph.question_from}
     return _around(days) | set(OTHERS)
 
 
@@ -77,6 +79,7 @@ def _groups(graph: Graph, files: dict[str, Any]) -> list[tuple[list[str], list[d
         out.append(([doc_id, *turned, *([same] if same else [])], sorted(days)))
     for stubs in batched(sorted(files["stubs"], key=lambda s: s["id"]), 50):
         own = {date.fromisoformat(d) for s in stubs for d in (s["date"], s["listed_on"]) if d}
+        own |= {graph.question_from[s["id"]] for s in stubs if s["id"] in graph.question_from}
         out.append(([s["id"] for s in stubs], sorted(days | _around(own))))
     return out
 

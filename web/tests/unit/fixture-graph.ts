@@ -73,14 +73,16 @@ function twinsOf(graph: Graph, ids: Iterable<string>, title: (id: string) => str
 }
 
 export function graphFromFixture(fixture: Json, given: Json): Graph {
+  const from: Record<string, string> = { ...fixture.question_from, ...given.question_from };
+  const asked = (id: string) => (id in from ? { question_from: from[id] } : {});
   const docs = fixture.docs.map((d: Json) => {
     d.para_ids.forEach((id: string, n: number) => {
       if (id !== `${d.doc_id}/${String(n + 1).padStart(4, "0")}`) throw new Error(`${id} is out of order`);
     });
-    return { ...d, id: d.doc_id, wording_date: d.version_date };
+    return { ...d, id: d.doc_id, wording_date: d.version_date, ...asked(d.doc_id) };
   });
   const paragraphs = new Map<string, number>(docs.map((d: Json) => [d.id, d.para_ids.length]));
-  const stubs = [...fixture.stubs, ...given.extra_stubs].map(stubOf);
+  const stubs = [...fixture.stubs, ...given.extra_stubs].map(stubOf).map((s) => ({ ...s, ...asked(s.id) }));
   const extra = given.extra_edges.map(edgeOf);
   const replaced = new Set(extra.map((e: Edge) => e.id));
   const edges: Edge[] = [...fixture.edges.map(edgeOf).filter((e: Edge) => !replaced.has(e.id)), ...extra];

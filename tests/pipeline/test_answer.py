@@ -507,6 +507,23 @@ def test_a_withdrawn_document_is_said_to_be_withdrawn():
     assert reasons(over(D1, edge)) == ["withdrawn"]
 
 
+def test_a_claim_and_the_prompt_say_if_it_is_open_that_the_circular_still_applied():
+    """RBI withdrew it later, in the notice that withdrew thousands at once."""
+    edge = constructed_edge("WITHDRAWN_BY", "rbi:nt:13170", "rbi:md:1", date(2025, 11, 28))
+    assert over(D1, edge, day=date(2024, 6, 30)).kept[0].notes == []
+    [c] = over(D1, edge, day=date(2024, 7, 1)).kept
+    [said] = c.notes
+    assert said.node_id == "rbi:md:1"
+    assert said.text.startswith("RBI withdrew it only from 2025-11-28, ")
+    assert said.text.endswith("; it may not have applied any more on this date")
+
+    model = Model(reply(refuse=True))
+    answer(Query("q", date(2024, 7, 1)), result(in_force=[ONE_ID]), model, OBJECTS,
+           Graph(Snapshot(docs=[D1], edges=[edge])))
+    [[passage]] = blocks(model.prompts[0])
+    assert (passage["status"], passage["notes"]) == ("in force", [said.text])
+
+
 def test_a_paragraph_changed_in_part_is_noted_under_its_own_id():
     edge = constructed_edge("AMENDS", "rbi:md:2", "rbi:md:1/0001", date(2026, 2, 1))
     [c] = over(D1, edge, day=date(2026, 3, 1)).kept

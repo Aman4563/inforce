@@ -1,5 +1,6 @@
-// Why it is open whether a rule still held, where RBI ended or renewed a text and did not say what
-// that meant for this copy of it (inforce/graph/texts.py, inforce/graph/editions.py).
+// Why it is open whether a rule still held: RBI ended or renewed a text and did not say what that
+// meant for this copy of it (inforce/graph/texts.py, inforce/graph/editions.py), or it withdrew the
+// rule only years later, with many others (inforce/graph/late_end.py).
 import { longDate } from "./dates.ts";
 import { type Edge, type Note, onlyAsks } from "./status.ts";
 import type { Line, Part } from "./words.ts";
@@ -23,4 +24,15 @@ export function questionLines(
   return ending.map((e) => [
     `On ${longDate(e.effective!)} RBI ended a text that is printed here too, as `, source(e.src), ` shows. ${rest}`,
   ]);
+}
+
+/** The sentence for a rule that nothing but RBI's notice on thousands of circulars is known to have
+ * ended, on `day`. `by` is that notice. */
+export function lateEndLine(day: string, by?: Part): Line {
+  const rest =
+    "with thousands of others, and says that some of them had become obsolete before. So it may not have " +
+    "applied any more on this date.";
+  return by === undefined
+    ? [`RBI withdrew it only on ${longDate(day)}, ${rest}`]
+    : [`RBI withdrew it only on ${longDate(day)}, by `, by, ` ${rest}`];
 }

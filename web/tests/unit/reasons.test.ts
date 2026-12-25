@@ -1,7 +1,7 @@
 // The sentences for a rule that nothing plainly ends, though RBI ended or renewed the text it holds.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Question, questionLines } from "../../src/shared/reasons.ts";
+import { type Question, lateEndLine, questionLines } from "../../src/shared/reasons.ts";
 import type { Edge } from "../../src/shared/status.ts";
 import { plain } from "../../src/shared/words.ts";
 
@@ -27,6 +27,15 @@ test("a later edition is out, and RBI doesn't say what that means for this one",
     "A later edition exists: RBI/2031-32/9. RBI doesn't say when this one stopped applying.",
   ]);
   assert.deepEqual(questionLines("edition", EDGES, (id) => ({ id, text: "x" }), "c")[0]![1], { id: "c", text: "x" });
+});
+
+test("RBI withdrew it only with thousands of others, and says why that leaves a question", () => {
+  const rest = "with thousands of others, and says that some of them had become obsolete before. So it may not have " +
+    "applied any more on this date.";
+  assert.equal(plain(lateEndLine("2031-04-01", { id: "a", text: "RBI/2031-32/7" })),
+    `RBI withdrew it only on 1 April 2031, by RBI/2031-32/7 ${rest}`);
+  assert.deepEqual(lateEndLine("2031-04-01", { id: "a", text: "x" })[1], { id: "a", text: "x" });
+  assert.equal(plain(lateEndLine("2031-04-01")), `RBI withdrew it only on 1 April 2031, ${rest}`);
 });
 
 test("without a link the sentence stands by itself", () => {

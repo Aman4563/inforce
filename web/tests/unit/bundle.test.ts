@@ -106,7 +106,7 @@ test("a manifest that is damaged is refused", async () => {
   for (const n of [0, 1, whole.byteLength >> 1, whole.byteLength - 3]) {
     await refused("damaged", changed({ "manifest.json": whole.slice(0, n) }));
   }
-  for (const other of [[], 3, null, {}, { schema: 4 }, { schema: 4, files: [] }, { schema: 4, files: { docs: 1 } }]) {
+  for (const other of [[], 3, null, {}, { schema: 5 }, { schema: 5, files: [] }, { schema: 5, files: { docs: 1 } }]) {
     await refused("damaged", changed({ "manifest.json": bytes(other) }));
   }
   await refused("damaged", changed({ "manifest.json": bytes({ ...manifest, snapshot_hash: "0".repeat(64) }) }));
@@ -119,7 +119,7 @@ test("a page of the host's own, in the place of a file, is refused", async () =>
 });
 
 test("files of another form are refused", async () => {
-  await refused("other", changed({ "manifest.json": bytes({ ...manifest, schema: 3 }) }));
+  await refused("other", changed({ "manifest.json": bytes({ ...manifest, schema: 4 }) }));
   for (const change of [
     (m: Json) => delete m.files.timeline,
     (m: Json) => (m.files.bm25 = m.files.docs),

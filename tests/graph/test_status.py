@@ -34,7 +34,7 @@ from graph_fixtures import (
 from graph_fixtures import carried_forward as fixture_carried_forward
 
 from inforce.graph.edges import edge_id
-from inforce.graph.status import Graph, StatusResult
+from inforce.graph.status import _LATE_END_NOTE, Graph, StatusResult
 from inforce.graph.stubs import wd_stub_id
 from inforce.models import Edge, Stub
 from inforce.store import Snapshot
@@ -156,10 +156,13 @@ def test_mass_withdrawal():
     assert g.status_on(DL, date(2025, 11, 28)) == result(
         "withdrawn", date(2025, 11, 28), by=[wd])
 
-    # the "@" row: repealed from January 1, 2026, by the list's footnote
+    # the "@" row: repealed from January 1, 2026, by the list's footnote. It is a circular of 2022,
+    # so from the next July 1 on it is open if it still applied.
     at = eid("WITHDRAWN_BY", NOTICE, "rbi:nt:12407")
-    assert g.status_on("rbi:nt:12407", date(2025, 12, 31)) == result(
+    assert g.status_on("rbi:nt:12407", date(2023, 6, 30)) == result(
         "in_force", date(2022, 11, 1), pending=[at])
+    assert g.status_on("rbi:nt:12407", date(2025, 12, 31)) == result(
+        "in_force", date(2022, 11, 1), pending=[at], notes=[_LATE_END_NOTE.format("2026-01-01")])
     assert g.status_on("rbi:nt:12407", date(2026, 1, 1)) == result(
         "withdrawn", date(2026, 1, 1), by=[at])
 
