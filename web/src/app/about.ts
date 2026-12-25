@@ -14,7 +14,8 @@ export function about(root: HTMLElement, data: Data): void {
     part(
       `${many(data.docs.size, "page")} of RBI's, held here`,
       `Directions, circulars and notifications for NBFCs and payment firms, read from RBI's site${read}. ` +
-        "Of each you see its title and numbers, its dates, every amendment and what replaced it.",
+        "Of each you see its title and numbers, its dates, every amendment and what replaced it. " +
+        "One that RBI's site has at two addresses counts twice, here and in the chart.",
     ),
     part(
       `${many(data.stubs.size, "circular")} known by number`,

@@ -38,7 +38,10 @@ test("a file that is not the one the manifest lists", async ({ page }) => {
 });
 
 test("files that fit each other, and are another site's", async ({ page }) => {
-  await page.route("**/bundle/**", (r) => r.continue({ url: r.request().url().replace(address("small"), address("doubt")) }));
+  await page.route("**/bundle/**", async (r) => {
+    const url = r.request().url().replace(address("small"), address("doubt"));
+    await r.fulfill({ response: await r.fetch({ url }) });
+  });
   await page.goto(address("small"));
   await refused(page, "are not the ones it was made for");
 });

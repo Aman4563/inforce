@@ -5,7 +5,7 @@ import { see } from "../../src/shared/look.ts";
 import { nameOf } from "../../src/shared/names.ts";
 import { longDate } from "../../src/shared/dates.ts";
 import { CASES, check } from "./cases.ts";
-import { TODAY, dataOf, day, expect, open, slider, test } from "./shared.ts";
+import { TODAY, dataOf, day, daysOf, expect, open, places, slider, test } from "./shared.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -38,6 +38,15 @@ test("every tile looks as the status says, on each day of change since November 
     looked += shown.length;
   }
   console.log(`${looked} tiles on ${days.length} days are as the status says`);
+});
+
+test("nothing moves out from under the pointer while the date changes, on any day and at any width", async ({ page }) => {
+  test.setTimeout(120_000);
+  for (const width of [320, 360, 390, 430, 600, 768, 1024, 1120, 1240, 1250, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, "corpus");
+    expect(await places(page, await daysOf("corpus")), `${width} px`).toHaveLength(1);
+  }
 });
 
 test.describe("how long it takes", () => {

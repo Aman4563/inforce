@@ -1,5 +1,6 @@
 import { type Page, test as base, expect } from "@playwright/test";
 import { type Data, readData } from "../../src/shared/bundle.ts";
+import { Changes } from "../../src/shared/changes.ts";
 import { folderReader, made } from "../unit/shared.ts";
 import { type Site, address } from "./sites.ts";
 
@@ -47,6 +48,28 @@ export function dataOf(site: Site): Promise<Data> {
     read.set(site, readData(folderReader(bundle), python.index_hash));
   }
   return read.get(site)!;
+}
+
+/** Every day on which something that the page shows changes, and one on which nothing does. */
+export async function daysOf(site: Site): Promise<string[]> {
+  return [TODAY, ...new Changes(await dataOf(site)).after("0001-01-01", 1e6).map((d) => d.day)];
+}
+
+/** Goes to each day in turn, and gives every place that the chart, the tiles and what follows them
+ * were at. */
+export async function places(page: Page, days: string[]): Promise<string[]> {
+  return page.evaluate(async (all) => {
+    const seen = new Map<string, string>();
+    for (const on of all) {
+      const heard = new Promise((r) => addEventListener("hashchange", r, { once: true }));
+      if (location.hash === `#date=${on}`) continue;
+      location.hash = `#date=${on}`;
+      await heard;
+      const at = [".plot", ".tiles", "#find"].map((s) => `${s} ${Math.round(document.querySelector(s)!.getBoundingClientRect().top + scrollY)}`).join(", ");
+      if (!seen.has(at)) seen.set(at, on);
+    }
+    return [...seen].map(([at, on]) => `${at} on ${on}`);
+  }, days);
 }
 
 export const slider = (page: Page) => page.getByRole("slider", { name: "Date" });

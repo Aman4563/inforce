@@ -64,7 +64,7 @@ test("RBI's pages are named, and none is linked to", async ({ page }) => {
   const links = await page.locator("[href], [src], [action], [data-href]").evaluateAll((all) =>
     all.map((a) => a.getAttribute("href") ?? a.getAttribute("src") ?? "").filter((x) => !x.startsWith("#")));
   expect(links.filter((x) => /rbi\.org/i.test(x))).toEqual([]);
-  expect(links.filter((x) => /^https?:/.test(x))).toEqual(["https://github.com/Aman4563/inforce"]);
+  expect([...new Set(links.filter((x) => /^https?:/.test(x)))]).toEqual(["https://github.com/Aman4563/inforce"]);
 });
 
 test("the address can be copied", async ({ page, context, browserName }) => {

@@ -8,14 +8,14 @@ import { nameOf, numberOf } from "../shared/names.ts";
 import { count } from "../shared/words.ts";
 import { h, setSign, sign, timed } from "./dom.ts";
 
-/** The words of the key. A tile says its own in full. */
-const KEY: [Look, string][] = [
+/** The words of the key, and what is left out of them to the eye. A tile says its own in full. */
+const KEY: [Look, string, string?][] = [
   ["on", "in force"],
   ["part", "changed in part"],
   ["doubt", "open question"],
   ["unknown", "not known"],
-  ["later", "not yet in force"],
-  ["off", "no longer in force"],
+  ["later", "not yet", " in force"],
+  ["off", "no longer", " in force"],
 ];
 
 interface Tile {
@@ -63,10 +63,10 @@ export class Board {
         h("h3", { id: "board-title" }, `The ${count(docs.length)} rules held here, newest first`),
         h(
           "ul", { class: "keys looks", "aria-label": "How many look like this on the date" },
-          ...KEY.map(([look, words]) => {
+          ...KEY.map(([look, words, rest]) => {
             const n = h("strong", { class: "num" }, "0");
             this.#counts.set(look, n);
-            return h("li", {}, h("span", { class: "tile small", "data-look": look }, sign(look)), h("span", {}, n, ` ${words}`));
+            return h("li", {}, h("span", { class: "tile small", "data-look": look }, sign(look)), h("span", {}, n, ` ${words}`, rest && h("span", { class: "hidden" }, rest)));
           }),
         ),
       ),

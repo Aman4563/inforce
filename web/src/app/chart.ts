@@ -79,13 +79,13 @@ export class Chart {
     this.#story =
       big === null || big.circulars < 2
         ? null
-        : h("p", { class: "story", "aria-hidden": "true" }, h("strong", { class: "num" }, count(big.circulars)), ` withdrawn on ${longDate(big.day)}`);
+        : h("p", { class: "story", "aria-hidden": "true" }, h("strong", { class: "num" }, count(big.circulars)), "withdrawn on ", h("span", {}, longDate(big.day)));
     this.#plot = h("div", { class: "plot" });
     const known = many(t.known, "circular");
     root.replaceChildren(
       h(
         "figcaption", {},
-        h("h3", {}, "Circulars in force over the years"),
+        h("h3", {}, "Circulars in force"),
         h(
           "ul", { class: "keys" },
           h("li", {}, h("span", { class: "key in-force", "aria-hidden": "true" }), "In force"),
@@ -95,14 +95,14 @@ export class Chart {
       this.#plot,
       h(
         "p", { class: "counted" },
-        `This counts the ${known} that we know of, from RBI's lists of withdrawn ones and the ` +
-          `${many(data.docs.size, "page")} held here, so its rules in force for banks and other firms are ` +
-          "missing and the fall looks deeper than it was.",
+        `This counts the ${known} that we know of: RBI's lists of withdrawn ones, and the ` +
+          `${many(data.docs.size, "page")} held here. Rules in force for banks and other firms are not in it, ` +
+          "so the fall looks deeper than it was.",
       ),
       h(
         "p", { class: "counted" },
-        "Not known are above all circulars that RBI lists as withdrawn without a day. " +
-          `From ${span.split.slice(0, 4)} on, the years are drawn wider.`,
+        "“Not known” are mostly circulars that RBI lists as withdrawn without giving the day. " +
+          `The years from ${span.split.slice(0, 4)} on are drawn wider.`,
       ),
       this.#table(big?.day ?? null),
     );
@@ -189,7 +189,7 @@ export class Chart {
     const big = biggestDay(this.#data.timeline);
     if (!this.#story || !big) return;
     const x = this.#scale.x(big.day);
-    this.#story.hidden = x < 330;
+    this.#story.hidden = x < 250;
     this.#story.style.right = `${this.#scale.width - x + 14}px`;
   }
 

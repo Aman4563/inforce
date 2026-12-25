@@ -30,7 +30,7 @@ test("what replaced it, and what it replaced, can be opened", async ({ page }) =
 
 test("where RBI names nothing in its place, nothing is guessed", async ({ page }) => {
   await open(page, "small", "#date=2025-11-28&rule=rbi:nt:12836");
-  await expect(page.locator(".part", { hasText: "What replaced it" })).toContainText("RBI ended it without saying what replaces it, and we don't guess.");
+  await expect(page.locator(".part", { hasText: "What replaced it" })).toContainText("We found no rule that RBI names in its place, and we don't guess.");
 });
 
 test("a repeal is not called a replacement", async ({ page }) => {

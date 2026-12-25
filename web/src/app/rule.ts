@@ -205,8 +205,8 @@ export class RuleCard {
 
   #nothing(seen: Seen): string {
     if (seen.status.possible.length > 0) return "Nothing that anyone has confirmed. What may have is named above.";
-    if (seen.look === "off") return "RBI ended it without saying what replaces it, and we don't guess.";
-    return seen.look === "unknown" ? "We know of nothing that replaced it." : "Nothing, as far as we know.";
+    if (this.#data.graph.endOf(seen.id) !== null) return "We found no rule that RBI names in its place, and we don't guess.";
+    return "Nothing, as far as we know.";
   }
 
   #signs(): void {

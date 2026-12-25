@@ -1,5 +1,5 @@
 // From the smallest phone to a wide screen, and at 200% zoom, everything fits and can be hit.
-import { expect, open, slider, test } from "./shared.ts";
+import { daysOf, expect, open, places, slider, test } from "./shared.ts";
 
 const SIZES = [[320, 640], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1920, 1080]] as const;
 
@@ -29,6 +29,47 @@ for (const [width, height] of SIZES) {
     }
   });
 }
+
+for (const [width, height] of SIZES) {
+  test(`nothing moves out from under the pointer while the date changes at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    for (const site of ["small", "doubt"] as const) {
+      await open(page, site);
+      expect(await places(page, await daysOf(site))).toHaveLength(1);
+    }
+  });
+}
+
+test("on a laptop the date and the days to go to are in one row", async ({ page }) => {
+  for (const width of [1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, "small");
+    const middles = await page.locator("#day, #days > *").evaluateAll((all) =>
+      all.map((e) => { const { top, height } = e.getBoundingClientRect(); return Math.round(top + height / 2); }));
+    expect(Math.max(...middles) - Math.min(...middles), `${width} px: ${middles}`).toBeLessThan(6);
+  }
+});
+
+test("the first look on a phone has the date, the line and most of the chart", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 660 }); // what a browser's own bars leave of 844
+  await open(page, "small");
+  await expect(page.locator("#day")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".grip")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".plot")).toBeInViewport({ ratio: 0.75 });
+});
+
+test("on a phone the chart stays at the top while the rest scrolls under it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await open(page, "small");
+  const at = await page.evaluate(() => {
+    const top = (s: string) => document.querySelector(s)!.getBoundingClientRect().top;
+    scrollTo(0, top(".tiles") + scrollY - 260);
+    return { plot: top(".plot"), days: top(".days"), tiles: top(".tiles") };
+  });
+  expect(at.days).toBeLessThan(0); // what comes after the chart is long gone
+  expect(at.tiles).toBeCloseTo(260, 0);
+  expect(at.plot).toBeCloseTo(0, 0);
+});
 
 test("at 200% zoom on a laptop all is there", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 640, height: 430 }, deviceScaleFactor: 2, reducedMotion: "reduce" });

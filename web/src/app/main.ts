@@ -1,6 +1,6 @@
 // Puts the page together: one date and one rule, and everything that shows them.
 import { BundleError, type Data, type Reader, readData } from "../shared/bundle.ts";
-import { Changes } from "../shared/changes.ts";
+import { Changes, type Day } from "../shared/changes.ts";
 import { addDays, longDate, shortDate, todayInIndia } from "../shared/dates.ts";
 import { Families } from "../shared/family.ts";
 import { count, dayLines, paragraphsOn, plain } from "../shared/words.ts";
@@ -34,6 +34,9 @@ function firstRule(data: Data, changes: Changes, today: string): string {
   return most?.doc ?? [...data.docs.keys()][0]!;
 }
 
+/** What a day brings, as it is said below the date. */
+const brings = (day: Day): string => dayLines(day).map(plain).join(" ");
+
 class Page {
   readonly #data: Data;
   readonly #changes: Changes;
@@ -47,6 +50,8 @@ class Page {
   readonly #field: HTMLInputElement;
   readonly #days = byId("days");
   readonly #said = h("p", { class: "hidden", role: "status" });
+  /** The part of the address that this page wrote or followed last. */
+  #kept = location.hash;
   #today = todayInIndia(new Date());
   #on: string;
   #rule: string;
@@ -83,6 +88,12 @@ class Page {
       onchange: () => this.#field.value !== "" && this.#field.validity.valid && this.jump(this.#field.value),
     });
     byId("day").after(this.#said);
+    const asOf = data.timeline.as_of;
+    byId("as-of").textContent =
+      asOf === null ? "" : `As RBI's site had it on ${longDate(asOf)}. What RBI has published since is not in here.`;
+    // room for the longest of what a day may bring, so that nothing below it moves with the date
+    const longest = [...new Set(this.#changes.after("0001-01-01", 1e6).map(brings))].sort((a, b) => b.length - a.length);
+    byId("day-note").after(...longest.slice(0, 8).map((text) => h("p", { class: "room", "aria-hidden": "true" }, text)));
 
     this.#card.show(this.#rule, this.#on);
     this.#board.mark(this.#rule);
@@ -126,10 +137,12 @@ class Page {
     const on = this.#on;
     timed("step", () => {
       byId("day").textContent = longDate(on);
-      byId("day-note").textContent = dayLines(this.#changes.on(on)).map(plain).join(" ");
+      byId("day-note").textContent = brings(this.#changes.on(on));
       this.#chart.update(on);
       this.#board.update(on);
       this.#card.drag(on);
+      for (const b of this.#days.querySelectorAll<HTMLElement>("[data-day]")) b.setAttribute("aria-pressed", String(b.dataset.day === on));
+      if (document.activeElement !== this.#field) this.#field.value = on;
     });
   }
 
@@ -147,11 +160,6 @@ class Page {
     this.#next.update(on);
     this.#search.update(on);
     this.#marks();
-    const asOf = this.#data.timeline.as_of;
-    byId("as-of").textContent =
-      asOf === null ? ""
-      : on > asOf ? `As RBI's site had it on ${longDate(asOf)}. What RBI has published since is not in here.`
-      : `As RBI's site had it on ${longDate(asOf)}.`;
     if (!this.#dragged) {
       const { in_force, unknown } = heldOn(this.#data.timeline, on);
       this.#said.textContent = `${longDate(on)}: ${count(in_force)} circulars in force, ${count(unknown)} not known.`;
@@ -163,28 +171,29 @@ class Page {
   /** The days to go to. */
   #marks(): void {
     const big = biggestDay(this.#data.timeline);
-    const next = this.#changes.after(this.#on, 1)[0];
-    const days: [string, string, string][] = [
+    const days: [string, string, string | null][] = [
       ["today", "Today", this.#today],
       ...(big === null ? [] : [
         ["eve", "The day before", addDays(big.day, -1)],
         ["big", `${count(big.circulars)} withdrawn`, big.day],
       ] as [string, string, string][]),
-      ...(next ? [["next", "Next change", next.day] as [string, string, string]] : []),
+      ["next", "Next change", this.#changes.after(this.#on, 1)[0]?.day ?? null],
     ];
     const held = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.mark : undefined;
     this.#days.replaceChildren(
       ...days.map(([key, name, day]) =>
         h(
           "button",
-          { type: "button", "data-mark": key, "aria-pressed": day === this.#on ? "true" : "false", onclick: () => this.jump(day) },
-          h("span", {}, name), h("strong", {}, shortDate(day)),
+          {
+            type: "button", "data-mark": key, "data-day": day, "aria-disabled": day === null && "true",
+            "aria-pressed": day !== null && String(day === this.#on), onclick: () => day !== null && this.jump(day),
+          },
+          h("span", {}, name), h("strong", {}, day === null ? "None known" : shortDate(day)),
         ),
       ),
       h("label", { class: "field-date" }, h("span", {}, "Any date"), this.#field),
     );
     if (held) this.#days.querySelector<HTMLElement>(`[data-mark="${held}"]`)?.focus({ preventScroll: true });
-    if (document.activeElement !== this.#field) this.#field.value = this.#on;
   }
 
   /** A page left open overnight goes on with the new day, if it showed today. */
@@ -197,14 +206,19 @@ class Page {
     else this.#settle();
   }
 
+  /** From some weeks before the biggest change, over it with a short stop, to today. */
   #tour(): void {
-    const big = biggestDay(this.#data.timeline);
-    if (big === null || big.day >= this.#today) return;
-    const [from, to] = [this.#chart.place(addDays(big.day, -40)), this.#chart.place(this.#today)];
-    if (to - from < 20) return;
-    tour((share) => {
+    const big = biggestDay(this.#data.timeline)?.day ?? null;
+    if (big === null || big >= this.#today) return;
+    const [from, fall, today] = [addDays(big, -40), big, this.#today].map((d) => this.#chart.place(d)) as [number, number, number];
+    if (today - fall < 20) return;
+    tour([[0, from], [450, from], [950, fall], [1600, fall], [2700, today]], (place) => {
       this.#dragged = true; // nobody asked for it, so nobody has to hear it
-      this.show(share === 1 ? this.#today : this.#chart.dayAt(from + (to - from) * share));
+      this.show(this.#chart.dayAt(place));
+    }, () => {
+      if (this.#on === this.#today) return;
+      this.#dragged = true;
+      this.show(this.#today);
     });
   }
 
@@ -231,15 +245,19 @@ class Page {
   }
 
   #keep(): void {
+    // a new address that the browser has not told of yet
+    if (location.hash !== this.#kept) return this.#follow();
     const own = [
       ...(this.#on === this.#today ? [] : [`date=${this.#on}`]),
       ...(this.#rule === this.#first ? [] : [`rule=${this.#rule}`]),
     ].join("&");
     const url = own === "" ? location.pathname + location.search : `#${own}`;
     if (own !== location.hash.slice(1)) history.replaceState(null, "", url);
+    this.#kept = location.hash;
   }
 
   #follow(): void {
+    this.#kept = location.hash;
     const { on, rule } = this.#asked();
     if (rule !== null && rule !== this.#rule) this.open(rule);
     if (on !== null) this.jump(on);

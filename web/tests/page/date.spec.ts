@@ -99,8 +99,8 @@ test("the days to go to, and any other", async ({ page }) => {
 
 test("what the day brings is said below the date, and from which day the page knows", async ({ page }) => {
   await open(page, "small", "#date=2025-11-28");
-  await expect(page.locator("#day-note")).toHaveText("RBI withdraws 7 circulars at once. Of the rules held here, 4 begin and 1 ends.");
-  await expect(page.locator("#as-of")).toHaveText("As RBI's site had it on 22 December 2026.");
+  await expect(page.locator("#day-note")).toHaveText("RBI withdraws 7 circulars. Of the rules held here, 4 begin and 1 ends.");
+  await expect(page.locator("#as-of")).toHaveText("As RBI's site had it on 22 December 2026. What RBI has published since is not in here.");
   await page.getByRole("button", { name: /^Today/ }).click();
   await expect(page.locator("#day-note")).toHaveText("Nothing that we know of changes on this day.");
   await expect(page.locator("#as-of")).toHaveText("As RBI's site had it on 22 December 2026. What RBI has published since is not in here.");
@@ -126,6 +126,18 @@ test("the address holds the date and the rule, and brings them back", async ({ p
   await page.evaluate(() => (location.hash = "#date=2027-04-01&rule=rbi:md:12951"));
   await expect(day(page)).toHaveText("1 April 2027");
   await expect(page.locator("#rule-name")).toHaveText("Securitisation Transactions Directions, 2025");
+});
+
+test("an address that changes while the page is about to write its own is followed", async ({ page }) => {
+  // the browser tells of a new address late: here not at all
+  await page.addInitScript(() => addEventListener("hashchange", (e) => e.stopImmediatePropagation(), { once: true }));
+  await open(page, "small", "#date=2025-11-28");
+  await page.evaluate(() => (location.hash = "#date=2025-11-27&rule=rbi:nt:12848"));
+  await expect(day(page)).toHaveText("28 November 2025");
+  await slider(page).press("ArrowRight");
+  await expect(page).toHaveURL(/#date=2025-11-27&rule=rbi:nt:12848$/);
+  await expect(day(page)).toHaveText("27 November 2025");
+  await expect(page.locator("#rule-name")).toHaveText("Digital Lending Directions, 2025");
 });
 
 test("an address with nonsense in it is as good as none", async ({ page }) => {

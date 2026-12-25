@@ -6,7 +6,7 @@ import { dayNumber, longDate, shortDate } from "../shared/dates.ts";
 import type { Families, Relative } from "../shared/family.ts";
 import { see } from "../shared/look.ts";
 import { nameOf } from "../shared/names.ts";
-import { many } from "../shared/words.ts";
+import { count } from "../shared/words.ts";
 import { h } from "./dom.ts";
 
 /** How many of a kind are drawn. The others are counted, and listed below. */
@@ -74,13 +74,13 @@ export class Lives {
       this.#rows.set(l.id, row);
       return row;
     };
-    const more = (all: Relative[], what: string) =>
-      all.length > MOST ? h("p", { class: "life-more" }, `${what} ${many(all.length - MOST, "other rule")}, listed below.`) : null;
+    const more = (all: Relative[], where: string) =>
+      all.length > MOST ? h("p", { class: "life-more" }, `${count(all.length - MOST)} more ${where} it are listed below.`) : null;
     this.root = h(
       "div", { class: "lives" },
-      more(before, "It also replaced"),
+      more(before, "before"),
       h("div", { class: "lanes" }, h("ul", {}, ...this.#lives.map(lane)), h("div", { class: "nows", "aria-hidden": "true" }, this.#now)),
-      more(after, "It was also replaced by"),
+      more(after, "after"),
     );
   }
 
