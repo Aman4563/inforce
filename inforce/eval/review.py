@@ -580,6 +580,8 @@ class _Review(_Sitting):
     def skip(self, c: Candidate) -> bool:
         def last(held: list[Record]) -> list[Record] | None:
             mine = [r for r in held if r.get("cand_id") == c.cand_id]
+            mine = [{**r, "provenance": {k: v for k, v in (r.get("provenance") or {}).items()
+                                         if k != "reopened"}} for r in mine]  # or it would come first
             return [r for r in held if r.get("cand_id") != c.cand_id] + mine if mine else None
 
         if not self.save(self.cands_path, last):

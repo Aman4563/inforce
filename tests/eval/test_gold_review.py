@@ -1057,6 +1057,16 @@ def test_the_answer_taken_back_last_is_asked_first(tmp_path):
     assert split.question in raw
 
 
+def test_a_reopened_draft_that_is_skipped_comes_last_next_time(tmp_path):
+    files = Files(tmp_path, [cand(f"Question {i}?") for i in range(3)])
+    go(files, "y", "q")
+    reopen(files, files.kept()[0].id, "y")
+    go(files, "s", "q")
+    assert [c.question for c in read_candidates(files.cands)][-1] == "Question 0?"
+    _, text, _ = go(files, "q")
+    assert "Question 1?" in asked(text) and "Question 0?" not in asked(text)
+
+
 def test_reopening_into_a_full_type_says_that_it_is_not_asked(tmp_path):
     c, quota = cand("Is it still five units?", "trap"), QUOTAS["trap"]
     files = Files(tmp_path, [c], items=held("trap", quota - 1))
