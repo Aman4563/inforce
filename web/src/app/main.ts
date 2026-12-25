@@ -4,7 +4,7 @@ import { Changes, type Day } from "../shared/changes.ts";
 import { addDays, daysBetween, longDate, shortDate, todayInIndia } from "../shared/dates.ts";
 import { Families } from "../shared/family.ts";
 import { biggestDay, heldOn } from "../shared/timeline.ts";
-import { count, dayLines, many, paragraphsOn, plain } from "../shared/words.ts";
+import { count, dayLines, many, paragraphsOn, plain, withdrawal } from "../shared/words.ts";
 import { about, checked } from "./about.ts";
 import { Board } from "./board.ts";
 import { Chart } from "./chart.ts";
@@ -214,11 +214,12 @@ class Page {
   /** The days to go to. */
   #marks(): void {
     const big = biggestDay(this.#data.timeline);
+    const { n, least } = withdrawal(big ?? { circulars: 0 });
     const days: [string, string, string | null][] = [
       ["today", "Today", this.#today],
       ...(big === null ? [] : [
         ["eve", "Before the big change", addDays(big.day, -1)],
-        ["big", `${count(big.circulars)} withdrawn`, big.day],
+        ["big", `${count(n)}${least ? "+" : ""} withdrawn`, big.day],
       ] as [string, string, string][]),
       ["next", "Next change", this.#changes.after(this.#on, 1)[0]?.day ?? null],
     ];

@@ -8,7 +8,7 @@ import { type Seen, see } from "../../src/shared/look.ts";
 import { labelOf } from "../../src/shared/names.ts";
 import { type Note, noteText } from "../../src/shared/status.ts";
 import {
-  type Line, amendingText, apartLine, dayLines, doubts, inDays, lifeText, noteLine, paragraphsText, plain, readLine, why, withdrewLine,
+  type Line, amendingText, apartLine, dayLines, doubts, inDays, lifeText, noteLine, paragraphsText, plain, readLine, why, withdrawal, withdrewLine,
 } from "../../src/shared/words.ts";
 import { folderReader, made } from "./shared.ts";
 
@@ -401,7 +401,9 @@ test("a day on which RBI updated a rule, and nothing here says how, is not one w
 test("where RBI counts otherwise than we do, both numbers are said", () => {
   // two of a date and title may be one here, so without RBI's own count there may be more
   assert.equal(text(dayLines({ ...NOTHING, withdrawn: 7 })), "RBI withdraws at least 7 circulars.");
+  assert.deepEqual(withdrawal({ circulars: 7 }), { n: 7, least: true });
   assert.equal(text(dayLines({ ...NOTHING, withdrawn: 7, rbi_count: 7 })), "RBI withdraws 7 circulars.");
+  assert.deepEqual(withdrawal({ circulars: 1207, rbi_count: 1300 }), { n: 1300, least: false });
   assert.equal(text(dayLines({ ...NOTHING, withdrawn: 1207, rbi_count: 1300 })),
     "RBI withdraws 1,300 circulars by its own count, and 1,207 by ours.");
   const [first, second] = [{ day: "2025-11-28", circulars: 1207 }, { day: "2026-01-01", circulars: 1 }];

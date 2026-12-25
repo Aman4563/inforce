@@ -25,7 +25,8 @@ const DAYS = {
 const WORDS = {
   small: [
     "Circulars in force of the 27 we know of", "Of the 8 rules held here", "and the 8 pages held here",
-    "among 8 rules held here and 17 known only by their number or date", "7 withdrawn",
+    "among 8 rules held here and 17 known only by their number or date",
+    "7+ withdrawn 28 Nov 2025", "at least 7 withdrawn on 28 November 2025", // the button, and the figure in the chart
     "8 pages of RBI's, held here", "17 circulars known by number", "1 of them has no number there, only a date",
     "Another 2 from RBI's lists", "0 pages held here have an amendment that it could not place", "RBI has updated 4 pages held here on a day for which we found no amendment",
   ],
@@ -57,7 +58,7 @@ for (const site of ["small", "doubt"] as const) {
     const text = await said(page);
     for (const n of OWN) expect(text).not.toMatch(new RegExp(`(?<![\\d,/.-])${n}(?![\\d,/])`));
     for (const words of WORDS[site]) expect(text).toContain(words);
-    if (site === "doubt") expect(text).not.toMatch(/\d withdrawn/);
+    if (site === "doubt") expect(text).not.toMatch(/\d\+? withdrawn/);
   });
 }
 

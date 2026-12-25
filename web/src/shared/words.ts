@@ -385,8 +385,13 @@ export function amendingText(a: Amending): string {
 export const paragraphsOn = (day: Day): number =>
   new Set(day.changed.flatMap((c) => c.by.flatMap((a) => a.named.map((n) => n.para)))).size;
 
-/** What a notice withdrew, by day. If it gives a number, that is of all its days. Otherwise there may
- * be more than we count: two that we can't tell apart are one in the files. */
+/** How many circulars RBI withdrew on a day: its own number, if the files have it. Ours may be too
+ * small, as two that we can't tell apart are one in it, so "at least" has to stand before that. */
+export function withdrawal({ circulars, rbi_count }: Omit<Withdrawal, "day">): { n: number; least: boolean } {
+  return { n: rbi_count ?? circulars, least: rbi_count == null };
+}
+
+/** What a notice withdrew, by day. If it gives a number, that is of all its days. */
 export function withdrewLine(days: readonly Withdrawal[]): Line {
   const own = days.reduce((sum, w) => sum + (w.rbi_count ?? 0), 0);
   const ours = days.reduce((sum, w) => sum + w.circulars, 0);
@@ -407,9 +412,9 @@ export function apartLine(days: readonly Withdrawal[]): string {
 export function dayLines(day: Day): Line[] {
   const out: string[] = [];
   if (day.withdrawn > 0) {
-    const { withdrawn: ours, rbi_count: own } = day;
-    const both = own !== null && own !== ours ? ` by its own count, and ${count(ours)} by ours` : "";
-    out.push(`RBI withdraws ${own === null ? "at least " : ""}${many(own ?? ours, "circular")}${both}.`);
+    const { n, least } = withdrawal({ circulars: day.withdrawn, rbi_count: day.rbi_count });
+    const both = n === day.withdrawn ? "" : ` by its own count, and ${count(day.withdrawn)} by ours`;
+    out.push(`RBI withdraws ${least ? "at least " : ""}${many(n, "circular")}${both}.`);
   }
   // each amended rule counts once, by the most that is known of its amendments
   const rules = { named: 0, adds: 0, other: 0 };

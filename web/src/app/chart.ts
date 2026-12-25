@@ -3,7 +3,7 @@
 import type { Data } from "../shared/bundle.ts";
 import { addDays, dayNumber, fromDayNumber, longDate, monthsIn, shortDate } from "../shared/dates.ts";
 import { biggestDay, heldOn } from "../shared/timeline.ts";
-import { apartLine, count, many, missingLine } from "../shared/words.ts";
+import { apartLine, count, many, missingLine, withdrawal } from "../shared/words.ts";
 import { h, line, s } from "./dom.ts";
 import { type Span, TimeScale } from "./scale.ts";
 
@@ -57,10 +57,14 @@ export class Chart {
       h("span", { class: "grip", "aria-hidden": "true" }, s("svg", { viewBox: "0 0 24 24" }, s("path", { d: "M9 7l-5 5 5 5M15 7l5 5-5 5" }))),
     );
     this.#flag = h("div", { class: "flag", "aria-hidden": "true" });
+    const { n, least } = withdrawal(big ?? { circulars: 0 });
     this.#story =
       big === null || big.circulars < 2
         ? null
-        : h("p", { class: "story", "aria-hidden": "true" }, h("strong", { class: "num" }, count(big.circulars)), "withdrawn on ", h("span", {}, longDate(big.day)));
+        : h(
+            "p", { class: "story", "aria-hidden": "true" },
+            least && "at least ", h("strong", { class: "num" }, count(n)), "withdrawn on ", h("span", {}, longDate(big.day)),
+          );
     this.#plot = h("div", { class: "plot" });
     const counted = (...text: (Node | string)[]) => h("p", { class: "counted" }, ...text);
     const meaning = "“In force” here means begun and not yet withdrawn by RBI. A newer rule may have taken its place earlier.";
