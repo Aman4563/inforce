@@ -413,6 +413,8 @@ section.find, section.next, section.about, section.checked { padding-block: clam
   .top nav a { font-size: 15px; }
   .top nav a:nth-child(n + 3) { display: none; } /* one row; both are further down too */
   .hero { padding-block: 8px 20px; }
+  .fine .source { display: none; } /* the line below the date says it, and from which day */
+  .as-of:not([data-old]) { margin-top: -10px; font-size: 14px; line-height: 1.4; }
   .notes { font-size: 16px; }
   .days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
   .days > button, .field-date { min-width: 0; }

@@ -36,7 +36,7 @@ npm test                                        # the page's code gives its own,
 
 That shows that the page says what the graph says. It can't show that the graph is right, as both read the same
 links: for that, compare rules drawn by lot with RBI's own pages, and put the result into "How this was checked" in
-`src/app/about.ts`.
+`src/app/about.ts`, with who compared them: a person or a language model.
 
 Then put the new hash into `bundle.lock.json`. `tests/page/real.spec.ts` has the numbers of three days for one
 set of files, counted apart from the page's code. Another set needs its own.

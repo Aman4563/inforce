@@ -214,7 +214,8 @@ for (const [what, width] of [["wide", 1280], ["on a phone", 390]] as const) {
     const asOf = page.locator("#as-of");
     await page.clock.setFixedTime(new Date("2027-01-21T06:00:00Z")); // thirty days
     await open(page, "small");
-    await expect(asOf).toHaveText("As RBI's site had it on 22 December 2026. What RBI has published since is not in here.");
+    await expect(asOf).toHaveText(width > 720 ? "As RBI's site had it on 22 December 2026. What RBI has published since is not in here."
+      : "RBI's site as of 22 December 2026, not later.");
     // the next day comes while the page is open
     await page.clock.setFixedTime(new Date("2027-01-22T06:00:00Z"));
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

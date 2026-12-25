@@ -36,7 +36,7 @@ The first version of the rule compared the old title with the clause's subject, 
 
 **What is not asked is listed, not dropped in silence.** Each old document with a clause it was not paired with gets a line in `not_asked.jsonl`, with the clauses and the reason: withdrawn on another day, no withdrawal date on RBI's list, or too few title words in the headings. `inforce edges not-asked` prints the same list without a model call. Such a document is withdrawn all the same. The list says only that nobody has looked for what carried it forward.
 
-A known gap: the Directions of July 31, 2026 (Department of Supervision) get no pair at all, because no old document on record stopped counting on that day: 492 stopped on another day, and RBI's list gives no withdrawal date for 104. The owner can link those by hand with `inforce edges add`.
+A known gap: the Directions of July 31, 2026 (Department of Supervision) get no pair at all, because by RBI's lists no old document stopped counting on that day: 492 stopped on another day, and RBI's list gives no withdrawal date for 104. Nine ends have since been read from the clauses themselves (below). The owner can link those by hand with `inforce edges add`.
 
 ### What the model is asked, and what is kept
 
@@ -284,7 +284,7 @@ For 9,166 documents, 112 of them held, the only end that we know is notice 13170
 
   - **Why they count before anybody has confirmed them.** A list of RBI's already says that each of the nine was withdrawn, and gives no day. The reading adds the day and nothing else. If it is wrong, the rule ended on another day.
   - **What code checks.** Each reading is a line in `inforce/graph/subjects.py`. It makes a link only while the rule is on such a list, the clause is on the page, and the words of its subject are in the title of the rule. The verifier asks for all of that again.
-  - **For whom.** The clauses speak of "Non-Banking Financial Companies". The last four rules bound banks and other firms too, and for those the end is not known. So the link holds for NBFCs only (`audience`), the status for everyone stays "unknown", and the card says both.
+  - **For whom.** The clauses speak of "Non-Banking Financial Companies". The titles of the last four rules do not name NBFCs alone, so they may bind banks and other firms as well, and for those the end is not known. So the link holds for NBFCs only (`audience`), the status for everyone stays "unknown", and the card says both.
   - **What the reader sees.** `matched_by` is "subject", and the card says that a language model read it and nobody has confirmed it.
 - **Where to look if nothing says what took the place of a rule.** RBI issued its new Directions for NBFCs on two days: those of the Department of Regulation on November 28, 2025, those of the Department of Supervision on July 31, 2026. For a rule on the Department of Supervision's list with no other end, the card names both days. It names one alone if RBI's text shows which (`inforce/graph/signpost.py`): the subject of one of the nine clauses stands in the title of the rule, or the rule amends others and the notice of 2025 ended every one of those. Code decides this, and the files carry the result, as the titles of rules known by number are not in them.
 - **The order the pages are read in does not matter.** Every citation in every page is collected first, then what each one names is settled by the rules above, and only then are edges made. Building the whole corpus with the pages reversed or shuffled gives the same edges and the same statuses.

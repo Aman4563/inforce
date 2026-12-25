@@ -97,7 +97,8 @@ function subjects({ docs, timeline }: Data, part: (title: string, ...text: Line)
     "By subject",
     `RBI's titles name few subjects. So ${many(rules, "rule")} held here ${rules === 1 ? "has" : "have"} search words besides, such as “${example}”: ` +
       `only rules that were in force ${timeline.as_of === null ? "when RBI's lists were read" : `on ${longDate(timeline.as_of)}`} or issued since 2025. ` +
-      "A language model wrote these words from the text of each rule, and nobody has confirmed them yet. " +
+      "A language model wrote these words, from the whole text of a short rule and from the headings and some paragraphs of a long one, " +
+      "and nobody has confirmed them yet. " +
       "They say what a rule is about, not what it says.",
   )];
 }

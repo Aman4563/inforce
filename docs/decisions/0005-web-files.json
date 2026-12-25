@@ -584,7 +584,7 @@
   }
  },
  "rebuild": {
-  "what": "An independent attempt to rebuild 10 passages in force from their vectors alone, and to confirm an exact guess against a vector.",
+  "what": "An attempt by another AI assistant, not the one that built the files, to rebuild 10 passages in force from their vectors alone, and to confirm an exact guess against a vector.",
   "limit_set_before": "no run of more than 8 exact words in a row that is not a stock phrase",
   "reconstructions_sha256_prefix": "6a8ce830...f23c66",
   "automatic_memory_free": {

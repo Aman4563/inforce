@@ -93,9 +93,9 @@ The local search keeps its keyword index.
 
 **From the vectors: some, with help.** A vector stands for the meaning of a passage and its headings.
 Published work has rebuilt much of a short text from its vector, and less of a long one. A vector can also
-confirm a guess: whoever has a text can check that it is the one. An independent attempt to rebuild 10
-passages from the vectors alone was run. The limit was set before it: no run of more than 8 exact words in
-a row that is not a stock phrase. The numbers below are in [0005-web-files.json](0005-web-files.json); the
+confirm a guess: whoever has a text can check that it is the one. Another AI assistant, not the one
+that built the files, tried to rebuild 10 passages from the vectors alone. The limit was set before it: no run of
+more than 8 exact words in a row that is not a stock phrase. The numbers below are in [0005-web-files.json](0005-web-files.json); the
 reconstructions hash to `6a8ce830…f23c66`.
 
 | Attempt on the vectors alone | Result |

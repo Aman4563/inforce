@@ -476,7 +476,7 @@
             }
           },
           "search_words": {
-            "description": "What somebody may type who looks for the rule by its subject: words of our own, written by a language model from the rule's text, each of at most four words that stand together somewhere in the rule in some form. No status follows from them. Only for rules that are in force or were issued since 2025 (inforce/index/search_words.py).",
+            "description": "What somebody may type who looks for the rule by its subject: words of our own, written by a language model from the text of a short rule or the headings and some paragraphs of a long one, each of at most four words that stand together somewhere in the rule in some form. No status follows from them. Only for rules that are in force or were issued since 2025 (inforce/index/search_words.py).",
             "type": "array",
             "minItems": 5,
             "maxItems": 15,

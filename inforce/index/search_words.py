@@ -6,8 +6,9 @@ has words of our own, for each rule held here that is in force or was issued sin
 
     {"rbi:md:12957": ["gold loan", "project finance", …], …}
 
-A language model wrote them from the text of each rule, and nobody has confirmed them yet. They say what a
-rule is about and not what it says, and no status follows from them.
+A language model wrote them, from the whole text of a short rule and from the headings and some paragraphs of a
+long one, and nobody has confirmed them yet. They say what a rule is about and not what it says, and no status
+follows from them.
 
 ``check_search_words`` lets through 5 to 15 entries for a rule, each of at most 4 words that stand together
 in one paragraph of the rule, or in its title, in some ``form``. That no 8 words in a row are those of a
