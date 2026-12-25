@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 
 PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / "answer.md"
 EXCEPTION_TOKENS_MAX = 750
-FIRST_WORDS_MIN = 40  # characters of a paragraph that names itself by the words it begins with
+FIRST_WORDS_MIN = 40  # characters of the first words by which a part of a passage is named
 FRAME_TOKENS = 17  # what the chat puts around the prompt: two messages and an empty thought
 # in a line that opens a list: words that turn what its items say
 _TURNS = re.compile(r"\b(?:not|no|nor|except|exempt\w*|exclud\w*|prohibit\w*|without|other\s+than)\b",
@@ -184,7 +184,7 @@ class _Sheet:
             lines = _touched(held[name], doc)
             for run in _runs([*own]):
                 yield name if run == lines else {
-                    "id": name, "begins": _first_words(doc, run[0], lines)}
+                    "id": name, "begins": _first_words(doc, run, lines)}
 
     def fits(self) -> bool:
         return tokens_at_most(self.text()) + FRAME_TOKENS <= PROMPT_TOKENS_MAX
@@ -237,15 +237,16 @@ def _runs(places: list[int]) -> list[list[int]]:
     return [[i for _, i in run] for _, run in groupby(enumerate(places), lambda at: at[1] - at[0])]
 
 
-def _first_words(doc: Doc, at: int, lines: list[int]) -> str:
-    """The words that the line ``at`` begins with, as many as tell it from the other ``lines``."""
-    text = doc.paragraphs[at].text
-    others = [doc.paragraphs[i].text for i in lines if i != at]
-    for space in re.finditer(r"\s", text):
-        start = text[: space.start()]
-        if len(start) >= FIRST_WORDS_MIN and not any(o.startswith(start) for o in others):
-            return start
-    return text
+def _first_words(doc: Doc, run: list[int], lines: list[int]) -> str:
+    """The words that the lines ``run`` begin with, as many as tell them from what begins at another
+    of ``lines``, or all of their text."""
+    start, end = doc.paragraphs[run[0]].start, doc.paragraphs[run[-1]].end
+    others = [doc.paragraphs[i].start for i in lines if i != run[0]]
+    for space in re.finditer(r"\s", doc.text[start:end]):
+        words = doc.text[start : start + space.start()]
+        if len(words) >= FIRST_WORDS_MIN and not any(doc.text.startswith(words, i) for i in others):
+            return words
+    return doc.text[start:end]
 
 
 def _piece(doc: Doc, places: list[int]) -> Chunk:

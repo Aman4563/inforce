@@ -150,7 +150,7 @@ def test_what_is_sure_and_what_is_a_guess_in_one_passage_can_be_told_apart():
     first, _ = given(d, (1,), (2, 7))
     there = "rbi:md:1#0002"
     assert first["under"] == [{"id": there, "begins": "Note: A small lender may keep a list, and"},
-                              {"id": there, "begins": "Explanation: A list:"}]
+                              {"id": there, "begins": "Explanation: A list:\n(a) is blue; and\n(b)"}]
     assert first["under_maybe"] == [{"id": there, "begins": NEED},
                                     {"id": there, "begins": "7. A clerk need not sign it."}]
 
@@ -162,14 +162,26 @@ def test_the_words_an_exception_begins_with_are_as_many_as_tell_it_from_the_rest
     assert [x["begins"] for x in first["under"]] == [f"{start} may", *[f"{start} pays no fee."] * 2, start]
 
 
+def test_a_short_first_line_is_named_with_the_words_behind_it():
+    d = book_of("5. A lender keeps a book of:", "(1) blue tokens;", "Explanation: A token may be old.", "(2) red tokens.",
+                "Explanation:", "(i) A list will do for a small lender.", "(ii) A card will not.", FEE)
+    first, _ = given(d, (1, 2), (3, 8))
+    there = "rbi:md:1#0002"
+    assert first["under"] == [{"id": there, "begins": "Explanation: A token may be old."},
+                              {"id": there, "begins": "Explanation:\n(i) A list will do for a small"}]
+    texts = "\n".join(p.text for p in d.paragraphs[2:])
+    assert [texts.count(x["begins"]) for x in first["under"]] == [1, 1]
+
+
 def test_an_exception_that_stands_in_parts_elsewhere_is_named_by_each_part():
     d = book_of(KEEPS, "This rule shall not apply to:", "(1) a small lender;", "(2) a new lender;", "(3) a lost book.",
                 FEE)
     first, *_ = given(d, (1,), (2, 6), gone=pid(4))
-    assert first["under"] == [{"id": "rbi:md:1#0002", "begins": "This rule shall not apply to:"},
+    assert first["under"] == [{"id": "rbi:md:1#0002", "begins": "This rule shall not apply to:\n(1) a small"},
                               {"id": "rbi:md:1#0002", "begins": "(3) a lost book."}]
     first, *_ = given(d, (1,), (2, 3), (4, 6))
-    assert first["under"] == ["rbi:md:1#0002", {"id": "rbi:md:1#0003", "begins": "(2) a new lender;"}]
+    assert first["under"] == ["rbi:md:1#0002",
+                              {"id": "rbi:md:1#0003", "begins": "(2) a new lender;\n(3) a lost book."}]
 
 
 def test_a_part_of_an_exception_that_stands_under_another_passage_is_named_too():
@@ -243,7 +255,7 @@ def test_a_later_rule_that_may_change_the_passage_is_given_apart_from_what_limit
     assert first["under_maybe"] == ["rbi:md:1#0002"] and "under" not in first
     assert second.keys() == {"id", "status", "text"}
     first, _ = given(d, (1,), (2, 4))
-    assert [first[k][0]["begins"] for k in ("under", "under_maybe")] == [SMALL, NEED]
+    assert [first[k][0]["begins"] for k in ("under", "under_maybe")] == [SMALL, f"{NEED}\nIt is"]
 
 
 def test_a_later_rule_in_the_passage_itself_is_not_given_again():
