@@ -200,7 +200,7 @@ Of these, 9,191 ended on November 28, 2025. The other 16 ended on January 1, 202
 
 **A circular's number is part of what it is.** RBI issued many texts to several kinds of lenders on one day, each time under another number, and most of these have no page. At first a row without a page was known by its list, day and title only. That made 780 circulars of this list disappear into another one, and 23 of the Department of Supervision's. The gap was then put down to rows for several versions of one circular, which was wrong.
 
-**Eight rows are dated on the day of the notice itself.** They are Directions for banks that RBI issued that day, so the notice didn't withdraw them. They have moved from RBI's current list to the withdrawn one since, on a day that no list gives. Until December 22, 2026, when we read the lists, it is therefore not known whether they applied. From that day on they count as withdrawn, as every row does that has no date.
+**Eight rows are dated on the day of the notice itself.** They are Directions for banks that RBI issued that day, so the notice didn't withdraw them. They have moved from RBI's current list to the withdrawn one since, on a day that no list gives. Until June 30, 2026 they read "in force" with an open question, as their own pages are not held and they may have begun later. From July 1, 2026 it is not known whether they still applied (the first July 1 after their issue, see [0003](0003-inferred-edges.md)). From December 22, 2026, when the lists were read, they count as withdrawn, as every row does that has no date.
 
 ## Known limit: a resumed run starts over
 

@@ -31,17 +31,17 @@ a heading that says whom its part does not concern, such as "(not applicable to 
 - A later rule that only speaks like a limit: "The above shall not apply ...", "In exceptional cases
   ...". It may change each rule before it up to the last heading, or speak of something else. On the
   pages in force 97 later rules are such guesses. 44 of them speak of a repeal and can only mean the
-  rule on it. The other 53 were read: 40 do change a rule before them, 13 do not.
+  rule on it. A language model read the other 53: 40 do change a rule before them, 13 do not.
 - A proviso behind an item of a list, for the other items. It can mean that item or the whole list. For
   the item before it and for the lines that open the list it is sure. The pages in force have 40 of
-  them, a guess for 257 lines. Read one by one, 9 mean the item before them alone, 19 the whole list,
+  them, a guess for 257 lines. By the model's reading 9 mean the item before them alone, 19 the whole list,
   and 12 single out other items. In 7 of these 12 the item before them is not meant at all, so for that
-  item "sure" says too much. The 110 notes, explanations and the like behind a list were read too: they
+  item "sure" says too much. It read the 110 notes, explanations and the like behind a list too: they
   speak of the whole rule or say of what, so they stay sure.
 - An exception for a number that two rules of the page have, and whatever is found by way of a guess.
 
 **A number alone is no sign of a limit.** On the pages in force 451 lines name another rule of their
-page by its number, and most only refer to it. All were read: 52 are taken as a limit of that rule by
+page by its number, and most only refer to it. The model read all of them: 52 are taken as a limit of that rule by
 the wordings in `limits.py`, and at least seven that change it in words of their own are missed (see
 below).
 
@@ -94,9 +94,9 @@ is such a line, the rule "may go on" there.
 ## How much is found
 
 60 passages were drawn by lot, 40 from those in force on 25 December 2026 and 20 from those in force on
-1 June 2025. Each was read with the whole text of its page, as this project holds it, and what limits
-its rules was written down before anything that the code says about it was seen. They were read once,
-with no second reader, so the figures are rough. 27 of the 60 have a limit:
+1 June 2025. A language model read each with the whole text of its page, as this project holds it, and
+wrote down what limits its rules before it saw anything that the code says about it. It read them once,
+with no second reader, and no person has checked its reading, so the figures are rough. 27 of the 60 have a limit:
 
 | Passages with a limit | When they were read | Now |
 |---|---|---|
@@ -129,7 +129,7 @@ that is not listed counts by its bytes, and no token is shorter than a byte. So 
 many as the tokenizer. `scripts/export_token_counts.py` makes the list and checks this on every
 paragraph of the collection and 260,000 random strings. The list holds single words in the order of
 the alphabet. A word that the pages only write with a capital letter could be a person's name, so it
-is left out; places, months, offices and the like were read and put back by hand.
+is left out; places, months, offices and the like were put back after a language model had read them.
 
 It counts too many: over the texts of the 1,766 passages in force 0.9% in all, at most 24.6% for one
 of them. The list was made from these pages. With a list from half of the documents, the passages of
@@ -218,8 +218,8 @@ are missed: `rbi:md:12898/0053`, `rbi:md:12947/0387`, `rbi:md:12951/0147`, `rbi:
 `rbi:md:13592/0361` and `rbi:md:13761/0025`. One of the two lists leads to each of these ten, or to
 another line of its rule, but not from every paragraph that it changes.
 
-Superseded pages have 264 more lines that name a rule by its number. Those that are not found as a limit
-were read: 15 of them change a rule, 14 by extending a period that the other paragraph sets.
+Superseded pages have 264 more lines that name a rule by its number. A language model read those that are
+not found as a limit: 15 of them change a rule, 14 by extending a period that the other paragraph sets.
 
 `named_in` can name a rule that means something else by the number. Of the 451 lines three do, under
 24 paragraphs: one speaks of an older circular, one of an annex, and one names a number that its page

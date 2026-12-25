@@ -77,14 +77,14 @@ through only in the title field, and only if it is the title of that very docume
 references and numbers, only words of three letters or more count.
 
 Two things can pass. Copies of up to 7 words are not caught. And in a field for references, a sentence
-of about a dozen words could pass, if fewer than 8 of them have three letters. The longest entries in
-those fields were read, and all are references; none is over 56 characters.
+of about a dozen words could pass, if fewer than 8 of them have three letters. A language model read the
+longest entries in those fields: all are references, and none is over 56 characters.
 
 ## What a reader could learn
 
 **From keyword counts: the text itself.** The first form of these files had, for each passage, which
 words it holds and how often, in alphabetical order and without 33 common words. We took that to be safe because the
-order of the words was not in it. An independent reviewer then tried to rebuild passages from the counts. One
+order of the words was not in it. A second AI reviewer then tried to rebuild passages from the counts. One
 passage of 57 words came back exactly, and four others with 50 to 86% of their words in the right order.
 So the counts and the list of keywords are out, and the build writes no other file about the words of a passage.
 A file with the results of an evaluation can be added, but only if the build is told to, and it may hold five named
@@ -121,8 +121,8 @@ cannot say that a question is outside the rules it knows.
 
 **Development questions.** We also tried keyword search over what may be published, the titles and references of the held
 documents, joined by rank with the vectors. To choose, 46 passages in force were drawn at random, one from each document. Documents that answer the example questions
-below were not in the draw. Then 14 passages were left out by hand: 13 are covering letters, and one is on the subject of an example question.
-A question was written for each of the other 32 before any search was run.
+below were not in the draw. The AI assistant that built the search then left 14 passages out: 13 are covering letters, and one is on the subject of an example question.
+It wrote a question for each of the other 32 before any search was run.
 The rule was fixed first: titles go in only if the mean of 1/rank rises by 0.02 or more and the first 8 hold no fewer answers.
 
 | Search | Answer first | In the first 3 | In the first 8 | Mean of 1/rank |
@@ -134,9 +134,9 @@ The rule was fixed first: titles go in only if the mean of 1/rank rises by 0.02 
 
 - **Titles did not help, so they are not in the search.** On 30 section headings used as questions, they did worse too: the right document was in the first 8 for 19, against 23 with vectors alone, as on the site. The local search found 27.
 - The site finds fewer answers than the local search: 26 of 32 in the first 8, against 29.
-- The questions were written by someone who had just read the passage, and only passages with its words count as right. So the figures compare the searches with each other; they do not say how often a visitor will find an answer.
+- The assistant had just read the passage when it wrote the question, and only passages with its words count as right. So the figures compare the searches with each other; they do not say how often a visitor will find an answer.
 
-**Example questions.** Ten questions, each asked for two dates, written before any search was run. Nothing was tuned on them.
+**Example questions.** Ten questions, each asked for two dates, which the assistant wrote before any search was run. Nothing was tuned on them.
 The files were read back in Python. No browser has searched them yet.
 
 | First passage in force answers the question | Yes | Partly | No |
