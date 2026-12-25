@@ -63,28 +63,37 @@ def _reason(graph: Graph, node_id: str, status: str, as_of: date) -> str:
 def quote_in_force(
     graph: Graph, chunk: Chunk, span: tuple[int, int], as_of: date, entity: str | None
 ) -> QuoteStatus:
-    """The quote at ``chunk.text[span[0]:span[1]]`` on ``as_of`` for ``entity``.
+    """The quote at ``chunk.text[span[0]:span[1]]`` on ``as_of`` for ``entity``."""
+    start, end = (chunk.start + x for x in span)
+    doc = graph.docs.get(chunk.doc_id)
+    held = doc.paragraphs if doc else []
+    touched = [i for i, p in enumerate(held) if p.start < end and start < p.end]
+    return lines_in_force(graph, chunk.doc_id, touched, as_of, entity)
+
+
+def lines_in_force(
+    graph: Graph, doc_id: str, places: list[int], as_of: date, entity: str | None
+) -> QuoteStatus:
+    """The paragraphs of ``doc_id`` at ``places`` on ``as_of`` for ``entity``.
 
     The notes are the graph's own on the document and on each paragraph (the wording of the date
     not held, a paragraph changed in part), and each amendment in effect that does not say which
     paragraphs it changes.
     """
-    start, end = (chunk.start + x for x in span)
-    doc = graph.docs.get(chunk.doc_id)
+    doc = graph.docs.get(doc_id)
     held = doc.paragraphs if doc else []
-    touched = [i for i, p in enumerate(held) if p.start < end and start < p.end]
-    paragraphs = [held[i] for i in touched]
-    opened = {q.ordinal: q for i in touched for q in openers(held, i)}
+    paragraphs = [held[i] for i in places]
+    opened = {q.ordinal: q for i in places for q in openers(held, i)}
     opening = [q for _, q in sorted(opened.items()) if q not in paragraphs]
     reason: str | None = None
     notes: list[Note] = []
     of_document: set[str] = set()  # not said again of each paragraph
-    for node in (chunk.doc_id, *(p.para_id for p in (*opening, *paragraphs))):
+    for node in (doc_id, *(p.para_id for p in (*opening, *paragraphs))):
         result = graph.status_on(node, as_of, entity)
         if result.status != "in_force" and reason is None:
             reason = _reason(graph, node, result.status, as_of)
         texts = list(result.notes)
-        if node == chunk.doc_id:
+        if node == doc_id:
             texts += [a.note for a in graph.document_amendments(node, as_of) if a.in_effect]
             of_document.update(texts)
         else:

@@ -1,0 +1,494 @@
+"""Which lines limit a quoted one. Every page here is invented, not RBI text."""
+
+from __future__ import annotations
+
+import dataclasses
+import re
+from datetime import date
+from itertools import pairwise
+
+import pytest
+from pipeline_fixtures import ROOT, book_of, constructed_edge, page
+
+from inforce.graph.status import Graph
+from inforce.index.chunker import load_tokenizer
+from inforce.index.passages import index_chunks
+from inforce.pipeline.in_force import Note
+from inforce.pipeline.limits import Limits, limits_in_force
+from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot
+
+
+def limits(at: int, *texts: str) -> list[int]:
+    """The places of the lines that limit the line ``at`` of a page and stand in its own rule."""
+    return [i for x in Limits(page(*texts)).of(at) if not x.far for i in range(x.first, x.last + 1)]
+
+
+def far(at: int, *texts: str) -> list[int]:
+    """The same for lines elsewhere on the page that name the rule by its number."""
+    return [i for x in Limits(page(*texts)).of(at) if x.far for i in range(x.first, x.last + 1)]
+
+
+# ------------------------------------------------------------------ whose exception it is
+
+
+def test_a_proviso_in_the_next_line():
+    texts = ["5. A lender keeps a book.", "Provided that a small lender may keep a list.",
+             "6. The book is closed at night."]
+    assert [limits(at, *texts) for at in range(3)] == [[1], [], []]
+
+
+def test_two_provisos_in_a_row():
+    texts = ["5. A lender keeps a book.", "Provided that a small lender may keep a list.",
+             "Provided further that the list is closed at night.", "6. A fee is paid."]
+    assert limits(0, *texts) == [1, 2]
+    assert limits(1, *texts) == [2]
+
+
+LIST = ["5. A lender keeps a book of:", "(1) blue tokens;", "(i) paid;", "(ii) unpaid;",
+        "(2) red tokens."]
+
+
+def test_an_exception_behind_a_whole_list_limits_every_item_and_the_opening_line():
+    texts = [*LIST, "Provided that a small lender may keep a list.", "6. A fee is paid."]
+    assert [limits(at, *texts) for at in range(7)] == [[5], [5], [5], [5], [5], [], []]
+
+
+def test_an_exception_behind_one_item_limits_that_item_and_what_stands_under_it():
+    texts = [*LIST[:4], "Provided that a lost token is left out.", LIST[4], "6. A fee is paid."]
+    assert [limits(at, *texts) for at in (1, 2, 3, 5, 6)] == [[4], [4], [4], [], []]
+
+
+def test_an_exception_behind_an_inner_item_limits_only_that_one():
+    texts = [*LIST[:3], "Provided that a lost token is left out.", *LIST[3:], "6. A fee is paid."]
+    assert [limits(at, *texts) for at in (2, 4, 5)] == [[3], [], []]
+
+
+@pytest.mark.parametrize("said", [
+    "(3) This rule shall not apply to a small lender.",
+    "(3) The duties above shall not be applicable to a small lender.",
+    "(3) It will, however, not be applicable to a small lender.",
+    "(3) A small lender is not required to keep it.",
+    "(3) A small lender need not keep it.",
+    "(3) The book is not mandatory for a small lender.",
+    "(3) A small lender shall be exempted from it.",
+    "(3) However, a small lender may keep a list.",
+    "(3) Notwithstanding the above, a small lender may keep a list.",
+    "(3) The exceptions to the said rule are listed by the lender.",
+    "(3) A lender may add notes. The above provisions shall not apply to a small lender."])
+def test_an_item_that_makes_an_exception_limits_the_items_beside_it(said):
+    texts = [*LIST, said, "6. A fee is paid."]
+    assert [limits(at, *texts) for at in range(7)] == [[5], [5], [5], [5], [5], [], []]
+
+
+@pytest.mark.parametrize("said", [
+    "(3) A token is a test unit. This does not apply to a red one.",
+    "(3) A token that is lost is noted, unless it is red.",
+    "(3) Unless the context otherwise requires, these words mean:",
+    "(3) Except for a red token, the lender closes the book.",
+    "(3) Notes to the accounts are kept.",
+    "(3) A list, provided by the lender, is kept.",
+    "(3) A lender under the Direction on Registration, Exemptions and Tokens keeps a list."])
+def test_an_item_that_limits_only_itself_is_not_shown_beside_the_others(said):
+    assert limits(1, *LIST, said, "6. A fee is paid.") == []
+
+
+def test_an_exception_with_a_list_of_its_own_is_shown_whole():
+    texts = [*LIST, "(3) This rule shall not apply to:", "(i) a small lender;",
+             "(ii) a new lender.", "(4) The book is blue.", "6. A fee is paid."]
+    assert limits(1, *texts) == [5, 6, 7]
+    assert limits(8, *texts) == [5, 6, 7]
+    texts = ["5. A lender keeps a book.", "Provided that where the lender is new,",
+             "(i) it may keep a list; and", "(ii) it closes the list at night.",
+             "Provided further that the list is blue.", "6. A fee is paid."]
+    assert limits(0, *texts) == [1, 2, 3, 4]
+    assert limits(2, *texts) == [4]
+
+
+@pytest.mark.parametrize("begins", ["Provided that,", "Provided that", "Note:", "Note -", "Exceptions:",
+                                    "Explanation:"])
+def test_a_marker_word_alone_on_its_line_takes_the_lines_behind_it(begins):
+    texts = ["5. A lender has two duties:", "(1) It keeps a book.", begins,
+             "a small lender may keep a list.", "The list is blue.", "(2) It pays a fee.",
+             "6. A token is blue."]
+    assert limits(1, *texts) == [2, 3, 4]
+    assert limits(5, *texts) == []
+    texts[3] = "this shall not apply to a small lender."
+    assert limits(1, *texts) == [2, 3, 4]
+
+
+def test_a_proviso_that_breaks_off_goes_on_in_the_next_line():
+    texts = ["5. A lender keeps a book.", "Provided that a small lender", "may keep a list.",
+             "The book is blue.", "6. A fee is paid."]
+    assert limits(0, *texts) == [1, 2]
+
+
+def test_an_exception_takes_along_a_list_without_numbers():
+    texts = ["5. A lender keeps a book.", "Provided that a lender may keep a list if:", "it is new;",
+             "it is small.", "Note: New is a lender of this year.", "The book is blue."]
+    assert limits(0, *texts) == [1, 2, 3, 4]
+    assert limits(2, *texts) == [4]
+
+
+def test_an_exception_takes_along_its_table():
+    texts = ["5. A lender pays a fee.", "Note: The fee is as under:", "| blue | 1", "| red | 2",
+             "6. A token is blue."]
+    assert limits(0, *texts) == [1, 2, 3]
+
+
+def test_a_note_between_the_items_of_an_exception_does_not_cut_it():
+    texts = ["5. A lender keeps a book.", "Provided that where the lender is new:",
+             "(i) it may keep a list;", "Explanation: A list is no book.",
+             "(ii) it closes the list at night.", "6. A fee is paid."]
+    assert limits(0, *texts) == [1, 2, 3, 4]
+    assert limits(2, *texts) == [3]
+
+
+@pytest.mark.parametrize("said", ["Explanation: A list is no book.", "Explanation 2: A list is no book.",
+                                  "Note: A list is no book.", "Note 1 - A list is no book.",
+                                  "Clarification: A list is no book.",
+                                  "Nothing contained in this rule stops a lender from closing.",
+                                  "This rule applies only to a large lender.",
+                                  "Unless the lender is small.", "Except that a small lender may not.",
+                                  "Further, provided that a small lender may not.",
+                                  "For removal of doubt, the above does not stop a lender.",
+                                  "It is clarified that a list is no book.",
+                                  "* A small lender may keep a list."])
+def test_notes_and_explanations_count(said):
+    assert limits(0, "5. A lender keeps a book.", said, "6. A fee is paid.") == [1]
+
+
+@pytest.mark.parametrize("said", [
+    "The book is blue.", "Unless the context otherwise requires, a token is a test unit."])
+def test_a_line_that_limits_nothing_is_not_shown(said):
+    assert limits(0, "5. A lender keeps a book.", said, "6. A fee is paid.") == []
+
+
+def test_an_exception_takes_along_what_limits_it():
+    texts = [*LIST, "(3) This rule shall not apply to:", "(i) a small lender;", "(ii) a new lender.",
+             "Provided that the lender says so.", "(4) The book is blue.", "6. A fee is paid."]
+    assert limits(1, *texts) == [5, 6, 7, 8]
+    assert limits(5, *texts) == [8]
+
+
+def test_the_next_rule_is_never_shown():
+    for second in ("# 6. Provided that the fee is paid", "# 6. However, a small lender keeps a list",
+                   "6. The above shall not apply to a small lender.", "6. Except for a small lender:",
+                   "6. Notwithstanding the above, a small lender may keep a list.",
+                   "6. Unless it is a small lender, a lender may keep a list."):
+        assert Limits(page("5. A lender keeps a book.", second, "Provided that it is blue.")).of(0) == []
+
+
+@pytest.mark.parametrize("said", [
+    "However, a small lender may keep a list.",
+    "Notwithstanding the conditions above, a small lender may keep a list."])
+def test_a_next_rule_that_begins_so_limits_the_whole_rule_before_it(said):
+    texts = ["4. A fee is paid.", "5. A lender keeps a book of:", "(1) blue tokens;", "(2) red tokens.",
+             f"6. {said}", "Provided that the list is closed at night.", "7. The fee is one rupee."]
+    assert [far(at, *texts) for at in range(7)] == [[], [4, 5], [4, 5], [4, 5], [], [], []]
+
+
+def test_a_rule_that_begins_so_limits_its_own_level_only():
+    texts = ["5. A lender keeps a book.", "5.1 It is blue.", "5.2 However, a lost one is red.",
+             "6. However, a small lender may keep a list."]
+    assert [far(at, *texts) for at in range(4)] == [[3], [2, 3], [3], []]
+
+
+def test_a_rule_that_begins_a_new_count_limits_no_rule_before_it():
+    assert far(0, "9. A lender keeps a book.", "# Annex", "1. However, a small lender may keep a list.") == []
+
+
+# ------------------------------------------------------------------ tables and headings
+
+
+TABLE = ["5. A lender pays as follows:", "(1) for tokens, by the table:", "| Token | Fee",
+         "| blue | 1", "| Note : A lost token costs nothing.", "| red | 2", "(2) for files, nothing.",
+         "6. A fee is paid."]
+
+
+def test_a_note_in_a_table_limits_its_rows_and_the_item_that_holds_it():
+    assert [limits(at, *TABLE) for at in (1, 2, 3, 5)] == [[4]] * 4
+    assert [limits(at, *TABLE) for at in (4, 6, 7)] == [[], [], []]
+
+
+def test_the_last_table_of_a_rule_keeps_its_note_to_itself():
+    texts = ["5. A lender pays as follows:", "(1) for files, nothing;", "(2) for tokens, by the table:",
+             "| blue | 1", "| * not mandatory for a small lender", "6. A fee is paid."]
+    assert [limits(at, *texts) for at in (1, 2, 3)] == [[], [4], [4]]
+
+
+def test_the_notes_at_the_end_of_a_table_are_shown_whole():
+    texts = ["5. A lender pays by the table:", "| blue | 1", "| Notes:", "| (1) A lost token is free.",
+             "| (2) A red one is not.", "6. A fee is paid."]
+    assert limits(1, *texts) == [2, 3, 4]
+
+
+def test_a_row_with_a_number_is_no_note():
+    texts = ["5. A lender keeps these files:", "| 1. | Token list", "| 2. | Note: on red tokens",
+             "| 3. | Explanation sheet"]
+    assert limits(1, *texts) == []
+
+
+def test_notes_under_a_heading():
+    texts = ["5. A lender pays by the table:", "| blue | 1", "# Notes:", "(1) A lost token is free.",
+             "(2) A red one is not.", "6. A fee is paid."]
+    assert limits(1, *texts) == [2, 3, 4]
+    texts = ["5. A lender has two duties:", "(1) It keeps a book.", "# Exceptions",
+             "A small lender may keep a list.", "(2) It pays a fee.", "6. A token is blue."]
+    assert limits(1, *texts) == [2, 3]
+
+
+def test_a_note_under_one_of_several_headings_stays_there():
+    texts = ["5. A lender pays as in these cases:", "# Case 1", "A token is lost.",
+             "Note: A lost token is free.", "# Case 2", "A token is red.", "6. A fee is paid."]
+    assert [limits(at, *texts) for at in (2, 5)] == [[3], []]
+
+
+# ------------------------------------------------------------------ elsewhere on the page
+
+
+def book(said: str) -> list[str]:
+    """Rules 5, 6, 6A and 7, and rule 9 that says ``said``."""
+    return ["# A. Books", "5. A lender keeps a book.", "6. The book lists:", "(1) blue tokens;",
+            "(2) red tokens.", "6A. It is closed at night.", "7. The fee is small.", "# B. Others",
+            "9. This part has exceptions:", said, "(i) that is new; or", "(ii) that is small.",
+            "10. A token is blue."]
+
+
+@pytest.mark.parametrize("said, rules", [
+    ("(1) Paragraph 6 shall not apply to a lender:", "6"),
+    ("(1) The instructions in paragraph 6(1) above are not applicable to a lender:", "6"),
+    ("(1) The duties, as set out in paragraphs 5 to 6 of these Directions, shall not be applicable:",
+     "56"),
+    ("(1) Paragraphs 5, 6 and 6A will not be mandatory for a lender:", "56A"),
+    ("(1) The fee in paragraph 5 to paragraph 7 shall not apply to a lender:", "56A7"),
+    ("(1) Notwithstanding the provisions contained in paragraph 7, or the proviso to paragraph 5:",
+     "57"),
+    ("(1) As an exception to paragraph 7, no fee is paid by a lender:", "7"),
+    ("(1) These Directions except provisions contained in paragraph 5 and paragraph 7 shall apply to:",
+     "57"),
+    ("(1) These Directions except paragraph 6 shall be applicable to a lender:", "6"),
+    ("(1) Nothing contained in paragraphs 5 to 6 of these Directions shall apply to a lender:", "56"),
+    ("(1) Nothing in paragraph 7 shall be applicable to a lender:", "7"),
+    ("(1) Nothing contained in paragraphs 5 to 3[6A] shall apply to a lender:", "56A"),
+])
+def test_an_exception_elsewhere_that_names_the_rule_by_its_number(said, rules):
+    texts = book(said)
+    places = {"5": [1], "6": [2, 3, 4], "A": [5], "7": [6]}
+    named = {at for rule in rules for at in places[rule]}
+    assert {at for at in range(1, 7) if far(at, *texts) == [9, 10, 11]} == named
+    assert {at for at in range(1, 7) if far(at, *texts)} == named
+    assert far(12, *texts) == []
+
+
+@pytest.mark.parametrize("said", [
+    "(1) A lender under paragraph 6 of the Test Bank (Tokens) Directions, 2031 shall not apply:",
+    "(1) These Directions shall not apply to a lender as defined in paragraph 6:",
+    "(1) Apart from the lists in paragraph 6 above, where a lender is not required to keep a book:",
+    "(1) Notwithstanding the above, the duty in paragraph 6 falls on a lender:",
+    "(1) Section 6 shall not apply to a lender:",
+    "(1) Notwithstanding paragraph 6 of the Directions, no fee is paid by a lender:",
+    "(1) Nothing contained in paragraph 6 of the Test Bank (Tokens) Directions, 2031 shall apply:",
+    "(1) Nothing in paragraph 6 shall change how the fee is paid by a lender:"])
+def test_a_number_that_the_sentence_does_not_limit(said):
+    assert [at for at in range(1, 7) if far(at, *book(said))] == []
+
+
+@pytest.mark.parametrize("named", ["paragraph 5", "paragraphs 4 to 6"])
+def test_a_number_that_the_rule_takes_from_another_document(named):
+    texts = ["5. A lender keeps a book.",
+             f"9. A lender follows {named} of the Test Bank (Tokens) Directions, 2031.",
+             "Provided that paragraph 5 is not applicable to a small lender."]
+    found = Limits(page(*texts))
+    assert found.of(0) == []
+    assert [x.first for x in found.of(1)] == [2]
+
+
+def test_an_exception_elsewhere_that_is_a_rule_is_shown_whole():
+    texts = ["5. A lender keeps a book.", "6. Notwithstanding paragraph 5, no book is kept by:",
+             "(1) a small lender;", "(2) a new lender.", "Explanation: New is a lender of this year.",
+             "The list is blue.", "7. A fee is paid."]
+    assert far(0, *texts) == [1, 2, 3, 4, 5]
+
+
+def test_an_exception_to_an_exception_comes_with_it():
+    texts = ["5. A lender keeps a book.", "6. Paragraph 5 shall not apply to a small lender.",
+             "7. Paragraph 6 shall not apply to a lender of blue tokens.",
+             "8. Paragraph 7 shall not apply to a lender that is closed.", "9. A fee is paid."]
+    assert [far(at, *texts) for at in range(5)] == [[1, 2, 3], [2, 3], [3], [], []]
+
+
+def test_two_rules_that_except_each_other_are_not_followed_round():
+    texts = ["5. Paragraph 6 shall not apply to a small lender.",
+             "6. Paragraph 5 shall not apply to a lender of blue tokens."]
+    assert [far(at, *texts) for at in range(2)] == [[1], [0]]
+
+
+def test_a_number_that_two_rules_have_names_neither():
+    texts = ["2. This Direction is about books.", "# Test Bank (Tokens) Directions, 2031",
+             "1. A lender keeps a book.", "2. The book is blue.",
+             "3. Paragraph 2 shall not apply to a small lender, and paragraph 8 shall not apply at all.",
+             "4. Paragraph 1 shall not apply to a new lender."]
+    found = Limits(page(*texts))
+    assert [[x.first for x in found.of(at)] for at in range(6)] == [[], [], [5], [], [], []]
+    assert found.unclear == [(4, "2", 2), (4, "8", 0)]
+
+
+def test_a_number_inside_a_range_that_two_rules_have_is_left_out_and_counted():
+    texts = ["1. This Direction is about books.", "2. It is short.",
+             "# Test Bank (Tokens) Directions, 2031", "2. A lender keeps a book.", "3. The book is blue.",
+             "4. Paragraphs 1 to 3 shall not apply to a small lender."]
+    found = Limits(page(*texts))
+    assert [[x.first for x in found.of(at)] for at in range(6)] == [[5], [], [], [], [5], []]
+    assert found.unclear == [(5, "2", 2)]
+
+
+def test_an_exception_that_names_its_own_rule_is_not_elsewhere():
+    texts = ["5. A lender has two duties:", "(1) It keeps a book.",
+             "(2) Paragraph 5 shall not apply to a small lender.", "6. A token is blue."]
+    assert limits(1, *texts) == [2]
+    assert far(1, *texts) == []
+
+
+# ------------------------------------------------------------------ on the date asked about
+
+
+def shown(at: int, day: date, *texts: str, gone: str | None = None) -> list[tuple[str, bool]]:
+    """The text of each exception shown for the line ``at`` on ``day``, and whether it stands elsewhere. ``gone``:
+    the paragraph that another Direction withdrew on 2026-02-01."""
+    d = book_of(*texts)
+    other = dataclasses.replace(d, doc_id="rbi:md:2", rbi_id=2, paragraphs=[])
+    edges = [constructed_edge("WITHDRAWN_BY", "rbi:md:2", gone, date(2026, 2, 1))] if gone else []
+    graph = Graph(Snapshot(docs=[d, other], edges=edges))
+    found = limits_in_force(Limits(d.paragraphs), [at], graph, "rbi:md:1", day, None)
+    return [(x.text, x.far) for x in found]
+
+
+BEFORE, AFTER = date(2026, 1, 15), date(2026, 7, 1)
+RULE = ("5. A lender keeps a book.", "Provided that a small lender may keep a list.",
+        "Provided further that the list is blue.", "6. A fee is paid.")
+
+
+def test_an_exception_withdrawn_before_the_date_is_not_shown():
+    first, second = ((t, False) for t in RULE[1:3])
+    assert shown(0, BEFORE, *RULE, gone="rbi:md:1/0002") == [first, second]
+    assert shown(0, AFTER, *RULE, gone="rbi:md:1/0002") == [second]
+
+
+def test_an_exception_added_after_the_date_is_not_shown():
+    added = "1[Provided that a small lender may keep a list.]"
+    texts = [RULE[0], added, "6. A fee is paid.", "^1 Added with effect from March 10, 2026."]
+    assert shown(0, date(2026, 3, 9), *texts) == []
+    assert shown(0, date(2026, 3, 10), *texts) == [(added, False)]
+
+
+def test_an_exception_whose_first_line_is_withdrawn_is_gone_with_all_its_lines():
+    texts = ["5. A lender keeps a book.", "Provided that,", "a small lender may keep a list.",
+             "6. A fee is paid."]
+    assert shown(0, BEFORE, *texts, gone="rbi:md:1/0002") == [("\n".join(texts[1:3]), False)]
+    assert shown(0, AFTER, *texts, gone="rbi:md:1/0002") == []
+
+
+def test_one_withdrawn_line_of_an_exception_is_left_out():
+    texts = ["5. A lender keeps a book.", "This rule shall not apply to:", "(1) a small lender;",
+             "(2) a new lender.", "6. A fee is paid."]
+    assert shown(0, AFTER, *texts, gone="rbi:md:1/0003") == [(f"{texts[1]}\n{texts[3]}", False)]
+
+
+def test_an_exception_elsewhere_has_to_be_in_force_too():
+    texts = ["5. A lender keeps a book.", "6. Paragraph 5 shall not apply to a small lender."]
+    assert shown(0, BEFORE, *texts, gone="rbi:md:1/0002") == [(texts[1], True)]
+    assert shown(0, AFTER, *texts, gone="rbi:md:1/0002") == []
+
+
+def test_an_exception_goes_when_the_line_that_opens_its_list_does():
+    texts = ["5. A lender keeps a book.", "9. This part has exceptions:",
+             "(1) Paragraph 5 shall not apply to a small lender."]
+    assert shown(0, BEFORE, *texts, gone="rbi:md:1/0002") == [(texts[2], True)]
+    assert shown(0, AFTER, *texts, gone="rbi:md:1/0002") == []
+
+
+def test_the_exceptions_of_two_quoted_lines_are_shown_once_and_never_a_quoted_line():
+    d = book_of(*LIST, "Provided that a lost token is left out.", "Note: Red is a colour.")
+    graph = Graph(Snapshot(docs=[d]))
+    for quoted, ids in (([1, 4], [6, 7]), ([4, 5], [7])):
+        found = limits_in_force(Limits(d.paragraphs), quoted, graph, "rbi:md:1", AFTER, None)
+        assert [x.para_ids for x in found] == [[f"rbi:md:1/{n:04d}"] for n in ids]
+
+
+def test_an_exception_inside_another_is_shown_once():
+    texts = ["5. A lender keeps a book.", "Provided that a small lender keeps:", "(a) a list; or",
+             "Provided that the list is closed at night.", "(b) a card.", "6. A fee is paid."]
+    d = book_of(*texts)
+    got = limits_in_force(Limits(d.paragraphs), [0, 2], Graph(Snapshot(docs=[d])), "rbi:md:1", AFTER, None)
+    assert [[i[-1] for i in x.para_ids] for x in got] == [["2", "4", "5"]]
+
+
+def test_an_exception_in_a_list_brings_the_line_that_opens_the_list():
+    texts = ["5. A lender keeps a book.", "6. These lenders have it easier:", "(a) small ones:",
+             "(i) paragraph 5 shall not apply to them;", "(ii) they pay no fee.", "7. A fee is paid."]
+    d = book_of(*texts)
+    [one] = limits_in_force(Limits(d.paragraphs), [0], Graph(Snapshot(docs=[d])), "rbi:md:1", AFTER, None)
+    assert one.para_ids == ["rbi:md:1/0004"] and one.text == texts[3]
+    assert one.openers == [("rbi:md:1/0002", texts[1]), ("rbi:md:1/0003", texts[2])]
+
+
+def test_a_quoted_line_is_not_repeated_as_the_line_that_opens_an_exception():
+    d = book_of("5. A lender keeps a book of:", "(1) blue tokens;", "(2) red ones, but this shall not apply to:",
+                "(a) small lenders;", "6. A fee is paid.")
+    [one] = limits_in_force(Limits(d.paragraphs), [0, 1], Graph(Snapshot(docs=[d])), "rbi:md:1", AFTER, None)
+    assert one.para_ids == ["rbi:md:1/0003", "rbi:md:1/0004"] and one.openers == []
+
+
+def test_an_exception_changed_in_part_says_so():
+    d = dataclasses.replace(book_of(*RULE), version_date=date(2024, 1, 1))
+    other = dataclasses.replace(d, doc_id="rbi:md:2", rbi_id=2, paragraphs=[])
+    edge = constructed_edge("AMENDS", "rbi:md:2", "rbi:md:1/0003", date(2026, 2, 1))
+    graph = Graph(Snapshot(docs=[d, other], edges=[edge]))
+    [first, second] = limits_in_force(Limits(d.paragraphs), [0], graph, "rbi:md:1", AFTER, None)
+    assert first.notes == []
+    assert second.notes == [Note(
+        "rbi:md:1/0003", "changed in part by rbi:md:2 from 2026-02-01; the rest may still hold")]
+
+
+# ------------------------------------------------------------------ over the local collection
+
+# how a passage begins that starts with an exception to the rule in the passage before it; this is
+# the pattern they were first counted with, on purpose not the module's own
+PARTED = re.compile(
+    r"[\W_]*(?:\d+\[)?[\W_]*(?:(?:\(\s*(?:\d{1,3}|[A-Za-z]{1,4})\s*\)|(?:\d{1,3}|[ivxl]{1,5}|[A-Za-z])"
+    r"[.)])[\W_]*){0,2}(?:provided\b(?!\s+(?:by|with|to|under)\b)"
+    r"|(?:however|exceptions?|exempt(?:ions?|ed)?|(?P<self>except|unless)|notwithstanding(?!\s+such\s+repeal)"
+    r"|nothing\s+(?:contained\s+|stated\s+)?in)\b"
+    r"|(?:foot)?notes?\b\s*(?:[-\u2013\u2014:.,(]|\d|$|that\b)|n\.\s?b\.|explanat(?:ions?|ory)\b)",
+    re.IGNORECASE)
+
+
+def test_local_corpus_parted_exceptions_are_carried_by_the_rule_before_them():
+    if not (ROOT / SNAPSHOT_DIR / "docs.jsonl").exists():
+        pytest.skip("the parsed corpus is not in the repo: `inforce parse` writes it locally")
+    snap = read_snapshot(ROOT / SNAPSHOT_DIR)
+    graph, docs = Graph(snap), {d.doc_id: d for d in snap.docs}
+    pages: dict[str, Limits] = {}
+    carried, not_reached, not_shown = 0, [], []
+    for before, passage in pairwise(index_chunks(snap, load_tokenizer())):
+        d = docs[passage.doc_id]
+        if before.doc_id != d.doc_id or graph.status_on(d.doc_id, date(2026, 12, 25)).status != "in_force":
+            continue
+        at = next(i for i, p in enumerate(d.paragraphs) if p.end > passage.start)
+        begins = PARTED.match(passage.text)
+        if begins is None or d.paragraphs[at].kind == "heading":
+            continue
+        limits = pages.setdefault(d.doc_id, Limits(d.paragraphs))
+        if limits.rules.number(at) is not None:
+            continue  # the next rule is never added, whatever its first word
+        rule = [i for i, p in enumerate(d.paragraphs[:at]) if p.end > before.start and p.kind != "heading"]
+        if not any(limits.rules.reach(i).last >= at for i in rule):
+            not_reached.append(passage.chunk_id)
+        elif begins["self"]:
+            assert limits.rules.is_item(at)  # an item that speaks of itself only
+        elif not any(x.first <= at <= x.last for i in rule for x in limits.of(i)):
+            not_shown.append(passage.chunk_id)
+        else:
+            carried += 1
+    assert not_reached == not_shown == []
+    assert carried > 80
