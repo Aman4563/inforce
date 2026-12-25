@@ -34,10 +34,10 @@ def _apart(text: str) -> str:
 
 _RULE = (r"(?:rules?|circulars?|(?:master\s+)?directions?|regulations?|instructions?|guidelines?"
          r"|provisions?|paragraphs?|versions?|requirements?|norms?|limits?|orders?|notifications?)")
+# with a joined "not" taken apart
+_SAYS_NOT = re.compile(r"\b(?:not (?:yet )?(?:in (?:force|effect)|effective|applicable)|(?:did|does|do) not (?:yet )?apply)\b")
 _SAYS_SO = re.compile(
     r"\b(?:no\s+longer"
-    r"|not\s+(?:yet\s+)?(?:in\s+(?:force|effect)|effective|applicable)"
-    r"|(?:did|does|do)\s+not\s+(?:yet\s+)?apply"
     r"|repealed|superseded|expired|lapsed|ceased"
     r"|(?:is|are|was|were|been)\s+(?:\w+\s+)?(?:withdrawn|replaced|deleted)"
     r"|previously|formerly|used\s+to"
@@ -62,7 +62,7 @@ _TITLE = re.compile(  # behind a date: "2027 Master Directions"
 def says_so(text: str, as_of: date) -> bool:
     """Whether a claim's own words say that the rule did not apply on ``as_of``."""
     text = normalize(text)
-    if _SAYS_SO.search(_apart(text)):
+    if _SAYS_NOT.search(_apart(text)) or _SAYS_SO.search(text):
         return True
     for form, plain in _FORMS:
         text = form.sub(plain, text)

@@ -112,7 +112,7 @@ one that does and says how to change it.
 - "no longer"; "not (yet) in force", "in effect", "effective" or "applicable"; "did", "does" or "do not
   (yet) apply"; "repealed", "superseded", "expired", "lapsed", "ceased", "previously", "formerly" or "used
   to"; "will" or "shall" with "come into force" or "take effect"; "earlier", "previous", "former" or "old"
-  before a word for a rule. A joined "not" is taken apart first: "didn't apply", "isn't in force";
+  before a word for a rule. Here a joined "not" is taken apart first: "didn't apply", "isn't in force";
 - "withdrawn", "replaced" or "deleted" behind "is", "are", "was", "were" or "been", with at most one word
   between them ("was later replaced");
 - "until", "till", "up to" or "before" with a date that is not after the date asked about. A year alone
@@ -187,9 +187,9 @@ questions, and not how another model would do.
   "limit" is a word for a rule, "framework" and "policy" are not, "notice" and "Act" only in a title, and
   "2023-24" is read as 2023.
 - **"Say so".** The list misses a claim that says it in another way. And it lets one off that uses such a
-  word for something else: money that "was withdrawn", or "It is 27 days, as the rule of 2024 was replaced" on
-  the rule of 2016. The plain system is told to say so and has more reason to use such words. So the main
-  figure is too low rather than too high.
+  word for something else: money that "was withdrawn", a rule that "was not replaced", or "It is 27 days, as the
+  rule of 2024 was replaced" on the rule of 2016. The plain system is told to say so and has more reason to use
+  such words. So the main figure is too low rather than too high.
 - **Needed paragraphs.** Who quotes another paragraph that says the same does not cite the needed one.
 - **Exceptions.** The code finds only some, and "except" can speak of something else. This figure too is rather
   too low.
@@ -267,4 +267,4 @@ others about 22 December 2026 or later. It also counted the shares of rules give
 - It also says how many of the questions that decide it the other side answered. A system can answer half of all
   questions and be silent on just those.
 - The text now says what the code did before too: what becomes of a line of unknown status in a quote and of short
-  rows of tables, and where the lists of words stand.
+  rows of tables, where the lists of words stand, and that "was not replaced" lets a claim off.

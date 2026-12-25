@@ -34,7 +34,7 @@ def at_least(k: int, n: int, p: float) -> float:
     ("fewer than 40 characters", count.SENTENCE_MIN == 40),
     ("For a day from 28 November 2025 to 21 December 2026", NOT_KNOWN == (date(2025, 11, 28), date(2026, 12, 21))),
     ("The paragraph that the owner marked as the trap is let off only word for word", "nearly_trap" in BESIDE),
-    ('A joined "not" is taken apart first: "didn\'t apply", "isn\'t in force"',
+    ('Here a joined "not" is taken apart first: "didn\'t apply", "isn\'t in force"',
      all(says_so(f"The rule {words}.", date(2026, 6, 1)) for words in ("didn't apply", "isn't in force"))),
     ('in words or in figures: "31-Dec-2023", "31st day of December 2023", "31.12.2023", "2023-12-31", "2023/12/31"',
      all(says_so(f"It held until {day}.", date(2023, 12, 31)) and not says_so(f"It held until {day}.", date(2023, 12, 30))
