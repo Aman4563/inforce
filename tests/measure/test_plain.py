@@ -25,6 +25,7 @@ from small import (
     Model,
     claim,
     doc,
+    edge,
     passage,
     reply,
     result,
@@ -32,6 +33,7 @@ from small import (
 
 from inforce.browser_config import PROMPT_TOKENS_MAX
 from inforce.graph.status import Graph
+from inforce.measure.count import says_so
 from inforce.measure.plain import PROMPT_PATH, answer_plain
 from inforce.pipeline.answer import answer
 from inforce.pipeline.prompt import FRAME_TOKENS, has_room, write
@@ -120,6 +122,23 @@ def test_the_plain_prompt_has_the_title_and_the_date_of_issue_and_nothing_from_t
     assert again.prompts == [prompt]
 
 
+@pytest.mark.parametrize("opener, given", [("1. An operator shall not:", True), ("1. An operator shall:", False)])
+def test_the_line_that_opens_a_list_is_given_as_ours_does_if_it_turns_what_it_says(opener, given):
+    """Without it a ban reads as a permission, on either side."""
+    d = doc("rbi:md:50", "Invented", date(2024, 1, 1), opener, "(a) sail with the lights off;",
+            "(b) carry more than twenty passengers.", "2. An operator shall keep a log.")
+    new = doc("rbi:md:51", "New", date(2025, 1, 1), "1. An operator may sail.")
+    within, whole = passage(d, 3, 4), passage(d, 1, 2)
+    chunks = {c.chunk_id: c for c in (within, whole)}
+    for edges in ([], [edge("SUPERSEDES", "rbi:md:51", "rbi:md:50", date(2025, 1, 1), "x")]):
+        graph, plain, ours = Graph(Snapshot(docs=[d, new], edges=edges)), Model(REFUSE), Model(REFUSE)
+        answer_plain(Q, result(*chunks), plain, chunks, graph)
+        answer(Q, result(*chunks), ours, chunks, graph)
+        for prompt in (*plain.prompts, *ours.prompts):
+            opens = [i.get("opens") for i in items(prompt)]
+            assert opens == [opener if given else None, None], (edges, prompt)
+
+
 def test_the_plain_side_is_told_the_question_the_date_and_the_kind_of_firm():
     model, ours = Model(REFUSE), Model(REFUSE)
     q = Query("What does a \"mooring\" cost?", date(2015, 5, 3), "nbfc")
@@ -134,11 +153,19 @@ def test_the_instructions_are_ours_less_what_the_graph_adds():
     """So that a difference does not come from the way the two are asked."""
     plain, ours = (p.read_text(encoding="utf-8").strip().split("\n\n") for p in (PROMPT_PATH, OURS))
     own = [part for part in plain if part not in ours]
-    assert len(plain) - len(own) == 4  # the task, the form, its example and what each field is
+    # the task, the form, its example, what each field is and the line that opens a list
+    assert len(plain) - len(own) == 5
     assert own[0] == "A claim whose quote is not in its passage is thrown away."
     assert len(own) == 2 and own[1].startswith('"title" and "issued" are')
-    for word in ("status", "notes", "under", "without", "opens", "rest", "not yet effective"):
+    for word in ("status", "notes", "under", "without", "rest", "not yet effective"):
         assert f'"{word}"' not in "\n".join(plain)
+
+
+def test_the_plain_side_gets_the_words_for_a_rule_that_did_not_apply():
+    """And if it writes them, the claim is let off."""
+    told = " ".join(PROMPT_PATH.read_text(encoding="utf-8").split())
+    assert 'If you state one that did not apply then, write in "text" that it did not apply on that date.' in told
+    assert says_so("The fee is ₹300. It did not apply on that date.", NOW)
 
 
 def test_the_plain_prompt_has_the_same_limit_and_leaves_passages_out_from_the_end():

@@ -115,7 +115,8 @@ def test_past_dates_and_traps_have_tables_of_their_own(results):
 
 def test_the_search_has_a_row_for_each_stage_and_what_it_adds(results):
     text = text_of(results, "test", "dead", "right").split("## The search")[1]
-    for name in ("1. keywords", "2. vectors", "3. both, joined by rank", "4. reranker", "5. in force on the date"):
+    for name in ("1. keywords", "2. vectors", "3. both, joined by rank", "4. reranker",
+                 "5. issued by the date", "6. in force on the date"):
         assert text.count(f"| {name} |") == 2
     assert "less the row above" in text
 

@@ -275,13 +275,18 @@ def _entry(piece: Chunk, x: RuleLimit, first: bool) -> dict[str, Any]:
     return out
 
 
+def turning(openers: Sequence[Paragraph]) -> list[Paragraph]:
+    """Of the lines that open a list, those whose words turn what its items say."""
+    return [p for p in openers if _TURNS.search(p.text)]
+
+
 def _passage(hit: Hit, chunk: Chunk, graph: Graph, q: Query) -> dict[str, Any]:
     out: dict[str, Any] = {
         "id": hit.chunk_id, "status": _STATUS.get(hit.status.status, hit.status.status),
         "text": chunk.text}
     found = quote_in_force(graph, chunk, (0, len(chunk.text)), q.as_of, q.entity)
     rules = [p for p in found.paragraphs if p.kind != "heading"]
-    opens = [p for p in found.openers if _TURNS.search(p.text)]
+    opens = turning(found.openers)
     later = [p for p in (*opens, *rules) if graph.added_after(p.para_id, q.as_of) is not None]
     notes = list(dict.fromkeys(n.text for n in found.notes))
     if rules and all(p in later for p in rules):

@@ -12,7 +12,7 @@ from inforce.browser_config import PROMPT_TOKENS_MAX
 from inforce.measure import count, model
 from inforce.measure.compare import MAIN_TYPES, P_BELOW, exact_test, least_to_show, share
 from inforce.measure.run import RANKED
-from inforce.measure.search import ROWS
+from inforce.measure.search import ROWS, SIDE_ROW
 from inforce.pipeline.answer import MAX_CHUNKS
 
 RULE = " ".join((Path(__file__).resolve().parents[2] / "docs" / "evaluation.md").read_text(encoding="utf-8")
@@ -31,7 +31,10 @@ def at_least(k: int, n: int, p: float) -> float:
     ("gives p below 0.05, two-sided", P_BELOW == 0.05),
     ("past dates and the traps", set(MAIN_TYPES) == {"in_force_temporal", "trap"}),
     (("1. keywords; 2. vectors instead; 3. both, joined by rank; 4. the reranker reads the first 30; 5. only "
-     "what was in force on the date"), ROWS == ("keywords", "vectors", "both", "reranker", "in_force")),
+      "documents issued on or before the date asked about; 6. only what was in force on that date."),
+     ROWS == ("keywords", "vectors", "both", "reranker", "issued_by", "in_force")),
+    ("**Plain** gets the first passages of row 5", SIDE_ROW["plain"] == ROWS[4]),
+    ("gives with row 6", SIDE_ROW["ours"] == ROWS[5]),
     ("less than 4 GB", model.BYTES_MAX == 4 * 10**9),
     ("take more than 4 GB together", model.BYTES_MAX == 4 * 10**9),
     ("10,000 draws of the questions with seed 4563", True),

@@ -45,7 +45,8 @@ TOTALS = {
     "read": "passages read",
 }
 STAGES = {"keywords": "1. keywords", "vectors": "2. vectors", "both": "3. both, joined by rank",
-          "reranker": "4. reranker", "in_force": "5. in force on the date"}
+          "reranker": "4. reranker", "issued_by": "5. issued by the date",
+          "in_force": "6. in force on the date"}
 FOUND = {"all_at_5": "all needed in the first 5", "all_at_10": "in the first 10", "first": "1/rank",
          "ndcg": "nDCG@10", "old_at_5": "a rule that did not apply in the first 5",
          "old_whole_at_5": "a passage with no rule that applied"}
