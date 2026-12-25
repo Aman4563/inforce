@@ -603,9 +603,9 @@ def test_a_change_says_in_what_role_it_was_made(sources, kept):
     old = before["single_fact"]
     fix = [{"id": sources["single_fact"].id, "question": old.question, "answer": "For 18 months.",
             "instead_of": old.cand_id, "why": "w"},
-           {"id": sources["trap"].id, "skip": "s", "instead_of": old.cand_id}]
+           {"id": sources["multi_hop"].id, "skip": "s", "instead_of": before["multi_hop"].cand_id}]
     for d in G.answered(sources.values(), fix, "drafter", SNAP, GRAPH, note="by the builder",
-                        earlier={old.cand_id: old.to_dict()}):
+                        earlier={c.cand_id: c.to_dict() for c in before.values()}):
         assert (d.changes[0]["by"], d.changes[0]["note"]) == ("drafter", "by the builder")
 
 
@@ -629,6 +629,22 @@ def test_a_draft_refused_by_the_check_can_be_corrected(sources, kept):
                     "instead_of": refused["cand_id"], "why": "it gave the old fee"}], "corrector")
     assert now["trap"].provenance["changes"][0]["was"]["answer"] == "₹300."
     assert now["trap"].provenance["changes"][0]["changed"] == ["question", "answer"]
+
+
+@pytest.mark.parametrize("spoil", [
+    {"question": GOOD["trap"][0], "answer": GOOD["trap"][1]}, {"skip": "nobody asks this"}])
+def test_a_correction_cannot_take_the_place_of_a_draft_from_another_passage(sources, kept, spoil):
+    take, before, _ = kept
+    old = before["single_fact"]
+    with pytest.raises(ValueError, match="a draft from another passage"):
+        take([{"id": sources["trap"].id, "instead_of": old.cand_id, "why": "w", **spoil}], "c")
+    # nor of one that the check refused, which the log alone has
+    now, log = take([], "c")
+    refused = next(r for r in log if r["type"] == "trap")
+    with pytest.raises(ValueError, match="a draft from another passage"):
+        take([{"id": sources["single_fact"].id, "question": old.question, "answer": old.answer,
+               "instead_of": refused["cand_id"], "why": "w"}], "c")
+    assert now == before
 
 
 def test_what_an_older_record_does_not_hold_is_not_called_changed(sources):

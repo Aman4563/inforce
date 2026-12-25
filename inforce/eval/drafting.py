@@ -612,7 +612,7 @@ def answered(sources: Iterable[Source], answers: Iterable[Any], model: str, snap
     is to say of how it was made. An answer with ``instead_of``, the ``cand_id`` of one of the
     ``earlier`` drafts, corrects that one and has to say ``why``; with ``skip`` it turns it down.
     ``ValueError`` when an answer fits no task, two fit the same one, or a correction names no
-    draft or no reason: nothing is then taken from the file."""
+    draft, a draft from another passage or no reason: nothing is then taken from the file."""
     by_id, held = {s.id: s for s in sources}, earlier or {}
     said = handover.by_task(answers, by_id.keys())
     for id, a in said.items():
@@ -621,6 +621,13 @@ def answered(sources: Iterable[Source], answers: Iterable[Any], model: str, snap
             raise ValueError(f"the answer to {id} is to replace {old}, which is no draft")
         if old is not None and not (isinstance(why, str) and why.strip()):
             raise ValueError(f"the answer to {id} is to replace {old} and does not say why")
+        if old is not None:
+            was = _first_cited(held[old].get("ref") or _passage(held[old]))
+            if was and was != _first_cited(by_id[id].ref):
+                raise ValueError(
+                    f"the answer to {id} is to replace {old}, which is a draft from another passage. "
+                    "A new question has no instead_of; the old draft is turned down by an answer to "
+                    "its own task, or with n in `inforce gold review`")
     out = []
     for id, a in said.items():
         r = llm.given_answer(id, a, model, run_date)
@@ -636,6 +643,12 @@ def answered(sources: Iterable[Source], answers: Iterable[Any], model: str, snap
 def _passage(record: Record) -> str:
     """The ``Source.ref`` that a draft was made from."""
     return str((record.get("provenance") or {}).get("source_ref")).split(" | topic given", 1)[0]
+
+
+def _first_cited(ref: Any) -> str | None:
+    """The paragraph that a ``Source.ref`` cites first: of a trap, that of the rule in force."""
+    words = str(ref).split(" > ")[-1].split()
+    return next((m["para"] for w in words if (m := _REF.match(w))), None)
 
 
 def taken(sources: Iterable[Source], answers: Iterable[Any], drafts: Iterable[Record],
