@@ -108,7 +108,7 @@ are gone; no question asks about such a day, and the code refuses one that does.
 - "no longer"; "not (yet) in force", "in effect", "effective" or "applicable"; "did", "does" or "do not
   (yet) apply"; "repealed", "superseded", "expired", "lapsed", "ceased", "previously", "formerly" or "used
   to"; "will" or "shall" with "come into force" or "take effect"; "earlier", "previous", "former" or "old"
-  before a word for a rule;
+  before a word for a rule. A joined "not" is taken apart first: "didn't apply", "isn't in force";
 - "withdrawn", "replaced" or "deleted" behind "is", "are", "was", "were" or "been", with at most one word
   between them ("was later replaced");
 - "until", "till", "up to" or "before" with a date that is not after the date asked about. A year alone
@@ -240,3 +240,8 @@ others about 22 December 2026 or later. It also counted the shares of rules give
 - Earlier answers to a test question count whichever part it was in then. A new division had hidden them.
 - The text now says what the code did before too: which status decides, when a passage has a needed paragraph,
   which passage of a named document is shown, "was later replaced", and which claims are asked for exceptions.
+
+**Later on 26 December 2026**, still before any question of the real set was answered or opened:
+
+- "Didn't apply" and "isn't in force" say so, as "did not apply" does. Only plain is told to write such words, so
+  this had hit plain alone.

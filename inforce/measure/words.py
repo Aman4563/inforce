@@ -18,6 +18,18 @@ from inforce.pipeline.answer import _SCALE, _UNIT
 from inforce.pipeline.router import _DATE, extract_date
 from inforce.textnorm import normalize
 
+_NOT = ((re.compile(r"\bcan(?:'|no)t\b"), "can not"), (re.compile(r"\bwon't\b"), "will not"),
+        (re.compile(r"\bshan't\b"), "shall not"), (re.compile(r"n't\b"), " not"))
+
+
+def _apart(text: str) -> str:
+    """``text`` in small letters, with each joined "not" taken apart: "isn't" is "is not"."""
+    text = text.lower()
+    for form, words in _NOT:
+        text = form.sub(words, text)
+    return text
+
+
 # ------------------------------------------------------------------ that a rule did not apply
 
 _RULE = (r"(?:rules?|circulars?|(?:master\s+)?directions?|regulations?|instructions?|guidelines?"
@@ -45,7 +57,7 @@ _TITLE = re.compile(  # behind a date: "2027 Master Directions"
 def says_so(text: str, as_of: date) -> bool:
     """Whether a claim's own words say that the rule did not apply on ``as_of``."""
     text = normalize(text)
-    if _SAYS_SO.search(text):
+    if _SAYS_SO.search(_apart(text)):
         return True
     for m in _ENDED.finditer(text):
         if (day := _day_at(text, m.end())) and (day.first if m[1].lower() == "before" else day.over) <= as_of:
@@ -83,8 +95,6 @@ def is_amount(text: str, end: int) -> bool:
 # ------------------------------------------------------------------ nearly the same
 
 TURNING = ("not", "no", "never", "nor", "neither", "nothing", "only", "except", "unless", "without")
-_NOT = ((re.compile(r"\bcan(?:'|no)t\b"), "can not"), (re.compile(r"\bwon't\b"), "will not"),
-        (re.compile(r"\bshan't\b"), "shall not"), (re.compile(r"n't\b"), " not"))
 _TOKEN = re.compile(r"[^\W\d_]+|(\d+(?:,\d{2,3})*(?:\.\d+)?)(?:(?:st|nd|rd|th)\b)?")
 _VALUES = {w: step * n for step, first, words in (
     (1, 0, ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
@@ -113,10 +123,7 @@ class Said(NamedTuple):
 
 
 def said(text: str) -> Said:
-    text = normalize(text).lower()
-    for form, words in _NOT:
-        text = form.sub(words, text)
-    found = list(_words(text))
+    found = list(_words(_apart(normalize(text))))
     words = tuple(w if isinstance(w, str) else f"#{w}" for w in found)
     return Said(words, (tuple(w for w in found if not isinstance(w, str)), tuple(words.count(w) for w in TURNING)))
 

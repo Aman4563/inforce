@@ -22,6 +22,9 @@ SAYS = [
     "Previously the fee was ₹300.", "It was formerly ₹300.", "Boats used to pay ₹300.",
     "The earlier circular set ₹300.", "Under the old rule it is ₹300.", "The previous limit was 20.",
     "It will come into force later.", "The change shall take effect afterwards.",
+    # a joined not
+    "The rule didn't apply then.", "The circular doesn’t apply on that date.", "These rules don't yet apply.",
+    "It isn't in force on that date.", "IT WASN'T YET IN EFFECT.", "They aren’t applicable.", "They weren't effective.",
     # it had ended: until, till, up to, before, in all forms of a date
     "Until 31 December 2023 the fee was ₹300.", "The fee was ₹300 up to 1 June 2026.",
     "Until 31.12.2023 it was ₹300.", "Until 2023-12-31 it was ₹300.", "It held till 31/12/2023.",
@@ -40,6 +43,7 @@ SILENT = [
     "A customer may have withdrawn cash.", "The lost card must be replaced.", "He shall not delay.",
     "Under the 2011 circular the fee is ₹300.", "The old boat pays ₹300.", "An earlier sailing counts.",
     "The fee is ₹2,027.", "As of 1 June 2026 it is ₹300.", "Cash may be withdrawn at the counter.",
+    "He can't delay.", "It won't be paid.", "The boat isn't old.", "The fee isn’t refunded.", "He mustn't apply twice.",
     # it has not ended yet
     "The fee is ₹300 until 31 December 2026.", "The fee is ₹300 until 2026-06-02.", "It is ₹300 until 2026.",
     "It is ₹300 up to 2027.", "Before 2027 it is ₹300.",
@@ -58,7 +62,8 @@ SILENT = [
 ]
 # Known mistakes of the list (docs/evaluation.md): each of these is let off and says nothing of the kind.
 LET_OFF_WRONGLY = ["The cash was withdrawn on Monday.", "It had to be paid before 1 July 2024.",
-                   "It is so in 2030 villages.", "The rule does not apply to small boats."]
+                   "It is so in 2030 villages.", "The rule does not apply to small boats.",
+                   "The rule was not replaced.", "The rule wasn't replaced."]
 
 
 @pytest.mark.parametrize("text", SAYS)
