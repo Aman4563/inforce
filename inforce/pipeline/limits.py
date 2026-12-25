@@ -34,8 +34,9 @@ to the last heading, or it speaks of something else. A number that two rules of 
 guess for each of them, and a proviso behind an item is one for the other items. A guess is marked
 (``maybe``), and so is all that is found by way of one, and it is shown apart.
 
-**What is not judged.** A line that only names a rule may change it in words that are not known here.
-So the reader gets its id (``Limits.named_in``), and nobody has judged what it says.
+**What is not judged.** Other words can change a rule too. So the reader gets the ids of the rules
+that only name its number (``Limits.named_in``) and of those that stand under the same heading
+(``Limits.same_heading``), and nobody has judged what they say.
 
 An exception in another document is not found, nor one that names a number which no rule of the page
 has, nor a later rule that speaks like a limit only in its second sentence.
@@ -447,6 +448,38 @@ class Limits:
         return sorted({i for first, last in rules if at <= last for i in self._named[first]
                        if not first <= i <= last})
 
+    @cached_property
+    def _under(self) -> dict[int, int]:
+        """The smallest heading over each rule that has one, by the rule's first line. A heading that
+        belongs to a rule, or is its first line, stands over nothing behind the end of that rule."""
+        under, heads = {}, []
+        for i, p in enumerate(self.paragraphs[: self.rules.foot]):
+            while heads and self.rules.reach(heads[-1]).first <= heads[-1] and (
+                    self.rules.reach(heads[-1]).last < i):
+                heads.pop()
+            begins = p.kind != "heading" or self.rules.number(i) is not None
+            if heads and begins and self.rules.reach(i).first == i:
+                under[i] = heads[-1]
+            if p.kind == "heading":
+                heads.append(i)
+        return under
+
+    def same_heading(self, at: int) -> list[int]:
+        """The first lines of the other rules that stand under the same smallest heading as the rule
+        of the line ``at``, in the page's order. A rule inside another goes with that one. A rule that
+        begins with a heading of its own has none beside it."""
+        rule, found = self.rules.reach(at), []
+        if self.paragraphs[rule.first].kind == "heading":
+            return []
+        for i, heading in self._under.items():
+            if heading != self._under.get(rule.first) or rule.first <= i <= rule.last:
+                continue
+            outer = self.rules.reach(found[-1]) if found else None
+            if outer and i <= outer.last and not outer.first <= rule.first <= outer.last:
+                continue
+            found.append(i)
+        return found
+
     def _later_rules(self) -> None:
         """Notes the numbered rules that say by the word they begin with that they limit the one
         before them, and those that speak like a limit but do not say of what: they may change every
@@ -577,8 +610,11 @@ class QuotedRule:
     go on, each by the id of the first paragraph there. ``may_change`` and ``may_change_not_held``
     are the same for lines that speak like a limit but do not say whose it is: a guess, to be shown as
     one and apart from what is sure. ``named_in`` holds an id for each other rule that names this one
-    by its number and is in force: its first line that does and is not shown here already. Nobody has
-    judged what it says, so it stands apart from both, and the model never gets it."""
+    by its number and is in force: its first line that does and is not shown here already.
+    ``same_heading`` holds the first line of each other rule that stands under the same smallest
+    heading, is in force and is not shown or in ``named_in``. Nobody has judged what the rules in these
+    two lists say, so they stand apart from the limits and the guesses, and the model never gets
+    them."""
 
     para_id: str
     limits: list[RuleLimit]
@@ -588,6 +624,7 @@ class QuotedRule:
     may_change: list[RuleLimit] = field(default_factory=list)
     may_change_not_held: list[NotHeld] = field(default_factory=list)
     named_in: list[str] = field(default_factory=list)
+    same_heading: list[str] = field(default_factory=list)
 
 
 def _wanted(limits: Limits, quoted: Collection[int],
@@ -669,9 +706,12 @@ def rules_quoted(limits: Limits, quoted: list[int], graph: Graph, doc_id: str, a
         for i in limits.named_in(at):
             if i not in own and why_not(i) is None:
                 named.setdefault(limits.rules.reach(i).first, lines[i].para_id)
+        beside = [lines[i].para_id for i in limits.same_heading(at)
+                  if i not in own and i not in named and why_not(i) is None]
         out.append(QuotedRule(
             lines[at].para_id, [x for x in exceptions if not x.maybe],
             None if behind is None else lines[behind].para_id,
             None if maybe is None else lines[maybe].para_id, [x for x in not_held if not x.maybe],
-            [x for x in exceptions if x.maybe], [x for x in not_held if x.maybe], [*named.values()]))
+            [x for x in exceptions if x.maybe], [x for x in not_held if x.maybe], [*named.values()],
+            beside))
     return out

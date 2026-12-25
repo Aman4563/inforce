@@ -38,10 +38,10 @@ that were, or would have been, shown, including any with no text.
 
 **What a reader has to see** comes with each claim, made by the code whatever the model says:
 ``rules`` has, for each quoted paragraph, everything the code finds that limits it on the date, or
-may change it, whether the model was given it or not, the ids of the rules that only name its number,
-which nobody has judged, and where its rule goes on in the source. What the code does not find it
-cannot say, so ``looked_for`` says under every claim, with the same words, what was looked for and
-that other exceptions may exist.
+may change it, whether the model was given it or not, the ids of the rules that only name its number
+or stand under the same heading, which nobody has judged, and where its rule goes on in the source.
+What the code does not find it cannot say, so ``looked_for`` says under every claim, with the same
+words, what was looked for and that other exceptions may exist.
 """
 
 from __future__ import annotations
@@ -132,7 +132,7 @@ class Answer:
     holds no claim to count; ``bad_replies`` counts those. ``need_more`` is the last reply's.
     ``exceptions`` are those the model was given last, by id, and ``left_out`` the ids of those that
     limit its passages and did not fit, or whose words on the date are not held. ``may_change`` and
-    ``may_change_left_out`` are the same for rules that only may change its passages. ``no_room`` are
+    ``may_change_left_out`` are the same for what only may change its passages. ``no_room`` are
     the ids of the passages that did not fit: the last ones, if the question or the others are long."""
 
     claims: list[VerifiedClaim]

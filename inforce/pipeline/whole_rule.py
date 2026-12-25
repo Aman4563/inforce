@@ -137,7 +137,8 @@ def _label(p: Paragraph) -> list[Marker]:
 
 
 class Rules:
-    """The rules of a page. ``paragraphs`` are all its lines, in order."""
+    """The rules of a page. ``paragraphs`` are all its lines, in order. ``foot`` is the first of the
+    notes at its foot, or behind its last line."""
 
     def __init__(self, paragraphs: list[Paragraph]) -> None:
         self.paragraphs = paragraphs
@@ -148,8 +149,8 @@ class Rules:
         self._labels = [_label(p) if h else [] for p, h in zip(paragraphs, self._heading)]
         body = max((i for i, (h, n) in enumerate(zip(self._heading, self._numbers)) if h or n),
                    default=-1)
-        foot = next((i for i, p in enumerate(paragraphs) if i > body and p.kind == "text"
-                     and _is_note(p)), len(paragraphs))
+        self.foot = foot = next((i for i, p in enumerate(paragraphs) if i > body
+                                 and p.kind == "text" and _is_note(p)), len(paragraphs))
         self._reach = [Reach(i, i) for i in range(len(paragraphs))]
         at = 0
         while at < foot:

@@ -15,7 +15,7 @@ from inforce.graph.status import Graph
 from inforce.index.chunker import load_tokenizer
 from inforce.index.passages import index_chunks
 from inforce.pipeline.in_force import Note, lines_in_force
-from inforce.pipeline.limits import Limits, limits_in_force, rules_quoted
+from inforce.pipeline.limits import Limits, QuotedRule, limits_in_force, rules_quoted
 from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot
 
 
@@ -731,16 +731,20 @@ def test_an_exception_changed_in_part_says_so():
 # ------------------------------------------------------------------ rules that only name it
 
 
-def named_in(at: int, *texts: str, day: date = AFTER, gone: str | None = None,
-             quoted: tuple[int, ...] = ()) -> list[int]:
-    """The places of the lines listed under the quoted line ``at`` because they name the number of its rule.
-    ``quoted``: what is quoted with it. ``gone`` as in ``shown``."""
+def quoted_rule(at: int, *texts: str, day: date = AFTER, gone: str | None = None,
+                quoted: tuple[int, ...] = ()) -> QuotedRule:
+    """What a reader sees with the quoted line ``at``. ``quoted``: what is quoted with it. ``gone`` as in
+    ``shown``."""
     d = book_of(*texts)
     other = dataclasses.replace(d, doc_id="rbi:md:2", rbi_id=2, paragraphs=[])
     edges = [constructed_edge("WITHDRAWN_BY", "rbi:md:2", gone, date(2026, 2, 1))] if gone else []
     graph = Graph(Snapshot(docs=[d, other], edges=edges))
-    [rule, *_] = rules_quoted(Limits(d.paragraphs), [at, *quoted], graph, "rbi:md:1", day, None)
-    return [int(i[-4:]) - 1 for i in rule.named_in]
+    return rules_quoted(Limits(d.paragraphs), [at, *quoted], graph, "rbi:md:1", day, None)[0]
+
+
+def named_in(at: int, *texts: str, **how) -> list[int]:
+    """The places of the lines listed under the quoted line ``at`` because they name the number of its rule."""
+    return [int(i[-4:]) - 1 for i in quoted_rule(at, *texts, **how).named_in]
 
 
 def clerk(does: str) -> list[str]:
@@ -856,6 +860,76 @@ def test_a_rule_that_only_names_another_is_listed_by_a_line_in_force_on_the_date
              "^1 Added with effect from March 10, 2026."]
     assert named_in(0, *added, day=date(2026, 3, 9)) == []
     assert named_in(0, *added, day=date(2026, 3, 10)) == [1]
+
+
+# ------------------------------------------------------------------ the rules under the same heading
+
+
+def same_heading(at: int, *texts: str, **how) -> list[int]:
+    """The places of the rules listed under the quoted line ``at`` because they stand under the same heading."""
+    return [int(i[-4:]) - 1 for i in quoted_rule(at, *texts, **how).same_heading]
+
+
+def test_the_other_rules_under_the_smallest_heading_are_listed_by_their_first_line():
+    texts = ["# Chapter II - Books", "4. A clerk has a key.", "# A. Blue books", "5. A lender keeps a book of:",
+             "(1) tokens;", "(2) cards.", "6. The hours are:", "| Night | From nine |", "7. A fee is paid.",
+             "It is small.", "# B. Red books", "8. A red book is thin."]
+    assert [same_heading(at, *texts) for at in range(12)] == [
+        [], [], [6, 8], *[[6, 8]] * 3, *[[3, 8]] * 2, *[[3, 6]] * 2, [], []]
+
+
+def test_a_heading_inside_a_rule_parts_it_from_no_rule_behind_it():
+    texts = ["# Books", "5. A lender keeps a book.", "# Case 1", "A token is lost.", "6. It is closed at night.",
+             "# 7. Fees", "A fee is paid.", "8. A card is blue."]
+    assert [same_heading(at, *texts) for at in (1, 3)] == [[4, 5, 7]] * 2
+    assert (same_heading(4, *texts), same_heading(7, *texts)) == ([1, 5, 7], [1, 4, 5])
+    assert same_heading(6, *texts) == []  # rule 7 is all that stands under its own heading
+
+
+def test_the_rules_that_an_amendment_quotes_under_a_heading():
+    texts = ["# Changes", "3. This chapter is inserted:", "# Chapter IIA - Cards", "8A. A card is blue.",
+             "8B. A card is thin.", "4. These Directions begin in May."]
+    assert same_heading(3, *texts) == [4] and same_heading(4, *texts) == [3]
+    assert same_heading(1, *texts) == [5] and same_heading(5, *texts) == [1]
+
+
+def test_a_rule_inside_another_is_listed_beside_the_rules_of_its_level():
+    texts = ["# Books", "5. A lender has:", "5.1 A book.", "5.2 A card.", "6. A clerk has:", "6.1 A key.",
+             "6.2 A pen."]
+    assert same_heading(1, *texts) == [4]  # what stands inside rule 5 is where it goes on
+    assert same_heading(2, *texts) == [1, 3, 4]
+    assert same_heading(5, *texts) == [1, 4, 6]
+
+
+def test_text_under_no_number_is_a_rule_too_and_a_note_at_the_foot_is_not():
+    texts = ["# Books", "This part is for a large lender.", "It is new.", "5. A lender keeps a book.",
+             "6. A fee is paid.", "^1 Added in May.", "^2 Added in June."]
+    assert [same_heading(at, *texts) for at in range(7)] == [[3, 4], [3, 4], [3, 4], [1, 4], [1, 3], [], []]
+
+
+def test_rules_under_no_heading_have_no_list():
+    assert same_heading(0, "5. A lender keeps a book.", "6. A fee is paid.", "# Cards", "7. A card is blue.") == []
+
+
+def test_a_rule_that_is_shown_or_named_already_is_not_listed_again():
+    texts = ["# Books", "5. A lender keeps a book.", "6. Paragraph 5 shall not apply to a new lender.",
+             "7. A small lender need not sign it.", "8. A clerk:", "(1) reads paragraph 5 aloud;", "9. For cards:",
+             "(1) paragraph 5 shall not apply on Sundays;", "10. A card is blue.",
+             "Provided that nothing in paragraph 5 shall apply to it.", "11. A fee is paid."]
+    rule = quoted_rule(1, *texts)
+    assert [x.text for x in rule.limits] == [texts[2], texts[7], texts[9]]
+    assert [x.text for x in rule.may_change] == [texts[3]] and rule.named_in == ["rbi:md:1/0006"]
+    assert same_heading(1, *texts) == [8, 10]  # of rule 10 the reader sees only the proviso
+    assert same_heading(1, *texts, quoted=(10,)) == [8]
+
+
+def test_a_rule_under_the_same_heading_is_listed_if_it_is_in_force_on_the_date():
+    texts = ["# Books", "5. A lender keeps a book.", "6. A fee is paid.", "7. A card is blue."]
+    assert same_heading(1, *texts, day=BEFORE, gone="rbi:md:1/0003") == [2, 3]
+    assert same_heading(1, *texts, gone="rbi:md:1/0003") == [3]
+    added = [*texts[:2], "1[6. A fee is paid.]", texts[3], "^1 Added with effect from March 10, 2026."]
+    assert same_heading(1, *added, day=date(2026, 3, 9)) == [3]
+    assert same_heading(1, *added, day=date(2026, 3, 10)) == [2, 3]
 
 
 # ------------------------------------------------------------------ over the local collection

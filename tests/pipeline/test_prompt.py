@@ -587,24 +587,30 @@ def test_the_reader_sees_what_may_change_a_rule_apart_from_what_limits_it():
     assert rule.goes_on is None
 
 
-def test_a_rule_that_only_names_the_quoted_one_is_listed_for_the_reader_and_changes_no_byte_of_a_prompt():
+def test_the_rules_that_are_only_listed_are_for_the_reader_and_change_no_byte_of_a_prompt():
     seen = []
-    for number in "58":
-        d = book_of(KEEPS, SMALL, NEED, f"7. A clerk signs the book of paragraph {number}.", "8. A token is blue.")
-        got, prompts = ask(d, [passage(d, 1, 1), passage(d, 2, 5)], said("A cat is kept."),
+    for number, heading in (("5", "Fees"), ("8", "Fees"), ("8", "Books")):
+        d = book_of("# Books", KEEPS, SMALL, NEED, f"# {heading}", f"7. A clerk signs the book of paragraph {number}.",
+                    "# Tokens", "8. A token is blue.")
+        if heading == "Books":  # the clerk's rule stands under the same heading, which is given once
+            d = book_of(*(p.text if p.kind != "heading" else f"# {p.text}" for p in d.paragraphs if p.ordinal != 5))
+        clerk = next(p.para_id for p in d.paragraphs if "clerk" in p.text)
+        got, prompts = ask(d, [passage(d, 1, 2), passage(d, 2, len(d.paragraphs))], said("A cat is kept."),
                            said("A lender keeps a book."))
         [rule] = got.claims[0].rules
-        seen.append((rule.named_in, [p.encode() for p in prompts]))
-        assert len(prompts) == 2 and not any(pid(4) in p or "clerk" in p for p in prompts)
+        seen.append(([x == [clerk] for x in (rule.named_in, rule.same_heading)], [p.encode() for p in prompts]))
+        assert len(prompts) == 2 and not any(clerk in p or "clerk" in p for p in prompts)
         assert [x.text for x in (*rule.limits, *rule.may_change)] == [SMALL, NEED]
-    (listed, prompts), (others, same) = seen
-    assert (listed, others) == ([pid(4)], []) and prompts == same
+    listed, prompts = zip(*seen)
+    assert listed == ([True, False], [False, False], [False, True])
+    assert prompts[0] == prompts[1] == prompts[2]
 
 
-def test_no_prompt_is_made_with_the_rules_that_only_name_another(monkeypatch):
-    monkeypatch.setattr(Limits, "named_in", lambda *_: pytest.fail("asked for a prompt"))
-    [item] = given(book_of(KEEPS, SMALL, "6. A clerk signs the book of paragraph 5."), (1,))
-    assert item["under"] == [{"id": pid(2), "text": SMALL}]
+@pytest.mark.parametrize("listed", ["named_in", "same_heading"])
+def test_no_prompt_is_made_with_the_rules_that_are_only_listed(monkeypatch, listed):
+    monkeypatch.setattr(Limits, listed, lambda *_: pytest.fail("asked for a prompt"))
+    [item] = given(book_of("# Books", KEEPS, SMALL, "6. A clerk signs the book of paragraph 5."), (2,))
+    assert item["under"] == [{"id": pid(3), "text": SMALL}]
 
 
 def test_the_reader_sees_an_exception_that_the_model_was_not_given():
