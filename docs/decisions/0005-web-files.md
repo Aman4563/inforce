@@ -18,10 +18,10 @@ Measured on 2026-12-25 on the 256 held documents. MB is 1,000,000 bytes.
 | `stubs.json` | of 3,549 documents we know of and do not hold: number and date | 632,341 | 52,690 |
 | `refs.json` | 4,226 references, each to the ids of its documents | 238,201 | 38,795 |
 | `graph.json` | paragraph numbers, 4,508 links between rules, and what amendments change | 2,083,291 | 158,418 |
-| `timeline.json` | on 5,836 days: how many of all 10,128 documents we know of were in force, and for how many we don't know | 128,545 | 30,482 |
+| `timeline.json` | on 5,836 days: how many of all 10,128 documents we know of were in force, and for how many we don't know | 128,566 | 30,499 |
 | `quotes.json` | short credited quotes; none yet | 2 | 22 |
 | `dense.bin` | a vector of 384 small numbers for each passage (1,865,124 bytes unpacked) | 1,472,423 | 1,472,423 |
-| **All** | with a manifest of 4,135 bytes besides | **4,998,486** | **1,801,383** |
+| **All** | with a manifest of 4,135 bytes besides | **4,998,507** | **1,801,400** |
 
 - `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 5.0 MB, under the cap of 6,000,000 bytes.
 - Two builds on one machine are byte for byte the same.
@@ -29,6 +29,16 @@ Measured on 2026-12-25 on the 256 held documents. MB is 1,000,000 bytes.
 - `timeline.json` is there because of them: the site draws how many documents were in force over the years, and cannot count the ones it does not have. It holds dates and numbers only. Each address on RBI's site counts once, and five documents have two.
 - A visit downloads about 32.3 MB in all (**estimate**): these files, and the model that reads the question, the runtime and the page's code as the browser spike measured them. The reranker is not needed, which saves 46.3 MB with WebGPU and 23.9 MB without.
 - `quotes.json` is the one place for RBI's own words. It is empty so far. The limits are in `inforce/index/bundle_check.py`.
+
+## The page with the dates
+
+`web/index.html` shows which rule applied on which date. It searches nothing by meaning, so it needs five of
+these files: `docs`, `stubs`, `refs`, `graph` and `timeline`. Its build puts those and the manifest on the site
+and leaves out the passages, the quotes and the **vectors**. So what is said below about vectors does not
+concern it. What it does publish is titles of the held pages, numbers, dates and links between rules.
+
+With its code and two typefaces a visit is 3,342,826 bytes, or 397,865 with gzip (measured on 2026-12-25).
+Nothing else is loaded: the headers in `web/vercel.json` forbid a request to any other place.
 
 ## What the app must check
 
@@ -127,7 +137,7 @@ The rule was fixed first: titles go in only if the mean of 1/rank rises by 0.02 
 - The questions were written by someone who had just read the passage, and only passages with its words count as right. So the figures compare the searches with each other; they do not say how often a visitor will find an answer.
 
 **Example questions.** Ten questions, each asked for two dates, written before any search was run. Nothing was tuned on them.
-The files were read back in Python. No browser has loaded them yet.
+The files were read back in Python. No browser has searched them yet.
 
 | First passage in force answers the question | Yes | Partly | No |
 |---|---|---|---|
@@ -159,7 +169,7 @@ in-browser, offline search that Release 1 is built around, so neither is done no
 **What this means for publishing.**
 
 - The built files (`inforce bundle build`) may be published **only with the owner's explicit go-ahead.**
-  Until then they are not to be put on the web.
+  Until then they are not to be put on the web. That holds for the page with the dates too, which has no vectors.
 - Release 1 ships this project on GitHub, with the live search **not deployed.** The bundle stays
   git-ignored; nothing in the committed repository carries RBI passage text. Every number here is backed by
   [0005-web-files.json](0005-web-files.json), and the reconstructions hash to `6a8ce830…f23c66`.
