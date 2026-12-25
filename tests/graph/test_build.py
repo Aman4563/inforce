@@ -64,8 +64,8 @@ def test_graph_build_writes_files_and_reports(tmp_path):
     assert report["by_provenance"]["withdrawn_no_successor"] == 23
     assert sum(report["by_type"].values()) == report["edges"] == len(read_edges(ws["snapshot"]))
     assert report["notice_13170"] == {
-        "notice": "rbi:nt:13170", "cutoff": "2025-11-28", "rows": 8, "nodes": 8,
-        "stated": 9445, "difference": 8 - 9445,
+        "notice": "rbi:nt:13170", "cutoff": "2025-11-28", "rows": 8, "same_page": 0,
+        "same_entry": 0, "nodes": 8, "stated": 9445, "difference": 8 - 9445,
     }
     stub_dst = {(x["type"], x["dst"], x["stub_source"]) for x in report["stub_dst_edges"]}
     assert ("REPEALS", "rbi:md:12765", "link") in stub_dst

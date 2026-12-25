@@ -308,7 +308,7 @@ class Stub:
     """A graph node for a document we do not hold as a parsed page.
 
     ``doc_id`` is ``rbi:nt:<page_id>`` or ``rbi:md:<page_id>`` when the document has a page,
-    ``rbi:wd:<sha1(source|date|title)[:12]>`` for a withdrawn-list row without one, and
+    ``rbi:wd:<sha1(source|date|title|number)[:12]>`` for a withdrawn-list row without one, and
     ``rbi:ref:<canonical_ref>`` for an explicit ref that resolves to nothing held.
 
     - ``source``: the withdrawn list it came from, ``link`` (a page linked from a held

@@ -11,7 +11,7 @@
      crosses a table row's cells must cover whole cells, compared cell by cell, because a
      row with empty cells (``"a |  | b"``) is not stable under ``normalize``. A
      WITHDRAWN_BY edge from notice 13170 that quotes the notice must name a Department of
-     Regulation list row dated on or before the notice whose title does not end in the "@"
+     Regulation list row dated before the notice whose title does not end in the "@"
      mark (an "@" row's edge quotes the list's footnote instead), and its ``effective``
      must be the notice's date;
    - from a list: the quote is ``"<heading> | <row title>"`` (the row title alone for the
@@ -23,7 +23,7 @@
      An "@" row may add ``" | <footnote>"``: a footnote of the list whose mark ends the row
      title. ``src`` must be what the list says acts, and ``effective`` what it says about
      the date:
-     - notice 13170, for a row dated on or before the notice, quoted with its footnote;
+     - notice 13170, for a row dated before the notice, quoted with its footnote;
        ``effective`` is the footnote's date. The footnote dates only the notice's rows, so
        no other edge may quote it;
      - for a "[superseded by ...]" row of the Master Directions listing, the page it is
@@ -42,7 +42,7 @@
      Directions listing SUPERSEDES;
    - a WITHDRAWN_BY or REPEALS edge from notice 13170 quotes its withdrawal sentence
      (``NOTICE_SENTENCE``), not another of its paragraphs, and a REPEALS edge from it names
-     a circular the notice lists: a Department of Regulation row dated on or before it;
+     a circular the notice lists: a Department of Regulation row dated before it;
    - every other quote, except a REFERS_TO edge's, names ``dst`` and says how the two are
      related:
      - REPEALS, RESCINDS_FOR: ``dst`` is named (by a ref or a link inside the quote) as what
@@ -407,7 +407,7 @@ class Verifier:
         plain, marked = self._notice_nodes()
         if edge.type == "REPEALS" and dst not in plain and dst not in marked:
             reasons.append(f"notice 13170 repeals only the circulars in its Annex, the rows of "
-                           f"{DOR_LIST} dated on or before {WITHDRAWAL_DATE.isoformat()}; dst "
+                           f"{DOR_LIST} dated before {WITHDRAWAL_DATE.isoformat()}; dst "
                            f"{edge.dst} is not one")
         return reasons
 
@@ -651,7 +651,7 @@ class Verifier:
                 f"(\"{inside[0].subject}\")")]
 
     def _notice_nodes(self) -> tuple[set[str], set[str]]:
-        """The nodes named by Department of Regulation rows dated on or before the notice:
+        """The nodes named by Department of Regulation rows dated before the notice:
         ``(plain, marked)``, by whether the row's title ends in the "@" mark. Built once."""
         if self._notice_nodes_cache is None:
             plain: set[str] = set()
@@ -667,8 +667,8 @@ class Verifier:
         return self._notice_nodes_cache
 
     def _withdrawn_by_notice(self, edge: Edge, dst: str) -> list[str]:
-        """The notice withdrew Department of Regulation rows dated on or before it, on its
-        own date; an "@" row's date is the list's footnote's, so its edge quotes that."""
+        """The notice withdrew Department of Regulation rows dated before it, on its own
+        date; an "@" row's date is the list's footnote's, so its edge quotes that."""
         plain, marked = self._notice_nodes()
         reasons = []
         if dst not in plain:
@@ -677,8 +677,7 @@ class Verifier:
                 reasons.append(f"the row of {DOR_LIST} naming dst {dst} ends in "
                                f"{DEFERRED_MARK!r}: its edge must quote the list's footnote")
             else:
-                reasons.append(f"dst {dst} is not a row of {DOR_LIST} dated on or before "
-                               f"{cutoff}")
+                reasons.append(f"dst {dst} is not a row of {DOR_LIST} dated before {cutoff}")
         if edge.effective != WITHDRAWAL_DATE:
             reasons.append(f"effective {edge.effective} is not the notice's date "
                            f"{WITHDRAWAL_DATE.isoformat()}")
@@ -756,7 +755,7 @@ class Verifier:
                                + "the list's footnote")
             dates = [lst.row_dates[i] for i in hits if i < len(lst.row_dates)]
             if not any(under_notice(lst.list_id, d) for d in dates):
-                reasons.append(f"the quoted row is not a row of {DOR_LIST} dated on or before "
+                reasons.append(f"the quoted row is not a row of {DOR_LIST} dated before "
                                f"{WITHDRAWAL_DATE.isoformat()}")
             return reasons
         if foot is not None:

@@ -192,6 +192,6 @@ def constructed_edge(type: str, src: str, dst: str, effective: date | None,
 def constructed_list_stub(ref: str, day: date, title: str, source: str = "wd_rra") -> Stub:
     """A made-up withdrawn-list row with no page, carrying the ref line ``ref``."""
     return Stub(
-        doc_id=wd_stub_id(source, day, title), source=source, ref=ref,  # type: ignore[arg-type]
+        doc_id=wd_stub_id(source, day, title, ref), source=source, ref=ref,  # type: ignore[arg-type]
         title=title, date=day, department=None, page_id=None, first_seen=LISTED_ON,
     )

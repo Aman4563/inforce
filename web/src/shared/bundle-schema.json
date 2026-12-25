@@ -962,7 +962,13 @@
               },
               "circulars": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 1,
+                "description": "How many of them we can tell apart."
+              },
+              "rbi_count": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The number that RBI's notice of that day gives. It counts also those that go on a later day, where its list says so. Only on the day of a notice that gives one."
               }
             }
           }

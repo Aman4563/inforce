@@ -8,7 +8,7 @@ Nothing here is ticked by the software.
 
 RBI's lists have several versions of some old Directions under one title or notification number.
 Those are written once, as sets, at the end; a line for one of them is
-`- [x] rbi:nt:419 amends rbi:wd:7b422ffded89`, for example (an example of the form, not advice).
+`- [x] rbi:nt:419 amends rbi:wd:3a8021ba1f6f`, for example (an example of the form, not advice).
 
 ## rbi:nt:224: Notification Nos. 134-140 on NBFCs (January 13, 2000), 2000-01-13
 
@@ -38,8 +38,8 @@ Those are written once, as sets, at the end; a line for one of them is
   names the Non-Deposit Accepting companies too, with their number (DNBS.193), so the title here
   may be the slip. The number and date fit the first line below, the title fits the second.
 
-- [ ] rbi:nt:8663 amends rbi:wd:410092db4a08
-- [ ] rbi:nt:8663 amends rbi:wd:cb87e3cce253
+- [ ] rbi:nt:8663 amends rbi:wd:5f4ac6661406
+- [ ] rbi:nt:8663 amends rbi:wd:96dee90c7461
 
 ## rbi:nt:9651: Non-Banking Financial Company-Micro Finance Institutions (NBFC-MFIs) - Directions - Modifications, 2015-04-08
 
@@ -187,71 +187,71 @@ Those are written once, as sets, at the end; a line for one of them is
 
 ## Set 1
 
-- rbi:wd:077a376bb794: Amended upto 22.11.2007 - Schedule : Non-Banking Financial Companies Acceptance of Public Deposits (Reserve Bank) Directions, 1998
-- rbi:wd:7b422ffded89: Amended upto 01.10.2002 - NBFC Acceptance of Public Deposits (Reserve Bank) Directions, 1998
-- rbi:wd:a202d53ec993: Amended upto 30.06.2005 - Schedules : Non-Banking Financial Companies Acceptance of Public Deposits (Reserve Bank) Directions, 1998
-- rbi:wd:a7a02312680c: Amended upto 09.12.2005 - Schedules : Non-Banking Financial Companies Acceptance of Public Deposits (Reserve Bank) Directions, 1998
-- rbi:wd:ef29e681b398: Amended upto 03-08-2004 - Non-Banking Financial Companies Acceptance of Public Deposits (Reserve Bank) Directions, 1998
+- rbi:wd:7f20b09f7f1f: Amended upto 22.11.2007 - Schedule : Non-Banking Financial Companies Acceptance of Public Deposits (Reserve Bank) Directions, 1998
+- rbi:wd:3a8021ba1f6f: Amended upto 01.10.2002 - NBFC Acceptance of Public Deposits (Reserve Bank) Directions, 1998
+- rbi:wd:cd48535e3830: Amended upto 30.06.2005 - Schedules : Non-Banking Financial Companies Acceptance of Public Deposits (Reserve Bank) Directions, 1998
+- rbi:wd:8762f725b278: Amended upto 09.12.2005 - Schedules : Non-Banking Financial Companies Acceptance of Public Deposits (Reserve Bank) Directions, 1998
+- rbi:wd:c07df4cf0321: Amended upto 03-08-2004 - Non-Banking Financial Companies Acceptance of Public Deposits (Reserve Bank) Directions, 1998
 
 ## Set 2
 
-- rbi:wd:0d8243daf893: Amended up to 03-08-2004 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
-- rbi:wd:1422ded81068: Amended up to 30.06.2005 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
-- rbi:wd:1cf3a3081c12: Amended up to 09.12.2005 : Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
-- rbi:wd:309d17df5ecc: Amended upto 31.03.2003 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
-- rbi:wd:4e322c638e60: Amended up to 30.06.2007 : Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
-- rbi:wd:4f00f8c74550: Amended up to 29.03.2003 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
-- rbi:wd:55cd8d90d78f: Amended upto 30.06.2007 : Schedules - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
-- rbi:wd:57d367adfc5d: Amended up to 14-12-2007 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
-- rbi:wd:84a1e57667a4: Amended upto 22-06-2004 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
-- rbi:wd:918949e6a253: Amended up to 05-10-2004 - Master Circular - Acceptance of Deposits by Residuary Non-Banking Companies
-- rbi:wd:a8c3e05eab06: Amended upto 01.10.2002 - RNBC (Reserve Bank) Directions, 1987
-- rbi:wd:f33739e17f32: Amended upto 01.01.2002 - RNBC (Reserve Bank) Directions, 1987
+- rbi:wd:d00294bc31f0: Amended up to 03-08-2004 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
+- rbi:wd:f9272b4903ce: Amended up to 30.06.2005 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
+- rbi:wd:6be5885cc151: Amended up to 09.12.2005 : Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
+- rbi:wd:743f9e24d45a: Amended upto 31.03.2003 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
+- rbi:wd:6ffcf095e5f9: Amended up to 30.06.2007 : Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
+- rbi:wd:0d2fd4e0f0dc: Amended up to 29.03.2003 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
+- rbi:wd:0f14509d6414: Amended upto 30.06.2007 : Schedules - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
+- rbi:wd:b049f3ddadf5: Amended up to 14-12-2007 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
+- rbi:wd:b950d8daaf63: Amended upto 22-06-2004 - Residuary Non-Banking Companies (Reserve Bank) Directions, 1987
+- rbi:wd:24dd897879d9: Amended up to 05-10-2004 - Master Circular - Acceptance of Deposits by Residuary Non-Banking Companies
+- rbi:wd:5009a97f85b3: Amended upto 01.10.2002 - RNBC (Reserve Bank) Directions, 1987
+- rbi:wd:b0f44a630ace: Amended upto 01.01.2002 - RNBC (Reserve Bank) Directions, 1987
 
 ## Set 3
 
-- rbi:wd:1cdc77e89ca2: Amended upto 03.08.2004 - NBFC Auditors Report (Reserve Bank) Directions, 1998
-- rbi:wd:56d43d9c72af: Amended upto 01.07.2005 - Non-Banking Financial Companies Auditor’s Report (Reserve Bank) Directions, 1998
-- rbi:wd:62a0d289addc: Amended upto 13.01.2000 - NBFC Auditors Report (Reserve Bank) Directions, 1998
-- rbi:wd:6ad94a3fb90c: NBFC Auditors Report (Reserve Bank) Directions, 1998
+- rbi:wd:b60c2947e837: Amended upto 03.08.2004 - NBFC Auditors Report (Reserve Bank) Directions, 1998
+- rbi:wd:1e22cb49ecec: Amended upto 01.07.2005 - Non-Banking Financial Companies Auditor’s Report (Reserve Bank) Directions, 1998
+- rbi:wd:004c99cec3f6: Amended upto 13.01.2000 - NBFC Auditors Report (Reserve Bank) Directions, 1998
+- rbi:wd:ea6c3335b55d: NBFC Auditors Report (Reserve Bank) Directions, 1998
 
 ## Set 4
 
-- rbi:wd:193b72f34833: Maintenance of Liquid Assets by NBFCs
-- rbi:wd:942c2d27509d: Amended upto 01.07.2005 - Regulation Relating to Maintenance of Liquid Assets by RNBCs
-- rbi:wd:ee48f9c215ee: Amended upto 13-01-2000 - Maintenance of Liquid Assets by NBFCs
+- rbi:wd:6c59fa11a4ba: Maintenance of Liquid Assets by NBFCs
+- rbi:wd:297fbe3c3f3b: Amended upto 01.07.2005 - Regulation Relating to Maintenance of Liquid Assets by RNBCs
+- rbi:wd:dde1e801cc12: Amended upto 13-01-2000 - Maintenance of Liquid Assets by NBFCs
 
 ## Set 5
 
 - rbi:nt:2671: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977
-- rbi:wd:1d24ada7a4c0: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 09.12.2005
-- rbi:wd:2e73dcf7ce27: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977 : Amended upto 30.06.2005
-- rbi:wd:307a69c55baf: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977 : Amended upto 30.06.2000
-- rbi:wd:89d839cb83fe: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 27.12.2005
-- rbi:wd:8aeceb3c2374: Miscellaneous Non-banking Companies (Reserve Bank) Directions, 1977 : Amended upto 17-09-2003
-- rbi:wd:8af16017b95a: Miscellaneous Non-banking Companies (Reserve Bank) Directions, 1977: Amended up to 03-08-2004
-- rbi:wd:8b9cab11129b: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 01.10.2002
-- rbi:wd:c7c888f424d5: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977
-- rbi:wd:d34377797859: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977
-- rbi:wd:fec04e199977: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977
+- rbi:wd:8e016c067280: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 09.12.2005
+- rbi:wd:769ef64dd2fd: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977 : Amended upto 30.06.2005
+- rbi:wd:038735f08436: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977 : Amended upto 30.06.2000
+- rbi:wd:46b747a0453f: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 27.12.2005
+- rbi:wd:13afa973aeb4: Miscellaneous Non-banking Companies (Reserve Bank) Directions, 1977 : Amended upto 17-09-2003
+- rbi:wd:955cc3cb4327: Miscellaneous Non-banking Companies (Reserve Bank) Directions, 1977: Amended up to 03-08-2004
+- rbi:wd:573384fd5af6: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 01.10.2002
+- rbi:wd:fdf14cbc7319: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977
+- rbi:wd:65575f1d52e6: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977
+- rbi:wd:5a96118313c5: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977
 
 ## Set 6
 
-- rbi:wd:1d24ada7a4c0: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 09.12.2005
-- rbi:wd:22e6c2f7eec0: Master Circular - Acceptance of Deposits by Miscellaneous Non-Banking Companies: Amended upto 05-10-2004
-- rbi:wd:2e73dcf7ce27: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977 : Amended upto 30.06.2005
-- rbi:wd:307a69c55baf: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977 : Amended upto 30.06.2000
-- rbi:wd:89d839cb83fe: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 27.12.2005
-- rbi:wd:8aeceb3c2374: Miscellaneous Non-banking Companies (Reserve Bank) Directions, 1977 : Amended upto 17-09-2003
-- rbi:wd:8af16017b95a: Miscellaneous Non-banking Companies (Reserve Bank) Directions, 1977: Amended up to 03-08-2004
-- rbi:wd:8b9cab11129b: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 01.10.2002
+- rbi:wd:8e016c067280: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 09.12.2005
+- rbi:wd:89b2d0ea6536: Master Circular - Acceptance of Deposits by Miscellaneous Non-Banking Companies: Amended upto 05-10-2004
+- rbi:wd:769ef64dd2fd: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977 : Amended upto 30.06.2005
+- rbi:wd:038735f08436: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977 : Amended upto 30.06.2000
+- rbi:wd:46b747a0453f: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 27.12.2005
+- rbi:wd:13afa973aeb4: Miscellaneous Non-banking Companies (Reserve Bank) Directions, 1977 : Amended upto 17-09-2003
+- rbi:wd:955cc3cb4327: Miscellaneous Non-banking Companies (Reserve Bank) Directions, 1977: Amended up to 03-08-2004
+- rbi:wd:573384fd5af6: Miscellaneous Non-Banking Companies (Reserve Bank) Directions, 1977: Amended up to 01.10.2002
 
 ## Set 7
 
-- rbi:wd:410092db4a08: Non-Banking Financial (Deposit Accepting or Holding) Companies Prudential Norms (Reserve Bank) Directions, 2007
-- rbi:wd:5e21cd4787ee: Non-Banking Financial (Deposit Accepting or Holding) Companies Prudential Norms (Reserve Bank) Directions, 2007 (Amendment)
-- rbi:wd:7df3f225d02b: Non-Banking Financial (Deposit Accepting or Holding) Companies Prudential Norms (Reserve Bank) Directions, 2007 (Amendment)
-- rbi:wd:b1601d680b0a: Non-Banking Financial (Deposit Accepting or Holding) Companies Prudential Norms (Reserve Bank) Directions, 2007 (Amendment)
+- rbi:wd:5f4ac6661406: Non-Banking Financial (Deposit Accepting or Holding) Companies Prudential Norms (Reserve Bank) Directions, 2007
+- rbi:wd:142446f5575e: Non-Banking Financial (Deposit Accepting or Holding) Companies Prudential Norms (Reserve Bank) Directions, 2007 (Amendment)
+- rbi:wd:533259bb943f: Non-Banking Financial (Deposit Accepting or Holding) Companies Prudential Norms (Reserve Bank) Directions, 2007 (Amendment)
+- rbi:wd:b4495559a25c: Non-Banking Financial (Deposit Accepting or Holding) Companies Prudential Norms (Reserve Bank) Directions, 2007 (Amendment)
 
 # Amendments whose page is not held
 

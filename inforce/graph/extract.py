@@ -123,10 +123,10 @@ from inforce.graph.repeal_lists import (
 from inforce.graph.stubs import MATCHED_BY, Mentions, Nodes, doc_ref_keys, row_node_id
 from inforce.graph.verify import SEP, Verifier
 from inforce.graph.withdrawal import (
-    NOTICE_SENTENCE,
     WITHDRAWAL_DATE,
     WITHDRAWAL_NOTICE,
     footnote_date,
+    notice_sentence,
     under_notice,
 )
 from inforce.ingest.rbi_listings import ListingRow
@@ -929,16 +929,6 @@ class _Out:
             self.effective_conflicts += 1  # the first edge's date wins; counted, not hidden
 
 
-def _notice_sentence(notice: Doc | None) -> tuple[str, int | None]:
-    if notice is None:
-        return "", None
-    for p in notice.paragraphs:
-        m = NOTICE_SENTENCE.search(p.text)
-        if m:
-            return m.group(0), int(m.group(1).replace(",", ""))
-    return "", None
-
-
 def _footnote_for(title: str, footnotes: list[str]) -> str | None:
     return next((f for f in footnotes if f and title.endswith(f[0])), None)
 
@@ -952,7 +942,8 @@ def _withdrawn(lst: ListSnapshot, rows: list[ListingRow], ids: list[str], nodes:
     with the footnote. If that footnote is missing or has no date, the row is reported and
     falls back to the list's own edge: still withdrawn, on a date unknown. Any other row, "@"
     or not, is the list's own edge, date unknown, quoting the heading and the row. Only rows
-    that get the notice's edge count in ``notice``.
+    that get the notice's edge count in ``notice``, and those that name what an earlier row
+    named: by its page (a circular and the notification under it), or as the same entry twice.
     """
     if lst.first_seen is None:
         raise ValueError(f"{lst.list_id}: first_seen is unknown, so edges have no observed")
@@ -976,6 +967,8 @@ def _withdrawn(lst: ListSnapshot, rows: list[ListingRow], ids: list[str], nodes:
                 effective, ev = WITHDRAWAL_DATE, Evidence(WITHDRAWAL_NOTICE, notice_quote)
             if src == WITHDRAWAL_NOTICE:
                 notice["rows"] += 1  # type: ignore[operator]
+                if nid in notice["nodes"]:  # type: ignore[operator]
+                    notice["same_page" if row.page_id else "same_entry"] += 1  # type: ignore[operator]
                 notice["nodes"].add(nid)  # type: ignore[union-attr]
         out.add(
             make_edge(
@@ -1088,8 +1081,9 @@ def extract(snap, rows: list[ListingRow],
     _date_added_rows(docs, out)
 
     # 3. list edges
-    quote, stated = _notice_sentence(nodes.docs.get(WITHDRAWAL_NOTICE))
-    notice: dict[str, object] = {"quote": quote, "rows": 0, "nodes": set()}
+    quote, stated = notice_sentence(nodes.docs.get(WITHDRAWAL_NOTICE))
+    notice: dict[str, object] = {
+        "quote": quote, "rows": 0, "same_page": 0, "same_entry": 0, "nodes": set()}
     for source, srows in grouped.items():
         lst = lists[f"rbi:list:{source}"]
         if source == "md":
@@ -1130,6 +1124,8 @@ def extract(snap, rows: list[ListingRow],
             "notice": WITHDRAWAL_NOTICE,
             "cutoff": WITHDRAWAL_DATE.isoformat(),
             "rows": n_rows,
+            "same_page": notice["same_page"],
+            "same_entry": notice["same_entry"],
             "nodes": len(notice["nodes"]),  # type: ignore[arg-type]
             "stated": stated,
             "difference": n_rows - stated if stated is not None else None,

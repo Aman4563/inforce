@@ -288,7 +288,7 @@ def _rra_row():
 
 def _rra_stub() -> str:
     row = _rra_row()
-    return wd_stub_id(row.source, row.date, row.title)
+    return wd_stub_id(row.source, row.date, row.title, row.ref)
 
 
 def test_undated_withdrawal_unknown():

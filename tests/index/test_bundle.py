@@ -146,6 +146,26 @@ def test_the_numbers_over_the_years_are_those_of_every_day(source, built):
                     if e.type == "WITHDRAWN_BY" and e.effective and graph.resolve(e.dst) in known)
     assert {x["day"]: x["circulars"] for x in line["withdrawn"]} == ended
     assert line["withdrawn"] == sorted(line["withdrawn"], key=lambda x: x["day"])
+    # RBI's own number stands beside ours, on the day of the notice that gives it and only there
+    assert {x["day"]: x["rbi_count"] for x in line["withdrawn"] if "rbi_count" in x} == (
+        {"2025-11-28": 9445} if graph.docs.get("rbi:nt:13170") else {})
+
+
+def test_rbis_own_count_is_the_one_its_notice_gives():
+    """Not a number written here: another notice gives another one, and one without a number none."""
+    snap = FIXTURE.snap()
+    notice = snap.doc("rbi:nt:13170")
+
+    def said(change):
+        paras = [dataclasses.replace(p, text=change(p.text)) for p in notice.paragraphs]
+        docs = [dataclasses.replace(d, paragraphs=paras) if d is notice else d for d in snap.docs]
+        changed = dataclasses.replace(snap, docs=docs)
+        rows = timeline(changed, Graph(changed))["withdrawn"]
+        return {x["day"]: x.get("rbi_count", "none") for x in rows}
+
+    assert said(lambda t: t) == {"2025-11-28": 9445, "2026-01-01": "none"}
+    assert said(lambda t: t.replace("9445", "1,234"))["2025-11-28"] == 1234
+    assert said(lambda t: t.replace("9445", "Some"))["2025-11-28"] == "none"
 
 
 def test_the_files_say_from_which_day_they_are(source, built):

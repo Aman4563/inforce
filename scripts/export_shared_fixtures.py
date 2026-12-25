@@ -304,7 +304,7 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
     psl = "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21"
     second_amendment = "rbi:ref:FIDD.CO.PSD.BC.NO.08/04.09.001/2026-27"
     rra_row = next(r for r in rows_of(fixture_lists()) if r.source == "wd_rra" and not r.page_id)
-    rra = wd_stub_id(rra_row.source, rra_row.date, rra_row.title)
+    rra = wd_stub_id(rra_row.source, rra_row.date, rra_row.title, rra_row.ref)
 
     amend26 = eid("AMENDS", "rbi:nt:13755", para26, None)
     wd_dl = eid("WITHDRAWN_BY", notice, DL, None)
