@@ -177,3 +177,28 @@ def test_how_far_a_line_reaches(texts, at, last):
     ("(a) A fee is paid.", False), ("13A.1 The fee is small.", False), ("The fee is small.", False)])
 def test_a_number_with_a_letter_was_put_in_between_two_others(text, between):
     assert put_in_between(*lines(text)) is between
+
+
+def opened(at: int, *texts: str) -> list[int]:
+    """The places of the lines that open the lists of the line at ``at``."""
+    paragraphs = lines(*texts)
+    return [paragraphs.index(line) for line in openers(paragraphs, at)]
+
+
+def test_a_rule_without_the_stop_behind_its_number_stands_in_no_list():
+    assert opened(4, "4. The lender shall keep:", "(1) a file:", "(i) a book.",
+                  "5 Alternatively, the lender may keep the following:", "(1) a list;") == [3]
+
+
+def test_a_line_that_holds_an_earlier_item_but_not_the_one_before_opens_nothing():
+    assert opened(2, "4. The lender shall keep:", "(a) two things: (1) a book;", "(3) a list.") == [0]
+
+
+def test_the_first_numeral_does_not_go_on_from_the_second():
+    assert opened(3, "4. The lender shall:", "(i) keep a book;", "(ii) keep a file of",
+                  "(i) a token.") == [0, 2]
+
+
+def test_a_full_stop_inside_a_quotation_is_a_full_stop():
+    assert opened(2, "4. The form asks for the name.", "The lender shall say 'token.'",
+                  "(1) the town;") == [0]

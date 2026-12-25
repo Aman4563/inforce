@@ -998,3 +998,8 @@ def test_a_footnote_mark_may_be_a_roman_numeral():
         "<p><sup>xii</sup> A token rule for the 5<sup>th</sup> day.</p><p>48. Formula", 1)
     p = next(p for p in parse_page(html, MD12938).paragraphs if p.text.startswith("xii"))
     assert [(f.start, f.end, f.text) for f in p.footnotes] == [(0, 3, "xii")]
+
+
+@pytest.mark.parametrize("mark", ["iv", "xviii", "xxiii"])
+def test_long_roman_numerals_are_footnote_marks_too(mark):
+    assert rbi_pages._MARK.fullmatch(mark)

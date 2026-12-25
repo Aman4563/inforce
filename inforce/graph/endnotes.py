@@ -38,7 +38,9 @@ signs from the text itself:
 
 - A date behind "dated", anywhere on the page: the page was changed then, or later.
 - A paragraph that links a held document by its title, where that document was issued after the
-  page's last change: its wording cannot be older than the document it names.
+  page's last change: its wording cannot be older than the document it names. The title has to
+  give the year of issue. "Master Circular - Token Files" is the title of every edition, and RBI
+  may lead an old link to a newer one.
 """
 
 from __future__ import annotations
@@ -245,7 +247,9 @@ def page_dates(docs: dict[str, Doc]) -> tuple[dict[str, date], dict[str, date]]:
         for p in doc.paragraphs:
             for link in p.links:
                 named = docs.get(link.target)
-                if named and named.issued > since and _words(named.title) in _words(link.text):
+                if (named and named.issued > since
+                        and str(named.issued.year) in _words(named.title).split()
+                        and _words(named.title) in _words(link.text)):
                     later[p.para_id] = max(named.issued, later.get(p.para_id, named.issued))
                     last = max(named.issued, last or named.issued)
         if last is not None:

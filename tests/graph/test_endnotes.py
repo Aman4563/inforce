@@ -306,3 +306,32 @@ def test_a_rule_number_that_stands_twice_on_the_page_dates_neither():
                                                      "March 10, 2026."), "1"))
     assert ids(page(*once)) == {1: date(2026, 3, 10)}
     assert ids(page("15A. A file is kept.", "15A. A file is closed.", *once[1:])) == {}
+
+
+def test_a_document_that_was_only_updated_later_dates_nothing():
+    graph = naming(TITLE, date(2023, 7, 31))
+    named = dataclasses.replace(graph.docs["rbi:md:2"], version_date=date(2026, 7, 31))
+    graph = Graph(Snapshot(docs=[graph.docs["rbi:md:1"], named]))
+    assert graph.added_after("rbi:md:1/0001", date(2024, 6, 1)) is None
+
+
+def test_a_title_that_every_edition_has_dates_nothing():
+    """RBI may lead an old link to a newer edition of the same title."""
+    graph = naming("Master Circular - Token Files")
+    named = dataclasses.replace(graph.docs["rbi:md:2"], title="Master Circular - Token Files")
+    graph = Graph(Snapshot(docs=[graph.docs["rbi:md:1"], named]))
+    assert graph.added_after("rbi:md:1/0001", date(2024, 6, 1)) is None
+
+
+def test_a_date_after_dated_counts_beside_an_older_endnote():
+    d = page(("A ^token rule.", "1"), "A token letter dated April 10, 2026.",
+             ("^ Inserted vide X dated March 10, 2025.", "1"))
+    d = dataclasses.replace(d, version_date=date(2024, 1, 1))
+    assert Graph(Snapshot(docs=[d])).last_endnote == {"rbi:md:1": date(2026, 4, 10)}
+
+
+def test_of_two_notes_on_one_line_the_later_date_counts():
+    d = page(("A ^token ^rule.", "1", "2"),
+             ("^ Added with effect from April 10, 2026. ^ Added with effect from March 10, 2026.",
+              "1", "2"))
+    assert Graph(Snapshot(docs=[d])).added_later["rbi:md:1/0002"] == date(2026, 4, 10)

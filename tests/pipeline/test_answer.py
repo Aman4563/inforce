@@ -700,3 +700,19 @@ def test_every_paragraph_of_a_quote_brings_the_lines_that_open_its_list():
     assert reasons(rowed(later=date(2026, 4, 1))[1]) == ["added_later"]
     gone = constructed_edge("WITHDRAWN_BY", "rbi:md:2", "rbi:md:1/0001", date(2026, 2, 1))
     assert reasons(rowed(gone)[1]) == ["withdrawn"]
+
+
+def test_the_middle_paragraph_of_a_quote_brings_its_opening_line_too():
+    d = doc("rbi:md:1", date(2024, 1, 1), "5. A test lender shall not:",
+            "Red tokens of another lender | five", "(a) hold blue tokens of another lender;",
+            "Green tokens of another lender | six")
+    rule, red, item, green = d.paragraphs
+    d = dataclasses.replace(d, paragraphs=[
+        dataclasses.replace(rule, number="5"), dataclasses.replace(red, kind="table_row"),
+        item, dataclasses.replace(green, kind="table_row")])
+    graph = Graph(Snapshot(docs=[d, D2]))
+    graph.added_later = {rule.para_id: date(2026, 4, 1)}
+    quote = "another lender | five\n(a) hold blue tokens of another lender;\nGreen tokens"
+    got = check_claims(reply(claim(quote=quote)), {ONE_ID: cut(d, 1, 0, len(d.text))}, graph,
+                       date(2026, 3, 1), None)
+    assert reasons(got) == ["added_later"]

@@ -22,7 +22,8 @@ does:
 - A line with no marker, such as an explanation, stands in the list of the line above it, unless it
   introduces a list of its own.
 - A line with no marker right above a first item opens its list if it introduces one or has no full
-  stop. The list then also has the rules and items that open the list the line stands in.
+  stop. The list then also has the rules and items that open the list the line stands in, but not
+  if the line begins with a number and no full stop, as "37 The lender": that is a rule of its own.
 """
 
 from __future__ import annotations
@@ -44,6 +45,8 @@ _MARKER = re.compile(
     r"|(\d{1,3}(?=\))|[ivxl]+|[a-z]|[IVXL]+|[A-Z])[.)](?=\s|\(|$))")
 _INTRODUCES = re.compile(r"(?:[:\-]|\b(?:namely|following|below|under)\b\W?)\s*$", re.IGNORECASE)
 _NUMERALS = {"i": 1, "v": 5, "x": 10, "l": 50}
+# the number of a rule on a page that leaves out the full stop behind it: "37 The lender"
+_NO_STOP = re.compile(r"\s*\d{1,3}[A-Z]{0,2} (?=[A-Z])")
 # a marker within a line: "(1)", "1)"; the "(1)" of a reference such as "6(1)" is none
 _WITHIN = re.compile(r"(?<![\w)])\(\s*(\d{1,3}|[ivxl]+|[a-z]|[A-Z])([a-zA-Z]?)\s*\)"
                      r"|(?<![\w(])(\d{1,3}|[ivxl]+|[a-z])\)")
@@ -170,7 +173,7 @@ def _read(lines: list[Paragraph], rows: bool = False) -> Iterator[tuple[int | No
             if depth is None:
                 depth, own = len(lists), lists[-1][1]
         above = None
-        if depth is None and p.kind != "heading" and due:
+        if depth is None and p.kind != "heading" and due and not _NO_STOP.match(_bare(p)):
             stands = due if _introduces(lines[due[-1]]) else due[:-1]
             above = [j for j in stands if _markers(lines[j]) or rule_number(lines[j])]
         elif depth is None and p.kind != "heading":

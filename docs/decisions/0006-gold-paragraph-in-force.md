@@ -58,8 +58,9 @@ RBI also changes a page without a new date and without an endnote. `page_dates` 
 
 - A date behind "dated", anywhere on the page, counts as a change of the page. The wording note
   then runs to that date.
-- A paragraph that links a later document by its title, issued after the page's last change, is not
-  in force before that document's issue date.
+- A paragraph that links a later document that we hold by its title, issued after the page's last
+  change, is not in force before that document's issue date. The title has to give the year,
+  because every edition of a master circular can have the same one.
 - The line of an endnote has the date of the change it tells of.
 
 A page changed with neither sign still looks unchanged: nothing can be said of it.

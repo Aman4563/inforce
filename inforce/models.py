@@ -140,7 +140,7 @@ class Link:
 
 @dataclass(frozen=True)
 class FootnoteMark:
-    """A footnote mark in a paragraph: a superscript number or symbol ("3", "#", "@").
+    """A footnote mark in a paragraph: a superscript number or symbol ("3", "iv", "#", "@").
 
     start and end are offsets into the paragraph's own ``text``; the mark stays in the
     text. In a footnote paragraph the first mark is the footnote's own label.
