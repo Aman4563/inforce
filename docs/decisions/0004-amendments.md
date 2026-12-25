@@ -51,6 +51,13 @@ clause above it says ("Paragraph 8A shall be inserted as under:", then "8A. ..."
 text is taken for a line nobody has explained, so this can warn too often: 12 of the 40 linked
 amendments of 2025 and 2026 would have warned before their text was in the wording. If the change is to an annex that is not on RBI's page, the note names the annex.
 
+**A repeal of a part.** A row of a list of repeals can end one paragraph and leave the rest. That is an
+amendment, so the document gets an AMENDS edge from the day of the list. The row names it as any other
+row does, by its number or by a link. Two rows of the held pages are like that: 12620 ends paragraph 60
+and Annex XVII of 12550 from March 7, 2024, and 13761 ends paragraphs 5 and 6 of a circular of 2021 from
+November 27, 2026. We hold the text of neither part. So the card says what ended, and no passage is
+marked. If the sentence over the list makes an exception, there is no edge.
+
 **A line that nobody has explained.** Any other line of the page may limit its clauses ("Clause (1)
 shall take effect on April 1, 2028", "All Housing Finance Companies (excluding Base Layer)"). The ways
 to say so cannot be listed, so the harmless lines are. A line outside the clauses is harmless only if

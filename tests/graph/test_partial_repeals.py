@@ -20,6 +20,7 @@ from graph_fixtures import build, by, parse
 from inforce.graph.edges import make_edge
 from inforce.graph.extract import extract
 from inforce.graph.repeal_lists import (
+    ENDS_PART,
     bundle_scope,
     intro_scope,
     partial_scope,
@@ -36,11 +37,11 @@ SBR_TITLE = ("Master Direction - Reserve Bank of India (Non-Banking Financial Co
              "Based Regulation) Directions, 2023")
 
 
-def sbr_held():
+def sbr_held(doc_id=SBR_MD):
     """A test double for the held Scale Based Regulation page the n12620 row links to."""
-    doc = dataclasses.replace(parse("md12965"), doc_id=SBR_MD, rbi_id=12550, refs=[],
+    doc = dataclasses.replace(parse("md12965"), doc_id=doc_id, rbi_id=12550, refs=[],
                               issued=date(2023, 10, 19), effective=None)
-    paras = [dataclasses.replace(p, doc_id=SBR_MD, para_id=f"{SBR_MD}/{p.ordinal:04d}")
+    paras = [dataclasses.replace(p, doc_id=doc_id, para_id=f"{doc_id}/{p.ordinal:04d}")
              for p in doc.paragraphs]
     return dataclasses.replace(doc, paragraphs=paras)
 
@@ -67,6 +68,44 @@ def test_subject_scoped_to_paragraphs_is_reported():
             ] == ["14.", "16."]
     (u,) = partials(x)
     assert u["text"].startswith("15. | DPSS.CO.PD.No.S-99/02.14.006/2021-22 |")
+
+
+@pytest.mark.parametrize("doc_id", [SBR_MD, "rbi:nt:12550"])  # the page may be held under its other id
+def test_a_row_that_ends_a_part_amends_the_direction(doc_id):
+    snap = Snapshot(docs=[parse("n12620"), sbr_held(doc_id)])
+    snap.edges = extract(snap, []).edges
+    e, = by(snap.edges, type="AMENDS", dst=doc_id)
+    assert (e.src, e.effective, e.extractor, e.verified) == (
+        "rbi:nt:12620", date(2024, 3, 7), ENDS_PART, True)
+    assert e.evidence.quote.startswith("Paragraph 60 and Annex XVII of ")
+    graph = Graph(snap)
+    assert graph.part_ended(e) == "paragraph 60 and Annex XVII"
+    assert [graph.part_ended(x) for x in by(snap.edges, type="REPEALS")] == [None, None]
+    # the row of a circular that ends as a whole amends nothing
+    whole = next(p for p in snap.docs[0].paragraphs if p.text.startswith("RPCD.CO.RF.BC.No.2/"))
+    for wrong in (dataclasses.replace(e, effective=date(2024, 3, 8)), dataclasses.replace(e, dst="rbi:nt:12620/0045"),
+                  dataclasses.replace(e, evidence=Evidence("rbi:nt:12620", whole.text))):
+        assert not verify(wrong, snap).ok
+
+
+def test_a_part_of_a_circular_known_by_number_ends_too():
+    snap = Snapshot(docs=[parse("md13761")])
+    snap.edges = extract(snap, []).edges
+    e, = by(snap.edges, type="AMENDS")
+    assert e.dst.startswith("rbi:ref:DPSS.CO.PD.NO.S-99/") and e.dst in {s.doc_id for s in snap.stubs}
+    assert (e.effective, e.verified) == (date(2026, 11, 27), True)
+    a, = Graph(snap).document_amendments(e.dst, date(2026, 11, 27))
+    assert (a.by, a.in_effect, a.why, a.names) == ("rbi:md:13761", True, "paragraphs", "paragraphs 5 and 6")
+
+
+def test_a_list_with_an_exception_ends_no_part():
+    doc = parse("md13761")
+    intro = repeal_lists(doc)[0].intro
+    doc = dataclasses.replace(doc, paragraphs=[
+        dataclasses.replace(p, text=p.text.replace("following circulars", "following circulars, save as provided herein,"))
+        if p is intro else p for p in doc.paragraphs])
+    assert repeal_lists(doc)[0].conditional
+    assert not by(extract(Snapshot(docs=[doc]), []).edges, type="AMENDS")
 
 
 @pytest.mark.parametrize("quote", [
@@ -166,12 +205,14 @@ def test_exception_before_or_after_the_verb(sentence, excepted):
 
 
 def test_one_notification_of_a_page_does_not_repeal_the_page():
-    # page 224 holds Notifications 134 to 140; the list repeals No. 134
+    # page 224 holds Notifications 134 to 140; the list repeals No. 134, so it is an open question
+    # what is left of the page
     snap = Snapshot(docs=[parse("md10563"), parse("n224")])
     x = extract(snap, [])
     snap.edges = x.edges
     assert partials(x)[0]["text"].startswith("7 | Notification No. DNBS.134/CGM(VSNM)-2000 |")
-    assert Graph(snap).status_on("rbi:nt:224", date(2026, 12, 22)).status == "in_force"
+    assert [Graph(snap).status_on("rbi:nt:224", on).status
+            for on in (date(2016, 8, 24), date(2016, 8, 25))] == ["in_force", "unknown"]
     # the circular in row 6 is one page, and is repealed
     assert "rbi:nt:227" in {e.dst for e in by(x.edges, type="REPEALS")}
     # nor by hand

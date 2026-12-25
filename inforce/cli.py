@@ -1131,9 +1131,10 @@ def gold_draft(
     """Draft gold questions from the passages in config/gold_sources.json, one way of three: export
     the tasks for a model run elsewhere, take its answers, or ask a model on this machine. Every
     draft goes through the same check in code, and the ones that pass wait for the owner. Passages
-    that have a sound draft are not exported again. Exit 1 when the list does not fit the snapshot,
-    the answers do not fit the tasks, or one is to change what the owner has answered or edited.
-    --answers stops with an error while a review is open."""
+    that have a sound draft are not exported again. One whose rule is not certain on the day asked
+    about is refused and named. Exit 1 when the list does not fit the snapshot, the answers do not
+    fit the tasks, or one is to change what the owner has answered or edited. --answers stops with an
+    error while a review is open."""
     from inforce.eval import handover
     from inforce.eval.candidates import refuse_hosted
     from inforce.eval.drafting import (
@@ -1175,7 +1176,7 @@ def gold_draft(
         given = handover.read(answers) if answers is not None else []
         refuse_hosted([backend] if backend else [], allow_hosted)
         snap, graph = _snap_and_graph(snapshot)
-        listed = load(snap, graph)
+        listed = load(snap, graph, on_refused=lambda why: typer.echo(f"refused: {why}", err=True))
         picked = [s for s in first(listed, n) if type in (s.type, "all")]
         if export_tasks is not None:
             left = settled(log_path) & {s.ref for s in picked}
@@ -1202,6 +1203,30 @@ def gold_draft(
         raise stop(exc) from None
     typer.echo(f"{sum(not d.problems for d in done)} of {len(done)} drafts passed the check in code; "
                f"they are in {candidates_path}, and all of them in {log_path}")
+
+
+@gold_app.command("unsure")
+def gold_unsure(
+    candidates_path: str = CAND_OPT,
+    snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+) -> None:
+    """Name the drafts that rest on a rule which has an open question on the day they ask about, or of
+    which it is not known if it applied. Prints their IDs and nothing else of them, and changes
+    nothing. Exit 1 if there is one, or no draft at all."""
+    from inforce.eval.candidates import read_candidates
+    from inforce.eval.certain import unsure
+
+    with _gold_session():
+        cands = read_candidates(candidates_path)
+        if not cands:
+            typer.echo(f"no drafts in {candidates_path}: nothing to check", err=True)
+            raise typer.Exit(1)
+        named = unsure(cands, *_snap_and_graph(snapshot))
+    for id in named:
+        typer.echo(id)
+    if named:
+        raise typer.Exit(1)
+    typer.echo(f"none of the {len(cands)} drafts", err=True)
 
 
 @gold_app.command("propose")

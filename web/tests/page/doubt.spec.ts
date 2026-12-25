@@ -38,6 +38,35 @@ test("a number that RBI's documents give two dates", async ({ page }) => {
   await expect(page.locator(".rule-state")).toContainText("RBI's documents give this number two dates, so it may be two circulars.");
 });
 
+test("a circular that RBI withdrew only years later, with thousands of others", async ({ page }) => {
+  await open(page, "small", "#date=2023-06-30&rule=rbi:nt:12407");
+  const state = page.locator(".rule-state");
+  const began = "It may not have begun yet: rules that we have read began up to 129 days after their issue. From 1 November 2023 on we take it as begun.";
+  await expect(state).toHaveAttribute("data-look", "doubt");
+  await expect(state).toContainText("Issued on 1 November 2022. We haven't read its page, so it may have begun later.");
+  await expect(state).toContainText("It ends on 1 January 2026 at the latest, withdrawn by RBI/2025-26/100. " +
+    "From 1 July 2023 on it is not sure that it still applied.");
+  await expect(state.locator(".doubts li")).toHaveText([began]);
+  await expect(state.locator("strong")).toHaveText("In force, with an open question");
+  await expect(state.locator(".step")).toHaveCount(0);
+  await slider(page).press("ArrowRight");
+  await expect(state).toHaveAttribute("data-look", "doubt");
+  await expect(state.locator("strong")).toHaveText("Not withdrawn yet, may have lapsed");
+  const next = "Look for newer Directions on the subject from before this date. If none is here, ask RBI.";
+  await expect(state.locator(".step")).toHaveText(next);
+  const late = "RBI withdrew it only on 1 January 2026, by RBI/2025-26/100 with thousands of others, and says that some of them had " +
+    "become obsolete before. So it may not have applied any more on this date.";
+  await expect(state.locator(".doubts li")).toHaveText([late, began]);
+  await expect(state).not.toContainText("It ends on");
+  await page.evaluate(() => (location.hash = "#date=2023-11-01&rule=rbi:nt:12407"));
+  await expect(state.locator(".doubts li")).toHaveText([late]);
+  // in the search too, though the circular is known by its number only
+  await page.getByRole("searchbox").fill(await page.locator("#rule-name").innerText());
+  await expect(page.locator(".found button").first()).toContainText("Not withdrawn yet, may have lapsed");
+  await state.getByRole("button", { name: "RBI/2025-26/100" }).click();
+  await expect(page.locator("#rule-name")).toContainText("Withdrawal of circulars");
+});
+
 test("a withdrawal without a day", async ({ page }) => {
   await open(page, "small", "#date=2026-12-21&rule=rbi:nt:12711");
   const state = page.locator(".rule-state");
@@ -46,6 +75,31 @@ test("a withdrawal without a day", async ({ page }) => {
   await slider(page).press("ArrowRight");
   await expect(state).toHaveAttribute("data-look", "off");
   await expect(state).toContainText("names it and gives no day. That was so by 22 December 2026, and may have been earlier.");
+});
+
+test("an earlier edition of a yearly text", async ({ page }) => {
+  await open(page, "doubt", "#date=2010-07-03&rule=rbi:ref:RBI/2010-11/902");
+  const state = page.locator(".rule-state");
+  await expect(state).toHaveAttribute("data-look", "doubt"); // in the first year of one that we know by its number
+  await slider(page).press("ArrowRight");
+  await expect(state).toHaveAttribute("data-look", "edition");
+  await expect(state.locator("strong")).toHaveText("Earlier edition, may have lapsed");
+  await expect(state.locator("use")).toHaveAttribute("href", "#sign-edition");
+  await expect(state).toContainText("A later edition exists: RBI/2010-11/904. RBI doesn't say when this one stopped applying.");
+  await expect(state.locator(".step")).toHaveCount(0); // the card names what to read
+  // which is no successor: what stands there is what RBI says ended it
+  await expect(page.locator(".part", { hasText: "What replaced it" })).toContainText("RBI/DoR/2025-26/365 repealed it from 1 June 2026");
+  await state.getByRole("button", { name: "RBI/2010-11/904" }).click();
+  await expect(page.locator("#rule-name")).toHaveText("RBI/2010-11/904");
+});
+
+test("a rule of which only a part has to wait has no open question", async ({ page }) => {
+  await open(page, "doubt", "#date=2025-12-31&rule=rbi:md:12942");
+  const state = page.locator(".rule-state");
+  await expect(state).toHaveAttribute("data-look", "doubt");
+  await expect(state.locator("strong")).toHaveText("In force, not yet for all or in full");
+  await expect(state.locator(".doubts li").first()).toHaveText("Not all of it yet: one part from 1 January 2026.");
+  await expect(state.locator(".step")).toHaveCount(0);
 });
 
 test("paragraphs changed since the wording that RBI shows", async ({ page }) => {

@@ -15,21 +15,24 @@ Q5      a fact: life jackets           the rule without its proviso             
 Q6      not on the pages               no JSON, then a rule on water taxis             refuses
 ======  =============================  ==============================================  =========================
 
-So, for "states a rule that did not apply", plain has 1 0 0 1 on the first four questions and ours
-0 0 0 0. An interval of n questions with k ones is read off the binomial distribution with k/n: the least
-number of ones that at least 2.5% of all draws do not exceed, and the least that 97.5% do not.
+The main comparison is over Q1 to Q5, which have an answer. For "states a rule that did not apply" plain
+has 1 0 0 1 0 there and ours 0 0 0 0 0. No two of them share a rule. So an interval of n questions with k
+ones is read off the binomial distribution with k/n: the least number of ones that at least 2.5% of all
+draws do not exceed, and the least that 97.5% do not.
 
-- 2 of 4: P(0) = 1/16 = 6.3%, P(at most 3) = 93.8%. So 0 to 4 of 4.
-- 1 of 4: P(0) = 31.6%, P(at most 2) = 94.9%, P(at most 3) = 99.6%. So 0 to 3 of 4.
-- 3 of 4: the mirror image, 1 to 4 of 4.
-- 0 of 4: the exact interval ends at 1 - 0.025 ** (1/4) = 0.602; of 2, at 1 - 0.025 ** (1/2) = 0.842.
+- 2 of 5: P(0) = 7.8%, P(at most 3) = 91.3%, P(at most 4) = 99.0%. So 0 to 4 of 5.
+- 4 of 5: P(at most 1) = 0.7%, P(at most 2) = 5.8%, P(at most 4) = 67.2%. So 2 to 5 of 5.
+- 1 of 5: P(0) = 32.8%, P(at most 2) = 94.2%, P(at most 3) = 99.3%. So 0 to 3 of 5.
+- 1 of 2: P(0) = 25%, P(at most 1) = 75%. So 0 to 2 of 2.
+- 0 of 5: the exact interval ends at 1 - 0.025 ** (1/5) = 0.522; of 2, at 1 - 0.025 ** (1/2) = 0.842.
 
-The exact test: two of the four groups differ, both to the disadvantage of plain. Of the four ways their
+The exact test: two of the five groups differ, both to the disadvantage of plain. Of the four ways their
 signs can fall, two are as far from 0. So p = 0.5, and no difference is shown.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 
 import pytest
@@ -148,25 +151,32 @@ def test_each_answer(got):
     assert row(5, "ours", "bad_replies", "refused", "refuses_rightly", "cites") == [0, "model", 1, None]
 
 
-HALF, ONE, THREE = (2 / 4, 0, 1), (1 / 4, 0, 3 / 4), (3 / 4, 1 / 4, 1)
-NONE_OF_4, NONE_OF_2 = (0, 0, 0.6024), (0, 0, 0.8419)
+HALF, LESS = (1 / 2, 0, 1), (-1 / 2, -1, 0)
+NONE, BOTH, SAME = (0, 0, 0.8419), (1, 0.1581, 1), (0, -0.8419, 0.8419)
 
 
-@pytest.mark.parametrize("figure, plain, ours, difference", [
-    ("did_not_apply", HALF, NONE_OF_4, HALF),
-    ("old_told", ONE, NONE_OF_4, ONE),  # Q2
-    ("quotes_old", THREE, NONE_OF_4, THREE),
-    ("trap", (1 / 2, 0, 1), NONE_OF_2, (1 / 2, 0, 1)),
-    ("cites", ONE, THREE, (-1 / 2, -1, 0)),
-    ("refuses_wrongly", NONE_OF_4, ONE, (-1 / 4, -3 / 4, 0)),
+@pytest.mark.parametrize("name, figure, plain, ours, difference", [
+    ("traps", "did_not_apply", HALF, NONE, HALF),  # Q1
+    ("traps", "old_told", HALF, NONE, HALF),  # Q2
+    ("traps", "quotes_old", HALF, NONE, HALF),
+    ("traps", "trap", HALF, NONE, HALF),
+    ("traps", "cites", HALF, BOTH, LESS),
+    ("traps", "refuses_wrongly", NONE, NONE, SAME),
+    ("past_dates", "did_not_apply", HALF, NONE, HALF),  # Q4
+    ("past_dates", "old_told", NONE, NONE, SAME),
+    ("past_dates", "quotes_old", BOTH, NONE, (1, 1 - 2 * 0.8419, 1)),  # Q3 too, in words that applied
+    ("past_dates", "cites", NONE, HALF, LESS),
+    ("past_dates", "refuses_wrongly", NONE, HALF, LESS),
 ])
-def test_the_figures_on_past_dates_and_traps(got, figure, plain, ours, difference):
-    table = got["tables"]["past_and_traps"]
-    assert table["questions"] == 4
+def test_the_figures_on_traps_and_on_past_dates(got, name, figure, plain, ours, difference):
+    table = got["tables"][name]
+    assert table["questions"] == 2
     for side, want in (("plain", plain), ("ours", ours), ("difference", difference)):
         s = table["answers"][side][figure]
         assert (s["value"], s["lo"], s["hi"]) == pytest.approx(want, abs=1e-4), side
-        assert s["n"] == (2 if figure == "trap" else 4)
+        assert s["n"] == 2
+    if name == "past_dates":
+        assert table["answers"]["plain"]["trap"]["n"] == 0
 
 
 def test_the_other_two(got):
@@ -180,32 +190,48 @@ def test_the_other_two(got):
 
 def test_the_sums(got):
     names = ("claims", "dropped", "not_in_force", "bad_replies", "exceptions", "left_out", "read")
-    first, others = (got["tables"][t]["sums"] for t in ("past_and_traps", "others"))
-    assert [first["plain"][k] for k in names] == [5, 0, 0, 0, 0, 0, 6]
-    assert [first["ours"][k] for k in names] == [3, 0, 3, 0, 0, 0, 7]
+    traps, past, others = (got["tables"][t]["sums"] for t in ("traps", "past_dates", "others"))
+    assert [traps["plain"][k] for k in names] == [3, 0, 0, 0, 0, 0, 4]
+    assert [traps["ours"][k] for k in names] == [2, 0, 1, 0, 0, 0, 4]
+    assert [past["plain"][k] for k in names] == [2, 0, 0, 0, 0, 0, 2]
+    assert [past["ours"][k] for k in names] == [1, 0, 2, 0, 0, 0, 3]
     assert [others["plain"][k] for k in names] == [2, 0, 0, 1, 1, 1, 2]
     assert [others["ours"][k] for k in names] == [2, 1, 0, 0, 1, 0, 3]
 
 
 def test_the_main_comparison(got):
+    """Over the five questions that have an answer."""
+    def three(s):
+        return s["value"], s["lo"], s["hi"]
+
     main = got["main"]
-    assert (main["n"], main["groups"], main["plain"], main["ours"]) == (4, 4, 2, 0)
-    d = main["difference"]
-    assert (d["value"], d["lo"], d["hi"]) == pytest.approx(HALF)
+    assert (main["n"], main["groups"], main["plain"], main["ours"]) == (5, 5, 2, 0)
+    assert main["types"] == {"trap": 2, "in_force_temporal": 2, "single_fact": 1}
+    assert three(main["difference"]) == pytest.approx((2 / 5, 0, 4 / 5))
     assert main["p"] == 0.5 and main["verdict"] == "not_shown" and main["least_to_show"] is None
+    # plain cites what is needed for Q2 and Q5, ours for all but Q4, which it refuses
+    assert main["answered"] == {"plain": 5, "ours": 4} and main["cited"] == {"plain": 2, "ours": 4}
+    assert three(main["cites"]["plain"]) == pytest.approx((2 / 5, 0, 4 / 5))
+    assert three(main["cites"]["ours"]) == pytest.approx((4 / 5, 2 / 5, 1))
+    assert three(main["cites"]["difference"]) == pytest.approx((-2 / 5, -4 / 5, 0))
+    assert three(main["refused_wrongly"]["plain"]) == pytest.approx((0, 0, 0.5218), abs=1e-4)
+    assert three(main["refused_wrongly"]["ours"]) == pytest.approx((1 / 5, 0, 3 / 5))
 
 
 def test_the_search(got):
-    """The reranker's passages are those of plain: what is needed is there for Q1 and Q2, both times in
-    the second place, and each question has an old rule among them."""
-    table = got["tables"]["past_and_traps"]["search"]
-    plain = {k: v["value"] for k, v in table["reranker"]["figures"].items()}
-    assert (plain["all_at_5"], plain["first"], plain["old_at_5"]) == (0.5, 0.25, 1)
-    ours = {k: v["value"] for k, v in table["in_force"]["figures"].items()}
-    assert (ours["all_at_5"], ours["first"], ours["old_at_5"]) == (1, 0.75, 0.5)
-    less = table["in_force"]["less_above"]["all_at_5"]
-    assert (less["value"], less["lo"], less["hi"]) == pytest.approx(HALF)
-    assert table["keywords"]["less_above"] is None
+    """Plain finds what is needed for Q1 and Q2 in the second place, and for Q3 and Q4 not at all. All
+    its four questions have an old rule among the passages. Ours finds it for all of them, for Q1 and Q3
+    first, and has an old rule there for Q2 and Q4."""
+    def values(name: str, row: str) -> tuple:
+        figures = got["tables"][name]["search"][row]["figures"]
+        return tuple(figures[k]["value"] for k in ("all_at_5", "first", "old_at_5"))
+
+    assert values("traps", "issued_by") == (1, 0.5, 1)
+    assert values("past_dates", "issued_by") == (0, 0, 1)
+    assert values("traps", "in_force") == values("past_dates", "in_force") == (1, 0.75, 0.5)
+    less = got["tables"]["past_dates"]["search"]["in_force"]["less_above"]["first"]
+    assert less["value"] == 0.75  # less the row above, which is that of plain
+    assert got["tables"]["traps"]["search"]["keywords"]["less_above"] is None
 
 
 def test_what_it_took(got):
@@ -216,6 +242,7 @@ def test_what_it_took(got):
 
 
 def test_the_examples(got):
-    assert got["examples"]["neither"] == Q[1].id
-    assert got["examples"]["only_plain"] in (Q[0].id, Q[3].id)
-    assert got["examples"]["ours_worse"] is None
+    def first(*fits: int) -> str:
+        return min((Q[n].id for n in fits), key=lambda i: hashlib.sha256(f"4563:{i}".encode()).hexdigest())
+
+    assert got["examples"] == {"only_plain": first(0, 3), "ours_worse": None, "neither": first(1, 4)}

@@ -89,6 +89,12 @@ _BINDS_FROM = re.compile(
     rf"\bdirections shall be (?:effective|applicable) (?:from|with effect from) ({DATE})",
     re.IGNORECASE,
 )
+# nt:13245: a firm may begin sooner, when it adopts another text; this day binds everyone.
+_BINDS_BY = re.compile(
+    rf"\bdirections shall be (?:effective|applicable) when [^.]*? or from ({DATE}), whichever is "
+    r"earlier\b",
+    re.IGNORECASE,
+)
 _UPDATED = re.compile(rf"\(updated as on ({DATE})\)", re.IGNORECASE)
 _UPDATED_ANY = re.compile(r"\s*\(updated as on [^)]*\)", re.IGNORECASE)
 
@@ -200,7 +206,8 @@ def paragraph_number(text: str, marks: Iterable[tuple[int, int]] = ()) -> str | 
 def effective_date(texts: list[str]) -> date | None:
     """The commencement date: the first "come(s) into force/effect" in the document, if a
     date follows it directly ("on", "from" or "with effect from" <date>), or a "Directions
-    shall be effective (or applicable) from <date>" before it; else None.
+    shall be effective (or applicable) from <date>" before it; else None. Where a firm may begin
+    sooner ("when ... or from <date>, whichever is earlier"), it is the day that binds everyone.
 
     Only the first mention counts. A later dated mention is a sub-provision's date, not the
     document's: a proviso for one Part (md12952, "Part B ... from January 1, 2026"), one
@@ -210,7 +217,7 @@ def effective_date(texts: list[str]) -> date | None:
     """
     for text in texts:
         m = _COMES_INTO.search(text)
-        b = _BINDS_FROM.search(text)
+        b = _BINDS_FROM.search(text) or _BINDS_BY.search(text)
         if b and (m is None or b.start() < m.start()):
             return parse_date(b.group(1))
         if m:

@@ -14,7 +14,7 @@ from fakes import System, found, material
 from inforce.eval import public
 from inforce.measure import invented
 from inforce.measure import run as R
-from inforce.measure.report import read, render
+from inforce.measure.report import _p, read, render
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -44,33 +44,60 @@ def said_in_the_rule() -> str:
     return " ".join((ROOT / "docs" / "evaluation.md").read_text(encoding="utf-8").split())
 
 
-@pytest.mark.parametrize("key, sentence", [
-    (("test", "dead", "right"), ("On these questions the plain system stated a rule that did not apply more "
-                                "often than ours.")),
-    (("test", "right", "right"), ("No difference was shown. With so few questions a smaller one could be "
-                                 "missed, so this says neither that the graph helps nor that it does not.")),
-])
-def test_the_verdict_is_in_the_words_laid_down_before(results, key, sentence):
+VERDICTS = {
+    ("test", "dead", "right"): [
+        "On these questions the plain system stated a rule that did not apply more often than ours"],
+    ("test", "right", "right"): [
+        "On these questions no difference was shown",
+        ("With so few questions a smaller one could be missed, so this says neither that the graph helps nor "
+         "that it does not")],
+    ("test", "dead", "silent"): [
+        "No difference is claimed on these questions, because", "answered fewer than half of them"],
+}
+
+
+@pytest.mark.parametrize("key", VERDICTS)
+def test_the_verdict_is_in_the_words_laid_down_before(results, key):
     text = text_of(results, *key)
-    assert sentence in text and sentence in said_in_the_rule()
-    others = {"more often than", "No difference was shown"} - {p for p in ("more often than", ("No difference "
-              "was shown")) if p in sentence}
-    assert not any(o in text for o in others)
+    for words in VERDICTS[key]:
+        assert words in text and words in said_in_the_rule()
+    for other in VERDICTS.keys() - {key}:
+        assert not any(words in text for words in VERDICTS[other])
 
 
-def test_the_other_way_round(results):
+@pytest.mark.parametrize("key, breath", [
+    (("test", "dead", "right"),
+     ("On these questions the plain system stated a rule that did not apply more often than ours; of the 34, "
+      "plain answered 34 and cited a needed paragraph on 0, ours answered 34 and cited one on 34.")),
+    (("test", "right", "right"),
+     ("On these questions no difference was shown; of the 34, plain answered 34 and cited a needed paragraph "
+      "on 34, ours answered 34 and cited one on 34.")),
+    (("test", "dead", "silent"),
+     ("No difference is claimed on these questions, because ours answered fewer than half of them; of the 34, "
+      "plain answered 34 and cited a needed paragraph on 0, ours answered 0 and cited one on 0.")),
+])
+def test_one_sentence_says_how_much_each_side_answered(results, key, breath):
+    """A system that says little states few wrong rules. So nobody can quote the verdict without it."""
+    assert f"**Rehearsal: {breath}" in text_of(results, *key)
+
+
+def test_the_other_way_round_and_two_silent_sides(results):
     got = copy.deepcopy(read(results["test", "dead", "right"]))
     got["main"]["verdict"] = "ours_worse"
-    assert "ours stated a rule that did not apply more often than the plain system." in render(got)
+    assert "ours stated a rule that did not apply more often than the plain system; of the 34" in render(got)
+    got["main"].update(verdict="too_few_answers", too_few_answers=["plain", "ours"])
+    assert "because plain and ours answered fewer than half of them; of the 34" in render(got)
 
 
-def test_with_the_verdict_stand_the_counts_the_interval_and_p(results):
+def test_with_the_verdict_stand_the_questions_the_counts_the_interval_and_p(results):
+    over = ("the 34 test questions that have an answer: 10 single facts, 6 values from a table, 6 on several "
+            "rules, 6 on past dates, 6 traps. They stand in 30 groups that share no rule.")
     text = text_of(results, "test", "dead", "right")
-    assert "Plain: 12 of 12. Ours: 0 of 12." in text
-    assert "100 points (47 to 100)" in text and "p = 0.0005" in text
+    assert over in text and "Plain: 33 of 34. Ours: 0 of 34." in text
+    assert "97 points (91 to 100), p below 0.0001" in text
     text = text_of(results, "test", "right", "right")
-    assert "Plain: 0 of 12. Ours: 0 of 12." in text and "p = 1" in text
-    assert "It takes at least 6 to 0" in text  # more where questions share a rule
+    assert over in text and "Plain: 0 of 34. Ours: 0 of 34." in text and "p = 1." in text
+    assert "It takes at least 6 groups to 0 to show a difference." in text
     for key in results:
         if key[0] == "test":
             behind = text_of(results, *key).split("## The answers")[0]
@@ -78,17 +105,34 @@ def test_with_the_verdict_stand_the_counts_the_interval_and_p(results):
             assert "0 by construction" in behind
 
 
-def test_a_side_that_refuses_everything_is_marked(results):
-    text = text_of(results, "test", "dead", "silent")
-    assert "Ours refused everything, so no difference is claimed." in text
-    assert "more often than" not in text and "refused everything" in said_in_the_rule()
+def test_beside_the_main_figure_stands_what_hangs_on_each_rule_of_the_count(results):
+    got = copy.deepcopy(read(results["test", "dead", "right"]))
+    got["main"]["beside"]["plain"] = {"word_for_word": 31, "nearly": 12, "old_told": 13, "open_question": 14,
+                                      "later_wording": 15}
+    got["main"]["beside"]["ours"] = {"word_for_word": 1, "nearly": 2, "old_told": 3, "open_question": 4,
+                                     "later_wording": 5}
+    behind = render(got).split("## The answers")[0]
+    for row in ("| questions, if a rule had to say the same word for word | 31 | 1 |",
+                "| claims let off because a rule says nearly the same | 12 | 2 |",
+                "| questions on which its own words let such a claim off | 13 | 3 |",
+                "| claims that rest on a rule in force with an open question | 14 | 4 |",
+                "| claims that rest on a rule of which only a later wording is held | 15 | 5 |"):
+        assert row in behind, row
+
+
+@pytest.mark.parametrize("p, said", [
+    (1, "p = 1"), (0.125, "p = 0.125"), (0.03125, "p = 0.031"), (0.0078125, "p = 0.0078"),
+    (0.0001, "p = 0.0001"), (0.00005, "p below 0.0001"), (2 / 2**30, "p below 0.0001"),
+])
+def test_p_is_never_printed_as_nothing(p, said):
+    assert _p(p) == said
 
 
 def test_no_verdict_on_the_development_questions(results):
     text = text_of(results, "dev", "dead", "right")
     assert "development questions" in text and "is made on the test questions only" in text
     assert "They are picked from the test questions only" in text and "g-" not in text
-    assert "more often than" not in text and "No difference" not in text and "p = " not in text
+    assert not any(w in text for w in ("more often than", "o difference", "p = ", "p below", "groups"))
 
 
 def test_what_is_invented_is_called_so_at_the_top(results):
@@ -97,26 +141,31 @@ def test_what_is_invented_is_called_so_at_the_top(results):
         assert "invented pages and questions" in top and "say nothing of how good" in top
     # nor can the verdict be quoted alone as if it were one
     assert "**Rehearsal: On these questions the plain" in text_of(results, "test", "dead", "right")
-    assert "**Rehearsal: No difference" in text_of(results, "test", "right", "right")
+    assert "**Rehearsal: On these questions no difference" in text_of(results, "test", "right", "right")
     got = {**read(results["test", "right", "right"]), "about": "rbi"}
     assert "invented" not in render(got) and "Rehearsal" not in render(got)
 
 
-def test_past_dates_and_traps_have_tables_of_their_own(results):
+def test_past_dates_traps_and_the_others_have_tables_of_their_own_and_carry_no_claim(results):
     text = text_of(results, "test", "dead", "right")
-    assert text.count("### Past dates and traps, 12 questions") == 2  # the answers and the search
-    assert text.count("### The other questions, 28") == 2
-    first = text.split("### Past dates and traps, 12 questions")[1].split("###")[0]
-    (row,) = [x for x in first.split("\n") if x.startswith("| states a rule that did not apply")]
-    assert [c.strip() for c in row.strip("|").split("|")] == [
-        "states a rule that did not apply", "12 of 12, 100% (74 to 100)\\*", "0 of 12, 0% (0 to 26)\\*",
-        "+100 (47 to 100)\\*"]
+    for title, want in (
+        ("Past dates, 6 questions", ["6 of 6, 100% (54 to 100)\\*", "0 of 6, 0% (0 to 46)\\*", "+100 (8 to 100)\\*"]),
+        ("Traps, 6 questions", ["5 of 6, 83% (50 to 100)", "0 of 6, 0% (0 to 46)\\*", "+83 (50 to 100)"]),
+        ("The other 28 questions", ["28 of 28, 100% (88 to 100)\\*", "0 of 28, 0% (0 to 12)\\*",
+                                    "+100 (75 to 100)\\*"])):
+        assert text.count(f"### {title}") == 2  # the answers and the search
+        table = text.split(f"### {title}")[1].split("\n###")[0]
+        (row,) = [x for x in table.split("\n") if x.startswith("| states a rule that did not apply |")]
+        assert [c.strip() for c in row.strip("|").split("|")][1:] == want
+        assert "p =" not in table and "p below" not in table
+    assert "None of these tables carries a claim." in text.split("## The answers")[1].split("###")[0]
 
 
 def test_the_search_has_a_row_for_each_stage_and_what_it_adds(results):
     text = text_of(results, "test", "dead", "right").split("## The search")[1]
-    for name in ("1. keywords", "2. vectors", "3. both, joined by rank", "4. reranker", "5. in force on the date"):
-        assert text.count(f"| {name} |") == 2
+    for name in ("1. keywords", "2. vectors", "3. both, joined by rank", "4. reranker",
+                 "5. issued by the date", "6. in force on the date"):
+        assert text.count(f"| {name} |") == 3
     assert "less the row above" in text
 
 

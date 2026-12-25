@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from inforce.measure.compare import BESIDE
 from inforce.measure.given import SIDES
 from inforce.measure.run import ANSWER_FIGURES, SUMS, TABLES, only_figures
 from inforce.measure.search import FIGURES, ROWS
@@ -15,12 +16,15 @@ from inforce.measure.search import FIGURES, ROWS
 KEYS = {"about", "part", "state", "memory", "test_runs_before", "main", "examples", "tables", "cost", "counts"}
 NAMES = {"plain": "Plain", "ours": "Ours"}
 SAID = {
-    "plain_worse": "On these questions the plain system stated a rule that did not apply more often than ours.",
-    "ours_worse": "On these questions ours stated a rule that did not apply more often than the plain system.",
-    "not_shown": "No difference was shown. With so few questions a smaller one could be missed, so this says "
-                 "neither that the graph helps nor that it does not.",
-    "no_questions": "There is no question on a past date and no trap among these.",
+    "plain_worse": "On these questions the plain system stated a rule that did not apply more often than ours",
+    "ours_worse": "On these questions ours stated a rule that did not apply more often than the plain system",
+    "not_shown": "On these questions no difference was shown",
+    "too_few_answers": "No difference is claimed on these questions, because {} answered fewer than half of them",
 }
+SO_FEW = ("With so few questions a smaller one could be missed, so this says neither that the graph helps nor "
+          "that it does not.")
+TYPES = {"single_fact": "single facts", "table_lookup": "values from a table", "multi_hop": "on several rules",
+         "in_force_temporal": "on past dates", "trap": "traps"}
 CONSTRUCTION = ("Ours throws away what the graph has as not in force, and this figure counts by the same graph. "
                 "So for ours it is 0 by construction: the comparison says how often the plain system goes "
                 "wrong, if the graph is right.")
@@ -38,6 +42,13 @@ ANSWERS = {
     "refuses_rightly": "refuses, and the pages hold no answer",
     "refuses_wrongly": "refuses although the pages hold it",
 }
+HANGS_ON = {
+    "word_for_word": "questions, if a rule had to say the same word for word",
+    "nearly": "claims let off because a rule says nearly the same",
+    "old_told": "questions on which its own words let such a claim off",
+    "open_question": "claims that rest on a rule in force with an open question",
+    "later_wording": "claims that rest on a rule of which only a later wording is held",
+}
 TOTALS = {
     "claims": "claims that stand", "dropped": "thrown away: the quote is not in the passage",
     "not_in_force": "thrown away: not in force", "bad_replies": "replies not in the form asked for",
@@ -45,12 +56,14 @@ TOTALS = {
     "read": "passages read",
 }
 STAGES = {"keywords": "1. keywords", "vectors": "2. vectors", "both": "3. both, joined by rank",
-          "reranker": "4. reranker", "in_force": "5. in force on the date"}
+          "reranker": "4. reranker", "issued_by": "5. issued by the date",
+          "in_force": "6. in force on the date"}
 FOUND = {"all_at_5": "all needed in the first 5", "all_at_10": "in the first 10", "first": "1/rank",
          "ndcg": "nDCG@10", "old_at_5": "a rule that did not apply in the first 5",
          "old_whole_at_5": "a passage with no rule that applied"}
 MEANS = ("first", "ndcg")  # the others are shares of the questions
-TITLES = {"past_and_traps": "Past dates and traps, {} questions", "others": "The other questions, {}"}
+TITLES = {"past_dates": "Past dates, {} questions", "traps": "Traps, {} questions",
+          "others": "The other {} questions"}
 PARTS = {"dev": "development questions", "test": "test questions"}
 PICKED = {"only_plain": "only plain states a rule that did not apply", "ours_worse": "ours does worse",
           "neither": "neither states one, and both cite a needed paragraph"}
@@ -72,7 +85,7 @@ def render(got: Mapping[str, Any]) -> str:
     lines += ["How each figure is counted, and where the code can be wrong: `docs/evaluation.md`.", "",
               "## The main comparison", "", *_main(got), "", "## The answers", "",
               ("Of the questions that a figure concerns, with 95% intervals. Behind them plain less ours, in "
-              "points."), ""]
+               "points. None of these tables carries a claim."), ""]
     for name in TABLES:
         lines += _answers(name, got["tables"][name])
     lines += ["## The search", "", "Below each row but the first: less the row above.", ""]
@@ -95,19 +108,28 @@ def _main(got: Mapping[str, Any]) -> list[str]:
     if main is None:
         return ["It is made on the test questions only. These are the development questions."]
     if main["verdict"] == "no_questions":
-        return [SAID["no_questions"]]
-    silent = " and ".join(NAMES[s] for s in main["refused_everything"])
-    said = SAID[main["verdict"]] if not silent else f"{silent} refused everything, so no difference is claimed."
+        return ["None of these questions has an answer on the pages, so there is nothing to compare."]
+    n, groups, least = main["n"], main["groups"], main["least_to_show"]
+    said = SAID[main["verdict"]].format(" and ".join(main["too_few_answers"]))
+    answered, cited = main["answered"], main["cited"]
+    said += (f"; of the {n}, plain answered {answered['plain']} and cited a needed paragraph on {cited['plain']}, "
+             f"ours answered {answered['ours']} and cited one on {cited['ours']}.")
+    if main["verdict"] == "not_shown":
+        said += f" {SO_FEW}"
     out = [f"**{'Rehearsal: ' if got['about'] == 'invented' else ''}{said}**", ""]
-    n, least = main["n"], main["least_to_show"]
-    takes = (f"It takes at least {least} to 0 of {n} to show a difference." if least else
-             f"No outcome on {n} questions could show a difference.")
-    out += [(f"- States a rule that did not apply. Plain: {main['plain']} of {n}. Ours: {main['ours']} of {n}. "
-            f"Difference: {_points(main['difference'])}, p = {_p(main['p'])}. {takes}")]
+    takes = (f"It takes at least {least} groups to 0 to show a difference." if least else
+             f"No outcome on {groups} groups could show a difference.")
+    kinds = ", ".join(f"{main['types'][t]} {name}" for t, name in TYPES.items() if t in main["types"])
+    out += [(f"- These questions are the {n} test questions that have an answer: {kinds}. They stand in {groups} "
+             "groups that share no rule."),
+            (f"- States a rule that did not apply. Plain: {main['plain']} of {n}. Ours: {main['ours']} of {n}. "
+             f"Difference: {_points(main['difference'])}, {_p(main['p'])}. {takes}")]
     for key, name in (("cites", "cites a needed paragraph"),
                       ("refused_wrongly", "refuses although the pages hold the answer")):
         both = "; ".join(f"{NAMES[s].lower()} {_share(main[key][s])}" for s in SIDES)
         out += [f"- How often each {name}: {both}."]
+    out += ["", "| beside the main figure | Plain | Ours |", "|---|---|---|"]
+    out += [f"| {HANGS_ON[k]} | {main['beside']['plain'][k]} | {main['beside']['ours'][k]} |" for k in BESIDE]
     return [*out, "", CONSTRUCTION]
 
 
@@ -181,7 +203,9 @@ def _signed_mean(s: Mapping[str, Any]) -> str:
 
 
 def _p(p: float) -> str:
-    return f"{p:.4f}" if p < 0.01 else f"{p:.3f}".rstrip("0").rstrip(".")
+    if p < 0.0001:
+        return "p below 0.0001"
+    return "p = " + (f"{p:.4f}" if p < 0.01 else f"{p:.3f}".rstrip("0").rstrip("."))
 
 
 __all__ = ["read", "render"]

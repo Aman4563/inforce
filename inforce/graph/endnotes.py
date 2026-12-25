@@ -33,9 +33,11 @@ notes of its own: a mark that they explain is not the page's.
 
 The note itself came to the foot of the page with the change, so its line has the same date.
 
-**Without a note.** RBI also changes a page and says so nowhere. ``page_dates`` reads two more
+**Without a note.** RBI also changes a page and has no note on it. ``page_dates`` reads three more
 signs from the text itself:
 
+- The days of its versions at the head of the page: "Updated as on ...", "amended up to ...". One
+  that is not after its issue is that of an older text which the page prints.
 - A date behind "dated", anywhere on the page: the page was changed then, or later.
 - A paragraph that links a held document by its title, where that document was issued after the
   page's last change: its wording cannot be older than the document it names. The title has to
@@ -69,6 +71,8 @@ _FROM = re.compile(rf"\b(?:with\s+effect\s+from|w\.\s?e\.\s?f\.?)\s+({DATE})", r
 _DATED = re.compile(rf"(?:\bdated(?:\s+the)?|\d(?:dated)?)\s+({DATE})", re.IGNORECASE)
 _SAID = re.compile(rf"(?:\b|(?<=\d))dated(?:\s+the)?\s+({DATE})", re.IGNORECASE)
 _UPDATED = re.compile(r"\(updated as on [^)]*\)", re.IGNORECASE)
+_VERSION = re.compile(rf"\b(?:updated\s+as\s+on|amended\s+up\s*to)\s+({DATE})", re.IGNORECASE)
+_HEAD = 6  # paragraphs: below them such words are about another text
 _UNMARKED = re.compile(rf"(?<=\s)(\d{{1,3}})\.\s*(?={_VERB})")
 
 
@@ -82,14 +86,23 @@ class _Note:
     rules: tuple[str, ...]
 
 
-def _latest(pattern: re.Pattern[str], text: str) -> date | None:
-    found = []
+def _days(pattern: re.Pattern[str], text: str) -> set[date]:
+    found = set()
     for m in pattern.finditer(text):
         try:
-            found.append(parse_date(m[1]))
+            found.add(parse_date(m[1]))
         except ValueError:
             continue
-    return max(found, default=None)
+    return found
+
+
+def _latest(pattern: re.Pattern[str], text: str) -> date | None:
+    return max(_days(pattern, text), default=None)
+
+
+def _spaced(text: str) -> str:
+    """``text`` with "October 29,2008" as "October 29, 2008"."""
+    return re.sub(r"\s*,\s*(?=\d{4}\b)", ", ", text)
 
 
 def _is_note(p: Paragraph) -> bool:
@@ -114,7 +127,7 @@ def _split(p: Paragraph) -> Iterator[tuple[str, str]]:
 
 def _read(text: str) -> _Note | None:
     change = _CHANGE.match(text)
-    text = re.sub(r"\s*,\s*(?=\d{4}\b)", ", ", text)  # "October 29,2008"
+    text = _spaced(text)
     day = (_latest(_FROM, text) or _latest(_DATED, text)) if change else None
     if day is None:
         return None
@@ -192,12 +205,27 @@ def _last(body: list[Paragraph], at: int, mark: FootnoteMark, new: bool | None,
     return at
 
 
+def change_notes(doc: Doc) -> list[str]:
+    """The page's notes on changes, each without its number."""
+    return [text for p in doc.paragraphs if _is_note(p) for _, text in _split(p) if _CHANGE.match(text)]
+
+
+def noted_days(doc: Doc) -> set[date]:
+    """The dates that the page's notes on changes give, whichever wording they are on."""
+    return {note.day for _, _, note in _every(doc.paragraphs) if note}
+
+
+def head_days(doc: Doc) -> set[date]:
+    """The days after its issue that the head of the page gives as those of its versions."""
+    return {day for p in doc.paragraphs[:_HEAD] for day in _days(_VERSION, _spaced(p.text))
+            if day > doc.issued}
+
+
 def last_endnote(doc: Doc) -> date | None:
-    """The latest date that a note on a change gives, whichever wording it is on, or that the
-    text gives behind "dated": the page was updated then, or later."""
-    noted = [note.day for _, _, note in _every(doc.paragraphs) if note]
-    said = [day for p in doc.paragraphs if (day := _latest(_SAID, p.text))]
-    return max(noted + said, default=None)
+    """The latest date that a note on a change or the head of the page gives, or that the text gives
+    behind "dated": the page was updated then, or later."""
+    said = {day for p in doc.paragraphs if (day := _latest(_SAID, p.text))}
+    return max(noted_days(doc) | head_days(doc) | said, default=None)
 
 
 def added_later(doc: Doc) -> dict[str, date]:

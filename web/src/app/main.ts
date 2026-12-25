@@ -88,6 +88,9 @@ class Page {
       this.show(day);
       this.#dragged = true; // the card says itself how its rule stands
       this.#settle();
+    }, (query, most) => {
+      this.#search.list(query, most);
+      goTo(byId("find"));
     });
     this.#search = new Search(byId("find-box"), data, this.#changes, this.#first, open);
     this.#next = new Next(byId("next-days"), data, this.#changes, open, (day) => {
@@ -205,7 +208,7 @@ class Page {
     this.#marks();
     if (!this.#dragged) {
       const { in_force, unknown } = heldOn(this.#data.timeline, on);
-      this.#said.textContent = `${longDate(on)}: ${count(in_force)} circulars in force, ${count(unknown)} not known.`;
+      this.#said.textContent = `${longDate(on)}: ${count(in_force)} circulars not yet withdrawn, ${count(unknown)} not known.`;
     }
     this.#dragged = false;
     this.#keep();

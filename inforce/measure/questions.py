@@ -7,6 +7,7 @@ this machine, sealed and unchanged, and each public question has to be one of th
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,6 +18,11 @@ from inforce.eval.gold import GoldItem, check_set
 if TYPE_CHECKING:
     from inforce.graph.status import Graph
     from inforce.store import Snapshot
+
+
+# RBI lists 15 circulars as withdrawn without saying when. On these days their status is not known, and about a
+# fifth of the sentences of rules that are gone stand elsewhere only in one of them (docs/evaluation.md).
+NOT_KNOWN = (date(2025, 11, 28), date(2026, 12, 21))
 
 
 class Unconfirmed(ValueError):
@@ -61,9 +67,17 @@ def confirmed(items: str | Path, accepted: str | Path, rejected: str | Path, sna
     return sorted(found, key=lambda it: it.id)
 
 
+def check_days(asked: list[GoldItem]) -> None:
+    """``Unconfirmed`` if one of these questions on RBI's pages asks about one of the days ``NOT_KNOWN``:
+    too many claims would be counted apart."""
+    first, last = NOT_KNOWN
+    _stop([f"{it.id} asks about {it.as_of}, and from {first} to {last} too much is not known"
+           for it in asked if first <= it.as_of <= last])
+
+
 def _stop(reasons: list[str]) -> None:
     if reasons:
         raise Unconfirmed(*reasons)
 
 
-__all__ = ["Unconfirmed", "confirmed", "published"]
+__all__ = ["NOT_KNOWN", "Unconfirmed", "check_days", "confirmed", "published"]

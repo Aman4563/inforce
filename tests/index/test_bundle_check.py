@@ -102,6 +102,18 @@ def test_a_reference_passes_and_a_sentence_in_its_place_does_not():
     assert copied({"stubs.json": dump([{"id": "x", "ref": PARA.text}])}, SNAP)
 
 
+def test_the_id_of_a_document_known_by_its_number_passes_where_an_amendment_names_it():
+    """Such an id is the number itself, which a page may print."""
+    ref = "XYZ.AB.PD.No.A-99/12.34.056/2031-32"
+    page = dataclasses.replace(SNAP.docs[0], title=f"A list that names {ref}")
+    snap = dataclasses.replace(SNAP, docs=[page, *SNAP.docs[1:]])
+    row = {"doc_id": f"rbi:ref:{ref}", "by": f"rbi:ref:{ref}"}
+    assert not copied({"graph.json": dump({"document_amendments": [row]})}, snap)
+    for field in row:
+        text = {"document_amendments": [{**row, field: PARA.text}]}
+        assert fields_of(**{"graph.json": dump(text)}) == {f"graph.json.document_amendments[].{field}"}
+
+
 def test_lists_are_pages_too():
     title = max((t for x in SNAP.lists for t in x.row_titles), key=lambda t: len(words(t)))
     assert len(words(title)) > RUN

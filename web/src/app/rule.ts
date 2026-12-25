@@ -4,21 +4,15 @@ import type { Data } from "../shared/bundle.ts";
 import type { Changes } from "../shared/changes.ts";
 import { longDate, shortDate } from "../shared/dates.ts";
 import type { Families, Relative } from "../shared/family.ts";
-import { LOOKS, type Seen, see } from "../shared/look.ts";
+import { see } from "../shared/look.ts";
 import { labelOf, nameOf, numberOf } from "../shared/names.ts";
-import { amendingText, count, doubts, readLine, why, withdrewLine } from "../shared/words.ts";
-import { copyText, dateField, h, line, setField, sign } from "./dom.ts";
+import { amendingText, count, doubts, nothingLine, readLine, relativeText, stepLine, why, withdrewLine } from "../shared/words.ts";
+import { type List, copyText, dateField, h, line, setField, sign } from "./dom.ts";
 import { Lives, drawable } from "./lives.ts";
 import type { Span } from "./scale.ts";
 
 /** Longer lists show this many, and the others when asked. */
 const SHOWN = 6;
-
-/** "repealed it from 4 December 2026": a repeal is not called a replacement. */
-function whenOf(r: Relative, it: string): string {
-  const day = r.day === null ? `by ${longDate(r.observed)}, RBI gives no day` : `from ${longDate(r.day)}`;
-  return `${r.type === "REPEALS" ? "repealed" : "replaced"} ${it}${day}`;
-}
 
 export class RuleCard {
   readonly #root: HTMLElement;
@@ -26,6 +20,7 @@ export class RuleCard {
   readonly #changes: Changes;
   readonly #families: Families;
   readonly #open: (id: string) => void;
+  readonly #find: List;
   #id = "";
   #on = "";
   #lives: Lives | null = null;
@@ -37,11 +32,13 @@ export class RuleCard {
   /** The signs beside other rules, which go with the date too. */
   #others: { id: string; el: HTMLElement }[] = [];
   #replaced: HTMLElement | null = null;
+  #edition: string | null = null;
 
-  /** `open` takes a rule that a visitor wants to see, and `go` a date that they ask about here. */
+  /** `open` takes a rule that a visitor wants to see, `go` a date that they ask about here, and `find`
+   * what they want to have a list of. */
   constructor(
     root: HTMLElement, data: Data, changes: Changes, families: Families, span: Span,
-    open: (id: string) => void, go: (day: string) => void,
+    open: (id: string) => void, go: (day: string) => void, find: List,
   ) {
     this.#root = root;
     this.#field = dateField("rule-date", span.first, span.last, (day) => this.#at(day, go));
@@ -50,6 +47,7 @@ export class RuleCard {
     this.#changes = changes;
     this.#families = families;
     this.#open = open;
+    this.#find = find;
   }
 
   get heading(): HTMLElement {
@@ -62,7 +60,7 @@ export class RuleCard {
     const before = top();
     go(day);
     scrollBy({ top: top() - before, behavior: "instant" });
-    this.#said.textContent = `${nameOf(this.#data, this.#id)} on ${longDate(day)}: ${LOOKS[see(this.#data.graph, this.#id, day).look]}.`;
+    this.#said.textContent = `${nameOf(this.#data, this.#id)} on ${longDate(day)}: ${see(this.#data.graph, this.#id, day).head}.`;
   }
 
   /** Shows another rule. */
@@ -77,13 +75,14 @@ export class RuleCard {
     const issued = doc?.issued ?? own?.date ?? null;
     const numbers = doc?.refs ?? (own?.ref ? [own.ref] : []);
     this.#replaced = h("p", { class: "none" });
+    this.#edition = family.edition;
     this.#said.textContent = "";
     this.#root.replaceChildren(
       h("h3", { id: "rule-name", tabindex: -1 }, nameOf(data, id)),
       h(
         "p", { class: "numbers" },
         ...numbers.filter((n) => n !== nameOf(data, id)).map((n) => h("span", { class: "num" }, n)),
-        issued === null ? null : h("span", {}, `Issued ${longDate(issued)}`),
+        issued === null ? null : h("span", {}, `${own?.updated ? "Updated" : "Issued"} ${longDate(issued)}`),
       ),
       this.#ask,
       this.#said,
@@ -91,13 +90,13 @@ export class RuleCard {
       ...(this.#lives ? [this.#lives.root] : []),
       this.#part(
         "What replaced it",
-        family.after.length > 0 ? this.#list(family.after, (r) => whenOf(r, "it ")) : this.#replaced,
+        family.after.length > 0 ? this.#list(family.after, (r) => relativeText(r, "after")) : this.#replaced,
       ),
       family.before.length + family.withdrew.length > 0
         ? this.#part(
             "What it replaced",
             family.withdrew.length > 0 ? h("p", {}, ...line(withdrewLine(family.withdrew), this.#open)) : null,
-            family.before.length > 0 ? this.#list(family.before, (r) => whenOf(r, "")) : null,
+            family.before.length > 0 ? this.#list(family.before, (r) => relativeText(r, "before")) : null,
           )
         : "",
       this.#amendments(),
@@ -218,27 +217,20 @@ export class RuleCard {
     const seen = see(data.graph, this.#id, on);
     setField(this.#field, on);
     const open = doubts(data, seen, on);
-    const read = readLine(data, seen, on);
+    const [step, read] = [stepLine(seen), readLine(data, seen, on)];
     const said = [
-      h("p", { class: "verdict" }, h("span", { class: "then" }, `On ${longDate(on)}:`), sign(seen.look), h("strong", {}, LOOKS[seen.look])),
+      h("p", { class: "verdict" }, h("span", { class: "then" }, `On ${longDate(on)}:`), sign(seen.look), h("strong", {}, seen.head)),
       ...why(data, seen, this.#changes.updated(this.#id)).map((l) => h("p", {}, ...line(l, this.#open))),
       open.length > 0 ? h("ul", { class: "doubts" }, ...open.map((l) => h("li", {}, ...line(l, this.#open)))) : "",
+      step === null ? "" : h("p", { class: "step" }, step),
       read === null ? "" : h("p", { class: "read" }, ...line(read, this.#open)),
     ];
     // the look and the words change together
     this.#state.dataset.look = seen.look;
     this.#state.replaceChildren(...said);
-    if (this.#replaced) this.#replaced.textContent = this.#nothing(seen);
+    this.#replaced?.replaceChildren(...line(nothingLine(data, seen, this.#edition), this.#open, this.#find));
     this.#signs();
     this.#past();
-  }
-
-  #nothing(seen: Seen): string {
-    if (seen.status.possible.length > 0) return "Nothing that anyone has confirmed. What may have is named above.";
-    if (this.#data.graph.endOf(seen.id) !== null) {
-      return "We don't know which rule took its place. That doesn't mean there is none: search for the subject.";
-    }
-    return "Nothing, as far as we know.";
   }
 
   #signs(): void {

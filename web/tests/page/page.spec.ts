@@ -105,16 +105,36 @@ test("what is not in here is said at the chart, near the end, and where nothing 
 test("what the page means by its words stands where they are first used", async ({ page }) => {
   await open(page, "small");
   await expect(page.locator(".chart .counted").first()).toHaveText(
-    "“In force” here means begun and not yet withdrawn by RBI. A newer rule may have taken its place earlier.");
+    "“Not yet withdrawn” means begun, and not ended by anything that we found. Such a circular may not have applied any more. " +
+      "RBI withdrew 7 of them only on 28 November 2025: its new Directions have taken in what they said, or they had become obsolete.");
+  await expect(page.locator(".chart .keys")).toHaveText("Not yet withdrawnNot known");
   await expect(page.locator(".chart .counted").nth(1)).toContainText("held here, which means that they were read in full");
   await expect(page.locator("label[for=query]")).toContainText("known only by their number or date, because other documents name them");
 });
 
-test("near the end it says how it was checked, and what is still wrong", async ({ page }) => {
+test("near the end it says how long it is open when a rule began that is known by its number only", async ({ page }) => {
+  await open(page, "small");
+  await expect(page.locator("#about section", { hasText: "circulars known by number" })).toContainText(
+    "Only a rule's own page says when it begins. Of the 8 pages held here 2 name a first day after their issue, the last of them 129 days " +
+      "after it. So a circular known by number has the sign of an open question for the first year after its issue. " +
+      "Some firms, or a part of a rule, get more time, here up to 177 days. So its card says for good that it may have begun later.");
+});
+
+test("near the end it says from when a rule is open that RBI ended without a day", async ({ page }) => {
+  await open(page, "small");
+  await expect(page.locator("#about section", { hasText: "Where it is not sure" })).toContainText(
+    "Of 5 rules we know that RBI ended them, but not when. They are “Not known” from the first 1 July after their issue on.");
+});
+
+test("near the end it says how it was checked, and what is still open", async ({ page }) => {
   await open(page, "small");
   const own = page.locator("#checked");
   await expect(own.getByRole("heading", { level: 3 })).toHaveText(["What was hard", "How it was compared", "What is still open"]);
-  await expect(own).toContainText("28 rules were drawn by lot on 25 December 2026, and what the page said of each was compared with RBI's own pages");
-  await expect(own).toContainText("For 19 nothing was false, for 9 something was. No lawyer has checked it.");
-  await expect(own).toContainText("a rule can look in force for years after RBI replaced it");
+  await expect(own).toContainText("40 pairs of a rule and a date were drawn by lot on 25 December 2026, half of them where a status had just been " +
+    "corrected. What the page said of each was compared with RBI's own pages, sentence by sentence.");
+  await expect(own).toContainText("For 32 nothing was false. What was false for the other 8 has been corrected since.");
+  await expect(own).toContainText("Then 20 more were drawn, only of rules that the page has in force without an open question on a day before " +
+    "28 November 2025. Nothing on RBI's pages speaks against any of the 20. For 2 of them the page gave the day of issue as the first day, though " +
+    "RBI's text names another beginning, and their cards say so now. No lawyer has checked any of this.");
+  await expect(own).toContainText("We don't know which of the rules with the sign of an open question still applied.");
 });

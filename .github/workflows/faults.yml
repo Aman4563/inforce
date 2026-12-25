@@ -13,9 +13,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 5
       matrix:
-        part: [0, 1, 2, 3]
+        part: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
@@ -30,4 +30,4 @@ jobs:
       - if: steps.models.outputs.cache-hit != 'true'
         run: uv run inforce models fetch
       - run: uv run pytest -q tests/measure
-      - run: uv run python faults.py ${{ matrix.part }} 4
+      - run: uv run python faults.py ${{ matrix.part }} 5

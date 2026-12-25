@@ -24,7 +24,7 @@ for (const site of ["small", "doubt"] as const satisfies Site[]) {
       expect(shown, on).toEqual(right);
       // how many there are of each is counted in the key
       const key = await page.locator(".looks li").evaluateAll((all) => all.map((li) => [li.querySelector<HTMLElement>("[data-look]")!.dataset.look, Number(li.querySelector("strong")!.textContent)] as const));
-      expect(key).toHaveLength(6);
+      expect(key).toHaveLength(7);
       for (const [look, n] of key) expect(right.filter((r) => r[1] === look).length, `${look} on ${on}`).toBe(n);
     }
   });
@@ -37,16 +37,26 @@ test("the tick means in force, and each look has a sign of its own", async ({ pa
   await open(page, "doubt");
   const signs = await page.locator(".signs symbol").evaluateAll((all) =>
     all.map((s) => [s.id, [...s.children].map((c) => c.getAttribute("d") ?? c.tagName).join(" ")] as const));
-  expect(signs.map(([id]) => id)).toEqual(["sign-on", "sign-part", "sign-doubt", "sign-unknown", "sign-later", "sign-off"]);
-  expect(new Set(signs.map(([, drawn]) => drawn)).size).toBe(6);
+  expect(signs.map(([id]) => id)).toEqual(["sign-on", "sign-part", "sign-doubt", "sign-unknown", "sign-edition", "sign-later", "sign-off"]);
+  expect(new Set(signs.map(([, drawn]) => drawn)).size).toBe(7);
   expect(signs.filter(([, drawn]) => drawn === TICK).map(([id]) => id)).toEqual(["sign-on"]);
   // and the words beside each in the key are those of its look
   const key = await page.locator(".looks li").evaluateAll((all) => all.map((li) => [
     li.querySelector("use")!.getAttribute("href"), li.querySelector<HTMLElement>(".tile")!.dataset.look, li.textContent!.replace(/^\d+ /, "")]));
   expect(key).toEqual([
-    ["#sign-on", "on", "in force"], ["#sign-part", "part", "changed since the text we read"], ["#sign-doubt", "doubt", "open question"],
-    ["#sign-unknown", "unknown", "not known"], ["#sign-later", "later", "not yet in force"], ["#sign-off", "off", "no longer in force"],
+    ["#sign-on", "on", "in force"], ["#sign-part", "part", "changed since the text we read"],
+    ["#sign-doubt", "doubt", "open question, or not in full"], ["#sign-unknown", "unknown", "not known"],
+    ["#sign-edition", "edition", "earlier edition"], ["#sign-later", "later", "not yet in force"], ["#sign-off", "off", "no longer in force"],
   ]);
+});
+
+test("one sentence beside the key says why past dates stay open", async ({ page }) => {
+  await open(page, "small");
+  await expect(page.locator(".board-head > p")).toHaveText(
+    "On past dates much stays open, as RBI often doesn't say when a rule stopped applying: on 28 November 2025 it withdrew 9,445 " +
+      "circulars at once, some of them obsolete by then.");
+  await open(page, "doubt"); // which has no list of RBI's
+  await expect(page.locator(".board-head > p")).toHaveText("On past dates much stays open, as RBI often doesn't say when a rule stopped applying.");
 });
 
 test.describe("as it is drawn", () => {
@@ -59,7 +69,7 @@ test.describe("as it is drawn", () => {
     await open(page, "doubt");
     const drawn = new Map<string, Colour>();
     for (const tile of await page.locator(".looks .tile").all()) drawn.set((await tile.getAttribute("data-look"))!, await ground(page, (await tile.boundingBox())!));
-    expect(drawn.size).toBe(6);
+    expect(drawn.size).toBe(7);
     for (const [look, colour] of drawn) {
       if (look !== "on") expect(contrast(drawn.get("on")!, colour), look).toBeGreaterThan(LEAST);
     }
@@ -71,6 +81,7 @@ test.describe("as it is drawn", () => {
     ["part", "small", "#date=2027-04-01&rule=rbi:md:12951"],
     ["doubt", "doubt", "#rule=rbi:md:12961"],
     ["unknown", "small", "#date=2026-12-21&rule=rbi:nt:12711"],
+    ["edition", "doubt", "#date=2012-01-01&rule=rbi:ref:RBI/2010-11/902"],
     ["later", "small", "#rule=rbi:nt:13755"],
     ["off", "small", "#rule=rbi:nt:12848"],
   ];
@@ -92,12 +103,12 @@ test.describe("as it is drawn", () => {
     });
   }
 
-  test("the chart draws what is in force from the foot up, and above it, in another way, what is not known", async ({ page }) => {
+  test("the chart draws what is not yet withdrawn from the foot up, and above it, in another way, what is not known", async ({ page }) => {
     await open(page, "small");
     let column = { foot: 0, area: [0, 0], band: [0, 0] };
-    for (const [on, inForce, unknown] of [["2026-06-01", 5, 8], ["2025-12-15", 6, 5], ["2025-09-01", 9, 5]] as const) {
+    for (const [on, inForce, unknown] of [["2026-06-01", 8, 5], ["2025-12-15", 6, 5], ["2025-09-01", 9, 5]] as const) {
       await page.evaluate((d) => (location.hash = `#date=${d}`), on);
-      await expect(page.locator(".flag")).toContainText(`${inForce} in force${unknown} not known`);
+      await expect(page.locator(".flag")).toContainText(`${inForce} not yet withdrawn${unknown} not known`);
       // from where to where each of the two is filled, on the day that the line is on
       column = await page.evaluate(() => {
         const svg = document.querySelector<SVGSVGElement>(".plot svg")!;

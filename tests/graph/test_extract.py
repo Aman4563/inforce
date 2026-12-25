@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from graph_fixtures import (
@@ -28,14 +28,21 @@ from graph_fixtures import (
 )
 
 from inforce.graph.clauses import repeal_clauses, sentences
-from inforce.graph.edges import edge_id
+from inforce.graph.edges import edge_id, make_edge
 from inforce.graph.extract import extract, extract_explicit
+from inforce.graph.late_end import next_july
 from inforce.graph.repeal_lists import repeal_lists
+from inforce.graph.status import Graph
 from inforce.graph.stubs import Nodes, wd_stub_id
 from inforce.graph.verify import verify
-from inforce.graph.withdrawal import DEFERRAL_DATE, WITHDRAWAL_DATE, WITHDRAWAL_NOTICE
+from inforce.graph.withdrawal import (
+    DEFERRAL_DATE,
+    NOTICE_SENTENCE,
+    WITHDRAWAL_DATE,
+    WITHDRAWAL_NOTICE,
+)
 from inforce.ingest.rbi_listings import ListingRow
-from inforce.models import ListSnapshot, Paragraph, Stub
+from inforce.models import Evidence, ListSnapshot, Paragraph, Stub
 from inforce.refs import canonical_ref
 from inforce.store import Snapshot
 
@@ -267,7 +274,7 @@ def test_withdrawal_dates():
     expected = "rbi:wd:" + hashlib.sha1(
         f"wd_rra|{rra.date.isoformat()}|{rra.title}".encode()
     ).hexdigest()[:12]
-    assert wd_stub_id(rra.source, rra.date, rra.title) == expected
+    assert wd_stub_id(rra.source, rra.date, rra.title, rra.ref) == expected
     (rra_edge,) = by(wd, dst=expected)
     assert rra_edge.src == "rbi:list:wd_rra" and rra_edge.effective is None
     assert rra_edge.verified
@@ -295,7 +302,7 @@ def test_dated_rows_need_the_notice_held():
     # Without n13170 the dated rows still get their edges; they fail verification.
     snap, edges = build()
     dated = by(edges, type="WITHDRAWN_BY", src=WITHDRAWAL_NOTICE)
-    assert len(dated) == 8  # DoR rows 44-50 and 208, dated on or before November 28, 2025
+    assert len(dated) == 8  # DoR rows 44-50 and 208, dated before November 28, 2025
     assert not any(e.verified for e in dated)  # src rbi:nt:13170 must resolve
     (deferred,) = [e for e in dated if e.effective == DEFERRAL_DATE]
     # the "@" row's evidence is the list footnote, which is there: only its src fails
@@ -311,10 +318,80 @@ def test_notice_report():
         "notice": "rbi:nt:13170",
         "cutoff": "2025-11-28",
         "rows": 8,
+        "same_page": 0,
+        "same_entry": 0,
         "nodes": 8,
         "stated": 9445,
         "difference": 8 - 9445,
     }
+
+
+def _unpaged(ref, day=date(2021, 3, 1), title="Same subject"):
+    return ListingRow(source="wd_dor", page_kind=None, page_id=None, ref=ref, title=title,
+                      date=day, department="Department of Regulation")
+
+
+def test_a_circular_without_a_page_is_told_apart_by_its_number():
+    """RBI issued one text to several kinds of lenders on one day, each under a number of its own.
+    The list has a row for each, and no page for any."""
+    rows = [_unpaged("DOR.A.1/01.01.001/2020-21"), _unpaged("DOR.B.2/01.01.001/2020-21"),
+            _unpaged("DOR A. 1/01.01.001/2020-21"),  # the first one, spelled otherwise
+            _unpaged(None), _unpaged("")]  # RBI gives these two no number: one, for all we know
+    snap = Snapshot(docs=[parse("n13170")], lists=[dor_list(rows)])
+    result = extract(snap, rows)
+    assert {s.ref for s in snap.stubs} == {rows[0].ref, rows[1].ref, None}
+    assert len({s.doc_id for s in snap.stubs}) == 3 and result.merged_rows == 2
+    assert {e.dst for e in result.edges} == {s.doc_id for s in snap.stubs}
+    assert all(e.verified and e.effective == WITHDRAWAL_DATE for e in result.edges)
+
+
+def test_the_notice_report_says_where_every_row_went():
+    """What RBI counts and what we can tell apart differ by rows that are missing from the list, by
+    rows that share a page, and by rows that repeat another one. Nothing else."""
+    rows = [_unpaged("DOR.A.1/01.01.001/2020-21"), _unpaged("DOR.A.1/01.01.001/2020-21"),
+            _unpaged("DOR.B.2/01.01.001/2020-21"),
+            dor_row(999001, date(2021, 3, 1), "A circular"),
+            dor_row(999001, date(2021, 3, 1), "The notification under it"),
+            dor_row(999001, date(2022, 3, 1), "Another version of it"),
+            dor_row(999002, date(2026, 2, 1), "After the notice")]
+    result = extract(Snapshot(docs=[parse("n13170")], lists=[dor_list(rows)]), rows)
+    said = result.notice
+    assert (said["rows"], said["nodes"]) == (6, 3)
+    assert (said["same_page"], said["same_entry"]) == (2, 1)
+    assert said["difference"] == said["rows"] - said["stated"]
+    assert said["rows"] - said["same_page"] - said["same_entry"] == said["nodes"]
+
+
+def test_what_was_issued_on_the_day_of_the_notice_is_not_withdrawn_by_it():
+    """On that day RBI also issued what took the place of the circulars it withdrew. Some of that
+    has left RBI's current list since, on a day that no list gives."""
+    row = dor_row(999020, WITHDRAWAL_DATE, "New on that day")
+    snap = Snapshot(docs=[parse("n13170")], lists=[dor_list([row], [DEFERRAL_NOTE])])
+    result = extract(snap, [row])
+    (e,) = result.edges
+    assert e.src == "rbi:list:wd_dor" and e.effective is None and e.verified
+    assert result.notice["rows"] == 0
+    g = Graph(dataclasses.replace(snap, edges=[e]))
+    july = next_july(WITHDRAWAL_DATE)
+    said = [g.status_on(e.dst, on).status for on in (
+        WITHDRAWAL_DATE - timedelta(1), WITHDRAWAL_DATE, july - timedelta(1), july, LISTED_ON - timedelta(1), LISTED_ON)]
+    assert said == ["not_yet_effective", "in_force", "in_force", "unknown", "unknown", "withdrawn"]
+    # nor does the notice count as a source for it
+    wrong = make_edge(
+        "WITHDRAWN_BY", WITHDRAWAL_NOTICE, e.dst, effective=WITHDRAWAL_DATE, observed=LISTED_ON,
+        provenance="withdrawn_no_successor", extractor="withdrawn_notice",
+        evidence=Evidence(WITHDRAWAL_NOTICE, extract_quote(snap)))
+    assert verify(wrong, snap).reasons == [
+        f"dst {e.dst} is not a row of rbi:list:wd_dor dated before 2025-11-28"]
+    marked = dor_row(999021, WITHDRAWAL_DATE, "New on that day", deferred=True)
+    (d,) = extract(Snapshot(docs=[parse("n13170")], lists=[dor_list([marked], [DEFERRAL_NOTE])]),
+                   [marked]).edges
+    assert d.src == "rbi:list:wd_dor" and d.effective is None
+
+
+def extract_quote(snap):
+    return next(NOTICE_SENTENCE.search(p.text)[0] for p in snap.doc(WITHDRAWAL_NOTICE).paragraphs
+                if NOTICE_SENTENCE.search(p.text))
 
 
 def test_footnote_date_is_the_deferral_date():
@@ -566,6 +643,7 @@ def test_supersede_naming_nothing_is_reported():
         "kind": "supersedes", "doc_id": "rbi:md:12616", "para_id": para4.para_id,
         "text": "4. These Directions shall be applicable from April 01, 2024 and shall "
                 "supersede the regulations cited in para 1.",
+        "reason": "it names no document in a way that is read",
     } in result.unresolved
 
 
@@ -578,6 +656,7 @@ def test_repeal_naming_nothing_is_reported():
     assert repeals == [{
         "kind": "repeals", "doc_id": "rbi:md:12951", "para_id": extra.para_id,
         "text": "The circulars listed in the Annex stand repealed.",
+        "reason": "it names no document in a way that is read",
     }]  # md12965 para 69 and md12957 para 112 are repeal clauses, not reported
 
 

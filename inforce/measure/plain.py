@@ -2,8 +2,9 @@
 
 It goes through the same loop as ours (inforce.pipeline.answer): the same number of passages, the same
 limit on the prompt, the same check that a quote is in its passage, the same second try. Two things are
-its own. Its prompt gives each passage with the title and the date of issue of its document, and
-nothing that the graph says. And a claim whose quote is found is kept, whether or not the rule applied.
+its own. Its prompt gives each passage with the title and the date of issue of its document, with the line
+that opens its list as ours does, and with nothing that the graph says. And a claim whose quote is found is
+kept, whether or not the rule applied.
 
 ``graph`` is only asked for the documents: their title, date and paragraphs.
 """
@@ -15,7 +16,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from inforce.pipeline.answer import Answer, ClaimsCheck, VerifiedClaim, answer, each_claim
-from inforce.pipeline.prompt import Reading, has_room, write
+from inforce.pipeline.in_force import opening_lines
+from inforce.pipeline.prompt import Reading, _touched, has_room, turning, write
 from inforce.pipeline.prompt_tokens import tokens_at_most
 from inforce.pipeline.retrieve import Hit, Query, Result
 
@@ -29,7 +31,7 @@ PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / "answer_plain.md
 def answer_plain(
     q: Query, result: Result, llm: Callable[[str], str], chunks: Mapping[str, Chunk], graph: Graph,
 ) -> Answer:
-    """What the plain system answers from ``result``, a search with ``graph`` off."""
+    """What the plain system answers from ``result``, a search without the graph."""
     return answer(q, result, llm, chunks, graph, sheet=_sheet, check=_check)
 
 
@@ -46,7 +48,10 @@ def _sheet(q: Query, hits: Sequence[Hit], chunks: Mapping[str, Chunk], graph: Gr
 
 def _passage(c: Chunk, graph: Graph) -> dict[str, str]:
     doc = graph.docs[c.doc_id]
-    return {"id": c.chunk_id, "title": doc.title, "issued": doc.issued.isoformat(), "text": c.text}
+    out = {"id": c.chunk_id, "title": doc.title, "issued": doc.issued.isoformat(), "text": c.text}
+    if opens := turning(opening_lines(graph, c.doc_id, _touched(c, doc))):
+        out["opens"] = "\n".join(p.text for p in opens)
+    return out
 
 
 def _check(raw: str, chunks: Mapping[str, Chunk], graph: Graph, *_: Any) -> ClaimsCheck:

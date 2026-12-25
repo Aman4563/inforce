@@ -186,7 +186,21 @@ The web app will also download files that are not built yet. Their size is an **
 
 ## Circulars withdrawn by notice 13170
 
-The notice of November 28, 2025 says it withdraws 9,445 circulars. RBI's Department of Regulation list, as fetched, has **9,449** rows dated on or before that day, 4 more than stated. They name 8,435 distinct circulars, because some have a row for each version. The reason for the 4 is not known. All 9,449 rows are treated as withdrawn by the notice.
+The notice of November 28, 2025 says that it withdraws 9,445 circulars. Its Annex is a link to the withdrawn list of the Department of Regulation, which we read on December 22, 2026. We can tell 9,207 of the 9,445 apart:
+
+| | Circulars |
+|---|---|
+| RBI's own count, in the notice | 9,445 |
+| Not found. The list had 9,441 rows dated before that day, and nothing we hold shows which 4 are missing | -4 |
+| On the same page as another row, mostly a circular and the notification under it. One page is one entry here | -233 |
+| The same row twice: same day, title and number | -1 |
+| **Told apart** | **9,207** |
+
+Of these, 9,191 ended on November 28, 2025. The other 16 ended on January 1, 2026: the list marks them, and its footnote gives that day. `inforce graph build` prints all these numbers, and the page takes both counts, RBI's and ours, from `timeline.json`.
+
+**A circular's number is part of what it is.** RBI issued many texts to several kinds of lenders on one day, each time under another number, and most of these have no page. At first a row without a page was known by its list, day and title only. That made 780 circulars of this list disappear into another one, and 23 of the Department of Supervision's. The gap was then put down to rows for several versions of one circular, which was wrong.
+
+**Eight rows are dated on the day of the notice itself.** They are Directions for banks that RBI issued that day, so the notice didn't withdraw them. They have moved from RBI's current list to the withdrawn one since, on a day that no list gives. Until December 22, 2026, when we read the lists, it is therefore not known whether they applied. From that day on they count as withdrawn, as every row does that has no date.
 
 ## Known limit: a resumed run starts over
 

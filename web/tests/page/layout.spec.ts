@@ -40,6 +40,24 @@ for (const [width, height] of SIZES) {
   });
 }
 
+for (const [width, height] of SIZES) {
+  test(`the numbers at the line of the date lie above it, and above those of the axis, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, "small");
+    await slider(page).press("Home"); // so that they stand right over the axis's own
+    const { foot, below } = await page.evaluate(() => {
+      const words = document.createRange(); // the letters, without the room around them
+      words.selectNodeContents(document.querySelector(".flag")!);
+      return {
+        foot: Math.max(...[...words.getClientRects()].map((r) => r.bottom)),
+        below: [...document.querySelectorAll(".handle, .plot .tick")].map((e) => e.getBoundingClientRect().top),
+      };
+    });
+    expect(below.length).toBeGreaterThan(1);
+    expect(Math.min(...below)).toBeGreaterThanOrEqual(foot);
+  });
+}
+
 test("in the key of the tiles the words stand still, whatever their number is", async ({ page }) => {
   await open(page, "small");
   const [none, many] = await page.evaluate(() => [0, 999].map((n) =>
@@ -49,7 +67,7 @@ test("in the key of the tiles the words stand still, whatever their number is", 
       words.selectNodeContents(e.nextElementSibling!);
       return words.getClientRects()[0]!.left;
     })));
-  expect(none).toHaveLength(6);
+  expect(none).toHaveLength(7);
   expect(many).toEqual(none); // so they break into lines at the same place on every date
 });
 

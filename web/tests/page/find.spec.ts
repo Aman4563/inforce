@@ -34,7 +34,7 @@ test("one that is not held, by its number or date", async ({ page }) => {
   }
   await found(page).first().click();
   await expect(page.locator("#rule-name")).toHaveText("DoR.AUT.REC.81/24.01.001/2022-23");
-  await expect(page.locator(".rule-state")).toContainText("Withdrawn from 1 January 2026 by RBI/2025-26/100.");
+  await expect(page.locator(".rule-state")).toContainText("Withdrawn from 1 January 2026 at the latest, by RBI/2025-26/100.");
   await expect(page.locator(".rule")).toContainText("Its own page is not in here.");
   await expect(page.getByRole("button", { name: "Copy address" })).toHaveCount(0);
 });

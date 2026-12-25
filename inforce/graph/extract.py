@@ -9,8 +9,15 @@
    sentence, then each row of a "the following circulars ... stand repealed" list, see
    inforce.graph.repeal_lists), SUPERSEDES from the table under "the following circulars ...
    have been superseded by these Directions", CONSOLIDATES, REFERS_TO;
-3. per list row: WITHDRAWN_BY (by notice 13170 or by the list; see inforce.graph.withdrawal),
-   and SUPERSEDES from the Master Directions listing's "[superseded by ...]" rows.
+3. for each clause of step 2 that names a text by its title or by a notification's number: a
+   link to the document that issued the text, and MAY_REPEAL for every other one that holds
+   it (inforce.graph.texts); REPEALS for the few rules that a person has read a clause on
+   their subject to mean (inforce.graph.subjects); and AMENDS for each document of which a row
+   of a repeal list ends only a part;
+4. per list row: WITHDRAWN_BY (by notice 13170 or by the list; see inforce.graph.withdrawal),
+   and SUPERSEDES from the Master Directions listing's "[superseded by ...]" rows;
+5. for each edition of a yearly text that another follows: NEW_EDITION_OF from the next one
+   (inforce.graph.editions).
 
 Every edge is then verified (inforce.graph.verify). Withdrawn-list edges have provenance
 ``withdrawn_no_successor``; all others are ``explicit``. ``observed`` is the evidence
@@ -18,14 +25,14 @@ text's version date for a document, and the listing page's ``first_seen`` for a 
 
 What cannot be resolved is reported in ``Extraction.unresolved``, never guessed: a clause
 whose target paragraph or row is not found, a supersede or repeal sentence that names no
-document, a list of circulars consolidated only "partially" or "to the extent" they apply
-(they keep their own status), a row of a repeal list that names no document by ref or link, a repeal list
-whose sentence makes an exception ("are hereby repealed except for ..."; its rows also
-become MAY_REPEAL edges, as does a named repeal with an exception), a repeal of only
-part of a document ("Paragraph 60 and Annex XVII of the Master Direction ...", in a list or
-a sentence), and a deferred row
-the notice withdrew whose footnote has no date (that row falls back to the list's own edge,
-date unknown).
+document, or one that no known document holds, a list of circulars consolidated only
+"partially" or "to the extent" they apply (they keep their own status), a row of a repeal list
+that names no document by ref, link, title or notification number, a repeal list whose sentence
+makes an exception ("are hereby repealed except for ..."; its rows also become MAY_REPEAL edges,
+as does a named repeal with an exception), a repeal of only part of a document ("Paragraph 60 and
+Annex XVII of the Master Direction ...", in a list or a sentence; nothing marks the part itself as
+gone), and a deferred row the notice
+withdrew whose footnote has no date (that row falls back to the list's own edge, date unknown).
 
 A REPEALS edge from a repeal list quotes the row, and its ``Evidence.anchor`` is the
 paragraph of the "following ... repealed" sentence, so the row can be shown under it.
@@ -40,14 +47,14 @@ held amendment dates the row, the row is reported and no date is asserted for it
 
 ``inforce.graph.clauses.repeal_clauses(snap)`` finds the "existing Directions ... relating to
 <subject> ... stand repealed" clauses that name no document. They are kept for owner review
-and never become edges here.
+and become no edges here, but for those with a line in ``inforce.graph.subjects``.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -93,7 +100,6 @@ from inforce.graph.changes import printed_number
 from inforce.graph.clauses import (
     OTHER_REPEAL,
     RELATING,
-    SUPERSEDE,
     SUPERSEDED_BY_THIS,
     amendments_of,
     consolidated_lists,
@@ -108,10 +114,14 @@ from inforce.graph.clauses import (
     row_refs,
     sentence_at,
     sentences,
+    superseded_span,
     wording_date,
 )
 from inforce.graph.edges import make_edge
+from inforce.graph.editions import next_editions, titled_as
+from inforce.graph.later import unread_clauses
 from inforce.graph.repeal_lists import (
+    ENDS_PART,
     FOLLOWING_REPEALED,
     RepealList,
     bundle_scope,
@@ -121,12 +131,26 @@ from inforce.graph.repeal_lists import (
     superseded_lists,
 )
 from inforce.graph.stubs import MATCHED_BY, Mentions, Nodes, doc_ref_keys, row_node_id
+from inforce.graph.subjects import BY_SUBJECT, ends, lost
+from inforce.graph.texts import (
+    BY_NUMBER,
+    BY_TITLE,
+    ONE_OF_SEVERAL,
+    Name,
+    Texts,
+    heading_over,
+    headings,
+    is_print,
+    named_texts,
+    row_texts,
+    with_numbers,
+)
 from inforce.graph.verify import SEP, Verifier
 from inforce.graph.withdrawal import (
-    NOTICE_SENTENCE,
     WITHDRAWAL_DATE,
     WITHDRAWAL_NOTICE,
     footnote_date,
+    notice_sentence,
     under_notice,
 )
 from inforce.ingest.rbi_listings import ListingRow
@@ -199,9 +223,19 @@ def _numbered(doc: Doc, number: str) -> Paragraph | None:
 
 # ------------------------------------------------------------------ per-document extractors
 
+# Why a repeal or supersession makes no plain link, by the last word of what it is reported as.
+_WHY = {
+    "repeals": "it names no document in a way that is read",
+    "supersedes": "it names no document in a way that is read",
+    "list": "the row names no document in a way that is read",
+    "partial": "only a part of a document ends, or of a page that may hold more",
+    "conditional": "it does not plainly end what it names for everyone",
+    "amended": "an amendment that is not held may have added rows to the list",
+}
 # "RBI may supersede the Board" (md13586) is a power over a body, not a document: a modal
 # supersede whose object names no document is not reported.
-_MAY = re.compile(r"\bmay\s+$", re.IGNORECASE)
+_MAY = re.compile(r"\bmay\s+\w+$", re.IGNORECASE)
+_IN_ITS_LIST = re.compile(r"\bin\s+(?:the\s+)?(?:chapter|annex\w*|appendix|schedule)\b", re.IGNORECASE)
 _DOCUMENT_WORD = re.compile(
     r"\b(?:circulars?|directions?|instructions?|guidelines?|notifications?|regulations?)\b",
     re.IGNORECASE,
@@ -346,9 +380,10 @@ class _DocPass:
         )
 
     def unresolved(self, kind: str, p: Paragraph, text: str) -> None:
+        why = _WHY.get(kind.rsplit("_", 1)[-1] if kind.startswith(("repeals", "supersedes")) else "")
         self.out.unresolved.append(
             {"kind": kind, "doc_id": self.doc.doc_id, "para_id": p.para_id, "text": text}
-        )
+            | ({"reason": why} if why else {}))
 
     def run(self) -> None:
         self.amends()
@@ -622,22 +657,30 @@ class _DocPass:
             if p.kind == "table_row":
                 continue
             for a, b in sentences(p.text):
-                m = SUPERSEDE.search(p.text, a, b)
-                if m is None:
+                span = superseded_span(p.text, a, b)
+                if span is None:
                     if (SUPERSEDED_BY_THIS.search(p.text, a, b)
                             and not any(rl.intro is p for rl in self.superseded)):
                         self.unresolved("supersedes", p, p.text[a:b])
                     continue
-                quote = p.text[a:b]
-                if (names_in(p, self.doc, self.own, m.end(), b)
-                        and partial_scope(p.text[m.end():b]) is not None):
+                quote, old = p.text[a:b], p.text[span[0]:span[1]]
+                listed = _IN_ITS_LIST.search(old) if self.lists else None
+                texts = named_texts(old[:listed.end()] if listed else old)
+                if ((texts or names_in(p, self.doc, self.own, *span))
+                        and partial_scope(old) is not None):
                     self.unresolved("supersedes_partial", p, quote)
                     continue
-                named = list(self.names(p, m.end(), b))
-                modal = _MAY.search(p.text, a, m.start()) is not None
-                if not named and not (modal and not _DOCUMENT_WORD.search(p.text, m.end(), b)):
+                named = list(self.names(p, *span))
+                modal = _MAY.search(p.text, a, span[0]) is not None
+                if texts:  # a page of several notifications does not end with one of them
+                    named = [n for n in named if not self._several(n)]
+                printed = is_print(self.doc) or heading_over(self.doc, p) is not None
+                if texts or (named and printed):
+                    self.texts("SUPERSEDES", p, quote, texts, known=bool(named),
+                               nodes=named if printed else [])
+                elif not named and not listed and not (modal and not _DOCUMENT_WORD.search(old)):
                     self.unresolved("supersedes", p, quote)  # "the regulations cited in para 1"
-                for node in named:
+                for node in [] if printed else named:
                     self.edge("SUPERSEDES", self.doc.doc_id, node, quote, "supersedes_clause",
                               in_effect(self.doc))
 
@@ -658,7 +701,8 @@ class _DocPass:
                         if limited:
                             self._may_repeal_named(p, a, b)
                     continue
-                if names_in(p, self.doc, self.own, *span):
+                texts = named_texts(p.text[span[0]:span[1]])
+                if texts or names_in(p, self.doc, self.own, *span):
                     # "Paragraph 4 of circular X stands repealed" leaves X in force, and
                     # "X stands repealed except ..." repeals it for some only
                     if partial_scope(p.text[span[0]:span[1]]) is not None:
@@ -667,9 +711,13 @@ class _DocPass:
                     if repeal_exception(p.text[a:b], in_effect(self.doc)) is not None:
                         self.unresolved("repeals_conditional", p, p.text[a:b])
                         self._may_repeal_named(p, a, b)
+                        if texts:
+                            self.texts("REPEALS", p, p.text[a:b], texts, limited=True, known=True)
                         continue
                 named = list(self.names(p, *span))
-                if (not named and RELATING.search(p.text, a, b) is None
+                if texts:
+                    self.texts("REPEALS", p, p.text[a:b], texts, known=bool(named))
+                elif (not named and RELATING.search(p.text, a, b) is None
                         and not self._opens_list(p, a, b)):
                     # names nothing, and is not a "relating to <subject>" repeal clause or
                     # the sentence that opens a list of repealed circulars
@@ -727,12 +775,18 @@ class _DocPass:
                     self.unresolved("repeals_list_partial", item, item.text)
                     continue  # the document stays; its refs are left to refers_to
                 used.add(item.para_id)
+                texts = row_texts(item)
                 if self._one_notification(item):
                     self.unresolved("repeals_list_partial", item, item.text)
-                    continue
-                node = self._listed(item, rl.header, cols)
+                    node, known = None, True
+                else:
+                    node, known = self._listed(item, rl.header, cols), False
+                    if node is None and not texts:
+                        self.unresolved("repeals_list", item, item.text)
                 if node is None:
-                    self.unresolved("repeals_list", item, item.text)
+                    if texts:
+                        self.texts("REPEALS", item, item.text, texts, rl.intro.para_id,
+                                   rl.conditional, known, stated_by)
                     continue
                 self._repeal(node, item.text, "repeals_list", rl.intro.para_id,
                              limited=rl.conditional, stated_by=stated_by)
@@ -769,6 +823,16 @@ class _DocPass:
         pages = [ln.target for ln in r.links if page_parts(ln.target) is not None]
         return any(bundle_scope(r.text, self.nodes.docs.get(self.nodes.resolve(t) or t))
                    is not None for t in pages)
+
+    def _several(self, node: str) -> bool:
+        doc = self.nodes.docs.get(node)
+        return doc is not None and len({n.number for _, n in headings(doc)}) > 1
+
+    def texts(self, type: EdgeType, p: Paragraph, quote: str, names: list[Name],
+              anchor: str | None = None, limited: bool = False, known: bool = False,
+              stated_by: date | None = None, nodes: Iterable[str] = ()) -> None:
+        self.out.texts.append(_TextClause(type, self.doc, p, quote, tuple(names), anchor, limited,
+                                          known, stated_by, tuple(nodes)))
 
     def _listed(self, r: Paragraph, header: Paragraph | None, cols: dict[str, int]) -> str | None:
         """The document a repeal-list row names: by its ref (in the ref column, when the row
@@ -907,6 +971,25 @@ def _cell_bounds(cells: list[str]) -> list[tuple[int, int]]:
 # ------------------------------------------------------------------ list edges
 
 
+@dataclass(frozen=True)
+class _TextClause:
+    """A clause that ends texts it names by title or by a notification's number. What they are is
+    looked up once every document is known. It is ``limited`` if it makes an exception, and
+    ``known`` if it is reported already or also names a document by ref or link. ``nodes`` are
+    those documents, if the clause stands in a notification that the page prints."""
+
+    type: EdgeType
+    doc: Doc
+    para: Paragraph
+    quote: str
+    names: tuple[Name, ...]
+    anchor: str | None
+    limited: bool
+    known: bool
+    stated_by: date | None
+    nodes: tuple[str, ...]
+
+
 class _Out:
     def __init__(self) -> None:
         self.edges: dict[str, Edge] = {}
@@ -917,6 +1000,7 @@ class _Out:
         self.decided: dict[str, list[str]] = {}
         self.amendments: list[dict] = []
         self.works: list[tuple[Doc, str, _Work]] = []
+        self.texts: list[_TextClause] = []
         self.endnotes: list[dict[str, str | None]] = []
 
     def add(self, edge: Edge) -> None:
@@ -927,16 +1011,6 @@ class _Out:
         self.duplicates += 1
         if old.effective != edge.effective:
             self.effective_conflicts += 1  # the first edge's date wins; counted, not hidden
-
-
-def _notice_sentence(notice: Doc | None) -> tuple[str, int | None]:
-    if notice is None:
-        return "", None
-    for p in notice.paragraphs:
-        m = NOTICE_SENTENCE.search(p.text)
-        if m:
-            return m.group(0), int(m.group(1).replace(",", ""))
-    return "", None
 
 
 def _footnote_for(title: str, footnotes: list[str]) -> str | None:
@@ -952,7 +1026,8 @@ def _withdrawn(lst: ListSnapshot, rows: list[ListingRow], ids: list[str], nodes:
     with the footnote. If that footnote is missing or has no date, the row is reported and
     falls back to the list's own edge: still withdrawn, on a date unknown. Any other row, "@"
     or not, is the list's own edge, date unknown, quoting the heading and the row. Only rows
-    that get the notice's edge count in ``notice``.
+    that get the notice's edge count in ``notice``, and those that name what an earlier row
+    named: by its page (a circular and the notification under it), or as the same entry twice.
     """
     if lst.first_seen is None:
         raise ValueError(f"{lst.list_id}: first_seen is unknown, so edges have no observed")
@@ -976,6 +1051,8 @@ def _withdrawn(lst: ListSnapshot, rows: list[ListingRow], ids: list[str], nodes:
                 effective, ev = WITHDRAWAL_DATE, Evidence(WITHDRAWAL_NOTICE, notice_quote)
             if src == WITHDRAWAL_NOTICE:
                 notice["rows"] += 1  # type: ignore[operator]
+                if nid in notice["nodes"]:  # type: ignore[operator]
+                    notice["same_page" if row.page_id else "same_entry"] += 1  # type: ignore[operator]
                 notice["nodes"].add(nid)  # type: ignore[union-attr]
         out.add(
             make_edge(
@@ -1007,6 +1084,118 @@ def _listing_supersedes(lst: ListSnapshot, rows: list[ListingRow], nodes: Nodes 
                 evidence=Evidence(lst.list_id, title), extractor="supersedes_listing",
             )
         )
+
+
+def _end_texts(known: Texts, out: _Out) -> None:
+    """The edges of each clause that names texts by title or number (inforce.graph.texts): one
+    that ends the document that issued the text, one for each other row of a list with its number
+    and day, and an open question, MAY_REPEAL with ``matched_by`` "one of several", for each other
+    document that holds it. A text that nothing
+    known holds is reported with the reason. A print repeats what its notification says, so of
+    several prints only the oldest speaks, and it counts from the day of the notification. So do
+    the links that RBI put into a print."""
+    said: set[tuple[object, EdgeType, Name | str | None]] = set()
+    clauses = [(known.said_on(c.doc, c.para), in_effect(c.doc), c.doc.doc_id, c.para.ordinal, i, c)
+               for i, c in enumerate(out.texts)]
+    for on, _, _, _, _, c in sorted(clauses, key=lambda x: x[:5]):
+        over = known.printed(c.doc, c.para)
+        speaker = over.key if over is not None else c.doc.doc_id
+        for own, name in zip(c.names, with_numbers(c.doc, c.names), strict=True):
+            if (speaker, c.type, name) in said or known.own(name, c.doc.doc_id):
+                continue  # or it is what the page itself is called
+            one, others = known.find(name, on, c.doc.doc_id)
+            said |= {(speaker, c.type, name), (speaker, c.type, one)}
+            if one is None and not others and not c.known:
+                out.unresolved.append({
+                    "kind": f"{c.type.lower()}_list" if c.anchor else c.type.lower(),
+                    "doc_id": c.doc.doc_id, "para_id": c.para.para_id, "text": c.quote,
+                    "reason": f"no known document holds {name}" if name.number
+                    else "no known document has this title"})
+            same = known.same_entries(one, others)
+            for node in others:
+                if node not in same:
+                    _end_text(out, c, "MAY_REPEAL", node, on, ONE_OF_SEVERAL)
+            how = BY_NUMBER if own.number else BY_TITLE
+            full = on if over is not None else max(on, full_effect(c.doc), c.stated_by or on)
+            for node in [one, *same] if one is not None else ():
+                if c.type == "SUPERSEDES":
+                    _end_text(out, c, "SUPERSEDES", node, on, how)
+                    continue
+                if c.limited or full > on:
+                    _end_text(out, c, "MAY_REPEAL", node, on, how)
+                if not c.limited:
+                    _end_text(out, c, "REPEALS", node, full, how)
+        for node in c.nodes:
+            if (speaker, c.type, node) not in said:
+                said.add((speaker, c.type, node))
+                _end_text(out, c, c.type, node, on, None)
+
+
+def _end_text(out: _Out, c: _TextClause, type: EdgeType, node: str, on: date, how: str | None
+              ) -> None:
+    deemed = (in_effect(c.doc) if type != "SUPERSEDES" and how != ONE_OF_SEVERAL
+              and deemed_in_force(c.doc) is not None else None)
+    edge = make_edge(type, c.doc.doc_id, node, effective=on, observed=c.doc.version_date,
+                     provenance="explicit", evidence=Evidence(c.doc.doc_id, c.quote, c.anchor, how),
+                     extractor=f"{c.type.lower()}_text", deemed_until=deemed)
+    if edge.edge_id not in out.edges:  # else it is named by its number too, or in an older clause
+        out.add(edge)
+
+
+def _end_subjects(docs: dict[str, Doc], out: _Out) -> None:
+    """The end of each rule that a person has read a clause on its subject to mean, and a report of
+    each such reading whose clause is gone (inforce.graph.subjects)."""
+    for line, clause in ends(docs):
+        doc = docs[line.said_in]
+        out.add(make_edge("REPEALS", doc.doc_id, line.rule, effective=in_effect(doc), observed=doc.version_date,
+                          provenance="explicit", evidence=Evidence(doc.doc_id, clause.quote, matched_by=BY_SUBJECT),
+                          extractor="repeals_subject"))
+    out.unresolved += [{"kind": "repeals_subject", "doc_id": x.said_in, "para_id": x.rule, "text": x.clue}
+                       for x in lost(docs)]
+
+
+def _end_parts(docs: list[Doc], known: Texts, nodes: Nodes, out: _Out) -> None:
+    """An AMENDS edge to each document of which a row of a repeal list ends only a part: to the one
+    that the row names by its number, else by its link."""
+    for doc in docs:
+        for rl in repeal_lists(doc):
+            for row in () if rl.conditional or rl.amended else rl.items:
+                if rl.scope(row) is None:
+                    continue
+                named = {nodes.by_ref.get(canonical_ref(ref)) for _, _, ref in row_refs(row)} - {None}
+                named = (named or {known.page(ln.target) for ln in row.links}) - {None, doc.doc_id}
+                if len(named) == 1:
+                    node = str(named.pop())
+                    how = MATCHED_BY if nodes.matched(node) else None
+                    out.add(make_edge(
+                        "AMENDS", doc.doc_id, node, effective=in_effect(doc), observed=doc.version_date,
+                        provenance="explicit", evidence=Evidence(doc.doc_id, row.text, rl.intro.para_id, how),
+                        extractor=ENDS_PART))
+
+
+def _follow_editions(known: Texts, lists: dict[str, ListSnapshot], ids: dict[str, list[str]],
+                     out: _Out) -> None:
+    """A NEW_EDITION_OF edge from each edition of a yearly text to the one before it
+    (inforce.graph.editions). The evidence is the title that the newer one bears."""
+    for new, old in next_editions(known):
+        doc = known.docs.get(new.node)
+        if doc is not None:
+            where, quote, seen = doc.doc_id, titled_as(doc, old), doc.version_date
+            if quote is None:
+                out.unresolved.append({
+                    "kind": "edition", "doc_id": doc.doc_id, "para_id": old.node, "text": doc.title,
+                    "reason": "nothing at the top of the page shows the title that they share"})
+                continue
+        else:
+            stub = known.stubs[new.node]
+            lst = lists[f"rbi:list:{stub.source}"]
+            title = next(t for t, i in zip(lst.row_titles, ids[stub.source], strict=True)
+                         if i == new.node)
+            where, quote, seen = lst.list_id, f"{lst.heading}{SEP}{title}", lst.first_seen
+            assert seen is not None  # _withdrawn asks for it
+        out.add(make_edge("NEW_EDITION_OF", new.node, old.node, effective=new.day, observed=seen,
+                          provenance="explicit", evidence=Evidence(where, quote, matched_by=BY_TITLE),
+                          extractor="edition"))
 
 
 def _date_added_rows(docs: list[Doc], out: _Out) -> None:
@@ -1083,19 +1272,27 @@ def extract(snap, rows: list[ListingRow],
     out.decided = dict(decided or {})
     for doc in docs:
         _DocPass(doc, nodes, out).run()
+    known = Texts(nodes.docs, nodes.stubs.values())
+    _end_texts(known, out)
+    _end_subjects(nodes.docs, out)
+    _end_parts(docs, known, nodes, out)
     _amend_new_text(out)
     _log_endnotes(docs, out)
     _date_added_rows(docs, out)
+    out.unresolved += [{"kind": "begins_later", "doc_id": doc_id, "para_id": para, "text": text}
+                       for doc_id, para, text in unread_clauses(docs, stubs=nodes.stubs.values())]
 
     # 3. list edges
-    quote, stated = _notice_sentence(nodes.docs.get(WITHDRAWAL_NOTICE))
-    notice: dict[str, object] = {"quote": quote, "rows": 0, "nodes": set()}
+    quote, stated = notice_sentence(nodes.docs.get(WITHDRAWAL_NOTICE))
+    notice: dict[str, object] = {
+        "quote": quote, "rows": 0, "same_page": 0, "same_entry": 0, "nodes": set()}
     for source, srows in grouped.items():
         lst = lists[f"rbi:list:{source}"]
         if source == "md":
             _listing_supersedes(lst, srows, nodes, out)
         else:
             _withdrawn(lst, srows, ids[source], nodes, out, notice)
+    _follow_editions(known, lists, ids, out)
 
     # 4. pages we fetched and could not read
     for page in snap.unread:
@@ -1130,6 +1327,8 @@ def extract(snap, rows: list[ListingRow],
             "notice": WITHDRAWAL_NOTICE,
             "cutoff": WITHDRAWAL_DATE.isoformat(),
             "rows": n_rows,
+            "same_page": notice["same_page"],
+            "same_entry": notice["same_entry"],
             "nodes": len(notice["nodes"]),  # type: ignore[arg-type]
             "stated": stated,
             "difference": n_rows - stated if stated is not None else None,

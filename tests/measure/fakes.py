@@ -48,11 +48,19 @@ def dead(it: GoldItem) -> str:
     return next(p.para_id for p in doc.paragraphs if p.text.startswith("10. ")).replace("/", "#")
 
 
+def mark(it: GoldItem, row: str) -> str:
+    """A passage that only ``row`` of the search finds: the first heading of a book that was in force on
+    the date of ``it``, for each row another book."""
+    first = 100 if it.as_of >= invented.NEW_FROM else 300
+    return f"rbi:{'md' if first == 100 else 'nt'}:{first + ROWS.index(row)}#0001"
+
+
 def found(it: GoldItem, *_) -> dict:
-    """A search that finds what is needed first, and behind it a rule that did not apply."""
+    """A search that finds what is needed first, and behind it a rule that did not apply. No two rows
+    find the same."""
     needed = [c.para_id.replace("/", "#") for c in it.citations]
-    got = result(*needed, dead(it))
-    return {row: got if row != "in_force" else result(*(needed or ["rbi:md:100#0002"])) for row in ROWS}
+    return {row: result(*needed, dead(it), mark(it, row)) if row != "in_force" else
+            result(*(needed or ["rbi:md:100#0002"]), mark(it, row)) for row in ROWS}
 
 
 class System:
@@ -65,6 +73,7 @@ class System:
         self.settings = Settings("ollama", "maker:3b", PIN, {"num_ctx": 6144, "num_predict": 1536}, None)
         self.version, self.schema, self.memory = "0.0.1", {"type": "object"}, 2_700_000_000
         self.asked: list[tuple[str, str]] = []
+        self.rows: set[tuple[str, str]] = set()  # each side, and the rows whose passages it was shown
 
     def ask(self, prompt: str) -> tuple[str, Call]:
         from inforce.measure.model import Stopped
@@ -74,6 +83,7 @@ class System:
         (it,) = [i for i in self.items if i.question in prompt]
         side = "plain" if '"issued"' in prompt else "ours"
         self.asked.append((it.id, side))
+        self.rows |= {(side, row) for row in ROWS if f'"{mark(it, row)}"' in prompt}
         return self._reply(it, self.does[side]), Call(3000, 60, 20.0)
 
     def unload(self) -> None:

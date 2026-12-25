@@ -16,6 +16,9 @@ Reply with one JSON object and nothing else, without a code fence:
 
 A claim whose quote is not in its passage is thrown away.
 
+"opens" is the line that opens the list a "text" is taken from. Read the two as one: it can turn what
+the text says, as "shall not" does. Quote only the text.
+
 "title" and "issued" are the title of the document that a passage is from and the day it was issued. A
 later document can have replaced an earlier one. Use them to tell which rule applied on the date asked
-about. If you state one that did not apply then, say so in "text".
+about. If you state one that did not apply then, write in "text" that it did not apply on that date.

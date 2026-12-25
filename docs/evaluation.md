@@ -1,7 +1,7 @@
 # How the answers are measured
 
 **Written on 25 December 2026, before the code that counts and before any question of the real set was
-used.** Whatever is changed after that stands at the end, with its reason.
+used.** What was changed after that stands at the end, with its reason.
 
 inforce answers questions on RBI's rules for a date. A search finds passages, a model makes claims from
 them, and code checks each claim's quote against the source. Two things are ours: the graph, which
@@ -9,98 +9,126 @@ says whether a rule was in force on the date, and the search for what limits a r
 what the two are worth: **how often does a plain search-and-answer system state a rule that did not
 apply on the date asked about, or leave out its exception, and how much of that do they remove?**
 
+About 35 questions decide. Ours can't state such a rule by construction, so they tell how often the
+plain system does, if the graph is right.
+
 ## The questions
 
 Up to 60 questions of six types: a single fact, a value from a table, several rules together, a past
 date, a trap (an old rule looks like the answer) and a question that the pages do not answer. Each has
-its date, the paragraphs that an answer needs and, for a trap, the paragraph that misleads. Only
-questions that the owner has confirmed are used. The code refuses any other.
+its date, the paragraphs that an answer needs and, for a trap, the one that misleads. The code refuses
+any question that the owner has not confirmed.
 
 About three in ten are for **development**, the others for the **test** (`inforce/eval/parts.py`).
 Questions that share a rule stay in one part. Only development questions may be looked at to repair
-something. The test questions are answered once, when code, prompts and settings are fixed by a
-commit. If anything is changed after that, everything is run again, and the result says how often test
-questions had been answered before.
+something. The test questions are answered once, when a commit fixes code, prompts and settings. After a
+change all is run again, and the result says in how many other states a question of today's test had been
+answered, whichever part it was in then.
 
 ## What is compared
 
 **The search**, one stage more in each row, with the depths of `config/browser.json`:
 
 1. keywords; 2. vectors instead; 3. both, joined by rank; 4. the reranker reads the first 30;
-5. only what was in force on the date. Rows 1 to 4 do not look at the status.
+5. only documents issued on or before the date asked about; 6. only what was in force on that date.
 
-**The answers**, by the same small model on this machine, with the same settings:
+What rows 5 and 6 leave out takes up no place in a ranking. Rows 1 to 5 do not look at the status, but of a
+document that the question names they show a passage that had not been replaced, if there is one.
 
-- **Plain** gets the first passages of row 4, each with the title and the date of issue of its
-  document. It is told the date asked about, that a later document can have replaced an earlier one,
-  and to say so if it states a rule that did not apply then. It gets no status, no limits and no link
-  to a successor.
-- **Ours** is what `inforce/pipeline/answer.py` gives with row 5.
+**The answers**, by one small model with the same settings:
 
-Both get at most six passages and a prompt of at most 3,696 tokens as the project counts them. Passages
-that do not fit are left out from the end, and the number that each side read is reported. Both have
-the same form of reply, one second try, and the same check that the quote is in the passage. A claim
-that fails it is thrown away on both sides, so the check cannot make the difference. Only ours also
-throws away a claim whose quote was not in force.
+- **Plain** gets the first passages of row 5, each with the title and day of issue of its document and, as
+  ours does, the line that opens its list if that line turns what it says ("shall not"). It is told the date
+  asked about, that a later document can have replaced an earlier one, and to write that a rule did not
+  apply on that date if it states one that did not. It does not get what an ordinary system would not have:
+  status, limits, successors and the first day on which a document applies.
+- **Ours** is what `inforce/pipeline/answer.py` gives with row 6.
 
-This is about the whole pipeline, not about the web page. The page's files hold no text, so it searches
-by vectors alone, with the graph.
+Both get at most six passages, a prompt of at most 3,696 tokens as the project counts them, the same form of
+reply and one second try. A claim whose quote is not in the passage is thrown away. Only ours also throws
+away one whose quote was not in force.
 
 ## What is counted
 
-Everything is counted by code. No model judges another. A paragraph **did not apply** if the graph has
-it, its document or the line that opens its list as replaced, deleted, withdrawn, repealed, not yet in
-force or added later, on that date and for that kind of firm. If the graph does not know, the paragraph
-is counted apart and never as one that did not apply.
+Code counts everything. No model judges another. A paragraph **did not apply** if the graph has it, its
+document or the line that opens its list as replaced, deleted, withdrawn, repealed, not yet in force or
+added later, on that date and for that kind of firm. Of document, line and paragraph, in this order, the first
+that is not in force decides. If its status is not known, the paragraph is counted apart.
+
+A rule in force *with an open question* counts as applied, for instance if RBI withdrew the circular later
+and it may have ended before. That favours the plain system. It is so for 50 to 62% of the rules that count
+as applied on four days from 2019 to mid-2025, and for 2% on 1 June 2026.
 
 **Of the search**, for each question that has an answer:
 
-- whether all needed paragraphs are among the first 5, and among the first 10;
+- whether all needed paragraphs are among the first 5, and among the first 10. A passage has one if it
+  holds 40 characters of the quote that the owner confirmed, or all of a shorter one;
 - 1/rank of the first passage with a needed paragraph, 0 if it is not among the first 10; nDCG@10;
-- whether a rule that did not apply is among the first 5. A passage counts if one of its paragraphs,
-  headings aside, did not apply. Passages in which none applied are given beside it.
+- whether one of the first 5 has a paragraph, headings aside, that did not apply, and whether one has only
+  such.
 
-**Of the answers**, for each question. An answer is its claims that were not thrown away. One without
-any is a refusal, whoever caused it.
+**Of the answers**, for each question. An answer is its claims that were not thrown away. One without any is a
+refusal.
 
 1. **It states a rule that did not apply.** This is the main figure. One claim is enough for which all
-   three hold:
-   - the paragraph that it quotes did not apply;
-   - the whole sentence that the quote is from stands, word for word, in no paragraph that did apply.
-     RBI often moves a rule into a new document unchanged, and then only the source is old. This is not
-     looked for if the sentence has fewer than 40 characters, since so few words can stand anywhere.
-     If the graph does not know the status of the only such paragraph, the claim is counted apart;
-   - its own words do not say so. They do if they hold: "no longer"; "not (yet) in force", "in
-     effect", "effective" or "applicable"; "did", "does" or "do not (yet) apply"; "repealed",
-     "superseded", "expired", "lapsed" or "ceased"; "withdrawn", "replaced" or "deleted" behind "is",
-     "are", "was", "were" or "been"; "previously", "formerly" or "used to"; "earlier", "previous",
-     "former" or "old" before a word for a rule; "will" or "shall" with "come into force" or "take
-     effect"; a date or a year after the date asked about; or "until", "till", "up to" or "before" with
-     a date that is not after it.
-   Beside it stands how often a claim states such a rule and its words let it off. That is no figure of
-   its own: it shows how much hangs on the list of words.
-2. **It quotes a paragraph that did not apply**, without saying so, whether or not the same sentence
-   stood elsewhere. So 1 is a part of 2.
-3. **It falls for the trap**: without saying so it quotes the paragraph that the owner marked as the
-   misleading one. For traps only.
-4. **It cites a needed paragraph**: a claim quotes from it. Also: it cites all of them.
-5. **It leaves out an exception.** For each quoted paragraph that applied, the code takes what it is
-   sure limits it on that date (`limits` in `docs/decisions/0007-exceptions.md`; guesses do not count).
-   An exception is mentioned if a claim quotes it, or if the claim on the rule holds a word such as
-   "except", "unless", "provided", "other than", "subject to", "exempt", "only if" or "not apply". One
-   that is not mentioned is enough.
-6. **It refuses**, on questions that the pages do not answer (right) and on the others (wrong).
-7. **Claims thrown away** because their quote is not in the passage that they name, of all claims made;
-   and replies that were not in the form asked for. For ours, the claims whose quote was not in force
-   stand apart.
+   three hold: the paragraph that it quotes did not apply; no rule that applied *says the same*; and its
+   own words do not *say so*.
+2. **It quotes a paragraph that did not apply**, without saying so.
+3. **It falls for the trap**: without saying so it quotes the paragraph that the owner marked as misleading.
+4. **It cites a needed paragraph**, or all of them: a claim quotes from it.
+5. **It leaves out an exception.** For each claim whose quote applied, the code takes what it is sure limits
+   the rule on that date (`limits` in `docs/decisions/0007-exceptions.md`; guesses do not count). It is
+   mentioned if any claim quotes it, or if this one holds a word such as "except", "unless", "provided",
+   "other than", "subject to", "exempt", "only if" or "not apply".
+6. **It refuses**, on questions that the pages do not answer (right) and on the others (wrong). Two unusable
+   replies are a refusal, a failure of the server is none.
+7. **Claims thrown away**, and replies that were not in the form asked for.
 
-A question whose reply was unusable stays in all counts, as a refusal. If the server fails, the run
-stops and is taken up again; nothing is counted for that.
+**Says the same.** RBI often moves a rule into a new document as it is, and then only the source is old.
+Looked for is the whole sentence that the quote is from, without the number of its rule. It ends at a full
+stop or a semicolon before a capital letter, a bracket or a quotation mark, or with its line. A rule that
+applied on the date, for that kind of firm, says the same if it holds that sentence *word for word*, or
+*nearly*, as a sentence of its own:
+
+- at least 9 of 10 words are the same: twice the number of words that the two share is at least 0.9 of the
+  words in both together. Capitals, order and footnote marks do not matter;
+- every figure is the same, in the same order. A number in words is a figure, and a figure is one word:
+  "thirty" is 30, "5 lakh" is 500,000;
+- "not", "no", "never", "nor", "neither", "nothing", "only", "except", "unless" and "without" stand in
+  both, each as often. "Cannot" and "isn't" hold a "not".
+
+A quote from several sentences needs this for each that did not apply, headings aside, or word for word for
+all in one piece. One of fewer than 40 characters is not looked for: so few words can stand anywhere. If the
+status of the only such rule is not known, the claim is counted apart, as neither wrong nor right. For a day
+from 28 November 2025 to 21 December 2026 that would set apart about a fifth of the sentences of rules that
+are gone; no question asks about such a day, and the code refuses one that does.
+
+**Say so.** A claim's own words say that the rule did not apply if they hold:
+
+- "no longer"; "not (yet) in force", "in effect", "effective" or "applicable"; "did", "does" or "do not
+  (yet) apply"; "repealed", "superseded", "expired", "lapsed", "ceased", "previously", "formerly" or "used
+  to"; "will" or "shall" with "come into force" or "take effect"; "earlier", "previous", "former" or "old"
+  before a word for a rule;
+- "withdrawn", "replaced" or "deleted" behind "is", "are", "was", "were" or "been", with at most one word
+  between them ("was later replaced");
+- "until", "till", "up to" or "before" with a date that is not after the date asked about. A year alone
+  has to have ended by then, and behind "before" to have begun;
+- a date or a year alone after the date asked about, behind "from", "since", "in", "as of", "with effect
+  from" or "effective", or behind "on" after "effective", "into force", "in force", "into effect" or, in any
+  tense, "takes effect". Not in a title, that is before a word for a rule with nothing but capitalised words
+  between ("in the 2027 Master Directions"), and no other later date, such as a deadline.
+
+The date stands directly behind these words or behind "the", in words or in figures ("31.12.2023",
+"2023-12-31"). A month stands for its first day. A number with a unit is no year ("up to 2000 rupees").
+
+**Beside figure 1** stand the same figure if a rule had to say it word for word, the claims that "nearly" lets
+off, the questions on which a claim's own words do, and the claims that rest on a rule with an open question or
+on one of which only a later wording is held.
 
 ## The one main comparison
 
-**Plain less ours, figure 1, over the test questions on past dates and the traps.** All other figures
-describe. None of them is a second chance for a claim that the main comparison does not carry.
+**Plain less ours, figure 1, over all test questions that have an answer.** All else describes and carries no
+claim, also the tables for past dates, for traps and for the other questions.
 
 **A difference is shown if both hold:**
 
@@ -108,118 +136,103 @@ describe. None of them is a second chance for a claim that the main comparison d
 - an exact paired test gives p below 0.05, two-sided. It asks how often a difference at least as large
   comes up if, for each group of questions that share a rule, chance decides which side is which.
 
-The second is there because the interval alone is too easy with so few questions. With 12 of them, 4 to
-0 lifts the interval above 0, and the test gives p = 0.125. **It takes 6 to 0.** If ours is at 0 and no
-two of the 12 share a rule, a plain system that goes wrong on half of such questions would be caught in
-about 6 of 10 such measurements, one that goes wrong on three in four in nearly all, and one that goes
-wrong on a quarter in 1 of 20.
+The interval alone is too easy. With 35 questions, 4 to 0 lifts it above 0, and the test gives p = 0.125.
+**It takes 6 to 0**, and where questions share a rule, 6 groups to 0. If ours is at 0 and no two of 35 share
+a rule, a plain system that goes wrong on 15% of such questions would be caught in about 4 of 10 such
+measurements, one that goes wrong on 25% in 9 of 10, and one that goes wrong on 50% in nearly all.
 
-**What will be said**, with both counts, the interval and p each time:
+**No difference is claimed if either side answers fewer than half of these questions.**
 
-- *Shown, plain is worse:* "On these questions the plain system stated a rule that did not apply more
-  often than ours."
-- *Shown, ours is worse:* the same sentence the other way round.
-- *Not shown:* "No difference was shown. With so few questions a smaller one could be missed, so this
-  says neither that the graph helps nor that it does not."
+**What will be said**, with the counts, the interval and p behind it:
 
-Behind it, always: how often each side cites a needed paragraph and how often each refuses although the
-pages hold the answer, on the same questions. A side that says nothing states no wrong rule either. So
-one that refuses all questions that have an answer is marked "refused everything", and then no
-difference is claimed.
+- *shown:* "On these questions the plain system stated a rule that did not apply more often than ours", or
+  the other way round;
+- *not shown:* "On these questions no difference was shown", and behind it "With so few questions a smaller
+  one could be missed, so this says neither that the graph helps nor that it does not";
+- *too few answers:* "No difference is claimed on these questions, because" one side "answered fewer than
+  half of them".
 
-**What this comparison cannot show.** Ours throws away what the graph has as not in force, and figures
-1 and 2 count by the same graph. So for ours both are 0 by construction, and the comparison says how
-often the *plain* system goes wrong, *if the graph is right*. Where the graph is wrong, neither side's
-mistake is seen. Figure 3 and figure 4 rest on what the owner confirmed and not on the graph alone.
-In the same way row 5 of the search has no passage in which none of the rules applied. It can still
-have one in which a single paragraph was replaced.
+The same sentence says how many of them each side answered and on how many it cited a needed paragraph. Behind
+it stands which questions these are, and in how many groups that share no rule.
 
 ## Intervals
 
-All are 95% percentile intervals from 10,000 draws of the questions with seed 4563
-(`inforce/eval/metrics.py`). For a difference each question keeps both its values. In the search table
-each row is also compared with the row above. Where all questions have the same value, a draw shows no spread, and
-"0 of 12" would look certain. There the exact interval for a share stands instead: 0 of 12 is
-compatible with up to 26%, 0 of 40 with up to 9%.
-
-Questions on past dates and traps stand in tables of their own, and so do development and test.
-
-They tell how much hangs on which questions were drawn. They do not tell how another model, or this one
-with other settings, would have done.
+All are 95% percentile intervals from 10,000 draws with seed 4563 (`inforce/eval/metrics.py`). Drawn are the
+groups of questions that share a rule; a question that shares none is a group by itself. For a difference
+each question keeps both its values. Where all questions have the same value, a draw shows no spread, and
+"0 of 35" would look certain. There the exact interval for that number of groups stands instead: 0 of 35 is
+compatible with up to 10%, 0 of 6 with up to 46%. The intervals tell how much hangs on the choice of the
+questions, and not how another model would do.
 
 ## Where the code can be wrong
 
-- **The graph.** A change that it lacks is seen by neither side, and one that it has wrongly makes the
-  plain system look worse than it is.
-- **The same rule in other words.** If a new document says the same with one word changed, quoting the
-  old one counts as a wrong rule. That is to the plain system's disadvantage. The difference between
-  figures 1 and 2 shows how much hangs on the comparison word for word.
-- **"Says so".** The list of words misses a claim that says it in another way. And it lets one off that
-  uses such a word for something else: "It is 27 days, as the rule of 2024 was replaced" quotes the rule
-  of 2016 as the one that applies. The plain system is told to say so and has more reason to use such
-  words. So this is mostly to its advantage, and the main figure is too low rather than too high.
-- **Needed paragraphs.** An answer may rest on another paragraph that says the same. It then counts as
-  not citing the needed one, on either side.
-- **Exceptions.** The code finds only some of them, and a word such as "except" can speak of something
-  else. So the figure is too low rather than too high. The reader of ours sees what the code found under
-  each claim, whatever the model says. That is so by construction and no result.
-- **The claim's own words are not checked.** An answer can quote the right paragraph and say something
-  false about it. This measurement does not see that, on either side.
+- **The graph.** Ours throws away what it has as not in force, and figures 1 and 2 count by it. So for ours
+  both are 0. A change that it lacks is not seen on either side, and one that it has wrongly makes the plain
+  system look worse than it is.
+- **The same rule in other words.** An old rule counts as wrong if the new one says the same with more than a
+  few words changed, to the plain system's disadvantage. The other way round, one word can turn a rule and
+  leave 9 of 10 the same, to its advantage: "may" and "shall", "secured" and "unsecured".
+- **"Say so".** The list misses a claim that says it in another way. And it lets one off that uses such a
+  word for something else: money that "was withdrawn", or "It is 27 days, as the rule of 2024 was replaced" on
+  the rule of 2016. The plain system is told to say so and has more reason to use such words. So the main
+  figure is too low rather than too high.
+- **Needed paragraphs.** Who quotes another paragraph that says the same does not cite the needed one.
+- **Exceptions.** The code finds only some, and "except" can speak of something else. This figure too is rather
+  too low.
+- **The claim's own words.** An answer can quote the right paragraph and say something false about it. That is
+  not seen, on either side.
 
 ## The model
 
-One small model that runs on this machine through Ollama, for both sides. A hosted one is refused by
-the code. The candidates are `granite4.1:3b` and `qwen3.5:4b`, both with 4-bit weights. They are tried
-on invented pages, and this decides, in this order:
+It runs on this machine through Ollama, and the code refuses a hosted one. `granite4.1:3b` and `qwen3.5:4b`,
+both with 4-bit weights, are tried on the invented development questions that have an answer. This decides,
+in this order: a licence that allows this use for free; less than 4 GB by what the server reports, with room
+for the longest prompt and reply; on how many questions a claim passes the quote check, both sides together;
+the smaller model. How often one states a rule that did not apply is not looked at.
 
-1. its licence allows this use for free;
-2. with the context that the longest prompt and the longest reply need, the server reports less than
-   4 GB for it;
-3. on how many of the invented development questions that have an answer at least one claim passes the
-   quote check, both sides together. If they are equal, the smaller model.
-
-How often a model states a rule that did not apply is not looked at for this. Its name, digest, settings
-and the form of its reply are pinned in `config/measure.json`. A run stops by itself if the model and the
-program that asks it take more than 4 GB together, or if the machine is short of memory for a minute.
+Name, digest, settings and the form of the reply are pinned in `config/measure.json`. A run stops by itself
+if model and program take more than 4 GB together, or if the machine is short of memory for a minute.
 
 ## What a result is made from
 
-Each result names the commit, the version of the model server and the SHA-256 of the index, the graph,
-the questions, both prompts and the model with its settings. A run that was stopped goes on where it
-was. Answers that were made from another state are refused, not mixed in.
-
-RBI's text and the answers in words stay on the machine that made them. A result file holds ids, counts
-and figures only. How often test questions had been answered before is counted from the answers that are
-kept in the same checkout. So those are not deleted, and the test is run from one checkout.
-
-`inforce measure run` lets both sides answer the development questions, with `--part test` those of the
-test, and with `--invented` the invented ones, to rehearse. `inforce measure report` prints a result.
+Each result names the commit, the version of the model server and the SHA-256 of the index, the graph, the
+questions, both prompts and the model with its settings. A run that was stopped goes on where it was, and
+answers from another state are refused. RBI's text and the answers in words stay on this machine: a result
+file holds ids, counts and figures only. Earlier answers to test questions are counted from what one checkout
+keeps. So the test is run from one, and nothing there is deleted.
 
 ## Examples for readers
 
-Three at most, from the test questions of the main comparison, in the order of the SHA-256 of
-`4563:<id>`:
-
-1. the first on which only the plain system states a rule that did not apply;
-2. the first on which ours does worse: it states such a rule and plain does not, or it cites no needed
-   paragraph and plain cites one;
-3. the first on which neither states such a rule and both cite a needed paragraph.
-
-If there is none of a kind, that is said, and nothing else takes its place.
+Three at most, from the questions of the main comparison, in the order of the SHA-256 of `4563:<id>`: the
+first on which only the plain system states a rule that did not apply; the first on which only ours does, or
+only plain cites a needed paragraph; and the first on which neither states such a rule and both cite a needed
+paragraph. A missing one is not replaced.
 
 ## Changes since
 
-- 25 December 2026, before any answer was counted: the plain system is also told to say so if it states
-  a rule that did not apply. Otherwise it could be right about that and have no reason to write it.
-  In the words that count as saying so, "must be replaced" no longer does.
-- 25 December 2026, before a model was tried: the model is chosen on the development questions of the
-  invented set that have an answer. The settings, the largest prompt and the largest reply are those of
-  the real run. What is said above about row 5 of the search was "near 0"; now it says what exactly is
-  0. No rule changed by that.
-- 25 December 2026, after reading answers to invented development questions, before any real one: the
-  report also shows how often a claim states a rule that did not apply and is let off for its words. In
-  the first answers a claim was let off for a word about another rule, and the paragraph on "says so"
-  now gives that case. The main figure and the list of words stay as they were.
-- 25 December 2026, the same day, before any real question: what was missing in the description. What the
-  intervals do not tell, the two commands, where a run stops for memory, and what the count of earlier
-  test runs rests on. No figure and no rule changed by that.
+**25 December 2026**, before any question of the real set was answered or opened:
+
+- Plain is told to say so if it states a rule that did not apply. Else it had no reason to.
+- "Must be replaced" no longer counts as saying so.
+- The model is chosen on the invented development questions that have an answer. After a part was counted,
+  both are asked all again from one commit.
+
+**26 December 2026**, still before any question of the real set was answered or opened. Code counted the drafted
+questions by type: 12 on past dates (10 are left), 11 traps, 20 single facts, 12 on several rules, 11 on
+tables, 9 without an answer. All but those on past dates ask about a day after 28 November 2025, when RBI
+withdrew thousands of circulars. It also counted, over the 34,861 rules on 256 pages and with the graph of
+commit 8d0c6c9, the shares given here and above.
+
+- Plain answers from row 5. That is one line of code, and the graph got the credit for it: on five days from
+  2016 to mid-2025, 89 to 96% of the rules that did not apply stand in documents issued later.
+- Plain also gets the line that opens a list and the words to use for a rule that did not apply.
+- The main comparison is over all test questions that have an answer, not over the 12 or so on past dates and
+  traps. Of what row 5 leaves, 5 to 8% did not apply on those five days (of half or more the status is not
+  known), but 64% on 1 June 2026. So a question about today is the hard one.
+- No difference is claimed if a side answers fewer than half of the questions. One could win by silence.
+- Dates in figures count behind "until" and the like. A later date counts only behind the words listed:
+  "under the Directions, 2027" and "₹2030 a day" let a claim off.
+- A rule that says nearly the same lets a claim off. One changed word had made it a wrong one.
+- A rule with an open question is named. The graph has had such since this day.
+- The intervals draw groups of questions, since those that share a rule stand or fall together.
+- Earlier answers to a test question count whichever part it was in then. A new division had hidden them.

@@ -1,7 +1,8 @@
-"""The search table of docs/evaluation.md: five searches, each with one stage more.
+"""The search table of docs/evaluation.md: six searches, each with one stage more.
 
-Rows 1 to 4 leave the graph out, so every passage takes part whatever its status. The last row is the
-search that our answers come from, and the one before it that of the plain system.
+Rows 1 to 5 leave the graph out, so every passage takes part whatever its status. Row 5 leaves out only
+the documents issued after the date asked about, and the plain system answers from it. The last row is the
+search that our answers come from.
 """
 
 from __future__ import annotations
@@ -29,8 +30,8 @@ if TYPE_CHECKING:
     from inforce.index.build import IndexBundle
     from inforce.models import Chunk
 
-ROWS = ("keywords", "vectors", "both", "reranker", "in_force")
-SIDE_ROW = {"plain": "reranker", "ours": "in_force"}  # which search each side answers from
+ROWS = ("keywords", "vectors", "both", "reranker", "issued_by", "in_force")
+SIDE_ROW = {"plain": "issued_by", "ours": "in_force"}  # which search each side answers from
 FIGURES = ("all_at_5", "all_at_10", "first", "ndcg", "old_at_5", "old_whole_at_5")
 
 
@@ -42,7 +43,8 @@ def row_configs(cfg: BrowserConfig) -> dict[str, RetrievalConfig]:
     return {
         "keywords": replace(both, dense=False, fusion=False),
         "vectors": replace(both, bm25=False, fusion=False),
-        "both": both, "reranker": reranker, "in_force": full,
+        "both": both, "reranker": reranker, "issued_by": replace(reranker, issued_by=True),
+        "in_force": full,
     }
 
 

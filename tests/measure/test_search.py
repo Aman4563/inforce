@@ -7,12 +7,15 @@ from datetime import date
 from math import log2
 
 import pytest
+from fakes import index, material, paragraphs
 from small import CHUNKS, GRAPH, MD, NOW, OLD, SNAP, THEN, cited, doc, edge, passage, question
 
 from inforce import browser_config
 from inforce.graph.status import Graph
-from inforce.measure.search import ROWS, figures, row_configs
-from inforce.pipeline.retrieve import browser_retrieval_config
+from inforce.measure import invented
+from inforce.measure.search import ROWS, SIDE_ROW, figures, query, row_configs
+from inforce.models import Stub
+from inforce.pipeline.retrieve import Query, browser_retrieval_config, retrieve
 from inforce.store import Snapshot
 
 FEE, JACKETS, PROVISO, TAXI, ANSWERED = (f"rbi:md:10#{n:04d}" for n in range(2, 7))
@@ -28,14 +31,95 @@ def one(ranked: list[str], *needed: str, as_of: date = NOW, graph: Graph = GRAPH
 def test_each_row_has_one_stage_more_and_the_same_depths():
     cfg = browser_config.load()
     rows = row_configs(cfg)
-    assert tuple(rows) == ROWS == ("keywords", "vectors", "both", "reranker", "in_force")
-    stages = [(c.bm25, c.dense, c.fusion, c.rerank_depth, c.graph) for c in rows.values()]
-    assert stages == [(True, False, False, None, False), (False, True, False, None, False),
-                      (True, True, True, None, False), (True, True, True, 30, False),
-                      (True, True, True, 30, True)]
+    assert tuple(rows) == ROWS == ("keywords", "vectors", "both", "reranker", "issued_by", "in_force")
+    stages = [(c.bm25, c.dense, c.fusion, c.rerank_depth, c.issued_by, c.graph) for c in rows.values()]
+    assert stages == [(True, False, False, None, False, False), (False, True, False, None, False, False),
+                      (True, True, True, None, False, False), (True, True, True, 30, False, False),
+                      (True, True, True, 30, True, False), (True, True, True, 30, False, True)]
     assert rows["in_force"] == browser_retrieval_config(cfg)
     same = {(c.bm25_k, c.dense_k, c.rrf_k, c.final_k, c.eval_k, c.variant) for c in rows.values()}
     assert len(same) == 1
+
+
+# ------------------------------------------------------------------ documents issued later
+
+
+def keywords_of(row: str, **changes):
+    """The search of ``row`` by keyword alone, which needs no model."""
+    return dataclasses.replace(row_configs(browser_config.load())[row], dense=False, fusion=False,
+                               rerank_depth=None, **changes)
+
+
+def searched(as_of: date, row: str = "issued_by", text: str = "What is the fee for a ferry's mooring permit?",
+             graph: Graph = GRAPH, refs: dict | None = None, **changes):
+    idx = dataclasses.replace(index(paragraphs(SNAP)), refs=refs or {})
+    return retrieve(Query(text, as_of), keywords_of(row, **changes), idx, graph, {})
+
+
+def test_plain_answers_from_the_search_without_later_documents():
+    assert SIDE_ROW == {"plain": "issued_by", "ours": "in_force"}
+
+
+def test_a_document_issued_later_is_left_out_before_the_ranking_is_cut():
+    """It leaves its place to the next one, so as many passages are found as without it."""
+    two = {"bm25_k": 2}
+    assert searched(THEN, "reranker", **two).ranked == ["rbi:md:10#0002", "rbi:nt:5#0002"]
+    got = searched(THEN, **two)
+    assert len(got.ranked) == 2 and {i.split("#")[0] for i in got.ranked} == {"rbi:nt:5"}
+    assert got.ranked[0] == "rbi:nt:5#0002"
+    assert not got.upcoming and not got.superseded  # nor is it shown elsewhere
+
+
+@pytest.mark.parametrize("as_of, found", [
+    (date(2023, 12, 31), False), (date(2024, 1, 1), True), (NOW, True)])
+def test_a_document_counts_from_the_day_of_its_issue(as_of, found):
+    assert ("rbi:md:10#0002" in searched(as_of).ranked) == found
+
+
+def test_what_was_replaced_stays_with_the_date_alone():
+    """That is what the graph is for."""
+    assert GRAPH.status_on(OLD.doc_id, NOW).status == "superseded"
+    assert "rbi:nt:5#0002" in searched(NOW).ranked
+
+
+def test_a_later_document_is_left_out_even_if_the_question_names_it():
+    stub = Stub("rbi:nt:7", "ref", "RBI/2025-26/7", "Not held", date(2025, 7, 1), None, None)
+    refs = {"RBI/2024-25/1": ["rbi:md:10"], "RBI/2025-26/7": ["rbi:nt:7"]}
+    ask = {"text": "What do RBI/2024-25/1 and RBI/2025-26/7 say on the fee for a mooring permit?", "refs": refs,
+           "graph": Graph(dataclasses.replace(SNAP, stubs=[stub]))}
+    docs = {on: [h.doc_id for h in searched(on, **ask).in_force] for on in (THEN, NOW)}
+    assert docs[NOW][:2] == ["rbi:md:10", "rbi:nt:7"]
+    assert set(docs[THEN]) == {"rbi:nt:5"}
+
+
+def test_of_a_document_that_is_named_the_graph_picks_a_passage_that_was_not_replaced():
+    """The one thing that rows 1 to 5 take from the graph (docs/evaluation.md)."""
+    ask = {"text": "What does RBI/2024-25/1 say on a complaint about a sailing?",
+           "refs": {"RBI/2024-25/1": ["rbi:md:10"]}}
+    for row in ROWS[:5]:
+        if row != "vectors":
+            assert searched(NOW, row, **ask).ranked[0] == "rbi:md:10#0001", row
+            assert searched(date(2025, 5, 31), row, **ask).ranked[0] == "rbi:md:10#0006", row
+
+
+def test_the_date_filter_is_for_a_search_without_the_graph():
+    with pytest.raises(ValueError, match="issued_by"):
+        searched(NOW, "in_force", issued_by=True)
+
+
+def test_on_the_invented_pages_plain_finds_as_many_passages_and_none_of_them_is_later():
+    items = [it for it in invented.questions() if it.type in ("in_force_temporal", "trap")]
+    m = material(items)
+    later = {"reranker": 0, "issued_by": 0}
+    for it in items:
+        for row in later:
+            got = retrieve(query(it), keywords_of(row), m.idx, m.graph, {})
+            assert len(got.ranked) == 10
+            later[row] += sum(m.graph.docs[h.doc_id].issued > it.as_of for h in got.in_force[:6])
+    assert later["issued_by"] == 0 < later["reranker"]
+
+
+# ------------------------------------------------------------------ what a ranked list counts for
 
 
 def test_all_needed_paragraphs_have_to_be_there():

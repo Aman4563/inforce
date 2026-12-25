@@ -1,6 +1,7 @@
 """Plant one fault at a time in the measurement and say which tests notice it. For a throwaway branch.
 
-usage: python faults.py <part> <parts>
+usage: python faults.py <part> <parts>     plants every <parts>-th fault, beginning with <part>
+       python faults.py check              says whether each place is there exactly once
 """
 
 import re
@@ -8,48 +9,125 @@ import subprocess
 import sys
 from pathlib import Path
 
+COUNT, WORDS, COMPARE = "inforce/measure/count.py", "inforce/measure/words.py", "inforce/measure/compare.py"
+SEARCH, RUN, PLAIN = "inforce/measure/search.py", "inforce/measure/run.py", "inforce/measure/plain.py"
+MODEL, REPORT, QUESTIONS = "inforce/measure/model.py", "inforce/measure/report.py", "inforce/measure/questions.py"
+RETRIEVE, LLM = "inforce/pipeline/retrieve.py", "inforce/llm.py"
 FAULTS = [
-    ("counts a rule whose words still applied elsewhere", "inforce/measure/count.py",
-     "zip(gone, words, said, strict=True) if g and w is None]", "zip(gone, words, said, strict=True) if g]"),
-    ("counts a claim that says the rule no longer applied", "inforce/measure/count.py",
-     "said = [says_so(c.text, item.as_of) for c in got.claims]", "said = [False for c in got.claims]"),
-    ("takes an unknown status for one that did not apply", "inforce/measure/count.py",
-     'return "unknown" if "status_unknown" in found else "did_not_apply"', 'return "did_not_apply"'),
-    ("lets each question stand alone in the exact test", "inforce/measure/compare.py",
-     "groups = [it.group or it.id for it in chosen]", "groups = [it.id for it in chosen]"),
-    ("calls a difference by the interval alone", "inforce/measure/compare.py",
-     'if p < P_BELOW and diff["lo"] > 0:', 'if diff["lo"] > 0:'),
-    ("tears the two values of a question apart", "inforce/measure/compare.py",
-     "pairs = zip(a, b, strict=True)", "pairs = zip(a, b[::-1], strict=True)"),
-    ("lets a silent side win", "inforce/measure/compare.py",
-     '"verdict": "refused_everything" if silent else _verdict(diff, p),', '"verdict": _verdict(diff, p),'),
-    ("asks for one needed paragraph instead of all", "inforce/measure/search.py",
+    # plain gets the filter, the line that opens a list and the words
+    ("plain answers from the search without the filter by date", SEARCH, '{"plain": "issued_by",', '{"plain": "reranker",'),
+    ("plain answers from the search without the reranker", SEARCH, '{"plain": "issued_by",', '{"plain": "both",'),
+    ("the filter keeps a document issued after the date", RETRIEVE,
+     'return "none" if cfg.issued_by and s.issued_later(doc_id) else "in_force"', 'return "in_force"'),
+    ("the filter drops what was issued on the date itself", RETRIEVE, "issued > self.q.as_of", "issued >= self.q.as_of"),
+    ("plain does not see the line that opens a list", PLAIN,
+     "if opens := turning(opening_lines(graph, c.doc_id, _touched(c, doc))):", "if opens := []:"),
+    ("plain is not told what to write", "prompts/answer_plain.md", 'write in "text" that it did not apply on that date', "mind the date"),
+    # the main comparison
+    ("compares over past dates and traps alone", COMPARE, 'return it.type != "unanswerable"',
+     'return it.type in ("in_force_temporal", "trap")'),
+    ("compares over the questions without an answer too", COMPARE, 'return it.type != "unanswerable"', "return True"),
+    ("lets a silent side win", COMPARE, '"verdict": "too_few_answers" if few else _verdict(diff, p),',
+     '"verdict": _verdict(diff, p),'),
+    ("lets a side win that answers a third", COMPARE, "if 2 * answered[side] < len(chosen)]",
+     "if 3 * answered[side] < len(chosen)]"),
+    ("the verdict does not say how much each side answered", REPORT, "plain answered {answered['plain']} and cited",
+     "plain answered some and cited"),
+    ("calls a difference by the interval alone", COMPARE, 'if p < P_BELOW and diff["lo"] > 0:', 'if diff["lo"] > 0:'),
+    ("tears the two values of a question apart", COMPARE, "for x, y in zip(a, b, strict=True)],",
+     "for x, y in zip(a, b[::-1], strict=True)],"),
+    # words that let a claim off
+    ("a later year in a title lets a claim off", WORDS, " and not _TITLE.match(text, day.end)", ""),
+    ("an amount counts as a year", WORDS, "and not is_amount(text, m.end()):", "and True:"),
+    ("a date in figures is not read", WORDS, 'for before in ("", "on "):', 'for before in ("",):'),
+    ("a year that has begun does not end what was before it", WORDS,
+     '(day.first if m[1].lower() == "before" else day.over) <= as_of', "day.over <= as_of"),
+    ("a deadline lets a claim off", WORDS, r'r"|from|since|in|as of|effective) (?:the )?"',
+     r'r"|from|since|in|as of|effective|by|before|on) (?:the )?"'),
+    ("a date to come lets a claim off behind until", WORDS, "else day.over) <= as_of:", "else day.over) <= date.max:"),
+    ("into force on a day is not heard", WORDS, r"(?:effective|in(?:to)? force|into effect|", "(?:effective|into effect|"),
+    # the same rule in nearly the same words
+    ("another figure is the same rule", WORDS, "Said(words, (tuple(w for w in found if not isinstance(w, str)), ",
+     "Said(words, ((), "),
+    ("the figures may stand in another order", WORDS, "Said(words, (tuple(w for w in found if not isinstance(w, str)), ",
+     "Said(words, (tuple(sorted(w for w in found if not isinstance(w, str))), "),
+    ("a rule without its not is the same rule", WORDS, "tuple(words.count(w) for w in TURNING)))", "()))"),
+    ("cannot holds no not", WORDS, r"""re.compile(r"\bcan(?:'|no)t\b"), "can not")""", r"""re.compile(r"\bcan't\b"), "can not")"""),
+    ("a number in words is no figure", WORDS, "    value = _VALUES.get(m[0])\n    if m[1]:", "    value = None\n    if m[1]:"),
+    ("8 of 10 words are enough", WORDS, "20 * sum((Counter(a.words) & Counter(b.words)).values()) >= 9 * both",
+     "20 * sum((Counter(a.words) & Counter(b.words)).values()) >= 8 * both"),
+    ("a near rule helps although it did not apply either", COUNT,
+     "return _best(self.reason(item, other, a, b) for x, other,", "return _best(None for x, other,"),
+    ("a near rule for another kind of firm helps", COUNT, "if _concerns(self.graph.docs[other], item) and near(says, x))",
+     "if near(says, x))"),
+    ("a near rule of unknown status lets a claim off unseen", COUNT,
+     'any(nearly == "unknown" for _, nearly in same)', "False"),
+    ("one sentence of a quote is enough", COUNT, 'return None if not found or None in found else', "return None if not found else"),
+    ("the number of a rule is part of what it says", COUNT, "while m := _MARKER.match(text, at):", "while m := None:"),
+    # groups
+    ("the comparison draws single questions", COMPARE, "groups = [group_of(it) for it in chosen]", "groups = [it.id for it in chosen]"),
+    ("the tables draw single questions", RUN, "groups = [group_of(it) for it in items]", "groups = [it.id for it in items]"),
+    ("the report gives the questions for the groups", REPORT, 'They stand in {groups} "', 'They stand in {n} "'),
+    # earlier looks
+    ("earlier looks count only if they were test questions then", RUN,
+     "return sum(not wanted.isdisjoint(_ANSWERED.findall(p.read_bytes())) for p in others)",
+     'return sum(not wanted.isdisjoint(_ANSWERED.findall(b"".join(x for x in p.read_bytes().splitlines(True) '
+     "if b'\"part\": \"test\"' in x))) for p in others)"),
+    # no prompt leaves
+    ("the measurement asks through a proxy", MODEL, "json=body, timeout=llm.TIMEOUT_S, trust_env=False)", "json=body, timeout=llm.TIMEOUT_S)"),
+    ("the answers ask through a proxy", LLM, "json=body, timeout=TIMEOUT_S, trust_env=False)", "json=body, timeout=TIMEOUT_S)"),
+    # what stands beside figure 1
+    ("an open question of the line that opens a list is missed", COUNT, "for p in (*x.openers, *x.paragraphs))", "for p in x.paragraphs)"),
+    ("a later wording is missed", COUNT, "any(n.text.startswith(_LATER_WORDING) for n in x.notes)", "False"),
+    ("the count beside is over all questions", COMPARE, "sum(rows[side][it.id][k] for it in chosen) for k in BESIDE}",
+     "sum(rows[side][it.id][k] for it in items) for k in BESIDE}"),
+    ("the count beside is that with nearly", COUNT, '"word_for_word": int(bool(strict)),', '"word_for_word": int(not all(stated)),'),
+    # the three that nobody noticed: the first is the second of this list
+    ("the kind of firm is forgotten when a status is asked", COUNT,
+     "return lines_in_force(self.graph, doc_id, lines, item.as_of, item.entity)",
+     "return lines_in_force(self.graph, doc_id, lines, item.as_of, None)"),
+    ("a sentence of 40 characters is not looked for word for word", COUNT,
+     "if len(normalize(sentence)) < SENTENCE_MIN:", "if len(normalize(sentence)) <= SENTENCE_MIN:"),
+    ("a sentence of 40 characters is not looked for nearly", COUNT,
+     "if len(normalize(page.doc.text[start:end])) < SENTENCE_MIN:", "if len(normalize(page.doc.text[start:end])) <= SENTENCE_MIN:"),
+    # a day on which too much is not known
+    ("takes a question about a day on which too much is not known", "inforce/measure/material.py", "    check_days(asked)\n", ""),
+    # those of the first round
+    ("counts a rule whose words still applied elsewhere", COUNT, "if g and nearly is None]", "if g]"),
+    ("counts a claim that says the rule no longer applied", COUNT,
+     "told = [says_so(c.text, item.as_of) for c in got.claims]", "told = [False for c in got.claims]"),
+    ("takes an unknown status for one that did not apply", COUNT,
+     'return "unknown" if unknown else "did_not_apply"', 'return "did_not_apply"'),
+    ("asks for one needed paragraph instead of all", SEARCH,
      "return int(all(any(relevant(c, [s]) for c in found[:k]) for s in spans))",
      "return int(any(any(relevant(c, [s]) for c in found[:k]) for s in spans))"),
-    ("shows the plain system the status of a passage", "inforce/measure/plain.py",
-     'return {"id": c.chunk_id, "title": doc.title, "issued": doc.issued.isoformat(), "text": c.text}',
-     'return {"id": c.chunk_id, "title": doc.title, "issued": doc.issued.isoformat(), "text": c.text,\n'
-     '            "status": graph.status_on(c.doc_id, doc.issued).status}'),
-    ("takes a public question that the owner did not accept", "inforce/measure/questions.py",
+    ("shows the plain system the status of a passage", PLAIN,
+     '"issued": doc.issued.isoformat(), "text": c.text}',
+     '"issued": doc.issued.isoformat(), "text": c.text,\n           "status": graph.status_on(c.doc_id, doc.issued).status}'),
+    ("takes a public question that the owner did not accept", QUESTIONS,
      "for i, r in asked.items() if held.get(i) != r])", "for i, r in asked.items() if False])"),
-    ("takes an answer that was changed after it was accepted", "inforce/measure/questions.py",
+    ("takes an answer that was changed after it was accepted", QUESTIONS,
      "*(e for errors in public.unsound(own, snap, graph).values() for e in errors)])", "])"),
-    ("takes any backend", "inforce/measure/model.py", "    if s.backend not in llm.LOCAL:", "    if False:"),
-    ("takes records of another state", "inforce/measure/run.py", "if key != self.key:", "if False:"),
-    ("takes changes that are in no commit", "inforce/measure/run.py",
-     'if git("status", "--porcelain"):', 'if git("status", "--porcelain") is None:'),
-    ("lets any words into a result", "inforce/measure/run.py",
-     "if value not in _WORDS and not form.fullmatch(value):", "if False:"),
-    ("lets the model and the program take what they want", "inforce/measure/model.py",
+    ("takes any backend", MODEL, "    if s.backend not in llm.LOCAL:", "    if False:"),
+    ("takes records of another state", RUN, "if key != self.key:", "if False:"),
+    ("takes changes that are in no commit", RUN, 'if git("status", "--porcelain"):', 'if git("status", "--porcelain") is None:'),
+    ("lets any words into a result", RUN, "if value not in _WORDS and not form.fullmatch(value):", "if False:"),
+    ("lets the model and the program take what they want", MODEL,
      "if self.memory + (own := own_bytes()) > BYTES_MAX:", "if (own := own_bytes()) < 0:"),
-    ("goes on when the machine is short of memory", "inforce/measure/model.py",
-     "if short and self._short:", "if False:"),
-    ("asks the questions of both parts", "inforce/measure/run.py",
-     "items = [it for it in m.items if it.split == part]", "items = list(m.items)"),
+    ("goes on when the machine is short of memory", MODEL, "if short and self._short:", "if False:"),
+    ("asks the questions of both parts", RUN, "items = [it for it in m.items if it.split == part]", "items = list(m.items)"),
 ]
 
 
+def check() -> int:
+    bad = [(what, n) for what, path, old, _ in FAULTS if (n := Path(path).read_text(encoding="utf-8").count(old)) != 1]
+    print(len(FAULTS), "faults", *bad, sep="\n")
+    return len(bad)
+
+
 def main() -> int:
+    if sys.argv[1] == "check":
+        return check()
     part, parts = map(int, sys.argv[1:3])
     missed = 0
     for n, (what, path, old, new) in enumerate(FAULTS):
