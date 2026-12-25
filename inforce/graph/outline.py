@@ -21,6 +21,8 @@ does:
 - An item may repeat its marker: "(e) (ii)" after "(e) (i)" goes on with the list inside "(e)".
 - A line with no marker, such as an explanation, stands in the list of the line above it, unless it
   introduces a list of its own.
+- A line with no marker right above a first item opens its list if it introduces one or has no full
+  stop. The list then also has the rules and items that open the list the line stands in.
 """
 
 from __future__ import annotations
@@ -97,6 +99,11 @@ def _introduces(p: Paragraph) -> bool:
     return _INTRODUCES.search(_bare(p)) is not None
 
 
+def _stops(p: Paragraph) -> bool:
+    """True if ``p`` ends with a full stop."""
+    return _bare(p).rstrip(" \"'\u201d\u2019])").endswith(".")
+
+
 def _next(marker: Marker, last: Marker) -> bool:
     return any(0 < marker[x] - last[x] <= 1 or (marker[x] == 1 and 1 < last[x] < 2)
                for x in marker.keys() & last.keys())
@@ -130,6 +137,8 @@ def _read(lines: list[Paragraph], rows: bool = False) -> Iterator[tuple[int | No
     The rows of a table are not lines of the rule; with ``rows``, ``lines`` are those of a table."""
     lists: list[tuple[Marker, list[int]]] = []  # the open ones: the last item, the opening lines
     due: list[int] = []  # the opening lines of a list that begins at the next line
+    # of the line above, if it has no marker: the rules and items that open the list it stands in
+    above: list[int] | None = None
     for i, p in enumerate(lines):
         markers = _markers(p) if rows or p.kind != "table_row" else []
         if len(markers) > 1 and any(markers[0] == outer and _next(markers[1], inner)
@@ -148,11 +157,24 @@ def _read(lines: list[Paragraph], rows: bool = False) -> Iterator[tuple[int | No
                 if beside:
                     lists[-1:] = [(marker, lists[-1][1])]
                 else:
-                    lists.append((marker, due if depth is None else own))
+                    opens = own
+                    if depth is None:
+                        opens = due
+                        line = lines[i - 1]
+                        if above is not None and 1 in marker.values() and (
+                                due[-1:] == [i - 1] or (line.kind == "text" and not _stops(line))):
+                            opens = sorted({*due, *above, i - 1})
+                    lists.append((marker, opens))
             else:
                 lists[k:] = [(marker, lists[k][1])]
             if depth is None:
                 depth, own = len(lists), lists[-1][1]
+        above = None
+        if depth is None and p.kind != "heading" and due:
+            stands = due if _introduces(lines[due[-1]]) else due[:-1]
+            above = [j for j in stands if _markers(lines[j]) or rule_number(lines[j])]
+        elif depth is None and p.kind != "heading":
+            above = []
         if p.kind == "heading":
             due = [i] if _introduces(p) else []
         elif depth is not None:

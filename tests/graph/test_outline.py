@@ -89,7 +89,7 @@ def lines(*texts: str) -> list[Paragraph]:
     pytest.param(
         ["5. In this rule:", "(1) 'token value' means N x P.", "Where:", "(i) N is a number.",
          "N is never below 1."],
-        4, [2], id="a line under words that open a list for themselves"),
+        4, [0, 2], id="a line under words that open a list for themselves"),
     pytest.param(
         ["4. The lender shall keep:", "(a) a book;", "(2) a file;", "(3) a list."],
         3, [0], id="an item that begins no list stands beside the line above it"),
@@ -102,6 +102,20 @@ def lines(*texts: str) -> list[Paragraph]:
     pytest.param(
         ["4. The lender shall keep:", "(a) what rule 9(1) asks for;", "(2) a file."],
         2, [0], id="a rule's number with a bracket is no item"),
+    pytest.param(
+        ["4. The form asks for the name.", "The lender shall also give", "(1) the town;",
+         "(2) the day."],
+        3, [0, 1], id="a line with no full stop right above the first item"),
+    pytest.param(
+        ["6. The lender shall:", "Keep the following:", "(i) a book;", "(ii) a file."],
+        3, [0, 1], id="a line with no marker keeps the lines that open its own list"),
+    pytest.param(
+        ["6. The lender shall:", "(1) keep a file:", "It shows the following:", "(i) calls."],
+        3, [0, 1, 2], id="also under an item"),
+    pytest.param(
+        ["4. In this rule:", "(1) 'token value' means N x P.", "Where:", "(i) N is a number; and",
+         "(ii) P is a price.", "Further, these apply:", "(i) a token."],
+        6, [0, 5], id="but not a line of the list that is over"),
 ])
 def test_what_opens_a_list(texts, at, opened_by):
     page = lines(*texts)
