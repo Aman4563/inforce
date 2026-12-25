@@ -124,4 +124,6 @@ def test_the_pages_held_say_it_of_a_few():
                     **{f"rbi:nt:{n}": WITHDRAWN for n in (883, 6291, 6313, 6914, 7086)}}
     # rules on risk-based internal audit, of which nothing held says whom they bound
     assert {got.only[f"rbi:nt:{n}"] for n in (12011, 12018, 12112)} == {SUPERVISED}
-    assert Counter(got.only.values()) == {SUPERVISED: 31, WITHDRAWN: 5}
+    # one on the compliance function in NBFCs has its own end since that was read from a clause: no signpost
+    assert "rbi:nt:12290" not in got.only and graph.known_ends("rbi:nt:12290")
+    assert Counter(got.only.values()) == {SUPERVISED: 30, WITHDRAWN: 5}
