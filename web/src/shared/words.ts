@@ -358,10 +358,11 @@ function unplacedLine(data: Known, a: AmendmentOn): Line {
   const by = source(data, a.by);
   const from = longDate(a.effective);
   switch (a.why) {
-    case "paragraphs":
-      return a.names === null
-        ? [by, ` changes it from ${from}, in paragraphs that we could not identify.`]
-        : [by, ` changes ${a.names} from ${from}. We don't hold that text.`];
+    case "paragraphs": {
+      if (a.names === null) return [by, ` changes it from ${from}, in paragraphs that we could not identify.`];
+      const ends = a.edge_id !== null && data.graph.edges.get(a.edge_id)?.ends !== undefined;
+      return [by, ` ${ends ? "ends" : "changes"} ${a.names} from ${from}. We don't hold that text.`];
+    }
     case "annex":
       return [by, ` changes ${a.names} from ${from}. We don't hold that annex.`];
     case "page":
@@ -495,7 +496,7 @@ export const paragraphsOn = (day: Day): number =>
   new Set(day.changed.flatMap((c) => c.by.flatMap((a) => a.named.map((n) => n.para)))).size;
 
 /** How many circulars RBI withdrew on a day: its own number, if the files have it. Ours may be too
- * small, as two that we can't tell apart are one in it, so "at least" has to stand before that. */
+ * small, as those on one page count once in it, so "at least" has to stand before that. */
 export function withdrawal({ circulars, rbi_count }: Omit<Withdrawal, "day">): { n: number; least: boolean } {
   return { n: rbi_count ?? circulars, least: rbi_count == null };
 }

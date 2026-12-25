@@ -110,7 +110,7 @@ Finding a quote in the right paragraph is not enough: the quote must say what th
 - **A repeal or supersession dated before the Directions that state it took effect**, or before the amendment that added it to them.
 - **An inferred edge that is not shaped as above:** not SUPERSEDES, list evidence, a src that is not one of the repeal clauses, a quote outside that clause or without its subject, or a date other than the Direction's. The word "repealed" on its own backs nothing.
 
-Over the 256 parsed pages and the frozen listings the extractors build 11,829 edges, and all of them verify.
+Over the 256 parsed pages and the frozen listings the extractors build 11,841 edges, and all of them verify.
 
 ## Lists of repealed circulars
 

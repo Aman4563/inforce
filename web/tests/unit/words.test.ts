@@ -442,6 +442,22 @@ test("an amendment of which some paragraphs are known and others are not is one 
     "From 1 April 2027, RBI/2026-27/306 replaces paragraphs 26 and 27, and changes others that we could not identify.");
 });
 
+test("of a rule known by number, a part that another one ends is not called changed", () => {
+  const [id, on, edge] = ["rbi:md:12765", "2026-06-01", "e".repeat(16)];
+  const line = (own: { ends?: string }) => {
+    const data = changed((files) => {
+      const amends = files.graph.edges.find((e) => e.type === "AMENDS")!;
+      files.graph.edges.push({ ...amends, id: edge, dst: id, effective: on, only_adds: false, ...own });
+      files.graph.document_amendments.push({
+        doc_id: id, by: amends.src, effective: on, edge_id: edge, why: "paragraphs", names: "paragraphs 5 and 6", ended: null,
+      });
+    });
+    return text(doubts(data, see(data.graph, id, on), on));
+  };
+  assert.equal(line({ ends: "para 5 and 6" }), "RBI/2026-27/306 ends paragraphs 5 and 6 from 1 June 2026. We don't hold that text.");
+  assert.equal(line({}), "RBI/2026-27/306 changes paragraphs 5 and 6 from 1 June 2026. We don't hold that text.");
+});
+
 test("a link that nobody has confirmed is called that", () => {
   const files = structuredClone(small().files);
   files.graph.edges.push({
