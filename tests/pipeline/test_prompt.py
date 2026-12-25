@@ -41,9 +41,11 @@ def passage(d: Doc, n: int, first: int, last: int | None = None) -> Chunk:
 
 
 def ask(d: Doc, chunks: list[Chunk], *replies: str, question: str = "Which book is kept?", day: date = DAY,
-        gone: str | None = None, how: str = "WITHDRAWN_BY", upcoming: list[Chunk] = ()):
+        gone: str | None = None, how: str = "WITHDRAWN_BY", whom: str | None = None, entity: str | None = None,
+        upcoming: list[Chunk] = ()):
     """The answer, and the prompts the model was sent. ``gone``: the paragraph that another Direction withdrew on
-    2026-02-01, or did to it what ``how`` says."""
+    2026-02-01, or did to it what ``how`` says, for the kind of firm ``whom`` or for all. ``entity``: the kind of
+    firm that asks."""
     left, prompts = list(replies or [REFUSE]), []
 
     def model(prompt: str) -> str:
@@ -51,13 +53,13 @@ def ask(d: Doc, chunks: list[Chunk], *replies: str, question: str = "Which book 
         return left.pop(0)
 
     other = dataclasses.replace(d, doc_id="rbi:md:2", rbi_id=2, paragraphs=[])
-    edges = [constructed_edge(how, "rbi:md:2", gone, date(2026, 2, 1))] if gone else []
+    edges = [constructed_edge(how, "rbi:md:2", gone, date(2026, 2, 1), audience=whom)] if gone else []
     hits = {s: [Hit(c.doc_id, c.chunk_id, 1.0, StatusResult(s, None, [], [], [], []), None) for c in cs]
             for s, cs in (("in_force", chunks), ("not_yet_effective", upcoming))}
     result = Result(
         route="answer", out_of_scope=False, ref_matches=[], ranked=[], ranked_upcoming=[],
         in_force=hits["in_force"], upcoming=hits["not_yet_effective"], superseded=[], trace=Trace())
-    got = answer(Query(question, day), result, model, {c.chunk_id: c for c in [*chunks, *upcoming]},
+    got = answer(Query(question, day, entity), result, model, {c.chunk_id: c for c in [*chunks, *upcoming]},
                  Graph(Snapshot(docs=[d, other], edges=edges)))
     return got, prompts
 
@@ -323,6 +325,22 @@ def test_an_exception_replaced_before_the_date_is_named():
         assert not_held(got) == [([i], "replaced") for i in named]
 
 
+def test_an_exception_of_which_nothing_tells_whether_it_held_is_named():
+    d = book_of(KEEPS, SMALL, FEE)
+    got, [prompt] = ask(d, [passage(d, 1, 1)], said("A lender keeps a book."), gone=pid(2), how="MAY_REPEAL")
+    assert SMALL not in prompt and items(prompt)[0]["without"] == got.left_out == [pid(2)]
+    assert not_held(got) == [([pid(2)], "status_unknown")]
+
+
+def test_an_exception_repealed_for_one_kind_of_firm_is_shown_to_the_others():
+    d = book_of(KEEPS, SMALL, FEE)
+    for entity, held in (("nbfc", False), ("bank", True), (None, True)):
+        got, [prompt] = ask(d, [passage(d, 1, 1)], said("A lender keeps a book."), gone=pid(2), how="RESCINDS_FOR",
+                            whom="nbfc", entity=entity)
+        assert [x.text for x in got.claims[0].rules[0].limits] == [SMALL] * held
+        assert (SMALL in prompt) == held and not_held(got) == []
+
+
 def test_an_exception_that_ended_before_the_date_is_not_named():
     d = book_of(KEEPS, SMALL, FEE)
     got, _ = ask(d, [passage(d, 1, 1)], said("A lender keeps a book."), gone=pid(2))
@@ -340,6 +358,16 @@ def test_the_line_that_opens_the_list_of_an_exception_is_given_too():
                 "(b) new ones: they pay no fee.", "7. A fee is paid.")
     [item] = given(d, (1,))
     assert item["under"] == [{"id": pid(3), "opens": d.paragraphs[1].text, "text": d.paragraphs[2].text}]
+
+
+def test_all_the_lines_that_open_a_list_are_given():
+    d = book_of(KEEPS, "6. Not all have to do it:", "(1) those that are:", "(a) small: paragraph 5 shall not apply;",
+                "(b) new: they pay no fee.", "7. A lender shall not:", "(1) lend a token, except:", "(a) a blue one;",
+                "8. A fee is paid.")
+    first, second = given(d, (1,), (8,))
+    texts = [p.text for p in d.paragraphs]
+    assert first["under"] == [{"id": pid(4), "opens": "\n".join(texts[1:3]), "text": texts[3]}]
+    assert second["opens"] == "\n".join(texts[5:7])
 
 
 @pytest.mark.parametrize("opens", [
@@ -479,6 +507,17 @@ def test_a_later_line_of_the_rule_is_named_behind_one_that_was_there():
         assert (items(prompt)[0]["rest"], items(prompt)[0].get("rest_maybe")) == (pid(3), maybe)
         [rule] = got.claims[0].rules
         assert (rule.goes_on, rule.may_go_on) == (pid(3), maybe)
+
+
+def test_a_later_line_whose_words_on_the_date_are_not_held_may_be_where_the_rule_goes_on():
+    d = book_of("5. A lender keeps a book of:", "(1) blue tokens;", "(2) red tokens.", FEE)
+    for how in ("SUPERSEDES", "MAY_REPEAL"):  # replaced by then, and of a status that nothing tells
+        got, [prompt] = ask(d, [passage(d, 1, 1, 2)], said("(1) blue tokens;"), gone=pid(3), how=how)
+        [item], [rule] = items(prompt), got.claims[0].rules
+        assert (item.get("rest"), item["rest_maybe"]) == (rule.goes_on, rule.may_go_on) == (None, pid(3))
+    last = book_of("9. The last rule is on books.", "# Short words", "A token is a TKN.")  # it may be rule 9's
+    for how, maybe in (("SUPERSEDES", pid(3)), ("MAY_REPEAL", pid(3)), ("WITHDRAWN_BY", None)):
+        assert given(last, (1,), gone=pid(3), how=how)[0].get("rest_maybe") == maybe
 
 
 def test_a_rest_not_in_force_is_not_said():

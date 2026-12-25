@@ -394,6 +394,12 @@ def test_a_heading_that_says_whom_its_part_does_not_concern_limits_every_line_up
     assert [far(at, *texts) for at in range(8)] == [[], [0], [0], [0], [], [], [], [6]]
 
 
+def test_a_heading_limits_the_tables_of_its_part_too():
+    texts = ["# Fees (for a small lender only)", "5. The fees are:", "| Book | One token |", "| Card | Two tokens |",
+             "# Books", "6. A lender keeps a book."]
+    assert [far(at, *texts) for at in range(6)] == [[], [0], [0], [0], [], []]
+
+
 @pytest.mark.parametrize("lines, under", [
     (["(1) A lender keeps a book.", "(2) It is blue.", "5. A fee is paid.", "It is small."], [1, 2]),
     (["4.1 A lender keeps a book.", "4.2 It is blue.", "5. A fee is paid."], [1, 2]),
