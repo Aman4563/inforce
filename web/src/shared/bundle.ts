@@ -40,7 +40,8 @@ export interface Signpost {
   only: Record<string, string>;
 }
 
-/** `begins`, `later`, `early`, `updates` and `question_from` are only there where they say something. */
+/** `begins`, `later`, `early`, `updates`, `question_from` and `search_words` are only there where they say
+ * something. */
 export interface DocRow extends Doc {
   kind: "md" | "nt";
   title: string;
@@ -51,6 +52,8 @@ export interface DocRow extends Doc {
   /** Days on which RBI changed its text, by RBI's own notes, and no link says how. Its last update
    * is `version_date`. */
   updates?: string[];
+  /** What somebody may type who looks for it by its subject: words of ours, not of RBI's. */
+  search_words?: string[];
 }
 
 export interface StubRow extends Stub {

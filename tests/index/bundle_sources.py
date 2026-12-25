@@ -34,6 +34,12 @@ from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot
 
 CORPUS = ROOT / SNAPSHOT_DIR
 REFUSED, WAITING = "0" * 16, "f" * 16  # ids of two made-up links
+# search words for some of the rules in the committed snapshot, and none for the others
+WORDS = {"fixture": {
+    "rbi:md:12951": ["ticket size", "securitisation notes", "listing of notes", "rmbs", "single investor"],
+    "rbi:md:12957": ["lending against gold", "silver collateral", "lsp due diligence", "digital lending", "credit facilities"],
+    "rbi:nt:12848": ["commercial banks", "co-operative banks", "regulated entity", "credit system", "housing finance companies"],
+}}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -58,6 +64,7 @@ class Source:
 
     def write(self, out, **kw):
         sources, index = kw.pop("sources", load_sources()), kw.pop("index", None) or self.index()
+        kw.setdefault("search_words", WORDS.get(self.name, {}))
         return build_bundle(self.snap(), self.graph(), index, sources, out, **kw)
 
 

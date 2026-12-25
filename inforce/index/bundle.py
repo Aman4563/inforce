@@ -6,7 +6,7 @@
 | File | What it holds |
 |---|---|
 | ``chunks.json`` | of each passage: its id, document, and first and last paragraph |
-| ``docs.json`` | of each held document: title, references, dates, kinds of firm, address |
+| ``docs.json`` | of each held document: title, references, dates, kinds of firm, address, search words |
 | ``stubs.json`` | the same, less the title, of documents we know of and do not hold |
 | ``refs.json`` | canonical reference to the ids of documents and stubs |
 | ``graph.json`` | paragraph numbers, links between rules, and what amendments change |
@@ -21,7 +21,8 @@ evidence quote is in any file.** The build stops if one has 8 words in a row fro
 
 **No file may say which words a passage has**, not even as counts: passages have been rebuilt from
 the counts of the local keyword index (docs/decisions/0005-web-files.md, which also says what is
-known of the vectors). So ``FILES`` is the whole list of what may be written.
+known of the vectors). So ``FILES`` is the whole list of what may be written. The search words of a
+document are 5 to 15 entries of our own on its subjects, and name no passage (inforce.index.search_words).
 
 **The graph must be that of these pages, this code and these listings.** An old one lacks links,
 and shows rules as in force that are not. The build stops unless the stamp of the snapshot fits
@@ -63,11 +64,12 @@ import json
 import shutil
 import tempfile
 import zlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import date
 from functools import cache
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from inforce import models_lock
@@ -89,6 +91,7 @@ from inforce.index.bundle_check import (
     sha256,
 )
 from inforce.index.dense import MAX_TOKENS, Embedder, dense_bytes, read_dense
+from inforce.index.search_words import check_search_words
 from inforce.index.timeline import timeline
 from inforce.ingest.scope import MD_URL, NT_URL
 from inforce.models import Chunk, Doc, Edge, Evidence, Paragraph, Stub
@@ -100,7 +103,7 @@ if TYPE_CHECKING:
 
 # 1 had the keyword counts, 2 no dates from the endnotes, 3 no numbers over the years, 4 did not say
 # from when it is open if a rule still applied, 5 not that one known by number may have begun later,
-# and 6 not where to look for what took the place of a rule
+# and 6 neither where to look for what took the place of a rule nor which subjects a rule has
 SCHEMA = 7
 CAP_BYTES = 6_000_000  # of all files, as a browser downloads them
 MANIFEST = "manifest.json"
@@ -162,7 +165,7 @@ def _beginning(doc_id: str, graph: Graph) -> dict[str, Any]:
     return row
 
 
-def _doc_row(d: Doc, graph: Graph, links: bool, changed: Iterable[date] = ()) -> dict[str, Any]:
+def _doc_row(d: Doc, graph: Graph, links: bool, changed: Iterable[date], words: Sequence[str]) -> dict[str, Any]:
     url = _URL[d.kind].format(id=d.rbi_id)
     row = {
         "id": d.doc_id, "kind": d.kind, "title": d.title, "refs": list(d.refs),
@@ -170,9 +173,9 @@ def _doc_row(d: Doc, graph: Graph, links: bool, changed: Iterable[date] = ()) ->
         "version_date": _iso(d.version_date), "wording_date": _iso(graph.wording_date(d.doc_id)),
         "entity_types": list(d.entity_types), "listed_status": d.listed_status,
         "address": url.removeprefix("https://"), **_beginning(d.doc_id, graph),
-        "updates": [x.isoformat() for x in changed],
+        "updates": [x.isoformat() for x in changed], "search_words": list(words),
     }
-    row = {k: v for k, v in row.items() if v or k != "updates"}
+    row = {k: v for k, v in row.items() if v or k not in ("updates", "search_words")}
     return {**row, **_question(d.doc_id, graph), **({"url": url} if links else {})}
 
 
@@ -359,13 +362,14 @@ def build_bundle(
     out: str | Path,
     *,
     quotes: Iterable[Quote] = (),
+    search_words: Mapping[str, Sequence[str]] = MappingProxyType({}),
     eval_json: str | Path | None = None,
 ) -> dict[str, Any]:
     """Write the files to ``out``, in place of an earlier bundle there, and return the manifest.
     ``graph`` must be of ``snap``. Raises BundleError, writing nothing, if the graph of ``snap`` is
     not up to date (``check_graph``), ``idx`` is of other pages, a file would hold RBI's text, a
-    quote breaks a limit, ``eval_json`` holds more than
-    the named figures, the files are over ``CAP_BYTES``, or ``out`` holds something else."""
+    quote or a search word breaks a limit, ``eval_json`` holds more than the named figures, the files
+    are over ``CAP_BYTES``, or ``out`` holds something else."""
     if not sources.rbi.redistribute:
         raise BundleError("the rbi source has redistribute: false in config/sources.json")
     if idx.variant != web_retrieval_config().variant:
@@ -374,11 +378,12 @@ def build_bundle(
     _check_index(snap, idx)
     quotes = sorted(quotes, key=lambda q: q.id)
     check_quotes(quotes, graph.docs)
+    check_search_words(search_words, graph.docs)
     facts = _Facts(snap, graph, idx)
     changed = updates(snap, graph)
     parts = {
         "chunks": [_chunk_row(c) for c in idx.chunks],
-        "docs": [_doc_row(d, graph, sources.rbi.deepLinks, changed.get(i, ()))
+        "docs": [_doc_row(d, graph, sources.rbi.deepLinks, changed.get(i, ()), search_words.get(i, ()))
                  for i, d in sorted(graph.docs.items())],
         "stubs": [_stub_row(s, graph) for s in facts.stubs],
         "refs": facts.refs,

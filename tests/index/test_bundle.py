@@ -23,7 +23,7 @@ from typer.testing import CliRunner
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tests" / d) for d in ("pipeline", "index")]
 
-from bundle_sources import FIXTURE, REFUSED, SOURCES, WAITING
+from bundle_sources import FIXTURE, REFUSED, SOURCES, WAITING, WORDS
 
 from inforce import browser_config
 from inforce.cli import app
@@ -35,7 +35,7 @@ from inforce.graph.status import Graph
 from inforce.graph.updates import updates
 from inforce.index import bundle
 from inforce.index.bundle import CAP_BYTES, build_bundle, read_bundle, read_files
-from inforce.index.bundle_check import BundleError, Quote, copied, sha256
+from inforce.index.bundle_check import BundleError, Quote, copied, sha256, words
 from inforce.index.chunker import embedder_role
 from inforce.index.dense import read_dense
 from inforce.index.sizes import RECORD_PATH
@@ -235,6 +235,26 @@ def test_the_files_say_of_which_rules_a_firm_may_choose_an_earlier_day(source, b
     assert read[1].early == graph.early
     if source.name != "fixture":
         assert max(d["early"].get("along", "") for d in rows.values() if "early" in d).startswith("rbi:nt:")
+
+
+def test_the_files_have_the_search_words_as_they_were_given(source, built):
+    rows = {d["id"]: d for d in json.loads(raw_files(built)["docs.json"])}
+    assert {i: d["search_words"] for i, d in rows.items() if "search_words" in d} == WORDS.get(source.name, {})
+
+
+def test_search_words_that_the_rule_does_not_have_stop_the_build(tmp_path):
+    words = {"rbi:md:12957": [*WORDS["fixture"]["rbi:md:12957"], "penal charges"]}
+    with pytest.raises(BundleError, match="rbi:md:12957: no paragraph has 'penal charges'"):
+        FIXTURE.write(tmp_path / "out", search_words=words)
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_heading_cut_into_search_words_stops_the_build(tmp_path):
+    """Each entry has four words of the page at most, and together they are its text again."""
+    text = next(p.text for p in FIXTURE.graph().docs["rbi:nt:12848"].paragraphs if len(words(p.text)) > 24)
+    cut = [" ".join(words(text)[n:n + 4]) for n in range(0, 24, 4)]
+    with pytest.raises(BundleError, match=r"runs of 8 words from RBI's pages: docs\.json\[\]\.search_words"):
+        FIXTURE.write(tmp_path / "out", search_words={"rbi:nt:12848": cut})
 
 
 def test_the_files_say_where_to_look_for_what_took_the_place_of_a_rule(source, built):
@@ -902,14 +922,23 @@ def test_the_hits_compared_have_what_the_app_must_show(small):
 # ------------------------------------------------------------------ the command
 
 
+def no_words(folder: Path) -> str:
+    (folder / "no-words.json").write_text("{}", encoding="utf-8")
+    return str(folder / "no-words.json")
+
+
 def test_command(tmp_path):
     out, held = tmp_path / "bundle", tmp_path / "snapshot"
     write_snapshot(FIXTURE.snap(), held)
     write_graph(FIXTURE.snap(), held)
-    args = ["bundle", "build", "--snapshot", str(held), "--out", str(out)]
+    given = tmp_path / "words.json"
+    given.write_text(json.dumps(WORDS["fixture"]), encoding="utf-8")
+    args = ["bundle", "build", "--search-words", str(given), "--snapshot", str(held), "--out", str(out)]
     run = CliRunner().invoke(app, args)
     assert run.exit_code == 0, run.output
     said = json.loads(run.stdout)
+    assert said["search_words"] == {"rules": 3, "entries": 15, "rules_without": [
+        "rbi:md:12799", "rbi:md:12938", "rbi:nt:13170", "rbi:nt:13755", "rbi:nt:13778"]}
     assert said["index_hash"] == json.loads((out / "manifest.json").read_bytes())["index_hash"]
     assert set(said["files"]) == set(json.loads((out / "manifest.json").read_bytes())["files"])
 
@@ -917,7 +946,7 @@ def test_command(tmp_path):
     (tmp_path / "other" / "x").write_text("x")
     run = CliRunner().invoke(app, [*args[:-1], str(tmp_path / "other")])
     assert run.exit_code == 1 and "nothing written" in run.output
-    run = CliRunner().invoke(app, [*args[:3], str(tmp_path / "none"), *args[4:]])
+    run = CliRunner().invoke(app, [*args[:5], str(tmp_path / "none"), *args[6:]])
     assert run.exit_code == 1 and "inforce parse" in run.output
 
     shutil.rmtree(out)  # edges.jsonl of an older build, put back beside the rest
@@ -937,7 +966,8 @@ def test_the_command_checks_the_graph_before_it_builds_an_index(tmp_path, monkey
     monkeypatch.setattr("inforce.index.build.build_index",
                         lambda *a, **kw: pytest.fail("the index was built first"))
     run = CliRunner().invoke(
-        app, ["bundle", "build", "--snapshot", str(held), "--out", str(tmp_path / "out")])
+        app, ["bundle", "build", "--search-words", no_words(tmp_path), "--snapshot", str(held),
+              "--out", str(tmp_path / "out")])
     assert run.exit_code == 1 and "stopped: " in run.output and "graph.json" in run.output
 
 
@@ -949,7 +979,7 @@ def test_the_command_takes_an_evaluation_only_if_told(tmp_path, monkeypatch):
     (tmp_path / "eval" / "out" / "web_eval.json").write_text('{"questions": 3}')
     monkeypatch.chdir(tmp_path)
     args = ["bundle", "build", "--snapshot", str(held), "--out", str(out),
-            "--quotes", str(ROOT / "config" / "quotes.json"),
+            "--quotes", str(ROOT / "config" / "quotes.json"), "--search-words", no_words(tmp_path),
             "--cache-dir", str(ROOT / "data" / "cache" / "index")]
     run = CliRunner().invoke(app, args)
     assert run.exit_code == 0, run.output
