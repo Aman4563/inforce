@@ -29,7 +29,7 @@ export interface Later {
   from: string;
 }
 
-/** The last two are only there where they say something, and in no file of today's yet. */
+/** `later` and `updates` are only there where they say something. */
 export interface DocRow extends Doc {
   kind: "md" | "nt";
   title: string;
