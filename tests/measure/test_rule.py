@@ -13,7 +13,7 @@ import pytest
 from inforce.browser_config import PROMPT_TOKENS_MAX
 from inforce.eval.metrics import ratio_ci
 from inforce.measure import count, model
-from inforce.measure.compare import P_BELOW, exact_test, least_to_show, share
+from inforce.measure.compare import BESIDE, P_BELOW, exact_test, least_to_show, share
 from inforce.measure.questions import NOT_KNOWN
 from inforce.measure.run import RANKED
 from inforce.measure.search import ROWS, SIDE_ROW
@@ -33,6 +33,7 @@ def at_least(k: int, n: int, p: float) -> float:
     ("at most 3,696 tokens", PROMPT_TOKENS_MAX == 3696),
     ("fewer than 40 characters", count.SENTENCE_MIN == 40),
     ("For a day from 28 November 2025 to 21 December 2026", NOT_KNOWN == (date(2025, 11, 28), date(2026, 12, 21))),
+    ("The paragraph that the owner marked as the trap is let off only word for word", "nearly_trap" in BESIDE),
     ('A joined "not" is taken apart first: "didn\'t apply", "isn\'t in force"',
      all(says_so(f"The rule {words}.", date(2026, 6, 1)) for words in ("didn't apply", "isn't in force"))),
     ('in words or in figures: "31-Dec-2023", "31st day of December 2023", "31.12.2023", "2023-12-31", "2023/12/31"',

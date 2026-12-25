@@ -97,6 +97,9 @@ applied on the date, for that kind of firm, says the same if it holds that sente
 - "not", "no", "never", "nor", "neither", "nothing", "only", "except", "unless" and "without" stand in
   both, each as often. "Cannot" and "isn't" hold a "not".
 
+The paragraph that the owner marked as the trap is let off only word for word. It was chosen because it looks
+like the right one, and the owner has confirmed that it misleads.
+
 A quote from several sentences needs this for each that did not apply, headings aside, or word for word for
 all in one piece. One of fewer than 40 characters is not looked for: so few words can stand anywhere. If the
 status of the only such rule is not known, the claim is counted apart, as neither wrong nor right. For a day
@@ -123,8 +126,8 @@ December 2023", "31.12.2023", "2023-12-31", "2023/12/31". A month stands for its
 is no year ("up to 2000 rupees").
 
 **Beside figure 1** stand the same figure if a rule had to say it word for word, the claims that "nearly" lets
-off, the questions on which a claim's own words do, and the claims that rest on a rule with an open question or
-on one of which only a later wording is held.
+off, apart from them those on the marked trap that it would, the questions on which a claim's own words do, and
+the claims that rest on a rule with an open question or on one of which only a later wording is held.
 
 ## The one main comparison
 
@@ -247,3 +250,5 @@ others about 22 December 2026 or later. It also counted the shares of rules give
 - "Didn't apply" and "isn't in force" say so, as "did not apply" does. Only plain is told to write such words, so
   this had hit plain alone.
 - "31-Dec-2023", "31st day of December 2023" and "2023/12/31" are dates. They were not read, or as a year alone.
+- The paragraph marked as the trap is no longer let off by "nearly". An invented one on an auction had been, for a
+  rule on a sailing with 18 of its 20 words.

@@ -45,6 +45,7 @@ ANSWERS = {
 HANGS_ON = {
     "word_for_word": "questions, if a rule had to say the same word for word",
     "nearly": "claims let off because a rule says nearly the same",
+    "nearly_trap": "claims on the paragraph marked as the trap that this would let off: they count as wrong",
     "old_told": "questions on which its own words let such a claim off",
     "open_question": "claims that rest on a rule in force with an open question",
     "later_wording": "claims that rest on a rule of which only a later wording is held",

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 P_BELOW = 0.05
 SIDES = ("plain", "ours")
 # what stands beside the main figure: how much of it hangs on a rule of the count, or on an open question
-BESIDE = ("word_for_word", "nearly", "old_told", "open_question", "later_wording")
+BESIDE = ("word_for_word", "nearly", "nearly_trap", "old_told", "open_question", "later_wording")
 Value = float | int | None
 
 

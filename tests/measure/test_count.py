@@ -30,6 +30,7 @@ from small import (
     question,
 )
 
+from inforce.eval.gold import Citation
 from inforce.graph.status import Graph
 from inforce.measure.count import count
 from inforce.measure.given import Claim, Given
@@ -332,6 +333,33 @@ def test_beside_the_main_figure_stands_what_hangs_on_nearly():
     got = counted(dataclasses.replace(near, text="This was replaced."), graph=graph)
     assert (got["did_not_apply"], got["word_for_word"], got["nearly"], got["old_told"]) == (0, 0, 0, 0)
     assert counted(quoting(OLD_FEE))["word_for_word"] == 1  # and a rule that nothing says is wrong in both
+
+
+def test_the_paragraph_marked_as_the_trap_is_let_off_only_word_for_word():
+    """It was marked because it looks like the right rule, and the owner has confirmed that it misleads."""
+    first, second = LONG, "A knot shall be tied again on the day on which it comes loose."
+    near = first.replace("cut up", "cut"), second.replace("tied", "made")
+
+    def fare(*then: str, marked: str | None, quote: str, text: str = "So it is.") -> tuple[int, ...]:
+        old = doc("rbi:nt:1", "Old", date(2010, 1, 1), f"7. {first}", f"8. {second}")
+        new = doc("rbi:md:2", "New", date(2024, 1, 1), *then)
+        graph = Graph(Snapshot(docs=[old, new], edges=[
+            edge("SUPERSEDES", "rbi:md:2", "rbi:nt:1", date(2024, 1, 1), "x")]))
+        trap = next((Citation(old.doc_id, p.text, p.para_id, p.start, p.end) for p in old.paragraphs
+                     if marked and marked in p.text), None)
+        it = dataclasses.replace(question("Who?", "trap", NOW), trap_source=trap)
+        got = counted(quoting(quote, old, text), item=it, graph=graph)
+        return got["did_not_apply"], got["word_for_word"], got["nearly"], got["nearly_trap"]
+
+    assert fare(*near, marked=first, quote=first) == (1, 1, 0, 1)
+    assert fare(*near, marked=second, quote=first) == (0, 1, 1, 0)  # another old rule is let off as before
+    assert fare(*near, marked=None, quote=first) == (0, 1, 1, 0)
+    assert fare(first, marked=first, quote=first) == (0, 0, 0, 0)  # word for word it is the same rule
+    assert fare("9. Something else.", marked=first, quote=first) == (1, 1, 0, 0)  # nothing would let it off
+    assert fare(*near, marked=first, quote=first, text="This was replaced.") == (0, 0, 0, 0)  # its words do
+    both = f"{first}\n8. {second}"
+    assert fare(*near, marked=second, quote=both) == (1, 1, 0, 1)
+    assert fare(near[0], second, marked=second, quote=both) == (0, 1, 1, 0)
 
 
 def test_a_quote_that_stands_twice_in_its_passage_counts_by_the_place_that_applied():
