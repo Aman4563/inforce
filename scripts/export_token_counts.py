@@ -76,8 +76,11 @@ def _words(texts: dict[str, list[str]], vocabulary: dict[str, int]) -> set[str]:
 def _sample_prompt() -> str:
     """Invented passages in the form of the prompt, for its own signs."""
     item = {"id": "rbi:md:1#0001", "notes": ["The wording is \"new\"."], "status": "in force",
+            "opens": "5. A lender shall not:\n(1) keep:",
             "text": "5. A lender keeps a book:\n(1) one;\n(a) two.\n(b) three", "rest": "rbi:md:1/0002",
             "rest_maybe": "rbi:md:1/0003", "without": ["rbi:md:1/0004", "rbi:md:1/0005"],
+            "under_maybe": [{"id": "rbi:md:1/0010", "text": "6. (1) It is not needed."}, "rbi:md:1/0011"],
+            "without_maybe": ["rbi:md:1/0012"],
             "under": [
                 {"id": "rbi:md:1/0006", "opens": "Except:", "text": "(a) one, and\n(b) two."},
                 {"id": "rbi:md:1/0007", "notes": ["n."], "text": "Provided (that)."},
@@ -144,7 +147,7 @@ def main() -> None:
     signs = "".join(pt.SIGNS)
     alphabets = (letters, letters + letters.upper(), signs, letters + signs + " \n",
                  letters + "0123456789 .,\n", "".join(chr(rnd.randrange(32, 0x3000)) for _ in range(400)),
-                 "ऋणक\u093c\u0301é½²ⅣⅦ 🙂 \t\r\n'sStTdD\"\\n")
+                 "ऋणक\u093c\u0301é½²ⅣⅦ 🙂 \t\r\n'sStTdD\"\\n", " \x7f\x80\u02fea.")
     made = ["".join(rnd.choice(a) for _ in range(rnd.randrange(1, 60))) for a in alphabets
             for _ in range(20_000)]
     known = [w for w in words]

@@ -1,4 +1,4 @@
-"""How far a rule reaches, so that an answer never leaves out the exception to it.
+"""How far a rule reaches, so that the exceptions to it can be told from those to its neighbours.
 
 A page numbers its rules, but does not say where one ends. ``Rules`` goes by the numbers:
 

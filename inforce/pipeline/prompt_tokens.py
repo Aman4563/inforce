@@ -1,7 +1,7 @@
 """At most how many tokens the browser's answer model counts in a text.
 
-Its tokenizer is not installed with the project, so this counts from the characters, and never too
-few. A text is split as that tokenizer splits it: into words, digits, and runs of signs or spaces,
+Its tokenizer is not installed with the project, so this counts from the characters, and at least as
+many. A text is split as that tokenizer splits it: into words, digits, and runs of signs or spaces,
 each of which it cuts into tokens by itself. ``prompt_tokens.txt`` lists the counts of the words and
 signs that the collection uses. Any other piece counts by its bytes, since no token is shorter than
 one, less one if it begins with a space and an ASCII letter or sign: there either the space or a token

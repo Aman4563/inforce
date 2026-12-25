@@ -10,8 +10,8 @@ another passage or under one, only that id is given. A claim may quote it as it 
 as "not" or "except", it is given as the passage's own ``opens``: without it a ban reads as a
 permission.
 
-**The prompt never counts more than ``PROMPT_TOKENS_MAX`` tokens**, by a bound that never counts too
-few (inforce.pipeline.prompt_tokens). The passages come first; if they alone are too long, the last
+**The prompt counts at most ``PROMPT_TOKENS_MAX`` tokens**, by a bound that is not below the true
+count (inforce.pipeline.prompt_tokens). The passages come first; if they alone are too long, the last
 ones are left out. Then the exceptions are added in the order of the passages, and after all of them
 the rules that only may change one, up to ``EXCEPTION_TOKENS_MAX`` tokens of text for each passage.
 One that does not fit is left out whole.
