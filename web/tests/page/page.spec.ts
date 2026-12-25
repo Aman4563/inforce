@@ -105,18 +105,22 @@ test("what is not in here is said at the chart, near the end, and where nothing 
 test("what the page means by its words stands where they are first used", async ({ page }) => {
   await open(page, "small");
   await expect(page.locator(".chart .counted").first()).toHaveText(
-    "“In force” here means begun, and not ended by anything that we found. A newer rule may have taken its place earlier.");
+    "“Not yet withdrawn” means begun, and not ended by anything that we found. Such a circular may not have applied any more. " +
+      "RBI withdrew 7 of them only on 28 November 2025: its new Directions have taken in what they said, or they had become obsolete.");
+  await expect(page.locator(".chart .keys")).toHaveText("Not yet withdrawnNot known");
   await expect(page.locator(".chart .counted").nth(1)).toContainText("held here, which means that they were read in full");
   await expect(page.locator("label[for=query]")).toContainText("known only by their number or date, because other documents name them");
 });
 
-test("near the end it says how it was checked, and what is still wrong", async ({ page }) => {
+test("near the end it says how it was checked, and what is still open", async ({ page }) => {
   await open(page, "small");
   const own = page.locator("#checked");
   await expect(own.getByRole("heading", { level: 3 })).toHaveText(["What was hard", "How it was compared", "What is still open"]);
   await expect(own).toContainText("40 pairs of a rule and a date were drawn by lot on 25 December 2026, half of them where a status had just been " +
     "corrected. What the page said of each was compared with RBI's own pages, sentence by sentence.");
-  await expect(own).toContainText("For 32 nothing was false, for 8 something was. In 7 of those it was the wording, which has been corrected since. " +
-    "No lawyer has checked it.");
-  await expect(own).toContainText("it only amended another rule, and looks in force for years after that one ended");
+  await expect(own).toContainText("For 32 nothing was false. What was false for the other 8 has been corrected since.");
+  await expect(own).toContainText("Then 20 more were drawn, only of rules that the page has in force without an open question on a day before " +
+    "28 November 2025. Nothing on RBI's pages speaks against any of the 20. For 2 of them the page gives the day of issue as the first day, and " +
+    "RBI's text names another beginning. No lawyer has checked any of this.");
+  await expect(own).toContainText("We don't know which of the rules with the sign of an open question still applied.");
 });

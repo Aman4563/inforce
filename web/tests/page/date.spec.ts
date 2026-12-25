@@ -43,7 +43,7 @@ test("the keys move it by a day, by 30 days, and to the ends", async ({ page }) 
   ] as const) {
     await page.keyboard.press(key);
     await expect(day(page), key).toHaveText(shown);
-    await expect(own).toHaveAttribute("aria-valuetext", new RegExp(`^${shown}: \\d+ circulars? in force, \\d+ not known$`));
+    await expect(own).toHaveAttribute("aria-valuetext", new RegExp(`^${shown}: \\d+ circulars? not yet withdrawn, \\d+ not known$`));
   }
   await expect(own).toBeFocused();
 });
@@ -110,7 +110,7 @@ test("what the day brings is said below the date, and from which day the page kn
 test("a screen reader hears what a button did", async ({ page }) => {
   await open(page, "small");
   await page.getByRole("button", { name: /withdrawn/ }).click();
-  await expect(page.locator(".when [role=status]")).toHaveText(/^28 November 2025: \d+ circulars in force, \d+ not known\.$/);
+  await expect(page.locator(".when [role=status]")).toHaveText(/^28 November 2025: \d+ circulars not yet withdrawn, \d+ not known\.$/);
 });
 
 test("the address holds the date and the rule, and brings them back", async ({ page }) => {
@@ -241,9 +241,11 @@ test("the numbers of the chart are in a table too", async ({ page }) => {
   await page.getByText("These numbers as a table").click();
   const row = (on: string) => page.locator(".chart tbody tr", { has: page.getByRole("rowheader", { name: on, exact: true }) });
   await expect(row("27 November 2025")).toHaveCount(1);
+  await expect(page.getByRole("group", { name: "Circulars not yet withdrawn, as a table" })).toBeVisible();
+  await expect(page.locator(".chart thead th")).toHaveText(["On", "Not yet withdrawn", "Not known"]);
   const before = await row("27 November 2025").locator("td").allTextContents();
   await slider(page).press("Home");
   await page.getByRole("button", { name: /Before the big change/ }).click();
-  await expect(slider(page)).toHaveAttribute("aria-valuetext", `27 November 2025: ${before[0]} circulars in force, ${before[1]} not known`);
+  await expect(slider(page)).toHaveAttribute("aria-valuetext", `27 November 2025: ${before[0]} circulars not yet withdrawn, ${before[1]} not known`);
 });
 

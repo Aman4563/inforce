@@ -7,8 +7,8 @@ import { expect, open, slider, test } from "./shared.ts";
 /** What the app's own data say. None of it may be in the page when it has other files. */
 const OWN = ["9,191", "10,934", "3,612", "7,066", "1,294", "256"];
 
-/** The chart, and the tiles in the order of their key: in force, changed since, open question, not
- * known, not yet, no longer. */
+/** The chart (not yet withdrawn, not known), and the tiles in the order of their key: in force, changed
+ * since, open question, not known, not yet, no longer. */
 const DAYS = {
   small: [
     ["2025-11-27", "27 November 2025", 9, 5, [2, 0, 0, 0, 6, 0], "Nothing that we know of changes on this day."],
@@ -25,7 +25,7 @@ const DAYS = {
 
 const WORDS = {
   small: [
-    "Circulars in force of the 27 we know of", "Of the 8 rules held here", "and the 8 pages held here",
+    "Circulars not yet withdrawn of the 27 we know of", "RBI withdrew 7 of them only on 28 November 2025:", "Of the 8 rules held here", "and the 8 pages held here",
     "among 8 rules held here and 17 known only by their number or date",
     "9,445 withdrawn 28 Nov 2025", "9,445 withdrawn on 28 November 2025", // the button, and the figure in the chart
     "RBI's notice of 28 November 2025 counts 9,445, and here 7 end on that day.",
@@ -33,7 +33,7 @@ const WORDS = {
     "Another 2 from RBI's lists", "0 pages held here have an amendment that it could not place", "RBI has updated 4 pages held here on a day for which we found no amendment",
   ],
   doubt: [
-    "Circulars in force of the 34 we know of", "Of the 28 rules held here", "and the 28 pages held here",
+    "Circulars not yet withdrawn of the 34 we know of", "Of the 28 rules held here", "and the 28 pages held here",
     "among 28 rules held here and 6 known only by their number or date",
     "28 pages of RBI's, held here", "6 circulars known by number", "3 of them have no number there, only a date",
     "2 pages held here have an amendment that it could not place", "RBI has updated 2 pages held here on a day for which we found no amendment",
@@ -47,8 +47,8 @@ for (const site of ["small", "doubt"] as const) {
     for (const [on, day, inForce, unknown, looks, brings] of DAYS[site]) {
       await page.goto("about:blank");
       await open(page, site, `#date=${on}`);
-      await expect(page.locator(".flag")).toContainText(`${inForce} in force${unknown} not known`);
-      await expect(slider(page)).toHaveAttribute("aria-valuetext", `${day}: ${inForce} circulars in force, ${unknown} not known`);
+      await expect(page.locator(".flag")).toContainText(`${inForce} not yet withdrawn${unknown} not known`);
+      await expect(slider(page)).toHaveAttribute("aria-valuetext", `${day}: ${inForce} circulars not yet withdrawn, ${unknown} not known`);
       expect(await page.locator(".looks strong").allTextContents(), on).toEqual(looks.map(String));
       await expect(page.locator("#day-note")).toHaveText(brings);
     }
@@ -60,7 +60,7 @@ for (const site of ["small", "doubt"] as const) {
     const text = await said(page);
     for (const n of OWN) expect(text).not.toMatch(new RegExp(`(?<![\\d,/.-])${n}(?![\\d,/])`));
     for (const words of WORDS[site]) expect(text).toContain(words);
-    if (site === "doubt") expect(text).not.toMatch(/\d\+? withdrawn/);
+    if (site === "doubt") expect(text).not.toMatch(/\d\+? withdrawn|RBI withdrew \d/);
   });
 }
 

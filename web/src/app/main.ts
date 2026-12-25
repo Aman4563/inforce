@@ -205,7 +205,7 @@ class Page {
     this.#marks();
     if (!this.#dragged) {
       const { in_force, unknown } = heldOn(this.#data.timeline, on);
-      this.#said.textContent = `${longDate(on)}: ${count(in_force)} circulars in force, ${count(unknown)} not known.`;
+      this.#said.textContent = `${longDate(on)}: ${count(in_force)} circulars not yet withdrawn, ${count(unknown)} not known.`;
     }
     this.#dragged = false;
     this.#keep();

@@ -416,7 +416,9 @@ section.find, section.next, section.about, section.checked { padding-block: clam
   .plot { height: 232px; position: sticky; top: 0; z-index: 2; }
   .plot::before { content: ""; position: absolute; inset: 0 calc(-1 * clamp(16px, 3vw, 36px)); background: var(--card); }
   .plot svg { position: relative; }
-  .flag .flag-day { display: inline; margin: 0 8px 0 0; color: var(--ink); font-weight: 650; }
+  .flag { padding: 0; font-size: 14px; line-height: 1.45; }
+  .flag strong { font-size: 16px; }
+  .flag .flag-day { display: block; margin: 0; color: var(--ink); font-weight: 650; }
   .tiles { gap: 5px; }
   .tiles .tile { scroll-margin-top: 250px; }
   .lanes ul { gap: 14px; }

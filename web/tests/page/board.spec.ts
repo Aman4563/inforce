@@ -92,12 +92,12 @@ test.describe("as it is drawn", () => {
     });
   }
 
-  test("the chart draws what is in force from the foot up, and above it, in another way, what is not known", async ({ page }) => {
+  test("the chart draws what is not yet withdrawn from the foot up, and above it, in another way, what is not known", async ({ page }) => {
     await open(page, "small");
     let column = { foot: 0, area: [0, 0], band: [0, 0] };
     for (const [on, inForce, unknown] of [["2026-06-01", 5, 8], ["2025-12-15", 6, 5], ["2025-09-01", 9, 5]] as const) {
       await page.evaluate((d) => (location.hash = `#date=${d}`), on);
-      await expect(page.locator(".flag")).toContainText(`${inForce} in force${unknown} not known`);
+      await expect(page.locator(".flag")).toContainText(`${inForce} not yet withdrawn${unknown} not known`);
       // from where to where each of the two is filled, on the day that the line is on
       column = await page.evaluate(() => {
         const svg = document.querySelector<SVGSVGElement>(".plot svg")!;

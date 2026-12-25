@@ -17,14 +17,15 @@ for (const c of HELD) {
 
 test("five of the cases are held", () => expect(HELD).toHaveLength(5));
 
-/** Counted with Python in the files that have this hash: the held pages that have a later edition, and
- * for three days the chart and the tiles in the order of their key. Other files need numbers of
- * their own. */
+/** Counted with Python in the files that have this hash: the held pages that have a later edition,
+ * those of which it is open from a day on whether they still applied, and for three days the chart and
+ * the tiles in the order of their key. Other files need numbers of their own. */
 const COUNTED = {
-  hash: "4b325c66",
+  hash: "64749047",
   editions: 51,
+  late: 55,
   days: [
-    ["2025-11-27", "27 November 2025", ["9,123", "1,487"], [64, 0, 2, 76, 93, 21], "Nothing that we know of changes on this day."],
+    ["2025-11-27", "27 November 2025", ["9,123", "1,487"], [18, 0, 48, 76, 93, 21], "Nothing that we know of changes on this day."],
     ["2025-11-28", "28 November 2025", ["90", "1,400"], [39, 0, 2, 16, 57, 142],
       "RBI withdraws 9,445 circulars by its own count, and 9,191 by ours. Of the rules held here, 36 begin and 121 end."],
     ["2026-12-25", "25 December 2026", ["96", "74"], [86, 0, 3, 0, 8, 159], "Nothing that we know of changes on this day."],
@@ -36,13 +37,14 @@ test("the numbers of three days are those that were counted apart from the page"
   for (const [on, name, [inForce, unknown], looks, brings] of COUNTED.days) {
     await page.goto("about:blank");
     await open(page, "corpus", `#date=${on}`);
-    await expect(page.locator(".flag")).toContainText(`${inForce} in force${unknown} not known`);
-    await expect(slider(page)).toHaveAttribute("aria-valuetext", `${name}: ${inForce} circulars in force, ${unknown} not known`);
+    await expect(page.locator(".flag")).toContainText(`${inForce} not yet withdrawn${unknown} not known`);
+    await expect(slider(page)).toHaveAttribute("aria-valuetext", `${name}: ${inForce} circulars not yet withdrawn, ${unknown} not known`);
     expect(await page.locator(".looks strong").allTextContents(), on).toEqual(looks.map(String));
     await expect(page.locator("#day-note")).toHaveText(brings);
   }
-  await expect(page.locator("#about section", { hasText: "Where it is not sure" })).toContainText(
-    `${COUNTED.editions} pages held here are earlier editions of a yearly text.`);
+  const unsure = page.locator("#about section", { hasText: "Where it is not sure" });
+  await expect(unsure).toContainText(`${COUNTED.editions} pages held here are earlier editions of a yearly text.`);
+  await expect(unsure).toContainText(`${COUNTED.late} pages held here have the sign of an open question from the first 1 July`);
 });
 
 test("of three Directions on one subject only the last looks in force, and the others say what they know", async ({ page }) => {

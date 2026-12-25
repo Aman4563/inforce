@@ -2,6 +2,7 @@
 import type { Data } from "../shared/bundle.ts";
 import type { Changes } from "../shared/changes.ts";
 import { longDate } from "../shared/dates.ts";
+import { biggestDay } from "../shared/timeline.ts";
 import { type Line, count, many, missingLine } from "../shared/words.ts";
 import { h, line } from "./dom.ts";
 
@@ -15,7 +16,27 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
   const updated = held.filter((id) => changes.updated(id).length > 0).length;
   const edges = [...data.graph.edges.values()];
   const earlier = new Set(edges.filter((e) => e.type === "NEW_EDITION_OF" && data.docs.has(e.dst)).map((e) => e.dst)).size;
+  const late = held.filter((id) => data.docs.get(id)!.question_from !== undefined).length;
+  const big = biggestDay(timeline);
   const part = (title: string, ...text: Line) => h("section", {}, h("h3", {}, title), h("p", {}, ...line(text, open)));
+  const unsure = part(
+    "Where it is not sure",
+    `A program read these pages, not a lawyer. ${many(doubtful, "page")} held here ${doubtful === 1 ? "has" : "have"} an amendment that it ` +
+      "could not place. Such a rule has a sign of its own from the day of the amendment, and says what is open. " +
+      `RBI has updated ${many(updated, "page")} held here on a day for which we found no amendment, and their cards say so.` +
+      (earlier === 0 ? "" : ` ${many(earlier, "page")} held here ${earlier === 1 ? "is an earlier edition" : "are earlier editions"} of a ` +
+        "yearly text. RBI doesn't say when an edition stopped applying, so it is “Not known” from the day of the next one " +
+        "until RBI withdrew it."),
+  );
+  if (late > 0 && big !== null) {
+    unsure.append(h(
+      "p", {},
+      `${many(late, "page")} held here ${late === 1 ? "has" : "have"} the sign of an open question from the first 1 July after the day ` +
+        `of issue, or later. We know no other end for ${late === 1 ? "it" : "them"} than RBI's notice of ${longDate(big.day)}, which ` +
+        "withdrew thousands of circulars at once and says that some had become obsolete before. RBI used to collect its circulars " +
+        "anew every 1 July. Directions that it kept up to date don't get the sign, nor do amendments while a text that they change is certain.",
+    ));
+  }
   root.replaceChildren(
     part(
       `${many(data.docs.size, "page")} of RBI's, held here`,
@@ -37,21 +58,16 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
         (timeline.as_of === null ? "" : `, and anything RBI has published since ${longDate(timeline.as_of)}`) +
         ". RBI's own words are not here either: read the rule on its site before you rely on it.",
     ),
-    part(
-      "Where it is not sure",
-      `A program read these pages, not a lawyer. ${many(doubtful, "page")} held here ${doubtful === 1 ? "has" : "have"} an amendment that it ` +
-        "could not place. Such a rule has a sign of its own from the day of the amendment, and says what is open. " +
-        `RBI has updated ${many(updated, "page")} held here on a day for which we found no amendment, and their cards say so.` +
-        (earlier === 0 ? "" : ` ${many(earlier, "page")} held here ${earlier === 1 ? "is an earlier edition" : "are earlier editions"} of a ` +
-          "yearly text. RBI doesn't say when an edition stopped applying, so it is “Not known” from the day of the next one " +
-          "until RBI withdrew it."),
-    ),
+    unsure,
   );
 }
 
-/** Pairs of a rule and a date drawn by lot, when, of how many nothing that the page said was false,
- * and in how many of the others it was the wording alone, which is right by now. */
-const DRAWN = { on: "2026-12-25", pairs: 40, right: 32, worded: 7 };
+/** Pairs of a rule and a date that were drawn by lot and read on RBI's pages: when, how many, and of how
+ * many nothing that the page said was false. What was false for the others is right by now. */
+const DRAWN = { on: "2026-12-25", pairs: 40, right: 32 };
+/** More of them, only of rules that the page has in force without an open question on a day before the
+ * one named here. Nothing spoke against any; some don't begin on the day that the page gives. */
+const SURE = { before: "2025-11-28", pairs: 20, begin: 2 };
 
 export function checked(root: HTMLElement, { counts }: Data): void {
   const part = (title: string, text: string) => h("section", {}, h("h3", {}, title), h("p", {}, text));
@@ -66,14 +82,16 @@ export function checked(root: HTMLElement, { counts }: Data): void {
       "How it was compared",
       `${count(DRAWN.pairs)} pairs of a rule and a date were drawn by lot on ${longDate(DRAWN.on)}, half of them where a status had ` +
         "just been corrected. What the page said of each was compared with RBI's own pages, sentence by sentence. " +
-        `For ${count(DRAWN.right)} nothing was false, for ${count(DRAWN.pairs - DRAWN.right)} something was. In ${count(DRAWN.worded)} of ` +
-        "those it was the wording, which has been corrected since. No lawyer has checked it.",
+        `For ${count(DRAWN.right)} nothing was false. What was false for the other ${count(DRAWN.pairs - DRAWN.right)} has been corrected since. ` +
+        `Then ${count(SURE.pairs)} more were drawn, only of rules that the page has in force without an open question on a day before ` +
+        `${longDate(SURE.before)}. Nothing on RBI's pages speaks against any of the ${count(SURE.pairs)}. For ${count(SURE.begin)} of them the ` +
+        "page gives the day of issue as the first day, and RBI's text names another beginning. No lawyer has checked any of this.",
     ),
     part(
       "What is still open",
-      "The last of those faults is still here: it only amended another rule, and looks in force for years after that " +
-        "one ended, because RBI withdrew it much later. Other amendments look in force too long in the same way, and " +
-        "so do rules whose successor is not held here. The rule's card warns of it.",
+      "We don't know which of the rules with the sign of an open question still applied. RBI's notice says that some of its " +
+        "circulars had become obsolete, but not which ones, nor since when. A rule without the sign can have ended earlier than " +
+        "the page says too, if the one that took its place is not held here.",
     ),
   );
 }
