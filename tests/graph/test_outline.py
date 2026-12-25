@@ -90,6 +90,18 @@ def lines(*texts: str) -> list[Paragraph]:
         ["5. In this rule:", "(1) 'token value' means N x P.", "Where:", "(i) N is a number.",
          "N is never below 1."],
         4, [2], id="a line under words that open a list for themselves"),
+    pytest.param(
+        ["4. The lender shall keep:", "(a) a book;", "(2) a file;", "(3) a list."],
+        3, [0], id="an item that begins no list stands beside the line above it"),
+    pytest.param(
+        ["4. The lender shall keep:", "(a) three things: (1) a book;", "(2) a file."],
+        2, [0, 1], id="unless that line holds the item before it"),
+    pytest.param(
+        ["4. The lender shall keep:", "(ia) a book;", "(i) a file."],
+        2, [0], id="the first numeral goes on from one put in as (ia)"),
+    pytest.param(
+        ["4. The lender shall keep:", "(a) what rule 9(1) asks for;", "(2) a file."],
+        2, [0], id="a rule's number with a bracket is no item"),
 ])
 def test_what_opens_a_list(texts, at, opened_by):
     page = lines(*texts)

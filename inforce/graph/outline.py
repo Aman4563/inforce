@@ -14,7 +14,10 @@ does:
 - "(i)" may be the first numeral or the ninth letter. It is the letter where it comes next after
   "(h)" and no line in between introduces a list.
 - An item that comes next in no list, because the page has lost the one before it, goes on with the
-  innermost list of its kind.
+  innermost list of its kind. Where no list is of its kind and it cannot be the first of one, as
+  "(2)", it stands beside the line above it, not under it, unless that line introduces a list or
+  holds the item before it.
+- A list may begin with what was put in before its first item: "(i)" goes on from "(ia)".
 - An item may repeat its marker: "(e) (ii)" after "(e) (i)" goes on with the list inside "(e)".
 - A line with no marker, such as an explanation, stands in the list of the line above it, unless it
   introduces a list of its own.
@@ -39,6 +42,9 @@ _MARKER = re.compile(
     r"|(\d{1,3}(?=\))|[ivxl]+|[a-z]|[IVXL]+|[A-Z])[.)](?=\s|\(|$))")
 _INTRODUCES = re.compile(r"(?:[:\-]|\b(?:namely|following|below|under)\b\W?)\s*$", re.IGNORECASE)
 _NUMERALS = {"i": 1, "v": 5, "x": 10, "l": 50}
+# a marker within a line: "(1)", "1)"; the "(1)" of a reference such as "6(1)" is none
+_WITHIN = re.compile(r"(?<![\w)])\(\s*(\d{1,3}|[ivxl]+|[a-z]|[A-Z])([a-zA-Z]?)\s*\)"
+                     r"|(?<![\w(])(\d{1,3}|[ivxl]+|[a-z])\)")
 
 
 def _bare(p: Paragraph) -> str:
@@ -92,7 +98,17 @@ def _introduces(p: Paragraph) -> bool:
 
 
 def _next(marker: Marker, last: Marker) -> bool:
-    return any(0 < marker[x] - last[x] <= 1 for x in marker.keys() & last.keys())
+    return any(0 < marker[x] - last[x] <= 1 or (marker[x] == 1 and 1 < last[x] < 2)
+               for x in marker.keys() & last.keys())
+
+
+def _holds(p: Paragraph, marker: Marker) -> bool:
+    """True if ``p`` has, further on than its beginning, the marker that comes before ``marker``."""
+    for m in _WITHIN.finditer(_bare(p), 2):
+        places = _places(m[1] or m[3], m[2] or "")
+        if any(0 < marker.get(key, 0) - v <= 1 for x, v in places.items() for key in ("(" + x, x)):
+            return True
+    return False
 
 
 def _goes_on(marker: Marker, lists: list[tuple[Marker, list[int]]], due: bool) -> int | None:
@@ -126,7 +142,13 @@ def _read(lines: list[Paragraph], rows: bool = False) -> Iterator[tuple[int | No
             if depth is None:
                 k = _goes_on(marker, lists, not due or _introduces(lines[due[-1]]))
             if k is None:
-                lists.append((marker, due if depth is None else own))
+                beside = (depth is None and lists and due and 1 not in marker.values()
+                          and not _introduces(lines[due[-1]])
+                          and not any(_holds(lines[j], marker) for j in {due[-1], i - 1}))
+                if beside:
+                    lists[-1:] = [(marker, lists[-1][1])]
+                else:
+                    lists.append((marker, due if depth is None else own))
             else:
                 lists[k:] = [(marker, lists[k][1])]
             if depth is None:
