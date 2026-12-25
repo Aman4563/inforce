@@ -26,6 +26,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 
 from inforce.graph.clauses import in_effect, is_date, row_date
+from inforce.graph.endnotes import change_notes
 from inforce.ingest.rbi_pages import DATE, parse_date
 from inforce.models import Doc, Paragraph, Stub
 
@@ -312,6 +313,22 @@ class Texts:
         day from which the page applies."""
         over = self.printed(doc, p)
         return over.day if over is not None and over.day is not None else in_effect(doc)
+
+    def noted(self) -> dict[str, set[str]]:
+        """By document that issued a notification, the held prints that name this one in a note on a
+        change. The note must give the number, and its day or its year."""
+        issuers: dict[str, list[Holder]] = {}
+        for h in self.holders.values():
+            for number in {n.number for n in h.numbers if n.number}:
+                issuers.setdefault(number, []).append(h)
+        out: dict[str, set[str]] = {}
+        for h in self.holders.values():
+            for note in change_notes(self.docs[h.node]) if h.marked and h.node in self.docs else ():
+                for name in named_texts(note):
+                    for of in issuers.get(name.number or "", ()):
+                        if of.holds(name) and of.issued(name):
+                            out.setdefault(of.node, set()).add(h.node)
+        return out
 
     def find(self, name: Name, on: date, speaker: str) -> tuple[str | None, list[str]]:
         """The document that a repeal of ``name`` in ``speaker``, made on ``on``, ends, or None,

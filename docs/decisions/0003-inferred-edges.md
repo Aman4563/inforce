@@ -228,7 +228,12 @@ For 9,168 documents, 112 of them held, the only end that we know is notice 13170
 
 - **From when.** From the first July 1 after its issue, because RBI collected its circulars anew every July 1. For one issued on a July 1 it is the next one. A list row that has only the day of an update counts from that day.
 - **Not for Directions that RBI kept up to date.** Those are the Master Directions and Directions issued from 2016 on, held or known by number. Only 10296 has later Directions of the same name (12825), and is open from their day, 2025-04-01. A circular about Directions is not one of them, whatever its title begins with.
-- **Not for an amendment, as long as a text that it amends is certain.** That needs a link. 11 amendments held here are open only from the day on which RBI replaced a text that they change: 632 and 706 from 2007-02-22, and 6196, 6217, 7205, 7245, 7564, 8600, 8663, 8679 and 8830 from 2015-03-27. Three others (11764, 12342, 12721) change Directions that were certain, but their text gives us no link, so they are open too.
+- **Not for an amendment, as long as a text that it amends is certain.** A link shows what it amends. So does a footnote: RBI's yearly prints name the amendments that they contain, each by the number and the day of its notification. RBI had such an amendment in the rules on the day of the print, so it still applied then, and on every day before. 18 amendments held here are certain beyond their first July 1:
+  - 632 and 706 until 2007-02-22, and 6196, 7205, 7245, 7462 and 8830 until 2015-03-27. On those days RBI replaced a text that they change;
+  - 6267 until 2015-07-01, as the next print no longer names it;
+  - 6125, 6217, 7564, 8600, 8663, 8679, 9491, 9651, 9658 and 9727 until 2016-07-01, as prints of July 2015 name them.
+
+  Where neither a link nor a footnote shows it, the question stays. Three amendments (11764, 12342, 12721) change Directions that were certain, but their text gives us no link, so they are open too. A footnote counts only if it is on a change. It has to give the number of the notification, and its day or at least its year: RBI's numbers go on from year to year, but "No. 011" may be of any department.
 - **Not where another end is known.** A document that RBI ended by its number, its title or a dated list reads "in force" up to that day. A repeal that does not settle it is no such end: 8162 and 9068 are open from the July 1 after them, and "unknown" from the repeal in 10622.
 
 9,055 documents have such a day, 55 of them held. The rest of the 9,168 are the Directions above, amendments of those, circulars withdrawn before their first July 1, and older editions, which read "unknown" from the next one on.

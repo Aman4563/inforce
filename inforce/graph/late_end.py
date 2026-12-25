@@ -11,7 +11,8 @@ gives the day from which that is open:
 - for Directions issued from 2016 on (``is_direction``) there is no such day, as RBI kept them up to
   date. If later Directions have the same name, it is the day of those;
 - an amendment is not in question as long as a text that it amends is in force, and not in question
-  itself.
+  itself. A link says what it amends. So does a yearly print that names it in a footnote, "Inserted vide
+  ...": RBI had it in the rules on the day of that print, and so on every day before.
 
 A document that has another known end has none. An open question about its end is not one.
 A row of a list that names the document and gives no day is such an end: RBI had withdrawn the document
@@ -79,7 +80,8 @@ def _kept(graph: Graph) -> dict[str, date]:
 
 class _Questions:
     def __init__(self, graph: Graph) -> None:
-        self.graph, self.kept, self.amended = graph, _kept(graph), graph.amended_documents()
+        self.graph, self.kept = graph, _kept(graph)
+        self.amended, self.printed = graph.amended_documents(), graph.printed_amendments()
 
     def day(self, node: str, path: frozenset[str] = frozenset()) -> date:
         """The first day on which it is open whether ``node`` still applied, ``date.max`` if none is.
@@ -90,6 +92,9 @@ class _Questions:
         if node in self.kept:
             return self.kept[node]
         day, path = next_july(issued), path | {node}
+        for text in sorted(self.printed.get(node, set()) - path):  # even if nothing was certain in between
+            printed = self.graph.issue_day(text)
+            day = max(day, self.certain_until(text, max(printed or issued, issued), path))
         texts = self.amended.get(node, set()) - path
         while (until := max((self.certain_until(t, day, path) for t in texts), default=day)) > day:
             day = until

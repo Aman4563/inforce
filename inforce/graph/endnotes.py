@@ -205,6 +205,11 @@ def _last(body: list[Paragraph], at: int, mark: FootnoteMark, new: bool | None,
     return at
 
 
+def change_notes(doc: Doc) -> list[str]:
+    """The page's notes on changes, each without its number."""
+    return [text for p in doc.paragraphs if _is_note(p) for _, text in _split(p) if _CHANGE.match(text)]
+
+
 def noted_days(doc: Doc) -> set[date]:
     """The dates that the page's notes on changes give, whichever wording they are on."""
     return {note.day for _, _, note in _every(doc.paragraphs) if note}

@@ -140,7 +140,7 @@ from inforce.graph.later import (
 from inforce.graph.repeal_lists import ENDS_PART, ended_part
 from inforce.graph.stubs import CITED
 from inforce.graph.subjects import BY_SUBJECT
-from inforce.graph.texts import BY_NUMBER, BY_TITLE, ONE_OF_SEVERAL
+from inforce.graph.texts import BY_NUMBER, BY_TITLE, ONE_OF_SEVERAL, Texts
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
 from inforce.store import Snapshot
@@ -571,6 +571,12 @@ class Graph:
                 for i in own if self.doc_of(dst) not in own else ():
                     out.setdefault(i, set()).add(self.doc_of(dst))
         return out
+
+    def printed_amendments(self) -> dict[str, set[str]]:
+        """By document, the prints that name it in a note on a change (``Texts.noted``): so its text was
+        a part of the rules on the day of each."""
+        noted = Texts(self.docs, self.stubs.values()).noted()
+        return {i: prints for node, prints in noted.items() for i in self._ids(node)}
 
     def _amending(self, para_id: str) -> list[Edge]:
         """The AMENDS edges that name the paragraph, except those the held wording already has

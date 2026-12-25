@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import date, timedelta
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -340,13 +341,108 @@ def test_an_amendment_of_one_paragraph_counts_and_one_that_nobody_confirmed_does
     assert opens(graph(text, change, edges=[gone(text), gone(change), guess]), change) == date(2020, 7, 1)
 
 
+# ---- amendments that a print names in its footnotes
+
+
+def notifies(n: int, serial: int, issued: date, *more: str):
+    """A circular that encloses a notification, which changes other rules and gives no link to them."""
+    number = f"# Notification No. ABCD.{serial}/CGM(XY)-{issued.year} dated {issued:%B %d, %Y}"
+    return invented(f"rbi:nt:{n}", number, "1. A word is left out.", *more, title="Token fees - Changes", issued=issued)
+
+
+def printed(n: int, issued: date, *notes: str, title: str = "Master Circular - Token Fees (Reserve Bank) Directions, 2007"):
+    return invented(f"rbi:nt:{n}", "1. A rule.", *notes, title=title, issued=issued)
+
+
+CHANGE = notifies(1, 12, date(2010, 12, 1))
+NOTED = "^1^ Inserted vide Notification No. ABCD.12/CGM(XY)-2010 dated December 01, 2010"
+PRINTED = date(2014, 7, 1)
+
+
+def test_an_amendment_that_a_print_names_is_certain_as_long_as_the_print_is():
+    """RBI printed it as a part of the rules on that day, so it still applied, on all days before too."""
+    plain, noted = printed(2, PRINTED), printed(2, PRINTED, NOTED)
+    assert opens(graph(CHANGE, plain, edges=[gone(CHANGE), gone(plain)]), CHANGE) == date(2011, 7, 1)
+    assert opens(graph(CHANGE, noted, edges=[gone(CHANGE), gone(noted)]), CHANGE) == date(2015, 7, 1)
+    # the last of the prints that name it counts
+    later = printed(3, date(2016, 7, 1), NOTED)
+    asks = constructed_edge("NEW_EDITION_OF", "rbi:nt:3", "rbi:nt:2", later.issued)
+    g = graph(CHANGE, noted, later, edges=[gone(CHANGE), gone(noted), gone(later), asks])
+    assert opens(g, CHANGE) == date(2017, 7, 1)
+
+
+@pytest.mark.parametrize("type", ["REPEALS", "MAY_REPEAL", "NEW_EDITION_OF"])
+def test_it_is_in_question_from_the_day_on_which_the_print_no_longer_is_certain(type):
+    noted = printed(2, PRINTED, NOTED)
+    end = constructed_edge(type, OTHER, "rbi:nt:2", date(2015, 3, 27))
+    assert opens(graph(CHANGE, noted, edges=[gone(CHANGE), gone(noted), end]), CHANGE) == date(2015, 3, 27)
+
+
+@pytest.mark.parametrize("note, counts", [
+    ("^1^ Substituted vide Notification No. ABCD.12/CGM(XY)-2010 dated December 1 ,2010", True),
+    ("^1^ Deleted vide Notification ABCD. PD.No.12 / CGM (XY) - 2010 dated December 01, 2010", True),
+    # a year is enough: RBI's numbers go on from year to year
+    ("^1^ Inserted vide Notification No. ABCD.12/CGM(XY)-2010", True),
+    ("^1^ Inserted vide Notification No. ABCD.12/CGM(XY)-2009", False),
+    ("^1^ Inserted vide Notification No. ABCD.12/CGM(XY)-2010 dated December 02, 2010", False),
+    ("^1^ Inserted vide Notification No. ABCD.13/CGM(XY)-2010 dated December 01, 2010", False),
+    ("^1^ Inserted vide Notification No. 12 dated December 01, 2010", False),
+    ("^1^ Fees are meant as in Notification No. ABCD.12/CGM(XY)-2010 dated December 01, 2010", False),
+    ("Inserted vide Notification No. ABCD.12/CGM(XY)-2010 dated December 01, 2010", False),  # no footnote
+])
+def test_only_a_note_on_a_change_that_gives_the_number_names_an_amendment(note, counts):
+    noted = printed(2, PRINTED, note)
+    g = graph(CHANGE, noted, edges=[gone(CHANGE), gone(noted)])
+    assert opens(g, CHANGE) == (date(2015, 7, 1) if counts else date(2011, 7, 1))
+
+
+def test_only_the_footnotes_of_a_print_count():
+    """Another circular with such a note says nothing about whether rules still apply."""
+    other = printed(2, PRINTED, NOTED, title="Token fees")
+    assert opens(graph(CHANGE, other, edges=[gone(CHANGE), gone(other)]), CHANGE) == date(2011, 7, 1)
+
+
+def test_a_page_of_two_notifications_is_certain_if_a_print_names_one():
+    both = notifies(1, 11, date(2010, 12, 1), "# Notification No. ABCD.12/CGM(XY)-2010 dated December 01, 2010", "1. Another.")
+    noted = printed(2, PRINTED, NOTED)
+    assert opens(graph(both, noted, edges=[gone(both), gone(noted)]), both) == date(2015, 7, 1)
+
+
+def test_an_amendment_known_by_number_only_can_be_named_too():
+    row = constructed_list_stub("Notification No. ABCD.12/CGM(XY)-2010", date(2010, 12, 1), "Token fees - Changes", "wd_dor")
+    noted = printed(2, PRINTED, NOTED)
+    assert opens(graph(row, noted, edges=[gone(row), gone(noted)]), row) == date(2015, 7, 1)
+
+
+def test_a_print_that_rbi_changed_later_names_newer_amendments():
+    change = notifies(1, 24, date(2015, 5, 21))
+    noted = dataclasses.replace(printed(2, PRINTED, "^1^ Inserted vide Notification No. ABCD.24/CGM(XY)-2015 dated May 21, 2015"),
+                                version_date=date(2015, 5, 25))
+    end = constructed_edge("REPEALS", OTHER, "rbi:nt:2", date(2015, 12, 1))
+    assert opens(graph(change, noted, edges=[gone(change), end]), change) == date(2015, 12, 1)
+
+
 # ---- the pages held, where they are
 
 
-@pytest.mark.skipif(not (SNAPSHOT / "edges.jsonl").exists(), reason="the pages are not in the repo")
+pages_here = pytest.mark.skipif(not (SNAPSHOT / "edges.jsonl").exists(), reason="the pages are not in the repo")
+
+
+@cache
+def pages() -> Graph:
+    return Graph(read_snapshot(SNAPSHOT))
+
+
+@pages_here
+def test_prints_name_amendments_that_have_no_link_to_what_they_change():
+    ends = {6125: date(2016, 7, 1), 6267: date(2015, 7, 1), 7462: date(2015, 3, 27), 8600: date(2016, 7, 1)}
+    assert {n: pages().question_from[f"rbi:nt:{n}"] for n in ends} == ends
+
+
+@pages_here
 def test_which_rules_held_are_certain_on_the_eve_of_the_notice():
     """The Directions since 2016 that RBI kept up to date, and the amendments of those."""
-    g = Graph(read_snapshot(SNAPSHOT))
+    g = pages()
     rules = {n: g.status_on(n, EVE) for n in g.docs}
     on = {n for n, st in rules.items() if st.status == "in_force"}
     assert {n for n in on if note() not in rules[n].notes} == {
