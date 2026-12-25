@@ -345,6 +345,34 @@ def book(said: str) -> list[str]:
     ("(1) These tokens shall not be included in the book under paragraph 5 for a lender:", "5"),
     ("(1) Lost tokens do not attract the fee as per paragraph 7 for a lender:", "7"),
     ("(1) One that does not meet the duties set out in paragraphs 5 to 6 may be a lender:", "56"),
+    ("(1) One that is not able to show a book, as asked for in paragraph 5, may be a lender:", "5"),
+    ("(1) Paragraph 7 shall be applicable only to a lender:", "7"),
+    ("(1) The duties in paragraphs 5 to 6 above shall only apply to a lender:", "56"),
+    ("(1) The fee in paragraph 7 shall be applicable to a new lender only:", "7"),
+    ("(1) The list in paragraph 6 of these Directions is available to a lender only if it asks:", "6"),
+    ("(1) The duties in paragraph 5 shall apply exclusively to a lender:", "5"),
+    ("(1) As to the duty in paragraph 5, it would suffice if a lender keeps a list:", "5"),
+    ("(1) The tokens held in terms of paragraph 5 may be written back by a lender:", "5"),
+    ("(1) The fee due under paragraph 7, along with all others, shall be reversed by a lender:", "7"),
+    ("(1) The time in paragraph 7 may be extended by a lender:", "7"),
+    ("(1) The duties contained in paragraph 6 shall lapse at once for a lender:", "6"),
+    ("(1) What is said in paragraph 5 shall remain in force for a lender till the end of 2031:", "5"),
+    ("(1) A lender is exempt from the duties set out in paragraph 5 if it is:", "5"),
+    ("(1) A lender need not comply with paragraph 7 for a token:", "7"),
+    ("(1) A lender shall not be required to follow paragraphs 5 and 6 for a token:", "56"),
+    ("(1) In relaxation of paragraph 7, no fee is paid by a lender:", "7"),
+    ("(1) A lender shall not be subject to paragraphs 5 to 6A if it is:", "56A"),
+    ("(1) The fee under paragraph 7 is waived for a lender:", "7"),
+    ("(1) The duty stated in paragraph 5 shall cease for a lender:", "5"),
+    ("(1) The list as per paragraph 6 will be valid until the end of 2031 for a lender:", "6"),
+    ("(1) One that is unable to keep the book in paragraph 5 may be a lender:", "5"),
+    ("(1) One that does not comply with paragraph 5 may be a lender:", "5"),
+    ("(1) As per paragraph 6, it shall be sufficient if a lender lists the tokens:", "6"),
+    ("(1) Paragraphs 5 through 6 shall not apply to a lender:", "56"),
+    ("(1) Paragraphs 5 & 7 shall not apply to a lender:", "57"),
+    ("(1) Paragraphs 5-6 shall not apply to a lender:", "56"),
+    ("(1) Paragraphs 5 \u2013 6A shall not apply to a lender:", "56A"),
+    ("(1) Paragraph 6(1) and (2) shall not apply to a lender:", "6"),
 ])
 def test_an_exception_elsewhere_that_names_the_rule_by_its_number(said, rules):
     texts = book(said)
@@ -365,7 +393,15 @@ def test_an_exception_elsewhere_that_names_the_rule_by_its_number(said, rules):
     "(1) Nothing contained in paragraph 6 of the Test Bank (Tokens) Directions, 2031 shall apply:",
     "(1) Nothing in paragraph 6 shall change how the fee is paid by a lender:",
     "(1) These Directions except paragraph 6 shall not apply to a lender:",
-    "(1) All duties except those listed in paragraphs 5 to 6 above will not be applicable to a lender:"])
+    "(1) All duties except those listed in paragraphs 5 to 6 above will not be applicable to a lender:",
+    "(1) Paragraph 6 shall be applicable to a lender that keeps only blue tokens:",
+    "(1) Only paragraph 6 shall be applicable to a lender:",
+    "(1) The fee under paragraph 6 shall be paid by a lender until the end of 2031:",
+    "(1) A lender, as in paragraph 6, holds tokens that may be reversed:",
+    "(1) A lender is not exempt from the duties in paragraph 6:",
+    "(1) A lender is exempt from these Directions except paragraph 6:",
+    "(1) A lender that is not required to keep tokens listed in paragraph 6 pays a fee:",
+    "(1) A lender is not able to pay the fee. Paragraph 6 lists the tokens:"])
 def test_a_number_that_the_sentence_does_not_limit(said):
     assert [at for at in range(1, 7) if far(at, *book(said))] == []
 

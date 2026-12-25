@@ -87,34 +87,45 @@ _NOTES = re.compile(r"[\W_]*(?:notes\b|note\W*$)", re.IGNORECASE)
 _STAR = re.compile(r"[\s|]*[*@#$\u2020\u2021]+\s*[A-Za-z]")
 _ROW = re.compile(rf"[\W_]*{_NOTE}", re.IGNORECASE)
 
-_ONE = r"\d+[A-Z]*(?:\.\d+)*(?:\s?\(\w{1,5}\))*"
 _PARA = r"(?:para(?:graph)?s?)"
 _PROVISO = r"(?:the\s+proviso\s+to\s+)"
-_LIST = (rf"{_ONE}(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or|to)\s+){_PROVISO}?"
-         rf"(?:{_PARA}\s*)?{_ONE})*")
+# "5(2) and (3), 7 to 9 & 11"
+_AND = r"(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or|to|through)\s+|\s*[&\u2013-]\s*)"
+_ONE = rf"\d+[A-Z]*(?:\.\d+)*(?:\s?\(\w{{1,5}}\))*(?:{_AND}\(\w{{1,5}}\))*"
+_LIST = rf"{_ONE}(?:{_AND}{_PROVISO}?(?:{_PARA}\s*)?{_ONE})*"
 _HERE = r"of\s+(?:these|this)\s+(?:master\s+)?(?:directions?|md)"
+_PLACE = rf"(?:\s+(?:above|below|{_HERE}))*\s*,?\s*"
+_ONLY = (r"(?:(?:shall|will|would|is|are)\s+)?(?:only\s+(?:be\s+)?(?:appl(?:y|ies|icable)|available)\b"
+         r"|(?:be\s+)?(?:appl(?:y|ies|icable)|available)\b(?:\s+(?:only|exclusively|solely)\b"
+         r"|[^.;]*\sonly\s*(?:[.:;]|$|(?:if|when|where)\b)))")
 _NAMES = [re.compile(p, re.IGNORECASE) for p in (
-    # what "shall not apply" speaks of,
-    (rf"\b(?:{_PARA}\s*(?P<a>{_LIST})(?:\s+(?:above|below|{_HERE}))*"
-     rf"|section\s+(?P<b>{_LIST})\s+{_HERE})\s*,?\s*"
-     rf"(?:shall|will|would|is|are|do|does)\b(?:,?\s*however,?)?\s*{_NOT}"),
+    # what "shall not apply", "shall apply only to" and "it would suffice" speak of,
+    (rf"\b(?:{_PARA}\s*(?P<a>{_LIST})|section\s+(?P<b>{_LIST})(?=\s+{_HERE})){_PLACE}"
+     rf"(?:(?:shall|will|would|is|are|do|does)\b(?:,?\s*however,?)?\s*{_NOT}|{_ONLY}"
+     r"|it\s+(?:shall|will|would)\s+(?:suffice|be\s+sufficient)\b)"),
     # or "nothing in ... shall apply",
-    (rf"\bnothing\s+(?:\w+\s+)?in\s+(?:the\s+)?{_PARA}\s*(?P<a>{_LIST})"
-     rf"(?:\s+(?:above|below|{_HERE}))*\s*,?\s*(?:shall|will|would)\s+(?:be\s+)?appl(?:y|icable)\b"),
+    (rf"\bnothing\s+(?:\w+\s+)?in\s+(?:the\s+)?{_PARA}\s*(?P<a>{_LIST}){_PLACE}"
+     r"(?:shall|will|would)\s+(?:be\s+)?appl(?:y|icable)\b"),
     # what stands behind "notwithstanding",
-    (rf"\b(?:notwithstanding|as\s+an\s+exception\s+to)(?:\s+\w+){{0,6}}?\s+{_PARA}\s*"
-     rf"(?P<a>{_LIST})(?!\s*\w*\s*of\s+(?!(?:these|this)\b))"),
+    (r"\b(?:notwithstanding|as\s+an\s+exception\s+to|in\s+relaxation\s+of)(?:\s+\w+){0,6}?\s+"
+     rf"{_PARA}\s*(?P<a>{_LIST})(?!\s*\w*\s*of\s+(?!(?:these|this)\b))"),
     # and what is left out of "these Directions except ... shall apply to"
     (rf"(?<!\d\d\d\d )\bexcept\b(?:\s+(?!shall\b)\w+){{0,5}}?\s+(?:{_PARA}\s*)?(?P<a>{_LIST})"
      r"\s*,?\s*shall\s+(?:be\s+)?appl(?:y|icable)\b"),
-    # a figure of another rule that is changed,
-    (rf"\b(?:in|under|of|at|per)\s+{_PARA}\s*(?P<a>{_LIST})(?:\s+(?:above|below|{_HERE}))*"
-     r"\s+stands?\s+(?:changed|modified|relaxed|reduced|extended)\b"),
-    # what does not fall under it, and who does not meet it
+    # what becomes of a figure or a duty under it, and how long it holds,
+    (rf"\b(?:in|under|of|at|per|by)\s+{_PARA}\s*(?P<a>{_LIST}){_PLACE}(?:[^,.;]*,\s*)?"
+     r"(?:stands?\s+(?:changed|modified|relaxed|reduced|extended)"
+     r"|(?:is|are|(?:may|can|shall|will)\s+be)\s+(?:relaxed|waived|extended|reversed|written\s+back)"
+     r"|(?:shall|will)\s+(?:lapse|cease|(?:be|remain)\s+(?:valid|in\s+force)\b[^.;]*?\s(?:un)?till?))\b"),
+    # what does not fall under it, who does not meet it, and who need not
     (rf"\bnot\s+(?:be\s+)?(?:attract|included|fall)\b(?:\s+\w+){{0,5}}?\s+{_PARA}\s*"
      rf"(?P<a>{_LIST})"),
-    (rf"\b(?:do(?:es)?|did)\s+not\s+(?:meet|satisfy|fulfil)\b(?:\s+\w+){{0,8}}?\s+{_PARA}\s*"
-     rf"(?P<a>{_LIST})"))]
+    (r"\b(?:(?:do(?:es)?|did)\s+not\s+(?:meet|satisfy|fulfil|comply\s+with)"
+     r"|(?:is|are)\s+(?:not\s+able|unable)\s+to)\b(?:,?\s+\w+){0,8}?\s+"
+     rf"{_PARA}\s*(?P<a>{_LIST})"),
+    (r"(?<!\bnot )\b(?:exempt(?:ed|ion)?\s+from|need\s+not\s+(?:comply\s+with|follow|meet)"
+     r"|not\s+(?:be\s+)?(?:subject\s+to|required\s+to\s+(?:comply\s+with|follow|meet)))\b"
+     rf"(?:\s+(?!except|excluding)\w+){{0,6}}?\s+{_PARA}\s*(?P<a>{_LIST})"))]
 _MAY_NAME = re.compile(r"para|section|except", re.IGNORECASE)  # one of these is in each of them
 # "These Directions except ... shall not apply": what stands behind it is what does apply
 _EXCEPT = re.compile(r"\bexcept\b(?:\s+(?!shall\b)\w+){0,5}\s*$", re.IGNORECASE)
@@ -180,7 +191,8 @@ def _numbers_in(listed: str) -> Iterator[tuple[Number, Number]]:
     """The numbers of "5, 7 to 9", each as from which rule to which: from 5 to 5, and from 7 to 9."""
     before: Number | None = None
     listed = re.sub(_PROVISO, "", listed, flags=re.IGNORECASE)
-    for m in re.finditer(rf"(\bto\s+(?:{_PARA}\s*)?)?({_ONE})", listed, re.IGNORECASE):
+    to = rf"(?:\b(?:to|through)\s+|[\u2013-]\s*)(?:{_PARA}\s*)?"
+    for m in re.finditer(rf"({to})?({_ONE})", listed, re.IGNORECASE):
         number = parse_number(re.match(r"\d+[A-Z]*(?:\.\d+)*", m[2])[0])
         if m[1] and before and before < number:
             yield before, number
