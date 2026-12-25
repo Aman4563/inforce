@@ -57,7 +57,7 @@ that is not in force decides. If its status is not known, the paragraph is count
 
 A rule in force *with an open question* counts as applied, for instance if RBI withdrew the circular later
 and it may have ended before. That favours the plain system. It is so for 50 to 62% of the rules that count
-as applied on four days from 2019 to mid-2025, and for 2% on 1 June 2026.
+as applied on four days from 2019 to mid-2025, and for 3% on 26 December 2026.
 
 **Of the search**, for each question that has an answer:
 
@@ -228,7 +228,7 @@ commit 8d0c6c9, the shares given here and above.
 - Plain also gets the line that opens a list and the words to use for a rule that did not apply.
 - The main comparison is over all test questions that have an answer, not over the 12 or so on past dates and
   traps. Of what row 5 leaves, 5 to 8% did not apply on those five days (of half or more the status is not
-  known), but 64% on 1 June 2026. So a question about today is the hard one.
+  known), but 63% on 26 December 2026. So a question about today is the hard one.
 - No difference is claimed if a side answers fewer than half of the questions. One could win by silence.
 - Dates in figures count behind "until" and the like. A later date counts only behind the words listed:
   "under the Directions, 2027" and "₹2030 a day" let a claim off.
