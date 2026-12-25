@@ -114,7 +114,9 @@ It shows one draft at a time: the question, its type and ID, the answer, the who
 on with the quotes marked, its document, dates and status on the question's date, the old rule of a
 trap, an exception that the question leaves out, why the draft was changed, and what the two readers
 said. If a reader had a remark on a draft that stayed as it is, the reason stands below the remark.
-A question that the pages should not answer is shown with the passages a search finds for it.
+A question that the pages should not answer is shown with the passages a search finds for it, in
+which the question's words of four letters or more are marked, also in other forms of them. That
+only helps to find a place: every passage is shown, and an answer can stand in other words.
 The first line says how many are accepted and how many are left to 60. One key answers:
 
 | Key | |

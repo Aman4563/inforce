@@ -34,6 +34,7 @@ from inforce.cli import app
 from inforce.eval import files as F
 from inforce.eval import readers
 from inforce.eval import review as R
+from inforce.eval import screen as S
 from inforce.eval.candidates import Candidate, cand_id, read_candidates, write_candidates
 from inforce.eval.gold import QUOTAS, Citation, GoldItem, make_id, read_items, validate
 from inforce.eval.public import pinned
@@ -1503,7 +1504,64 @@ def test_an_edit_of_the_answer_alone_keeps_the_passages_found(tmp_path, monkeypa
     assert held.provenance["prechecks"]["found"] == found
 
 
-# ------------------------------------------------------------------ what the owner is told
+LONGWORD = "deed" + "abcdefghij" * 13  # longer than a line, so it is broken over two
+PASSAGE = ("1. Penalties and a PENAL rate apply to Lenders who released no title-deed in time. A fee "
+           "for lateness is due, as we relate below. Indeed a subtitle does not pay for a debt of "
+           f"the borrower. The {LONGWORD} stays.")
+MARKED = ["Penalties", "PENAL", "Lenders", "released", "title", "deed", "lateness", LONGWORD]
+ASKED = "What penalty does a lender pay for the late release of a title deed?"
+
+
+def found_screens(tmp_path, width: int, height: int) -> list[str]:
+    """Every page of a question without an answer, as the terminal gets it."""
+    doc = build("rbi:md:300", "Some Directions", [("text", "1", PASSAGE)], CHANGED)
+    snap = Snapshot(docs=[NEW, doc], edges=[])
+    c = unanswerable([{"doc_id": "rbi:md:300", "para_ids": ["rbi:md:300/0001"]}])
+    c = dataclasses.replace(c, question=ASKED, id=make_id(ASKED))
+    files = Files(tmp_path, [c], snap=snap)
+    window = Console(file=io.StringIO(), width=width, height=height, force_terminal=True,
+                     color_system="standard", highlight=False)
+    R.review(files.cands, files.items, files.rejected, snapshot=files.snap, today=TODAY,
+             input=Keys(*[" "] * 6, "q"), console=window, clock=Clock())
+    each: dict[str, str] = {}  # the last page is drawn again for every space after it
+    for screen in window.file.getvalue().split("\x1b[2J\x1b[H")[2:]:
+        at = re.search(r"page (\d+) of", bare(screen))
+        each.setdefault(at[1] if at else "1", screen)
+    return list(each.values())
+
+
+def bare(screen: str) -> str:
+    return re.sub(r"\x1b\[[0-9;]*m", "", screen)
+
+
+@pytest.mark.parametrize(("width", "height"), [(80, 24), (120, 40)])
+def test_the_words_of_the_question_are_marked_in_the_passages_found(tmp_path, monkeypatch,
+                                                                    width, height):
+    screens = found_screens(tmp_path / "a", width, height)
+    marked = [m for s in screens for m in re.findall("\x1b\\[1;7m(.*?)\x1b\\[0m", s)]
+    # the long word comes in the parts that the lines cut it into
+    assert "".join(marked) == "".join(MARKED) and marked[:7] == MARKED[:7] and len(marked) > 8
+    text = " ".join(bare("".join(screens)).split())
+    assert ("Marked: words of the question. They only help you find the place. An answer can also "
+            "stand in other words.") in text
+    assert "marked text on page" not in text
+    assert all(bare(s).count("\n") <= height for s in screens)
+    # marking moves no line and makes no page
+    monkeypatch.setattr(S, "_words_of", lambda question: None)
+    plain = found_screens(tmp_path / "b", width, height)
+    assert [bare(s) for s in plain] == [bare(s) for s in screens]
+    assert not any("\x1b[1;7m" in s for s in plain)
+
+
+def test_only_a_question_without_an_answer_has_its_words_marked(tmp_path):
+    files = Files(tmp_path, [cand("How large a reserve of capital shall a covered entity keep?")])
+    out = Console(file=io.StringIO(), width=100, force_terminal=True, color_system="standard",
+                  highlight=False)
+    R.review(files.cands, files.items, files.rejected, snapshot=files.snap, today=TODAY,
+             input=Keys("q"), console=out, clock=Clock())
+    said = out.file.getvalue()
+    assert re.findall("\x1b\\[1;7m(.*?)\x1b\\[0m", said) == [RESERVE.quote]
+    assert "Marked: words" not in said
 
 
 def begin(files: Files, key: str, start=None, **size) -> tuple[list[str], R.ReviewStats, list[str]]:

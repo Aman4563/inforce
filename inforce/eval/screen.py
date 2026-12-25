@@ -2,7 +2,8 @@
 
 The question and the answer stay at the top. Under them comes the whole of each rule the answer
 rests on, with the quotes marked where they stand; the old rule of a trap; an exception that the
-question leaves out; for a question that should have no answer, the passages a search found; what
+question leaves out; for a question that should have no answer, the passages a search found, with the question's
+own words marked in them; what
 the two readers said, in plain words; and what there is to judge.
 
 Nothing is shortened. What the window has no room for goes on further pages, and
@@ -15,6 +16,7 @@ what is there.
 from __future__ import annotations
 
 import math
+import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -51,6 +53,18 @@ CHECKS = {
     "unanswerable": "Do the passages found leave this question without an answer?",
 }
 
+# In a question, these say nothing of what it is about, and are not marked in the passages found.
+_SAID = """about after again against also another back been before being below between
+    both cannot could does doing down during each either every from further have having here into
+    itself just long many more most much must neither often once only other ought over same shall
+    should since some such than that their theirs them then there these they this those through
+    under until upon very were what when where whether which while whom whose will with within
+    without would your"""
+_COMMON = frozenset(_SAID.split())
+_LETTER = r"[^\W\d_]"
+MARKED = ("Marked: words of the question. They only help you find the place. An answer can also "
+          "stand in other words.")
+
 Line = list[Segment]
 Read = Mapping[str, tuple[dict[str, Any], bool]]  # see ``inforce.eval.readers.verdicts``
 
@@ -66,6 +80,17 @@ def visible(text: Any) -> str:
         return c.encode("unicode_escape").decode()
 
     return "".join(map(drawn, str(text)))
+
+
+def _words_of(question: Any) -> re.Pattern[str] | None:
+    """What finds the words of ``question`` in a passage: each word of four letters or more that is
+    not a common one, at the start of a word, in any case. A word of seven letters or more is looked
+    for without its last two, so "penalty" finds "penalties" too."""
+    stems = {w[:-2] if len(w) >= 7 else w for w in re.findall(f"{_LETTER}+", str(question).lower())
+             if len(w) >= 4 and w not in _COMMON}
+    if not stems:
+        return None
+    return re.compile(f"(?<!{_LETTER})(?:{'|'.join(sorted(stems))}){_LETTER}*", re.IGNORECASE)
 
 
 def name_of(type: Any) -> str:
@@ -210,7 +235,9 @@ class Screen:
         c.rule(Text(visible(head)))
         self._print([*top, [], *pages[self.page]])
         if len(pages) > 1:
-            marks = [str(i) for i, page in enumerate(pages, 1) if any(map(_is_marked, page))]
+            # words of the question stand on nearly every page, so their pages are not listed
+            marks = [str(i) for i, page in enumerate(pages, 1)
+                     if it.type != "unanswerable" and any(map(_is_marked, page))]
             text = f"marked text on page{'s' * (len(marks) > 1)} {', '.join(marks)} · "
             c.print(Text(f"page {self.page + 1} of {len(pages)} · {text if marks else ''}"
                          "space next page · b back", style="yellow"))
@@ -242,7 +269,8 @@ class Screen:
         """What the decision needs, below the question and the answer."""
         out = self._rules(it) + self._old_rule(it) + self._left_out(it)
         if it.type == "unanswerable":
-            out += self._found(((it.provenance or {}).get("prechecks") or {}).get("found"))
+            found = ((it.provenance or {}).get("prechecks") or {}).get("found")
+            out += self._found(found, _words_of(it.question))
         if read is not None:
             out += self._changes(it) + self._readers(read)
         out += [self._block(self._line("Fails", p, "red")) for p in problems]
@@ -351,10 +379,13 @@ class Screen:
             last = x.ordinal
         return out
 
-    def _paragraph(self, p: Paragraph, quotes: Iterable[str] = ()) -> _Block:
-        """The whole paragraph, with ``quotes`` marked in it."""
+    def _paragraph(self, p: Paragraph, quotes: Iterable[str] = (),
+                   words: re.Pattern[str] | None = None) -> _Block:
+        """The whole paragraph, with ``quotes``, and what ``words`` finds, marked in it."""
         body, at = Text(), 0
-        for a, b in sorted(span for q in quotes for span in find_normalized(q, p.text)):
+        spans = [span for q in quotes for span in find_normalized(q, p.text)]
+        spans += [m.span() for m in words.finditer(p.text)] if words else []
+        for a, b in sorted(spans):
             a = max(a, at)
             if a < b:
                 body.append(visible(p.text[at:a])).append(visible(p.text[a:b]), "bold reverse")
@@ -375,21 +406,21 @@ class Screen:
                 out.append((doc, ps))
         return out
 
-    def _found(self, found: Any) -> list[_Block]:
+    def _found(self, found: Any, words: re.Pattern[str] | None) -> list[_Block]:
         """The passages found, closest to the question first, each whole."""
         if not found:
             return [self._block(self._line("Found", "no passage is recorded for this question",
                                            "red"))]
         out = [self._block(Text(""), self._line(
             "Found", "the passages that a search returns for this question, closest first"),
-            title=True)]
+            self._line("", MARKED, "yellow"), title=True)]
         for f in found:
             if not (held := self.held([f])):
                 out.append(self._block(self._line("", f"{f.get('doc_id')} is not held", "red")))
             for doc, ps in held:
                 out.append(self._block(self._line("", f"{title_of(doc)} · {_dates(doc)}", "cyan"),
                                        title=True))
-                out += [self._paragraph(p) for p in ps]
+                out += [self._paragraph(p, words=words) for p in ps]
         return out
 
     def _changes(self, it) -> list[_Block]:
