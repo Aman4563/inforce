@@ -5,7 +5,7 @@ import type { Amending, Day, Named } from "./changes.ts";
 import { addDays, daysBetween, longDate, shortDate } from "./dates.ts";
 import { type Seen, changesIn, laterOn, see } from "./look.ts";
 import { labelOf } from "./names.ts";
-import { isQuestion, questionLines } from "./reasons.ts";
+import { questionLines } from "./reasons.ts";
 import { type AmendmentOn, type Edge, type EdgeType, type Graph, type Note, edgeDate, onlyAsks } from "./status.ts";
 import type { Withdrawal } from "./timeline.ts";
 
@@ -90,7 +90,9 @@ export function noteLine(data: Known, note: Note): Line {
           "holds in part, is for a reader of that document to judge.",
       ];
     case "several":
-      return questionLines(note.kind, [], () => "")[0]!;
+      return questionLines(note.kind, [], (id) => source(data, id))[0]!;
+    case "edition":
+      return questionLines(note.kind, [], (id) => source(data, id), note.by)[0]!;
     case "cited":
       return ["We know it only because other documents name it. We hold neither its page nor a list of RBI's that has it."];
     case "no_start":
@@ -156,13 +158,13 @@ function openLines(data: Known, seen: Seen): Line[] {
             "part, is for a reader of that document to judge.",
         ]));
     }
-    if (isQuestion(n.kind)) return questionLines(n.kind, edges, (id) => source(data, id)).map(startLine);
-    return ["two_dates", "ended", "cited", "no_start"].includes(n.kind) ? [noteLine(data, n)] : [];
+    if (n.kind === "several") return questionLines(n.kind, edges, (id) => source(data, id)).map(startLine);
+    return ["two_dates", "ended", "edition", "cited", "no_start"].includes(n.kind) ? [noteLine(data, n)] : [];
   });
 }
 
 /** Notes on a rule that may have ended before the day that is known. */
-const ENDS_EARLY: Note["kind"][] = ["undated", "two_dates", "exception", "several", "cited"];
+const ENDS_EARLY: Note["kind"][] = ["undated", "two_dates", "exception", "several", "edition", "cited"];
 const mayHaveEnded = (seen: Seen): boolean => seen.look === "unknown" && seen.status.notes.some((n) => ENDS_EARLY.includes(n.kind));
 
 /** The day of a rule's end, and whether it may have ended before it. */

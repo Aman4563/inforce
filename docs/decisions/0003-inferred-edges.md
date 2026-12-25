@@ -208,6 +208,19 @@ RBI's older Directions were issued as notifications with numbers of their own, s
 
 What a clause names and nothing known holds is in the build report (`unresolved`), with the reason. So is a clause that names only a subject, as most of those of November 2025 do.
 
+## Later editions of a yearly text
+
+RBI does not say when a yearly print stops applying. Most of them were withdrawn on November 28, 2025, so on dates before that up to nine editions of one text looked in force together. `inforce/graph/editions.py` now finds the next one.
+
+- **The link.** The next edition gets a NEW_EDITION_OF edge to the one before it, dated the day on which it is out. From that day the older one reads "unknown", unless a repeal or a withdrawal decides. The edge is not SUPERSEDES: that would say that RBI replaced the older one, and RBI doesn't. So it announces no end, and names no successor.
+- **What an edition is.** A page or a row of a withdrawn list that says it is a print. The notification that first issued the text is none: a print repeats it and does not end it.
+- **Which is the next.** The first one after it, by date, whose title has the same words and the same year. If one of the two titles gives no year, the words must do. On one day a held page goes before a row.
+- **Rows without a day of their own.** A row such as "Amended upto 01.10.2002 - ..." has the number and the day of the notification. It goes before the first edition that is out after the day in its title, and after none.
+- **What the verifier asks.** The quote must be a title that the newer edition bears, at the top of its page or in its row, and the older one must bear it too. The verifier works out again which edition is the next.
+- **Which texts.** Only those of which we hold an edition. The lists have several hundred more yearly titles. A row shows nothing but its title, and two departments may have used the same one, so we follow none of these. An older print that only a list names can still read "in force" on a past date.
+
+There are 91 such edges, into 90 older editions; 51 of them are pages held here.
+
 ## What "in force" needs
 
 - **A circular known only from a citation reads "unknown".** We hold no page and no list entry for it, so nothing says it is in force. That holds before a later repeal too: a repeal shows when a circular ended, not that it was in force all the time before. There are two exceptions:

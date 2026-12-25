@@ -108,8 +108,8 @@ CASES_DESCRIPTION = (
     "is 'inferred', reviewed 'confirmed'. A verified inferred edge reviewed neither "
     "'confirmed' nor 'rejected' goes into 'possible' only and never changes a status. "
     "REPEALS sets 'repealed', WITHDRAWN_BY 'withdrawn', SUPERSEDES and CONSOLIDATES "
-    "'superseded', MAY_REPEAL 'unknown', RESCINDS_FOR 'repealed'. An edge with an audience counts only when the "
-    "query's audience equals it; with audience null, one dated on or before 'on' adds the "
+    "'superseded', MAY_REPEAL and NEW_EDITION_OF 'unknown', RESCINDS_FOR 'repealed'. An edge with "
+    "an audience counts only when the query's audience equals it; with audience null, one dated on or before 'on' adds the "
     "note '<verb> for <audience>' ('rescinded' for RESCINDS_FOR). AMENDS never changes a "
     "document's status. "
     "AN EDGE'S DATE is 'effective', or 'observed' when effective is null; such an edge adds "
@@ -127,11 +127,13 @@ CASES_DESCRIPTION = (
     "earliest qualifying edge dated on or before 'on' decides; on the same date REPEALS and "
     "RESCINDS_FOR outrank WITHDRAWN_BY, which outranks SUPERSEDES, CONSOLIDATES and AMENDS, "
     "then the lower edge_id wins. (3) Else 'unknown' if a qualifying edge with null "
-    "effective has observed after 'on', or a MAY_REPEAL edge is dated on or before 'on' (it "
-    "decides nothing in step 2, and adds the note 'a repeal is stated with an exception or a "
-    "later date; read the passage', or, if the evidence's 'matched_by' is 'one of several', the "
-    "note 'a repeal names a text that several documents hold, this one among them; it is not known "
-    "if this one still applies', in this order). (4) Else 'unknown' for a node known only from a citation "
+    "effective has observed after 'on', or a MAY_REPEAL or NEW_EDITION_OF edge is dated on or "
+    "before 'on' (they decide nothing in step 2, and add notes in this order: for a MAY_REPEAL "
+    "edge 'a repeal is stated with an exception or a later date; read the passage', or, if its "
+    "evidence's 'matched_by' is 'one of several', 'a repeal names a text that several documents "
+    "hold, this one among them; it is not known if this one still applies'; for each "
+    "NEW_EDITION_OF edge, by edge_id, 'a later edition exists: <source document>; RBI does not say "
+    "when this one stopped applying'). (4) Else 'unknown' for a node known only from a citation "
     "(a stub whose source is link, ref or page and whose 'listed_on' is null, and its other "
     "id too if it has one), with the note 'known only from a citation; RBI's page or list "
     "entry for it is not held'. A REFERS_TO edge does not help it, and neither does a later "
@@ -169,9 +171,10 @@ CASES_DESCRIPTION = (
     "audience notes, date notes, the endnote's, the wording note. "
     "RESULT: 'since' is the deciding edge's date, the start for 'in_force' (null for a stub "
     "with no date), null for 'not_yet_effective' and 'unknown'. 'by' is the deciding edge, "
-    "or for 'unknown' the undated edges after 'on' and the MAY_REPEAL edges, by edge_id. 'pending' is the qualifying "
-    "edges that count for the query's audience and have effective after 'on', by date then "
-    "edge_id, without the MAY_REPEAL edges of 'one of several'. 'possible' is sorted by edge_id. Each note appears once. "
+    "or for 'unknown' the undated edges after 'on' and the MAY_REPEAL and NEW_EDITION_OF edges, by "
+    "edge_id. 'pending' is the qualifying edges that count for the query's audience and have "
+    "effective after 'on', by date then edge_id, without the MAY_REPEAL edges of 'one of several' "
+    "and the NEW_EDITION_OF edges. 'possible' is sorted by edge_id. Each note appears once. "
     "SUCCESSORS: the document ids (a paragraph src stands for its document), sorted and "
     "unique, of qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges into the node (for a "
     "paragraph also the AMENDS edges that supersede it or change a part of it), with no audience, dated on or "
@@ -352,6 +355,8 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
     several = dataclasses.replace(
         constructed_edge("MAY_REPEAL", "rbi:nt:13170", "rbi:md:12938", date(2026, 12, 4)),
         evidence=Evidence(notice, "constructed; not RBI text", matched_by="one of several"))
+    editions = [constructed_edge("NEW_EDITION_OF", src, "rbi:md:12938", date(2026, 12, 4))
+                for src in ("rbi:md:12951", "rbi:nt:13778")]
     number = Stub(
         doc_id="rbi:ref:DPSS.CO.OSD.NO.1381/06.08.001/2010-11", source="ref",
         ref="DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
@@ -392,6 +397,8 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
     excepted = "a repeal is stated with an exception or a later date; read the passage"
     shared_text = ("a repeal names a text that several documents hold, this one among them; it is not "
                    "known if this one still applies")
+    follows = [f"a later edition exists: {e.src}; RBI does not say when this one stopped applying"
+               for e in sorted(editions, key=lambda e: e.edge_id)]
 
     sec_start, dl_start = date(2025, 11, 28), date(2025, 5, 8)
     not_held = "known only from a citation; RBI's page or list entry for it is not held"
@@ -583,6 +590,22 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
               d(2026, 12, 4), _expected("unknown", by=sorted([may.edge_id, several.edge_id]),
                                         notes=[excepted, shared_text]),
               extra_edges=[may, several], constructed=True),
+        _case("unknown: from the day of a later edition", "rbi:md:12938", d(2026, 12, 4),
+              _expected("unknown", by=[editions[1].edge_id], notes=[
+                  "a later edition exists: rbi:nt:13778; RBI does not say when this one stopped applying"]),
+              extra_edges=editions[1:], constructed=True),
+        _case("unknown: the eve of a later edition, which is not announced", "rbi:md:12938",
+              d(2026, 12, 3), _expected("in_force", sec_start),
+              extra_edges=editions[1:], constructed=True),
+        _case("unknown: two later editions, by link, after the other questions", "rbi:md:12938",
+              d(2026, 12, 21), _expected(
+                  "unknown", by=sorted(e.edge_id for e in (may, several, *editions)),
+                  notes=[excepted, shared_text, *follows]),
+              extra_edges=[*editions, may, several], constructed=True),
+        _case("withdrawn: a dated end decides over a later edition", DL, d(2025, 11, 28),
+              _expected("withdrawn", d(2025, 11, 28), by=[wd_dl]),
+              extra_edges=[constructed_edge("NEW_EDITION_OF", "rbi:nt:13778", DL, d(2025, 11, 1))],
+              constructed=True),
         _case("unknown: known only from a citation", cited.doc_id, d(2026, 12, 21),
               _expected("unknown", notes=[not_held]),
               extra_stubs=[cited], constructed=True),

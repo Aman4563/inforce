@@ -27,9 +27,10 @@ every date. ``page_pairs`` lists such pairs, and any with unlike titles, which a
 "rejected", and, if it is inferred, its review is "confirmed". A verified inferred edge that
 is neither confirmed nor rejected is only listed in ``possible``: it never changes a status.
 REPEALS sets "repealed", WITHDRAWN_BY "withdrawn", SUPERSEDES and CONSOLIDATES "superseded",
-MAY_REPEAL "unknown", and RESCINDS_FOR "repealed" for its audience only. An edge with an audience counts only when
-the query names that audience; with no audience asked, an audience edge in force by then
-adds a note ("rescinded for nbfc") instead. AMENDS never changes a document's status.
+MAY_REPEAL and NEW_EDITION_OF "unknown", and RESCINDS_FOR "repealed" for its audience only. An
+edge with an audience counts only when the query names that audience; with no audience asked, an
+audience edge in force by then adds a note ("rescinded for nbfc") instead. AMENDS never changes a
+document's status.
 
 **An edge's date** is its ``effective`` date. A list edge may have none (the withdrawn lists
 give no dates): then its date is ``observed``, when the list was first seen to carry it, and
@@ -48,7 +49,9 @@ consolidated circular's own date when that is later than the consolidating Direc
 3. else, if a qualifying edge with no date was first seen after ``on``, the node may already
    have gone, and if a MAY_REPEAL edge is dated on or before ``on``, it is repealed for some
    only or not yet for all, or, if its ``matched_by`` is "one of several", RBI ended a text
-   that this node holds and others hold too: ``unknown``;
+   that this node holds and others hold too: ``unknown``. So it is if a NEW_EDITION_OF edge is
+   dated on or before ``on``: a later edition of the same yearly text is out, and RBI does not
+   say when this one stopped applying;
 4. else ``unknown`` if nothing shows that the node was in force on ``on``:
    - it is known only from a citation (a link, ref or unread page stub that RBI's listing of
      current Directions does not show), and no edge has a ``deemed_until`` after ``on``. A
@@ -81,10 +84,10 @@ update a page without saying so at its top.
 
 **StatusResult.** ``since`` is the date the status holds from: the deciding edge's date, the
 start for ``in_force`` (None for a stub with no date), and None for ``not_yet_effective`` and
-``unknown``. ``by`` is the deciding edge, or for ``unknown`` the undated and MAY_REPEAL edges
-that make it unknown (none in steps 1 and 4). ``pending`` lists the qualifying edges dated after
-``on``, earliest first, without those that only open a question ("one of several"): they are not
-known to end this node on any day.
+``unknown``. ``by`` is the deciding edge, or for ``unknown`` the undated, MAY_REPEAL and
+NEW_EDITION_OF edges that make it unknown (none in steps 1 and 4). ``pending`` lists the
+qualifying edges dated after ``on``, earliest first, without those that only open a question ("one
+of several", and a later edition): they are not known to end this node on any day.
 ``possible`` lists the unconfirmed inferred edges. All three hold edge ids.
 
 **successors(node, on)** are the documents that replaced the node: the sources of its
@@ -127,6 +130,7 @@ _STATUS_OF: dict[str, Status] = {
     "SUPERSEDES": "superseded",
     "CONSOLIDATES": "superseded",
     "MAY_REPEAL": "unknown",
+    "NEW_EDITION_OF": "unknown",
 }
 # Same-day order: the strongest change decides.
 _RANK: dict[str, int] = {"repealed": 0, "withdrawn": 1, "superseded": 2}
@@ -134,12 +138,12 @@ _RANK: dict[str, int] = {"repealed": 0, "withdrawn": 1, "superseded": 2}
 _NOUN = {
     "REPEALS": "repeal", "RESCINDS_FOR": "rescission", "WITHDRAWN_BY": "withdrawal",
     "SUPERSEDES": "supersession", "CONSOLIDATES": "consolidation", "AMENDS": "amendment",
-    "MAY_REPEAL": "repeal",
+    "MAY_REPEAL": "repeal", "NEW_EDITION_OF": "new edition",
 }
 _VERB = {
     "REPEALS": "repealed", "RESCINDS_FOR": "rescinded", "WITHDRAWN_BY": "withdrawn",
     "SUPERSEDES": "superseded", "CONSOLIDATES": "superseded", "AMENDS": "amended",
-    "MAY_REPEAL": "repealed with an exception",
+    "MAY_REPEAL": "repealed with an exception", "NEW_EDITION_OF": "followed by a new edition",
 }
 _REPLACING = ("SUPERSEDES", "CONSOLIDATES", "REPEALS")
 _REF = "rbi:ref:"
@@ -153,6 +157,7 @@ _PART_NOTE = "changed in part by {} from {}; the rest may still hold"
 _DOUBT_NOTE = "a repeal is stated with an exception or a later date; read the passage"
 _SEVERAL_NOTE = ("a repeal names a text that several documents hold, this one among them; it is not "
                  "known if this one still applies")
+_EDITION_NOTE = "a later edition exists: {}; RBI does not say when this one stopped applying"
 _CITED_NOTE = "known only from a citation; RBI's page or list entry for it is not held"
 _START_NOTE = "its start is not known"
 _TWO_DATES_NOTE = "RBI's documents give this number two dates; it may be two circulars"
@@ -199,6 +204,10 @@ def is_possible(e: Edge) -> bool:
 
 def only_asks(e: Edge) -> bool:
     """True if ``e`` opens a question on its day, and nothing says that it ends this very node."""
+    return e.type == "NEW_EDITION_OF" or _of_several(e)
+
+
+def _of_several(e: Edge) -> bool:
     return e.type == "MAY_REPEAL" and e.evidence.matched_by == ONE_OF_SEVERAL
 
 
@@ -556,8 +565,10 @@ class Graph:
                 notes.extend(_undated_note(e) for e in undated)
                 if not all(only_asks(e) for e in doubts):
                     notes.append(_DOUBT_NOTE)
-                if any(only_asks(e) for e in doubts):
+                if any(_of_several(e) for e in doubts):
                     notes.append(_SEVERAL_NOTE)
+                notes.extend(_EDITION_NOTE.format(self.doc_of(e.src)) for e in doubts
+                             if e.type == "NEW_EDITION_OF")
             else:
                 cited = self._cited_only(doc_id)
                 deemed = max((e.deemed_until for e, _ in applied

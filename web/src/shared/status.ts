@@ -1,8 +1,8 @@
 // The in-force calculator: what held of a rule on a date, and what replaced it.
 //
 // A port of inforce/graph/status.py, which says what each rule is for. tests/shared/status_cases.json
-// holds both to the same results, and scripts/export_page_statuses.py with
-// tests/unit/python.test.ts compares them on whole sets of rules.
+// holds both to the same results, and scripts/web_test_data.py with tests/unit/python.test.ts
+// compares them on whole sets of rules.
 //
 // A date is a string, "2027-04-01", and strings of that form sort as the dates do. Nothing here
 // reads the clock or makes a Date.
@@ -106,6 +106,7 @@ export type Note =
   | { kind: "ended"; day: string }
   | { kind: "exception" }
   | { kind: "several" }
+  | { kind: "edition"; by: string }
   | { kind: "cited" }
   | { kind: "no_start"; shown: string | null }
   | { kind: "deemed"; until: string }
@@ -134,6 +135,7 @@ const STATUS_OF: Partial<Record<EdgeType, Status>> = {
   SUPERSEDES: "superseded",
   CONSOLIDATES: "superseded",
   MAY_REPEAL: "unknown",
+  NEW_EDITION_OF: "unknown",
 };
 /** On one day the strongest change decides. */
 const RANK: Partial<Record<Status, number>> = { repealed: 0, withdrawn: 1, superseded: 2 };
@@ -145,6 +147,7 @@ const NOUN: Partial<Record<EdgeType, string>> = {
   CONSOLIDATES: "consolidation",
   AMENDS: "amendment",
   MAY_REPEAL: "repeal",
+  NEW_EDITION_OF: "new edition",
 };
 const VERB: Partial<Record<EdgeType, string>> = {
   REPEALS: "repealed",
@@ -154,6 +157,7 @@ const VERB: Partial<Record<EdgeType, string>> = {
   CONSOLIDATES: "superseded",
   AMENDS: "amended",
   MAY_REPEAL: "repealed with an exception",
+  NEW_EDITION_OF: "followed by a new edition",
 };
 
 export function noteText(note: Note): string {
@@ -176,6 +180,8 @@ export function noteText(note: Note): string {
         "a repeal names a text that several documents hold, this one among them; it is not known if " +
         "this one still applies"
       );
+    case "edition":
+      return `a later edition exists: ${note.by}; RBI does not say when this one stopped applying`;
     case "cited":
       return "known only from a citation; RBI's page or list entry for it is not held";
     case "no_start":
@@ -237,9 +243,11 @@ export function qualifies(e: Edge): boolean {
 export const isPossible = (e: Edge): boolean =>
   e.verified !== false && e.provenance === "inferred" && e.review !== "confirmed" && e.review !== "rejected";
 
+/** The end of a text that several documents hold, of which this rule is one. */
+const ofSeveral = (e: Edge): boolean => e.type === "MAY_REPEAL" && e.evidence?.matched_by === "one of several";
+
 /** A link that opens a question on its day: nothing says that it ends this very rule. */
-export const onlyAsks = (e: Edge): boolean =>
-  e.type === "MAY_REPEAL" && e.evidence?.matched_by === "one of several";
+export const onlyAsks = (e: Edge): boolean => e.type === "NEW_EDITION_OF" || ofSeveral(e);
 
 /** The day a link holds from, or the day it was first seen if none is stated. */
 export const edgeDate = (e: Edge): string => e.effective ?? e.observed;
@@ -486,7 +494,7 @@ export class Graph {
       notes.push({ kind: "two_dates" });
     } else {
       const dated = applied.filter(([e, st]) => st !== "unknown" && edgeDate(e) <= on);
-      const doubts = applied.filter(([e, st]) => st === "unknown" && edgeDate(e) <= on).map(([e]) => e);
+      const doubts = applied.filter(([e, st]) => st === "unknown" && edgeDate(e) <= on).map(([e]) => e).sort(byId);
       const undated = applied.map(([e]) => e).filter((e) => e.effective === null && e.observed > on).sort(byId);
       if (dated.length > 0) {
         const [first, sets] = dated.reduce((a, b) =>
@@ -509,7 +517,8 @@ export class Graph {
         [status, by] = ["unknown", [...new Set([...undated, ...doubts].map((e) => e.id))].sort()];
         for (const e of undated) notes.push({ kind: "undated", type: e.type, observed: e.observed });
         if (!doubts.every(onlyAsks)) notes.push({ kind: "exception" });
-        if (doubts.some(onlyAsks)) notes.push({ kind: "several" });
+        if (doubts.some(ofSeveral)) notes.push({ kind: "several" });
+        for (const e of doubts) if (e.type === "NEW_EDITION_OF") notes.push({ kind: "edition", by: this.docOf(e.src) });
       } else {
         const cited = this.#citedOnly(doc);
         const deemed = applied.flatMap(([e]) =>

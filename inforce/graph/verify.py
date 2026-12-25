@@ -43,6 +43,9 @@
    - a WITHDRAWN_BY or REPEALS edge from notice 13170 quotes its withdrawal sentence
      (``NOTICE_SENTENCE``), not another of its paragraphs, and a REPEALS edge from it names
      a circular the notice lists: a Department of Regulation row dated before it;
+   - a NEW_EDITION_OF edge quotes the title of ``src``, at the top of its page or in its row,
+     and ``dst`` bears that title too. Which edition of the text is the next after ``dst`` is worked
+     out again (inforce.graph.editions), and ``effective`` is its day;
    - every other quote, except a REFERS_TO edge's, names ``dst`` and says how the two are
      related:
      - REPEALS, RESCINDS_FOR: ``dst`` is named (by a ref or a link inside the quote) as what
@@ -76,6 +79,7 @@
      - "one of several", on a MAY_REPEAL edge only: ``dst`` holds the named text too, but RBI
        may mean another document. That is its reason, so it needs no exception and no later date.
      Such a clause counts from the day of the notification that it is printed in.
+   A NEW_EDITION_OF edge always says "title": that is all that the two are matched by.
 
    ``Evidence.anchor`` is a pointer for the UI and is never read here.
 """
@@ -117,6 +121,7 @@ from inforce.graph.clauses import (
     sentences,
     superseded_span,
 )
+from inforce.graph.editions import names, next_editions
 from inforce.graph.repeal_lists import (
     RepealList,
     bundle_scope,
@@ -132,9 +137,11 @@ from inforce.graph.texts import (
     METHODS,
     ONE_OF_SEVERAL,
     Holder,
+    Name,
     Texts,
     named_texts,
     row_texts,
+    top,
     with_numbers,
     words,
 )
@@ -242,7 +249,10 @@ class Verifier:
         if dst is None:
             reasons.append(f"dst {edge.dst} is not a known document, paragraph, stub or list")
         ev = edge.evidence
-        if ev.doc_id in self.lists:
+        if edge.type == "NEW_EDITION_OF":
+            if src is not None and dst is not None:
+                reasons.extend(self._new_edition(edge, src, dst))
+        elif ev.doc_id in self.lists:
             reasons.extend(self._list_quote(edge, self.lists[ev.doc_id], src, dst))
             reasons.extend(_list_backs(edge.type, ev.doc_id))
         elif ev.doc_id in self.docs:
@@ -274,6 +284,8 @@ class Verifier:
         by number, so if ``dst`` is a list row with none that has a number for an alias, the
         match was made by date and subject. A text named by title or by a notification's number
         has methods of its own, which ``_text_named`` checks. Any other edge needs None."""
+        if edge.type == "NEW_EDITION_OF":
+            return BY_TITLE
         if edge.evidence.matched_by in METHODS and self._of_text(edge):
             return edge.evidence.matched_by
         stub = self.stubs.get(self.node(edge.dst) or "")
@@ -294,6 +306,8 @@ class Verifier:
         needed = self.match_method(edge)
         if edge.evidence.matched_by == needed:
             return []
+        if edge.type == "NEW_EDITION_OF":
+            return ["two editions are matched by their title, and evidence must say so"]
         if needed is None:
             return [(f"evidence says matched_by {edge.evidence.matched_by!r}, but dst "
                      f"{edge.dst} is not a list row matched to a number")]
@@ -381,6 +395,36 @@ class Verifier:
                                "force for the rest")
             return reasons
         return reasons + self._limits(edge, source, dst, found)
+
+    @cached_property
+    def _next(self) -> dict[tuple[str, str], date]:
+        """The day of each edition that follows another, by the two."""
+        return {(new.node, old.node): new.day for new, old in next_editions(self.texts)}
+
+    def _new_edition(self, edge: Edge, src: str, dst: str) -> list[str]:
+        """``src`` must be the next edition after ``dst`` of a text whose title it shows."""
+        ev, lst = edge.evidence, self.lists.get(edge.evidence.doc_id)
+        if lst is not None:
+            _, title, _ = split_list_quote(ev.quote, lst.heading)
+            rows = self._row_index(lst).get(normalize_ws(title), [])
+            shown = lst.heading is not None and ev.quote == f"{lst.heading}{SEP}{title}" and any(
+                self.node(lst.stub_ids[i]) == src for i in rows)
+        else:
+            page = self.docs.get(src)
+            shown = page is not None and ev.doc_id == src and any(
+                p in top(page) for p, _ in self._doc_quote(ev.quote, page)[0])
+        if not shown:
+            return [f"the quote is not a title that src {edge.src} bears"]
+        reasons = []
+        day = self._next.get((src, dst))
+        if day is None:
+            reasons.append(f"src {edge.src} is not the next edition known after dst {edge.dst}")
+        elif edge.effective != day:
+            reasons.append(f"effective {edge.effective} is not the day of src {edge.src} ({day})")
+        holder = self.texts.holder(dst)
+        if holder is None or not any(_bears(ev.quote, t) for t in (*holder.titles, *names(holder.title))):
+            reasons.append(f"the title in the quote is not that of dst {edge.dst}")
+        return reasons
 
     def _limits(self, edge: Edge, source: Doc, dst: str, found: list[tuple[Paragraph, Span]]
                 ) -> list[str]:
@@ -928,6 +972,13 @@ def _shows(quote: str, holder: Holder) -> bool:
             return True
     said = set(words(quote))
     return any(set(t.title) <= said and str(t.year) in years for t in holder.titles)
+
+
+def _bears(quote: str, title: Name) -> bool:
+    """True if ``quote`` has every word of ``title``, and no other year for its Directions."""
+    years = set(re.findall(r"(?i:directions?),?\s+((?:19|20)\d\d)", quote))
+    return set(title.title) <= set(words(quote)) and (
+        title.year is None or not years or str(title.year) in years)
 
 
 def _squash(text: str) -> str:

@@ -152,7 +152,7 @@ test("every status is explained, by its date and by what set it", () => {
           const e = data.graph.edges.get(data.graph.statusOn(id, end).by[0]!)!;
           // only what is known by its day; one that RBI merely listed by a day is not announced
           // one that may have ended before does so "at the latest"; one of which only the beginning is not known does not
-          const early = seen.look === "unknown" && seen.status.notes.some((n) => ["undated", "two_dates", "exception", "cited"].includes(n.kind));
+          const early = seen.look === "unknown" && seen.status.notes.some((n) => ["undated", "two_dates", "exception", "several", "edition", "cited"].includes(n.kind));
           const known = early ? " at the latest" : "";
           if (e.effective !== null) assert.match(all, new RegExp(`ends on (${longDate(end)}${known}|the same day)[,:]`), `${id} on ${on}: ${all}`);
         }

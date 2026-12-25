@@ -13,7 +13,9 @@
    link to the document that issued the text, and MAY_REPEAL for every other one that holds
    it (inforce.graph.texts);
 4. per list row: WITHDRAWN_BY (by notice 13170 or by the list; see inforce.graph.withdrawal),
-   and SUPERSEDES from the Master Directions listing's "[superseded by ...]" rows.
+   and SUPERSEDES from the Master Directions listing's "[superseded by ...]" rows;
+5. for each edition of a yearly text that another follows: NEW_EDITION_OF from the next one
+   (inforce.graph.editions).
 
 Every edge is then verified (inforce.graph.verify). Withdrawn-list edges have provenance
 ``withdrawn_no_successor``; all others are ``explicit``. ``observed`` is the evidence
@@ -113,6 +115,7 @@ from inforce.graph.clauses import (
     wording_date,
 )
 from inforce.graph.edges import make_edge
+from inforce.graph.editions import next_editions, titled_as
 from inforce.graph.later import unread_clauses
 from inforce.graph.repeal_lists import (
     FOLLOWING_REPEALED,
@@ -1078,14 +1081,13 @@ def _listing_supersedes(lst: ListSnapshot, rows: list[ListingRow], nodes: Nodes 
         )
 
 
-def _end_texts(nodes: Nodes, out: _Out) -> None:
+def _end_texts(known: Texts, out: _Out) -> None:
     """The edges of each clause that names texts by title or number (inforce.graph.texts): one
     that ends the document that issued the text, and an open question, MAY_REPEAL with
     ``matched_by`` "one of several", for each other document that holds it. A text that nothing
     known holds is reported with the reason. A print repeats what its notification says, so of
     several prints only the oldest speaks, and it counts from the day of the notification. So do
     the links that RBI put into a print."""
-    known = Texts(nodes.docs, nodes.stubs.values())
     said: set[tuple[object, EdgeType, Name | str | None]] = set()
     clauses = [(known.said_on(c.doc, c.para), in_effect(c.doc), c.doc.doc_id, c.para.ordinal, i, c)
                for i, c in enumerate(out.texts)]
@@ -1131,6 +1133,31 @@ def _end_text(out: _Out, c: _TextClause, type: EdgeType, node: str, on: date, ho
                      extractor=f"{c.type.lower()}_text", deemed_until=deemed)
     if edge.edge_id not in out.edges:  # else it is named by its number too, or in an older clause
         out.add(edge)
+
+
+def _follow_editions(known: Texts, lists: dict[str, ListSnapshot], ids: dict[str, list[str]],
+                     out: _Out) -> None:
+    """A NEW_EDITION_OF edge from each edition of a yearly text to the one before it
+    (inforce.graph.editions). The evidence is the title that the newer one bears."""
+    for new, old in next_editions(known):
+        doc = known.docs.get(new.node)
+        if doc is not None:
+            where, quote, seen = doc.doc_id, titled_as(doc, old), doc.version_date
+            if quote is None:
+                out.unresolved.append({
+                    "kind": "edition", "doc_id": doc.doc_id, "para_id": old.node, "text": doc.title,
+                    "reason": "nothing at the top of the page shows the title that they share"})
+                continue
+        else:
+            stub = known.stubs[new.node]
+            lst = lists[f"rbi:list:{stub.source}"]
+            title = next(t for t, i in zip(lst.row_titles, ids[stub.source], strict=True)
+                         if i == new.node)
+            where, quote, seen = lst.list_id, f"{lst.heading}{SEP}{title}", lst.first_seen
+            assert seen is not None  # _withdrawn asks for it
+        out.add(make_edge("NEW_EDITION_OF", new.node, old.node, effective=new.day, observed=seen,
+                          provenance="explicit", evidence=Evidence(where, quote, matched_by=BY_TITLE),
+                          extractor="edition"))
 
 
 def _date_added_rows(docs: list[Doc], out: _Out) -> None:
@@ -1207,7 +1234,8 @@ def extract(snap, rows: list[ListingRow],
     out.decided = dict(decided or {})
     for doc in docs:
         _DocPass(doc, nodes, out).run()
-    _end_texts(nodes, out)
+    known = Texts(nodes.docs, nodes.stubs.values())
+    _end_texts(known, out)
     _amend_new_text(out)
     _log_endnotes(docs, out)
     _date_added_rows(docs, out)
@@ -1224,6 +1252,7 @@ def extract(snap, rows: list[ListingRow],
             _listing_supersedes(lst, srows, nodes, out)
         else:
             _withdrawn(lst, srows, ids[source], nodes, out, notice)
+    _follow_editions(known, lists, ids, out)
 
     # 4. pages we fetched and could not read
     for page in snap.unread:

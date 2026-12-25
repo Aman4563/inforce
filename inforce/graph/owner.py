@@ -40,7 +40,8 @@ from inforce.store import read_jsonl
 LOG = "review_log.jsonl"
 OWNER_EXTRACTOR = "owner_added"
 REPOINT_EXTRACTOR = "owner_repointed"
-# NEW_EDITION_OF is never written: a new edition is a SUPERSEDES or an AMENDS.
+# NEW_EDITION_OF is never written by hand: which edition is the next one follows from all that are
+# known (inforce.graph.editions). A document that replaces another is a SUPERSEDES or an AMENDS.
 WRITABLE_TYPES = tuple(t for t in EDGE_TYPES if t != "NEW_EDITION_OF")
 _REF = "rbi:ref:"
 

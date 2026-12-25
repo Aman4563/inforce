@@ -1,31 +1,38 @@
-// The sentences for a rule that nothing plainly ends, though a text it holds has ended.
+// The sentences for a rule that nothing plainly ends, though RBI ended or renewed the text it holds.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { questionLines } from "../../src/shared/reasons.ts";
+import { type Question, questionLines } from "../../src/shared/reasons.ts";
 import type { Edge } from "../../src/shared/status.ts";
 import { plain } from "../../src/shared/words.ts";
 
-const edge = (type: Edge["type"], matched_by: string | null): Edge => ({
-  id: "1", type, src: "a", dst: "b", effective: "2031-04-01", observed: "2032-01-01", audience: null,
+const edge = (type: Edge["type"], matched_by: string | null, src = "a"): Edge => ({
+  id: src, type, src, dst: "x", effective: "2031-04-01", observed: "2032-01-01", audience: null,
   provenance: "explicit", review: "none", deemed_until: null, evidence: { matched_by },
 });
-const source = (id: string) => ({ id, text: "RBI/2031-32/7" });
+const EDGES = [edge("MAY_REPEAL", "one of several"), edge("MAY_REPEAL", null, "b"), edge("NEW_EDITION_OF", "title", "c")];
+const NAMES: Record<string, string> = { a: "RBI/2031-32/7", b: "RBI/2031-32/8", c: "RBI/2031-32/9" };
+const lines = (kind: Question, edges: Edge[], by?: string) =>
+  questionLines(kind, edges, (id) => ({ id, text: NAMES[id]! }), by).map(plain);
 
 test("a text that this document holds has ended, and not this document by name", () => {
-  const [line, ...more] = questionLines("several", [edge("MAY_REPEAL", "one of several"), edge("MAY_REPEAL", null)], source);
-  assert.equal(
-    plain(line!),
+  assert.deepEqual(lines("several", EDGES), [
     "RBI/2031-32/7 ended a text on 1 April 2031 that is printed here too. It doesn't name this document, so " +
       "whether this one still held after that is not known.",
-  );
-  assert.deepEqual(line![0], { id: "a", text: "RBI/2031-32/7" });
-  assert.equal(more.length, 0);
+  ]);
+  assert.deepEqual(questionLines("several", EDGES, (id) => ({ id, text: "x" }))[0]![0], { id: "a", text: "x" });
+});
+
+test("a later edition is out, and RBI doesn't say what that means for this one", () => {
+  assert.deepEqual(lines("edition", EDGES, "c"), [
+    "A later edition exists: RBI/2031-32/9. RBI doesn't say when this one stopped applying.",
+  ]);
+  assert.deepEqual(questionLines("edition", EDGES, (id) => ({ id, text: "x" }), "c")[0]![1], { id: "c", text: "x" });
 });
 
 test("without a link the sentence stands by itself", () => {
-  assert.equal(
-    plain(questionLines("several", [], source)[0]!),
+  assert.deepEqual(lines("several", []), [
     "A later document ended a text that is printed here too. It doesn't name this document, so whether this one " +
       "still held after that is not known.",
-  );
+  ]);
+  assert.deepEqual(lines("edition", []), ["A later edition exists. RBI doesn't say when this one stopped applying."]);
 });

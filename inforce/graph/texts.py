@@ -1,12 +1,13 @@
 """Which known documents hold a text that RBI names by its title or by a notification's number.
 
 RBI's older Directions were issued as notifications with numbers of their own, such as
-"DNBS.193/DG(VL)-2007". Later Directions end them by that number, or by
-title. Neither is the number of a circular, which is all that inforce.refs reads.
+"DNBS.193/DG(VL)-2007". Later Directions end them by that number, or by title. Neither is the
+number of a circular, which is all that inforce.refs reads.
 
 **Who holds a text.** The page or list entry that issued it, and prints of it: until 2015 RBI put
 most of these notifications out again each July, as amended until then. A print says so in its
-title, or is dated more than a month after its notification.
+title or in a heading at its top, or is dated more than a month after its notification. Which
+print comes after which is for inforce.graph.editions.
 
 **What a repeal then ends** (``Texts.find``). The one document that issued the text, or the only
 one known to hold it. RBI does not name the prints. Nor can we choose between two that may both
@@ -34,8 +35,8 @@ BY_NUMBER = "notification number"
 ONE_OF_SEVERAL = "one of several"
 METHODS = (BY_TITLE, BY_NUMBER, ONE_OF_SEVERAL)
 
-# "DNBS.193/DG(VL)-2007", "DNBS (PD)201/DG(VL)/2008", "DNBS(PD)MGC No.4 /...": the
-# letters of the department, a number, and who signed. A circular has a file code after its number.
+# "DNBS.193/DG(VL)-2007", "DNBS (PD)201/DG(VL)/2008", "DNBS(PD)MGC No.4 /...": the letters of the
+# department, a number, and who signed. A circular has a file code after its number.
 _NUMBER = re.compile(
     r"\b(?P<dept>[A-Z]{3,5})(?P<more>(?:[\s.]|\([A-Z-]{2,7}\)|(?i:No)\b|(?<![A-Z])[A-Z]{2,3}\b)*)-?\s*"
     r"0*(?P<serial>\d{1,3})\s*[/.\s]\s*(?:P?CGM|GM|DG|ED)\b[.\s]*(?:\([A-Z. ]{1,6}\))?"
@@ -55,9 +56,9 @@ _CALLED = re.compile(r"\b(?:shall|may)\s+be\s+(?:known|called|cited)\b(?:\s+as)?
 _AT_THE_TOP = 40  # paragraphs in which a page gives itself a title
 # what makes a title one of a print: "Master Circular - ...", "Notification as amended up to June
 # 30, 2012 - ...", "Amended upto 03.08.2004 - ..."
-_PRINT = re.compile(
-    rf"\bmaster\s+circulars?\b|\b(?:notification\s+)?(?:as\s+)?amended\s+up\s?to\s+(?:{DATE}|[\d./-]+)?",
-    re.IGNORECASE)
+PRINT = re.compile(
+    rf"\bmaster\s+circulars?\b"
+    rf"|\b(?:notification\s+)?(?:as\s+)?amended\s+up\s?to\s+(?P<until>{DATE}|[\d./-]+)?", re.IGNORECASE)
 _LETTER_DAYS = 31  # a circular that encloses a notification is out within a month of it
 
 _SHORT = {"nbfc": ("non", "banking", "financial", "company"),
@@ -181,19 +182,30 @@ def heading_over(doc: Doc, p: Paragraph) -> Name | None:
     return next((name for at, name in reversed(headings(doc)) if at <= p.ordinal), None)
 
 
+def top(doc: Doc) -> list[Paragraph]:
+    """The part of a page in which it gives itself a title."""
+    return doc.paragraphs[:_AT_THE_TOP]
+
+
+def top_headings(doc: Doc) -> list[Paragraph]:
+    return [p for p in top(doc) if p.kind == "heading"]
+
+
 def is_print(doc: Doc) -> bool:
-    return _PRINT.search(doc.title) is not None
+    """True if the page's title says so, or a heading at its top opens with it."""
+    return PRINT.search(doc.title) is not None or any(PRINT.match(p.text) for p in top_headings(doc))
 
 
 @dataclass(frozen=True)
 class Holder:
-    """What one known document holds: the texts, by number and by title, the day it is dated,
-    and if its title says that it is a print."""
+    """What one known document holds: the texts, by number and by title, the day it is dated, its
+    own title, and if that says that it is a print (``is_print``)."""
 
     node: str
     numbers: tuple[Name, ...]
     titles: tuple[Name, ...]
     day: date | None
+    title: str
     marked: bool
 
     @property
@@ -218,8 +230,9 @@ class Holder:
         return any(d is None or 0 <= (self.day - d).days <= _LETTER_DAYS for d in days)
 
 
-def _titles(text: str) -> tuple[Name, ...]:
-    return tuple(replace(n, number=None) for n in named_texts(_PRINT.sub(" ", text)) if n.title)
+def titles(text: str) -> tuple[Name, ...]:
+    """The "... Directions, 2007" that a title or a heading gives."""
+    return tuple(replace(n, number=None) for n in named_texts(PRINT.sub(" ", text)) if n.title)
 
 
 def _holder(node: str, doc: Doc | None, stub: Stub | None) -> Holder:
@@ -229,13 +242,14 @@ def _holder(node: str, doc: Doc | None, stub: Stub | None) -> Holder:
                   for n in named_texts(stub.ref or stub.title) if n.number]
     if doc is None:
         assert stub is not None
-        return Holder(node, tuple(listed), _titles(stub.title), stub.date,
-                      _PRINT.search(stub.title) is not None)
+        return Holder(node, tuple(listed), titles(stub.title), stub.date, stub.title,
+                      PRINT.search(stub.title) is not None)
+    marked = is_print(doc)
     # not the title in RBI's list: it gives some amendments the title of what they amend
-    own = [doc.title, *(p.text[m.end():] for p in doc.paragraphs[:_AT_THE_TOP]
-                        if (m := _CALLED.search(p.text)))]
+    own = [doc.title, *(p.text[m.end():] for p in top(doc) if (m := _CALLED.search(p.text))),
+           *(p.text for p in top_headings(doc) if marked)]
     return Holder(node, tuple(dict.fromkeys([n for _, n in headings(doc)] or listed)),
-                  tuple(dict.fromkeys(t for x in own for t in _titles(x))), doc.issued, is_print(doc))
+                  tuple(dict.fromkeys(t for x in own for t in titles(x))), doc.issued, doc.title, marked)
 
 
 def _page(node: str) -> str:
@@ -247,7 +261,8 @@ class Texts:
     """The known documents, by the texts that they hold."""
 
     def __init__(self, docs: Mapping[str, Doc], stubs: Iterable[Stub]) -> None:
-        listed = {s.doc_id: s for s in stubs}
+        self.docs = docs
+        self.stubs = listed = {s.doc_id: s for s in stubs}
         self.holders: dict[str, Holder] = {}  # by page
         for node in [*sorted(docs), *sorted(listed.keys() - docs.keys())]:  # a held page goes first
             if _page(node) not in self.holders:
