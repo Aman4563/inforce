@@ -1,0 +1,14 @@
+{
+  "backend": "ollama",
+  "model": "granite4.1:3b",
+  "digest": "6fd349357287c7ffc9e38189a93b48ea175d24fc566b38f09cfc564fb7f303eb",
+  "options": {
+    "temperature": 0,
+    "seed": 4563,
+    "repeat_penalty": 1.0,
+    "presence_penalty": 0,
+    "num_ctx": 6144,
+    "num_predict": 1536
+  },
+  "think": null
+}

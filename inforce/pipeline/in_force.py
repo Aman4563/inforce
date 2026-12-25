@@ -88,8 +88,7 @@ def lines_in_force(
     doc = graph.docs.get(doc_id)
     held = doc.paragraphs if doc else []
     paragraphs = [held[i] for i in places]
-    opened = {q.ordinal: q for i in places for q in _once(_openers, graph, doc_id)[i]}
-    opening = [q for _, q in sorted(opened.items()) if q not in paragraphs]
+    opening = opening_lines(graph, doc_id, places)
     reason, of_document = _once(_document, graph, doc_id, as_of, entity)
     notes, said = list(of_document), {n.text for n in of_document}
     for node in (p.para_id for p in (*opening, *paragraphs)):
@@ -98,6 +97,14 @@ def lines_in_force(
             reason = _reason(graph, node, result.status, as_of)
         notes += [Note(node, t) for t in dict.fromkeys(result.notes) if t not in said]
     return QuoteStatus(paragraphs, opening, reason, notes)
+
+
+def opening_lines(graph: Graph, doc_id: str, places: list[int]) -> list[Paragraph]:
+    """The other lines that open the lists any of the lines at ``places`` belongs to, in the page's
+    order, so outermost first. The page alone tells them, whatever its status."""
+    opened = {q.ordinal: q for i in places for q in _once(_openers, graph, doc_id)[i]}
+    own = {graph.docs[doc_id].paragraphs[i].ordinal for i in places}
+    return [q for n, q in sorted(opened.items()) if n not in own]
 
 
 # A prompt asks about many lines of a few pages. What is the same for all lines of a page is worked
