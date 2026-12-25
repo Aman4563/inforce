@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from test_model import SETTINGS, server  # noqa: F401 - a fixture
+from typer.main import get_command
 from typer.testing import CliRunner
 
 from inforce import cli
@@ -30,7 +31,7 @@ def here(tmp_path, monkeypatch):
 
 
 def call(*args):
-    got = CliRunner().invoke(cli.app, ["measure", *args])
+    got = CliRunner().invoke(cli.app, ["measure", *args], catch_exceptions=False)
     return got.exit_code, " ".join(got.output.split())
 
 
@@ -52,8 +53,10 @@ def test_the_hosted_backend_is_refused_before_anything_else(here, nothing_is_rea
 
 
 def test_no_option_takes_a_backend():
-    _, said = call("run", "--help")
-    assert "--backend" not in said and "--invented" in said
+    command = get_command(cli.app).commands["measure"].commands["run"]
+    options = {name for p in command.params for name in p.opts}
+    assert options == {"--part", "--invented", "--minutes", "--config", "--items", "--accepted",
+                       "--rejected", "--snapshot"}
 
 
 def test_without_confirmed_questions_nothing_starts(here):

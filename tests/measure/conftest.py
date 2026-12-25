@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+import ranx  # noqa: F401 - on Linux its first import starts a process, so it comes before the guard
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tests" / p) for p in ("measure", "eval", "graph")]
