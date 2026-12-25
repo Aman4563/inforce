@@ -219,22 +219,25 @@ def ollama_url() -> str:
     return f"http://{name}:{port or OLLAMA_PORT}"
 
 
-def check_local_model(model: str, digest: str) -> None:
+def check_local_model(model: str, digest: str, pinned_in: str = "config/llm.json") -> None:
     """Refuse a local model other than the pinned one, and say so when no server answers."""
     url = ollama_url()
     try:
         r = httpx.get(f"{url}/api/tags", timeout=30)
         r.raise_for_status()
-        held = {m.get("name"): m.get("digest") or "" for m in r.json().get("models") or []}
+        models = r.json().get("models") or []
+        held = {m.get("name"): m.get("digest") or "" for m in models}
     except (httpx.HTTPError, ValueError) as e:
         raise LLMConfigError(
             f"no model server answers at {url} ({type(e).__name__}): start one with `ollama serve`"
         ) from None
     if model not in held:
         raise LLMConfigError(f"{model} is not on the server at {url}: run `ollama pull {model}`")
+    if any(m.get("remote_host") or m.get("remote_model") for m in models if m.get("name") == model):
+        raise LLMConfigError(f"{model} is not on this machine: the server at {url} passes it on")
     if held[model] != digest:
         raise LLMConfigError(
-            f"{model} at {url} has digest {held[model][:12]}, but config/llm.json pins {digest[:12]}"
+            f"{model} at {url} has digest {held[model][:12]}, but {pinned_in} pins {digest[:12]}"
         )
 
 
