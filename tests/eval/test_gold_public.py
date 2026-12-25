@@ -288,6 +288,18 @@ def test_a_field_that_only_one_of_two_exports_has_is_a_change():
     assert P.changes([more], [more]) == []
 
 
+@pytest.mark.parametrize("key", ["citations", "trap_source"])
+def test_a_quote_that_changed_its_place_is_named(tmp_path, key):
+    s, records = exported(tmp_path)
+    trap = next(r for r in records if r["type"] == "trap")
+    place = trap[key][0] if key == "citations" else trap[key]
+    moved = {**place, "start": place["start"] + 1}
+    write_records(s.public, [{**r, key: [moved] if key == "citations" else moved}
+                             if r["id"] == trap["id"] else r for r in records])
+    res = s.run("export")
+    assert res.exit_code == 1 and f"{trap['id']}: another {key}" in res.output.splitlines()
+
+
 def test_an_answer_that_is_gone_is_named_and_not_dropped_in_silence(tmp_path):
     s, records = exported(tmp_path)
     lost = next(r for r in records if r["type"] == "unanswerable")
