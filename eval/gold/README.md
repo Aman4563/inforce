@@ -110,7 +110,7 @@ says that this is wanted. One that was used for development does not count in th
 
     uv run inforce gold review
 
-It shows one draft at a time: the question and the answer, the whole of every rule the answer rests
+It shows one draft at a time: the question, its type and ID, the answer, the whole of every rule the answer rests
 on with the quotes marked, its document, dates and status on the question's date, the old rule of a
 trap, an exception that the question leaves out, why the draft was changed, and what the two readers
 said. If a reader had a remark on a draft that stayed as it is, the reason stands below the remark.

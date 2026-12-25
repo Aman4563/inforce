@@ -513,7 +513,7 @@ class _Review(_Sitting):
                 c = self.change(c)
 
     def draw(self, c: Candidate) -> bool:
-        so_far = f", {self.count[c.type]} of {QUOTAS[c.type]} so far" if c.type in QUOTAS else ""
+        so_far = f" · {self.count[c.type]} of {QUOTAS[c.type]} so far" if c.type in QUOTAS else ""
         return self.screen.draw(
             c, self.so_far(), so_far=so_far, note=self.told(), keys=len(KEYS), said=len(UNREAD),
             problems=self.problems[c.cand_id], read=self.read[c.cand_id])
@@ -595,7 +595,7 @@ class _Review(_Sitting):
         self.history.append((c, how))
         setattr(self.stats, how, getattr(self.stats, how) + 1)
         self.tell(f"Saved: {saved}, {c.id}. u takes it back." if saved else
-                  "Skipped: it comes last next time.")
+                  f"Skipped: {c.id} comes last next time.")
 
     def undo(self) -> bool:
         """Take back the last answer of this session, on disk too, so it is asked again."""

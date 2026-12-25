@@ -184,7 +184,7 @@ class Screen:
         nothing is said of the readers. True when a key pressed before cannot be meant for this
         page: the question has just appeared, or the last of its pages."""
         c = self.console
-        about = f"{name_of(it.type)}{so_far} · as of {_day(it.as_of)} · " \
+        about = f"{name_of(it.type)} · {it.id}{so_far} · as of {_day(it.as_of)} · " \
                 f"{AUDIENCES.get(it.entity, it.entity)}"
         top = self._lines(self._line("Question", it.question, "bold"), self._line("", about, "cyan"),
                           self._line("Answer", it.answer, "bold"))

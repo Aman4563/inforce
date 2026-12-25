@@ -514,7 +514,7 @@ def test_the_screen_shows_what_a_decision_needs(tmp_path):
         "Covered Entities (Reserve) Circular", "withdrawn since 1 January 2025",
         "reserve of five units", "model-one (the model that drafted it)", "model-two", "reads well",
         f"0 of {sum(QUOTAS.values())} accepted, {sum(QUOTAS.values())} to go", "1 draft left",
-        f"trap, 0 of {QUOTAS['trap']} so far", "exception",
+        f"trap · {c.id} · 0 of {QUOTAS['trap']} so far", "exception",
     ):
         assert part in text, part
     assert "2. A covered entity shall file its statement" not in text  # another rule
@@ -959,7 +959,8 @@ def test_the_id_is_shown_with_every_answer_that_is_saved(tmp_path):
     assert f"Saved: accepted, {cands[0].id}" in text
     assert f"Saved: rejected as unclear, {cands[1].id}" in text
     # on the very next screen, which is the second question's
-    assert text.index(cands[1].question) < text.index(cands[0].id) < text.index(cands[2].question)
+    saved = text.index(f"Saved: accepted, {cands[0].id}")
+    assert text.index(cands[1].question) < saved < text.index(cands[2].question)
 
 
 def answers(files: Files, *args: str):
@@ -1270,6 +1271,17 @@ def test_what_does_not_fit_goes_on_the_next_page_under_the_question(tmp_path):
     assert screens[2][:20] == screens[0][:20] != screens[1][:20] == screens[3][:20]
 
 
+@pytest.mark.parametrize("width", [80, 120])
+def test_the_id_stands_after_the_type_on_every_page_and_in_the_note_of_a_skip(tmp_path, width):
+    files = long_files(tmp_path)
+    ident = read_candidates(files.cands)[0].id
+    screens, _ = pages(files, " ", " ", " ", "s", width=width)
+    for s in screens[:4]:
+        assert f"single fact · {ident}" in " ".join("\n".join(s).split())
+    _, text, _ = go(files, "s", "q")
+    assert f"Skipped: {ident} comes last next time." in text
+
+
 def test_a_short_text_is_not_split_between_two_pages(tmp_path):
     c = cand("How large is the reserve?")
     why = "the answer left out a proviso that stands two paragraphs further down in the same rule"
@@ -1288,7 +1300,7 @@ def test_the_line_with_the_page_says_where_the_marked_text_is(tmp_path):
     c = cand("What is the limit?", "multi_hop", citations=[
         Citation("rbi:md:300", LONG[:43]), Citation("rbi:md:300", LONG[-36:])])
     screens, _ = pages(Files(tmp_path / "b", [c], snap=Snapshot(docs=[doc], edges=[])), "q")
-    assert "marked text on pages 1, 3 ·" in "\n".join(screens[0])
+    assert "marked text on pages 1, 4 ·" in "\n".join(screens[0])
 
 
 def page(screen: list[str]) -> tuple[int, int]:
@@ -1341,7 +1353,7 @@ def test_after_an_edit_every_page_has_to_be_seen_again(tmp_path, monkeypatch):
     screens, asked = pages(files, " ", " ", " ", "e", "y", "q")
     before, after = ("\n".join(screens[n]) for n in (3, 4))
     assert "page 4 of 4 · marked text on page 2" in before and "y accept" in asked.prompts[3]
-    assert "page 1 of 4 · marked text on page 3" in after and "y accept" not in asked.prompts[4]
+    assert "page 1 of 4 · marked text on page 4" in after and "y accept" not in asked.prompts[4]
     assert files.kept() == []
     editor(tmp_path, monkeypatch, "")  # nothing is changed, so what was seen was seen
     screens, asked = pages(files, " ", " ", " ", "e", "q")
