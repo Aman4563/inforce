@@ -4,10 +4,10 @@ Many of RBI's Directions begin on the day they are issued, and give small firms 
 a later day. Until the last of these days the rule must not look as if it bound everyone, in full.
 
 **The day** comes from RBI's clause. **Whom or what it is for** is said in a few plain words, which
-stand here and not on RBI's page. So a person reads each clause of the kind once and writes a line
-in ``READ``: the rule, the document that says it (the rule, or a later one that puts a part off),
-a clue to find the clause by, the day, and the words. A line counts only while that document has a
-paragraph with the clue and the day.
+stand here and not on RBI's page. So no pattern decides it: each clause of the kind is read once
+and gets a line in ``READ``: the rule, the document that says it (the rule, or a later one that
+puts a part off), a clue to find the clause by, the day, and the words. A line counts only while
+that document has a paragraph with the clue and the day.
 
 ``unread_clauses`` finds clauses of the kind without a line, and lines without their clause.
 ``inforce graph build`` reports both, and shows nothing of either.
@@ -55,7 +55,7 @@ class Later:
 
 @dataclass(frozen=True)
 class Read:
-    """One clause that a person has read. With neither ``group`` nor ``part`` it is about other
+    """One clause that has been read. With neither ``group`` nor ``part`` it is about other
     Directions than ``rule``."""
 
     rule: str

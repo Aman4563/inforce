@@ -218,9 +218,7 @@ def _numbered(doc: Doc, number: str) -> Paragraph | None:
 
 # ------------------------------------------------------------------ per-document extractors
 
-# "RBI may supersede the Board" (md13586) is a power over a body, not a document: a modal
-# supersede whose object names no document is not reported.
-# why a repeal or supersession makes no plain link, by the last word of what it is reported as
+# Why a repeal or supersession makes no plain link, by the last word of what it is reported as.
 _WHY = {
     "repeals": "it names no document in a way that is read",
     "supersedes": "it names no document in a way that is read",
@@ -229,6 +227,8 @@ _WHY = {
     "conditional": "it does not plainly end what it names for everyone",
     "amended": "an amendment that is not held may have added rows to the list",
 }
+# "RBI may supersede the Board" (md13586) is a power over a body, not a document: a modal
+# supersede whose object names no document is not reported.
 _MAY = re.compile(r"\bmay\s+\w+$", re.IGNORECASE)
 _IN_ITS_LIST = re.compile(r"\bin\s+(?:the\s+)?(?:chapter|annex\w*|appendix|schedule)\b", re.IGNORECASE)
 _DOCUMENT_WORD = re.compile(
