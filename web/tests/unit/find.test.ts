@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { before, test } from "node:test";
 import { type Data, readData } from "../../src/shared/bundle.ts";
 import { Finder, SHORT, form } from "../../src/shared/find.ts";
@@ -207,6 +208,25 @@ test("every number of every rule finds it first", async (t) => {
   t.diagnostic(`${asked} numbers, ${((performance.now() - started) / asked).toFixed(2)} ms each`);
   for (const d of data.docs.values()) {
     for (const ref of d.refs) assert.ok(all.find(ref, 20).hits.some((h) => h.id === d.id), ref);
+  }
+});
+
+/** For how many of `asked` a right rule is among the first five, on the day on which the searches were written down. */
+function firstFive(all: Finder, data: Data, asked: { asked: string; right: string[] }[]): number {
+  const lit = (id: string) => ["on", "part", "doubt"].includes(see(data.graph, id, "2026-12-25").look);
+  return asked.filter((s) => all.find(s.asked, 5, (id) => (lit(id) ? 0 : 1)).hits.some((h) => s.right.includes(h.id))).length;
+}
+
+test("of 30 searches by subject that were written down before, 3 find a right rule without the search words and 28 with them", async (t) => {
+  const given = made("corpus");
+  if (!given) return t.skip("only where every page is held");
+  const data = await readData(folderReader(given.bundle), given.python.index_hash);
+  const { from_rbi, from_the_field } = JSON.parse(readFileSync(new URL("../../../eval/searches.json", import.meta.url), "utf8"));
+  const without = new Map([...data.docs].map(([id, { search_words: _, ...d }]) => [id, d]));
+  assert.ok([...data.docs.values()].some((d) => d.search_words));
+  for (const [asked, before, after] of [[from_rbi, 3, 14], [from_the_field, 0, 14]] as const) {
+    assert.equal(asked.length, 15);
+    assert.deepEqual([firstFive(new Finder({ ...data, docs: without }), data, asked), firstFive(new Finder(data), data, asked)], [before, after]);
   }
 });
 

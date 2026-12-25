@@ -21,12 +21,12 @@ test("five of the cases are held", () => expect(HELD).toHaveLength(5));
  * those of which it is open from a day on whether they still applied, and for three days the chart and
  * the tiles in the order of their key. Other files need numbers of their own. */
 const COUNTED = {
-  hash: "46e7c756",
+  hash: "24452ee6",
   editions: 51,
   late: 55,
   days: [
-    ["2025-11-27", "27 November 2025", ["9,124", "1,480"], [19, 0, 48, 24, 51, 93, 21], "Nothing that we know of changes on this day."],
-    ["2025-11-28", "28 November 2025", ["99", "1,387"], [39, 0, 3, 11, 4, 57, 142],
+    ["2025-11-27", "27 November 2025", ["9,128", "1,476"], [19, 0, 48, 24, 51, 93, 21], "Nothing that we know of changes on this day."],
+    ["2025-11-28", "28 November 2025", ["103", "1,383"], [39, 0, 3, 11, 4, 57, 142],
       "RBI withdraws 9,445 circulars by its own count, and 9,191 by ours. Of the rules held here, 36 begin and 121 end."],
     ["2026-12-25", "25 December 2026", ["96", "74"], [86, 0, 3, 0, 0, 8, 159], "Nothing that we know of changes on this day."],
   ],
@@ -91,9 +91,41 @@ test("where nothing is known in the place of a rule, the card lists the Directio
   const after = page.locator(".part", { hasText: "What replaced it" });
   await expect(after).toContainText("none: for NBFCs, look for its subject among the 35 Directions of 28 November 2025 held here.");
   await after.getByRole("button", { name: "the 35 Directions of 28 November 2025" }).click();
+  await expect(page.locator("#query-said")).toHaveText(
+    "35 rules found. RBI issued these only on 28 November 2025, so none of them applied on 1 January 2020. They show what came later on a subject, not what held then.");
   const found = page.locator(".found li");
   await expect(found).toHaveCount(35);
   for (const text of await found.allInnerTexts()) expect(text).toMatch(/Directions, 2025[\s\S]*issued 28 Nov 2025/);
+});
+
+test("a supervision rule points to the Directions that RBI's text shows, or to both sets with who issued them", async ({ page }) => {
+  await open(page, "corpus", "#date=2022-05-05&rule=rbi:nt:10999");
+  const after = page.locator(".part", { hasText: "What replaced it" });
+  await expect(after).toContainText("none: for NBFCs, look for its subject among the 9 Directions of 31 July 2026 held here.");
+  await after.getByRole("button", { name: "the 9 Directions of 31 July 2026" }).click();
+  await expect(page.locator("#query-said")).toHaveText(
+    "9 rules found. RBI issued these only on 31 July 2026, so none of them applied on 5 May 2022. They show what came later on a subject, not what held then.");
+  const found = page.locator(".found li");
+  await expect(found).toHaveCount(9);
+  for (const text of await found.allInnerTexts()) expect(text).toMatch(/Directions, 2026[\s\S]*issued 31 Jul 2026/);
+  await page.goto("about:blank");
+  await open(page, "corpus", "#rule=rbi:nt:12603");
+  await expect(after).toContainText("look for its subject among the 9 Directions of 31 July 2026 or the 35 of 28 November 2025 held here. " +
+    "The first are by the Department of Supervision, on whose list it is.");
+});
+
+test("an end that was read from the subject of a clause says who read it, and for whom it holds", async ({ page }) => {
+  const state = page.locator(".rule-state");
+  for (const [id, head, says] of [
+    ["rbi:nt:12290", "No longer in force", "Repealed from 31 July 2026 by"],
+    ["rbi:nt:12562", "Ended for NBFCs, not known for others", "For NBFCs it ended on 31 July 2026, repealed by"],
+  ] as const) {
+    await page.goto("about:blank");
+    await open(page, "corpus", `#date=2026-09-01&rule=${id}`);
+    await expect(state.locator("strong"), id).toHaveText(head);
+    await expect(state, id).toContainText(says);
+    await expect(state, id).toContainText("A language model read that this is one of them, and nobody has confirmed that yet.");
+  }
 });
 
 test("every tile looks as the status says, on each day of change since November 2025 and on some before", async ({ page }) => {

@@ -9,19 +9,19 @@ writes them from the local index; they are not in this repository.
 
 ## The files
 
-Measured on 2026-12-25 on the 256 held documents. MB is 1,000,000 bytes.
+Measured on 2026-12-26 on the 256 held documents. MB is 1,000,000 bytes.
 
 | File | Holds | As served | With gzip |
 |---|---|---|---|
 | `chunks.json` | of each of 4,807 passages: its id, its document, its first and last paragraph | 332,045 | 36,888 |
-| `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text, how it begins if its page alone does not say it, what begins later or only in part, updates without a known amendment, from when it is open if it still applied | 116,895 | 12,814 |
-| `stubs.json` | of 3,612 documents we know of and do not hold: number, date, how a few of them began by another page, and from when it is open if they still applied | 727,836 | 56,817 |
+| `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text, how it begins if its page alone does not say it, what begins later, earlier by a firm's choice or only in part, updates without a known amendment, from when it is open if it still applied, and [search words](#search-words) for 98 of them | 136,994 | 19,685 |
+| `stubs.json` | of 3,612 documents we know of and do not hold: number, date, how a few of them began by another page, and from when it is open if they still applied | 727,836 | 56,819 |
 | `refs.json` | 4,226 references, each to the ids of its documents | 238,201 | 39,039 |
-| `graph.json` | paragraph numbers, 4,774 links between rules, what amendments change, and how long after its issue a held rule began | 2,176,369 | 170,747 |
-| `timeline.json` | on 5,871 days: how many of all 10,934 documents we know of had begun and not been withdrawn, and for how many we don't know; how many RBI withdrew on a day, by our count and by its own | 129,369 | 29,424 |
+| `graph.json` | paragraph numbers, 4,782 links between rules, what amendments change, how long after its issue a held rule began, and among which Directions to look for what came after a rule | 2,179,872 | 171,381 |
+| `timeline.json` | on 5,871 days: how many of all 10,934 documents we know of had begun and not been withdrawn, and for how many we don't know; how many RBI withdrew on a day, by our count and by its own | 129,372 | 29,416 |
 | `quotes.json` | short credited quotes; none yet | 2 | 22 |
 | `dense.bin` | a vector of 384 small numbers for each passage (1,865,124 bytes unpacked) | 1,472,423 | 1,472,423 |
-| **All** | with a manifest of 4,135 bytes besides | **5,193,140** | **1,818,174** |
+| **All** | with a manifest of 4,135 bytes besides | **5,216,745** | **1,825,673** |
 
 - `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 5.2 MB, under the cap of 6,000,000 bytes.
 - Two builds on one machine are byte for byte the same.
@@ -35,10 +35,33 @@ Measured on 2026-12-25 on the 256 held documents. MB is 1,000,000 bytes.
 `web/index.html` shows which rule applied on which date. It searches nothing by meaning, so it needs five of
 these files: `docs`, `stubs`, `refs`, `graph` and `timeline`. Its build puts those and the manifest on the site
 and leaves out the passages, the quotes and the **vectors**. So what is said below about vectors does not
-concern it. What it does publish is titles of the held pages, numbers, dates and links between rules.
+concern it. What it does publish is titles of the held pages, numbers, dates, links between rules and search words.
 
-With its code and two typefaces a visit is about 3.5 MB, or 0.4 MB with gzip (measured on 2026-12-25).
+With its code and two typefaces a visit is about 3.6 MB, or 0.4 MB with gzip (measured on 2026-12-26).
 Nothing else is loaded: the headers in `web/vercel.json` forbid a request to any other place.
+
+## Search words
+
+RBI's titles name few subjects. Its headings name more, but they stay out of the files. So `docs.json` also holds
+search words: what somebody may type who looks for a rule by its subject, such as "gold loan" or "penal charges".
+
+- **Which rules have them.** The 98 held rules that are in force on 25 December 2026 or were issued since 2025. They have 890 entries, 5 to 15 for a rule: 15,697 bytes of words, which take 20,033 bytes of `docs.json`, or 6,854 with gzip. They come from `config/search_words.json`.
+- **Who wrote them.** A language model. It read the main text of the 41 short rules, and the headings and some paragraphs of the 57 long ones. Nobody has confirmed the words yet. A bad one can bring up a rule that says little on the subject. It changes no status.
+- **What code checks** (`inforce/index/search_words.py`). An entry has at most four words. Those that carry meaning must stand together in one paragraph of the rule or in its title, in some form. The check for RBI's words (below) reads all entries of a rule in a row, so no heading can be cut up into them.
+- **How close they are to RBI's text.** 603 of the 890 stand in their rule word by word, and 55 of those are one of its headings too, such as "leverage ratio". They are the usual terms of the field. No entry says where in the rule it stands.
+- **What the page says.** A rule that is found by its subject stands below those found by number or title, with the words that fit.
+
+How often one of the first five rules is a right one:
+
+| Searches | Without search words | With them |
+|---|---|---|
+| 30, written down before the first search word: 15 from RBI's own questions and answers, 15 chosen by a language model | 3 | 28 |
+| 100 of RBI's headings, drawn by chance | 5 | 42 |
+
+- **The second row is the fairer one.** The model that wrote the search words had written the 30 searches before, and so knew them. The headings were drawn after the words were written.
+- One rule of the search was added after the first count, which was 27 of the 30: if no rule has all that was typed, those come up that have a part of it as their subject. An earlier draw of 100 headings went from 33 to 47 with it, so the 100 in the table were drawn afresh.
+- Two of the 30 still find no right rule: "card transactions" and "credit bureau".
+- The searches with their right rules are in [eval/searches.json](../../eval/searches.json), the counts in [0005-web-files.json](0005-web-files.json).
 
 ## What the app must check
 
@@ -87,6 +110,7 @@ words it holds and how often, in alphabetical order and without 33 common words.
 order of the words was not in it. A second AI reviewer then tried to rebuild passages from the counts. One
 passage of 57 words came back exactly, and four others with 50 to 86% of their words in the right order.
 So the counts and the list of keywords are out, and the build writes no other file about the words of a passage.
+The search words are of a whole rule, 5 to 15 for each, and say neither how often a word occurs nor where.
 A file with the results of an evaluation can be added, but only if the build is told to, and it may hold five named
 numbers and nothing else. Before that rule, a sorted list of the words of 50 passages went in as such a file.
 The local search keeps its keyword index.
@@ -110,8 +134,9 @@ already has candidate text, or an LLM that knows the source, can: the vectors te
 near one, and with such a model three of ten passages came back in long runs. **The files are not safe to
 publish against that reader.** What follows from this is in "Residual risk and what we publish" below.
 
-**From the rest.** Titles of the held documents, dates, references, links between rules, paragraph numbers, and which
-paragraphs are headings. No heading's words are given.
+**From the rest.** Titles of the held documents, dates, references, links between rules, paragraph numbers, which
+paragraphs are headings, and on which subjects a rule is, by its search words. No heading is given as one, though 55
+search words are the same as one.
 
 ## How good the search is without the text
 
