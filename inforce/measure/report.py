@@ -28,6 +28,7 @@ REHEARSAL = ("**A rehearsal on invented pages and questions.** The figures show 
              "nothing of how good any system is.")
 ANSWERS = {
     "did_not_apply": "states a rule that did not apply",
+    "old_told": "states one, but its words let it off",
     "quotes_old": "quotes a paragraph that did not apply",
     "unknown": "the graph does not know the status",
     "trap": "falls for the trap",

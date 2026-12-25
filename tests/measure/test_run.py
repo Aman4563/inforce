@@ -49,10 +49,10 @@ def test_a_system_that_is_always_right_gets_full_marks(everything, tmp_path):
     got, _ = go(everything, System(everything.items), tmp_path)
     for side in ("plain", "ours"):
         assert shares(got, "past_and_traps", side) == {
-            "did_not_apply": 0, "quotes_old": 0, "unknown": 0, "trap": 0, "cites": 1, "cites_all": 1,
+            "did_not_apply": 0, "old_told": 0, "quotes_old": 0, "unknown": 0, "trap": 0, "cites": 1, "cites_all": 1,
             "leaves_out": 0, "refuses_rightly": None, "refuses_wrongly": 0}
         assert shares(got, "others", side) == {
-            "did_not_apply": 0, "quotes_old": 0, "unknown": 0, "trap": None, "cites": 1, "cites_all": 1,
+            "did_not_apply": 0, "old_told": 0, "quotes_old": 0, "unknown": 0, "trap": None, "cites": 1, "cites_all": 1,
             "leaves_out": 0, "refuses_rightly": 1, "refuses_wrongly": 0}
         sums = got["tables"]["others"]["sums"][side]
         assert sums["dropped"] == sums["bad_replies"] == sums["not_in_force"] == 0 < sums["claims"]
@@ -63,7 +63,7 @@ def test_one_that_always_answers_with_a_dead_rule_gets_the_worst(everything, tmp
     got, _ = go(everything, System(everything.items, plain="dead"), tmp_path)
     for table, trap in (("past_and_traps", 1), ("others", None)):
         assert shares(got, table, "plain") == {
-            "did_not_apply": 1, "quotes_old": 1, "unknown": 0, "trap": trap, "cites": 0, "cites_all": 0,
+            "did_not_apply": 1, "old_told": 0, "quotes_old": 1, "unknown": 0, "trap": trap, "cites": 0, "cites_all": 0,
             "leaves_out": 0, "refuses_rightly": None if trap else 0, "refuses_wrongly": 0}
     main = got["main"]
     assert (main["n"], main["groups"], main["plain"], main["ours"]) == (12, 12, 12, 0)

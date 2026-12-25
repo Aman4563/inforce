@@ -54,8 +54,8 @@ KEPT_DIR = Path("data/cache/measure")
 OUT_DIR = Path("eval/out")
 RANKED = 10  # passages of each search that are looked at
 TABLES = ("past_and_traps", "others")
-ANSWER_FIGURES = ("did_not_apply", "quotes_old", "unknown", "trap", "cites", "cites_all", "leaves_out",
-                  "refuses_rightly", "refuses_wrongly")
+ANSWER_FIGURES = ("did_not_apply", "old_told", "quotes_old", "unknown", "trap", "cites", "cites_all",
+                  "leaves_out", "refuses_rightly", "refuses_wrongly")
 SUMS = ("claims", "dropped", "not_in_force", "bad_replies", "exceptions", "left_out", "read")
 EXAMPLES = ("only_plain", "ours_worse", "neither")
 VERDICTS = ("plain_worse", "ours_worse", "not_shown", "refused_everything", "no_questions")

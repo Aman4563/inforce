@@ -154,6 +154,7 @@ NONE_OF_4, NONE_OF_2 = (0, 0, 0.6024), (0, 0, 0.8419)
 
 @pytest.mark.parametrize("figure, plain, ours, difference", [
     ("did_not_apply", HALF, NONE_OF_4, HALF),
+    ("old_told", ONE, NONE_OF_4, ONE),  # Q2
     ("quotes_old", THREE, NONE_OF_4, THREE),
     ("trap", (1 / 2, 0, 1), NONE_OF_2, (1 / 2, 0, 1)),
     ("cites", ONE, THREE, (-1 / 2, -1, 0)),
@@ -172,7 +173,7 @@ def test_the_other_two(got):
     table = got["tables"]["others"]
     assert table["questions"] == 2
     values = {side: {k: v["value"] for k, v in table["answers"][side].items()} for side in ("plain", "ours")}
-    assert values["plain"] == {"did_not_apply": 0, "quotes_old": 0, "unknown": 0, "trap": None, "cites": 1,
+    assert values["plain"] == {"did_not_apply": 0, "old_told": 0, "quotes_old": 0, "unknown": 0, "trap": None, "cites": 1,
                                "cites_all": 1, "leaves_out": 0.5, "refuses_rightly": 0, "refuses_wrongly": 0}
     assert values["ours"] == {**values["plain"], "leaves_out": 0, "refuses_rightly": 1}
 
