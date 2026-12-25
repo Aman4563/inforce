@@ -95,3 +95,11 @@ test("the sign of the status stands beside its words, on the smallest phone too"
     }
   }
 });
+
+test("a rule in force after the day on which RBI's site was read says so on its own card", async ({ page }) => {
+  await open(page, "small", "#date=2026-12-22&rule=rbi:md:12951");
+  await expect(page.locator(".rule-state")).toHaveAttribute("data-look", "on");
+  await expect(page.locator(".rule-state")).not.toContainText("22 December 2026. What");
+  await slider(page).press("ArrowRight");
+  await expect(page.locator(".rule-state")).toContainText("This is what RBI's site said on 22 December 2026. What it has published since is not in here.");
+});

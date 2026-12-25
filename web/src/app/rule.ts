@@ -6,7 +6,7 @@ import { longDate, shortDate } from "../shared/dates.ts";
 import type { Families, Relative } from "../shared/family.ts";
 import { LOOKS, type Seen, see } from "../shared/look.ts";
 import { labelOf, nameOf, numberOf } from "../shared/names.ts";
-import { amendingText, count, doubts, many, why } from "../shared/words.ts";
+import { amendingText, count, doubts, many, readLine, why } from "../shared/words.ts";
 import { copyText, h, line, sign } from "./dom.ts";
 import { Lives, drawable } from "./lives.ts";
 
@@ -193,10 +193,12 @@ export class RuleCard {
     const seen = see(data.graph, this.#id, on);
     this.#state.dataset.look = seen.look;
     const open = doubts(data, seen, on);
+    const read = readLine(data, seen, on);
     this.#state.replaceChildren(
       h("p", { class: "verdict" }, sign(seen.look), h("span", {}, h("strong", {}, LOOKS[seen.look]), " ", h("span", { class: "then" }, `on ${longDate(on)}`))),
       ...why(data, seen).map((l) => h("p", {}, ...line(l, this.#open))),
       open.length > 0 ? h("ul", { class: "doubts" }, ...open.map((l) => h("li", {}, ...line(l, this.#open)))) : "",
+      read === null ? "" : h("p", { class: "read" }, ...line(read, this.#open)),
     );
     if (this.#replaced) this.#replaced.textContent = this.#nothing(seen);
     this.#signs();

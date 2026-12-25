@@ -199,6 +199,13 @@ export function why(data: Known, seen: Seen): Line[] {
   return [...lines, ...(look === "off" ? [] : aheadLines(data, seen)), ...notes("audience", "wording")];
 }
 
+/** On a later date than RBI's site was read: that it was. A rule that has ended needs it not. */
+export function readLine(data: Pick<Data, "timeline">, seen: Seen, on: string): Line | null {
+  const read = data.timeline.as_of;
+  if (read === null || on <= read || seen.look === "off") return null;
+  return [`This is what RBI's site said on ${longDate(read)}. What it has published since is not in here.`];
+}
+
 function unplacedLine(data: Known, a: AmendmentOn): Line {
   const by = source(data, a.by);
   const from = longDate(a.effective);

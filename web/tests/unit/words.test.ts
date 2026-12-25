@@ -8,7 +8,7 @@ import { type Seen, see } from "../../src/shared/look.ts";
 import { labelOf } from "../../src/shared/names.ts";
 import { type Note, noteText } from "../../src/shared/status.ts";
 import {
-  type Line, amendingText, dayLines, doubts, inDays, noteLine, paragraphsText, plain, why,
+  type Line, amendingText, dayLines, doubts, inDays, noteLine, paragraphsText, plain, readLine, why,
 } from "../../src/shared/words.ts";
 import { folderReader, made } from "./shared.ts";
 
@@ -166,6 +166,26 @@ test("a rule that RBI withdrew without naming another says so", () => {
   const on = "2025-11-28";
   const line = text(why(small(), see(small().graph, "rbi:nt:12848", on)));
   assert.match(line, /Withdrawn from 28 November 2025 by RBI\/2025-26\/100\./);
+});
+
+test("after the day on which RBI's site was read, a rule says that it may have changed since", () => {
+  const { data } = sets[0]!;
+  const read = data.timeline.as_of!;
+  const line = (id: string, on: string) => { const l = readLine(data, see(data.graph, id, on), on); return l && plain(l); };
+  assert.equal(line("rbi:md:12951", read), null);
+  assert.equal(line("rbi:md:12951", addDays(read, 1)),
+    "This is what RBI's site said on 22 December 2026. What it has published since is not in here.");
+  assert.equal(line("rbi:nt:12848", addDays(read, 1)), null, "one that has ended stays so");
+  for (const { data } of sets) {
+    const known = data.timeline.as_of;
+    const on = "2027-04-02";
+    for (const id of data.docs.keys()) {
+      const seen = see(data.graph, id, on);
+      const l = readLine(data, seen, on);
+      assert.equal(l !== null, known !== null && seen.look !== "off", id);
+      if (l) readable(l, id);
+    }
+  }
 });
 
 test("a rule that is known to end says when, before it does", () => {
