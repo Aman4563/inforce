@@ -39,6 +39,7 @@ NO_RBI_TEXT = {
     "tests/shared/dense_cases.json": "made-up vectors",
     "tests/shared/highlight_cases.json": "made-up texts",
     "tests/shared/quote_cases.json": "made-up texts",
+    "tests/shared/token_cases.json": "made-up texts",
     "tests/shared/tokenize_cases.json": "single words, reference numbers and made-up phrases",
 }
 # These have the exact form that the code writes, so the README beside them credits each page.
