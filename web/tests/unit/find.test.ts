@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { type Data, readData } from "../../src/shared/bundle.ts";
-import { Finder, SHORT } from "../../src/shared/find.ts";
+import { Finder, SHORT, form } from "../../src/shared/find.ts";
 import { see } from "../../src/shared/look.ts";
 import { folderReader, made } from "./shared.ts";
 
@@ -49,12 +49,16 @@ test("a rule that is not held, by its number and by its date", () => {
   assert.ok(finder.find("November 2025", 100).hits.length >= day.length);
 });
 
-/** Rules with these titles, the newest first, and circulars known by these numbers. */
-function made_up(titles: string[], refs: string[] = []): Finder {
+/** Rules with these titles, the newest first, circulars known by these numbers, and search words for the rules. */
+function made_up(titles: string[], refs: string[] = [], words: (string[] | undefined)[] = []): Finder {
   const { docs, stubs } = small;
-  const [doc, stub] = [[...docs.values()][0]!, [...stubs.values()][0]!];
+  const { search_words: _, ...doc } = [...docs.values()][0]!;
+  const stub = [...stubs.values()][0]!;
   return new Finder({
-    docs: new Map(titles.map((title, i) => [`t${i}`, { ...doc, id: `t${i}`, title, refs: [], issued: `202${9 - i}-01-01` }])),
+    docs: new Map(titles.map((title, i) => {
+      const own = words[i] === undefined ? {} : { search_words: words[i] };
+      return [`t${i}`, { ...doc, id: `t${i}`, title, refs: [], issued: `202${9 - i}-01-01`, ...own }];
+    })),
     stubs: new Map(refs.map((ref) => [ref, { ...stub, id: ref, ref }])),
     files: { refs: {} },
   });
@@ -95,6 +99,63 @@ test("of rules found by their titles, those in force come first", () => {
   const own = made_up(["Outsourcing, new", "Outsourcing", "Outsourcing, old"]);
   assert.deepEqual(own.find("outsourcing").hits.map((h) => h.id), ["t0", "t1", "t2"]);
   assert.deepEqual(own.find("outsourcing", 12, (id) => (id === "t2" ? 0 : 1)).hits.map((h) => h.id), ["t2", "t0", "t1"]);
+});
+
+/** What `query` finds by subject: the rule, and the words that fit. */
+const subjects = (own: Finder, query: string) =>
+  own.find(query, 100).hits.filter((h) => h.by === "subject").map((h) => [h.id, ...h.words]);
+
+test("a rule is found by its subject, in the forms and the order that people type", () => {
+  const own = made_up(["Credit Facilities", "Transfer of Risk", "Harbours"], [], [
+    ["gold loan", "loans to directors", "key facts statement"], ["co-lending", "default loss guarantee"]]);
+  for (const query of ["gold loan", "Gold Loans", "loan gold", "gold lo", "gold", "loans against gold", "a loan on gold"]) {
+    assert.deepEqual(subjects(own, query), [["t0", "gold loan"]], query);
+  }
+  for (const query of ["loans to directors", "director loan", "loan to a director"]) {
+    assert.deepEqual(subjects(own, query), [["t0", "loans to directors"]], query);
+  }
+  for (const query of ["co-lending", "co lending", "colending", "Co-Lend"]) assert.deepEqual(subjects(own, query), [["t1", "co-lending"]], query);
+  for (const query of ["harbours gold", "gold zebra", "zebra", "to", "the of"]) assert.deepEqual(subjects(own, query), [], query);
+  assert.deepEqual(own.find("co-lending").hits.map((h) => [h.id, h.by, h.number]), [["t1", "subject", null]]);
+});
+
+test("rules found by their subject come after those found by number and by title", () => {
+  const own = made_up(["Old rules on boats", "Gold loans", "Gold"], ["GOLD/2019-20/7"], [["gold coins"], undefined, ["gold loans"]]);
+  const { hits, total, by_subject } = own.find("gold");
+  assert.deepEqual(hits.map((h) => [h.id, h.by]), [["GOLD/2019-20/7", "number"], ["t1", "title"], ["t2", "title"], ["t0", "subject"]]);
+  assert.deepEqual([total, by_subject], [4, 1]);
+  assert.deepEqual(hits.map((h) => h.words), [[], [], [], ["gold coins"]]);
+});
+
+test("words may come from several entries and the title, but one entry that has them all comes first", () => {
+  const own = made_up(["Harbour fees", "Boats", "Engines (Non-Banking Financial Companies)"], [], [
+    ["bad loan", "asset classification"], ["bad loan classification"], ["bad loan"]]);
+  assert.deepEqual(subjects(own, "bad loan classification"), [["t1", "bad loan classification"], ["t0", "bad loan", "asset classification"]]);
+  assert.deepEqual(subjects(own, "harbour bad loan"), [["t0", "bad loan"]]);
+  assert.deepEqual(subjects(own, "nbfc bad loan"), [["t2", "bad loan"]]);
+  assert.deepEqual(subjects(own, "bad loan zebra"), []);
+});
+
+test("by subject, a rule in force comes first, and one that changes another after it", () => {
+  const own = made_up(["Boats (Amendment) Directions", "Boats Directions", "Older rules"], [], [["engine"], ["engine"], ["engine"]]);
+  assert.deepEqual(subjects(own, "engine").map(([id]) => id), ["t1", "t2", "t0"]);
+  assert.deepEqual(own.find("engine", 12, (id) => (id === "t2" ? 0 : 1)).hits.map((h) => h.id), ["t2", "t1", "t0"]);
+});
+
+test("the forms of a word are one, and two words are not", () => {
+  for (const same of ["loan loans", "lend lending lenders", "auditor audit audits auditing", "fee fees", "charge charges charged", "policy policies",
+    "process processes", "loss losses", "management manager manage", "settlement settle", "authorisation authorized", "tokenisation tokens", "atm atms"]) {
+    assert.equal(new Set(same.split(" ").map(form)).size, 1, same);
+  }
+  for (const [a, b] of [["gold", "goods"], ["loan", "loss"], ["penal", "penalty"], ["fee", "feed"], ["rate", "ratio"]] as const) {
+    assert.notEqual(form(a), form(b));
+  }
+});
+
+test("the search words in the files find their rule", () => {
+  assert.deepEqual(subjects(finder, "gold lending"), [["rbi:md:12957", "lending against gold"]]);
+  assert.equal(finder.find("digital lending").hits.find((h) => h.id === "rbi:md:12957")!.by, "subject");
+  assert.equal(finder.find("credit facilities").hits.find((h) => h.id === "rbi:md:12957")!.by, "title");
 });
 
 test("nothing typed finds nothing, and neither does nonsense", () => {

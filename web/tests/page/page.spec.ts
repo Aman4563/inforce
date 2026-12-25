@@ -99,7 +99,7 @@ test("what is not in here is said at the chart, near the end, and where nothing 
   await expect(page.locator(".chart .counted").nth(2)).toContainText(lack);
   await expect(page.locator("#about section", { hasText: "Not in here" })).toContainText(lack);
   await page.getByRole("searchbox").fill("zebra crossing");
-  await expect(page.locator("#query-said")).toContainText(`Nothing to show has that number, date or title. The circular may still exist. ${lack}`);
+  await expect(page.locator("#query-said")).toContainText(`held here. The circular may still exist. ${lack}`);
 });
 
 test("what the page means by its words stands where they are first used", async ({ page }) => {
@@ -125,6 +125,17 @@ test("near the end it says from when a rule is open that RBI ended without a day
   await expect(page.locator("#about section", { hasText: "Where it is not sure" })).toContainText(
     "Of 5 rules we know that RBI ended them, but not when. They are “Not known” from the first 1 July after their issue on, or after " +
       "the last amendment to them that is linked here.");
+});
+
+test("near the end it says who wrote the words by which a rule is found by its subject", async ({ page }) => {
+  await open(page, "small");
+  await expect(page.locator("#about section", { hasText: "By subject" }).last()).toContainText(
+    "RBI's titles name few subjects. So 3 rules held here have search words besides, such as “lending against gold”: only rules that were in " +
+      "force on 22 December 2026 or issued since 2025. A language model wrote these words from the text of each rule, and nobody has " +
+      "confirmed them yet. They say what a rule is about, not what it says.");
+  await page.goto("about:blank");
+  await open(page, "doubt");
+  await expect(page.locator("#about section", { hasText: "By subject" })).toHaveCount(0);
 });
 
 test("near the end it says how much a language model read that nobody has confirmed", async ({ page }) => {

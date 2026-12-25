@@ -271,20 +271,51 @@ interface Place {
   forNbfcs: boolean;
 }
 
+type Lists = Pick<Data, "docs" | "timeline" | "files">;
+
+function placeOf({ docs }: Lists, day: string | undefined): Place[] {
+  const own = [...docs.values()].filter((d) => d.kind === "md" && d.issued === day);
+  return day === undefined || own.length < 2 ? [] : [{ day, n: own.length, forNbfcs: own.every((d) => d.entity_types.includes("nbfc")) }];
+}
+
+/** The Directions of the day on which the Department of Supervision issued its own, and of the day on which RBI
+ * withdrew the most circulars. */
+const bothPlaces = (data: Lists): Place[] =>
+  [...placeOf(data, data.files.graph.signpost?.day), ...placeOf(data, biggestDay(data.timeline)?.day)];
+
 /** Where to look for what took the place of a rule: the Directions of the day on which RBI withdrew the most
  * circulars. If only the list of the Department of Supervision ends it, they are those of the day on which
  * that department issued its own, or of both days if nothing says to which of them it belongs. */
-function placesOf(data: Known & Pick<Data, "timeline" | "files">, id: string): Place[] {
-  const { graph, docs, timeline, files: { graph: { signpost: sign } } } = data;
-  const of = (day: string | undefined): Place[] => {
-    const own = [...docs.values()].filter((d) => d.kind === "md" && d.issued === day);
-    return day === undefined || own.length < 2 ? [] : [{ day, n: own.length, forNbfcs: own.every((d) => d.entity_types.includes("nbfc")) }];
-  };
-  const big = biggestDay(timeline)?.day;
-  const ends = graph.endsOf(id).filter((e) => e.audience === null);
-  if (sign === null || ends.length === 0 || ends.some((e) => e.src !== sign.list)) return of(big);
+function placesOf(data: Known & Lists, id: string): Place[] {
+  const sign = data.files.graph.signpost;
+  const ends = data.graph.endsOf(id).filter((e) => e.audience === null);
+  if (sign === null || ends.length === 0 || ends.some((e) => e.src !== sign.list)) return placeOf(data, biggestDay(data.timeline)?.day);
   const only = sign.only[id];
-  return only === undefined ? [...of(sign.day), ...of(big)] : of(only);
+  return only === undefined ? bothPlaces(data) : placeOf(data, only);
+}
+
+const namedPlaces = (places: Place[]): Line =>
+  places.flatMap(({ day, n }, i): Line => [
+    i === 0 ? "" : " or ",
+    { find: longDate(day), most: n, text: `the ${count(n)}${i === 0 ? " Directions" : ""} of ${longDate(day)}` },
+  ]);
+
+/** Where to look if a search finds nothing: the lists of the newest Directions. */
+export function listsLine(data: Lists): Line {
+  const places = bothPlaces(data);
+  return places.length === 0 ? [] : ["Look through ", ...namedPlaces(places), " held here."];
+}
+
+/** Above what a search found: how many, and how many of them by their subject only. `later` says if RBI issued
+ * all of them after the date. Not every rule can be found by its subject, so that is said as well. */
+export function foundText(data: Pick<Data, "docs" | "timeline">, total: number, bySubject: number, later: string | null = null): string {
+  const its = bySubject === 1 ? "its subject" : "their subject";
+  const how = bySubject === 0 ? "" : bySubject === total ? ` by ${its}` : `, ${count(bySubject)} of them by ${its}`;
+  const read = data.timeline.as_of;
+  const scope = bySubject === 0 ? null
+    : `By subject a search finds only rules that were in force ${read === null ? "when we read RBI's lists" : `on ${longDate(read)}`} ` +
+      `or issued since 2025: ${count([...data.docs.values()].filter((d) => d.search_words !== undefined).length)} of those held here.`;
+  return [`${many(total, "rule")} found${how}.`, later, scope].filter((s) => s !== null).join(" ");
 }
 
 /** What stands under "What replaced it" if nothing is known to have done so. */
@@ -295,12 +326,8 @@ export function nothingLine(data: Known & Pick<Data, "timeline" | "files">, seen
   const known = "We don't know which rule took its place. That doesn't mean there is none";
   const places = placesOf(data, seen.id);
   if (places.length === 0) return [`${known}.`];
-  const named = places.flatMap(({ day, n }, i): Line => [
-    i === 0 ? "" : " or ",
-    { find: longDate(day), most: n, text: `the ${count(n)}${i === 0 ? " Directions" : ""} of ${longDate(day)}` },
-  ]);
   return [
-    `${known}: ${places.every((p) => p.forNbfcs) ? "for NBFCs, " : ""}look for its subject among `, ...named.slice(1),
+    `${known}: ${places.every((p) => p.forNbfcs) ? "for NBFCs, " : ""}look for its subject among `, ...namedPlaces(places).slice(1),
     " held here." + (places.length === 1 ? "" : " The first are by the Department of Supervision, on whose list it is."),
   ];
 }

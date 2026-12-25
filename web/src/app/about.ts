@@ -59,7 +59,7 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
   root.replaceChildren(
     part(
       `${many(data.docs.size, "page")} of RBI's, held here`,
-      `Directions, circulars and notifications for NBFCs and payment firms, read in full from RBI's site${read}. ` +
+      `Directions, circulars and notifications for NBFCs and payment firms. A program read them in full from RBI's site${read}. ` +
         "Of each you see its title and numbers, its dates, what ended it and every amendment that we found. " +
         "One that RBI's site has at two addresses counts twice, here and in the chart.",
     ),
@@ -82,8 +82,24 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
         (timeline.as_of === null ? "" : `, and anything RBI has published since ${longDate(timeline.as_of)}`) +
         ". RBI's own words are not here either: read the rule on its site before you rely on it.",
     ),
+    ...subjects(data, part),
     unsure,
   );
+}
+
+/** Where the search words come from, by which some rules are found by their subject. */
+function subjects({ docs, timeline }: Data, part: (title: string, ...text: Line) => HTMLElement): HTMLElement[] {
+  const own = [...docs.values()].flatMap((d) => d.search_words ?? []);
+  const rules = [...docs.values()].filter((d) => d.search_words !== undefined).length;
+  if (rules === 0) return [];
+  const example = own.find((w) => w === "gold loan") ?? own.find((w) => w.includes("gold")) ?? own[0]!;
+  return [part(
+    "By subject",
+    `RBI's titles name few subjects. So ${many(rules, "rule")} held here ${rules === 1 ? "has" : "have"} search words besides, such as “${example}”: ` +
+      `only rules that were in force ${timeline.as_of === null ? "when RBI's lists were read" : `on ${longDate(timeline.as_of)}`} or issued since 2025. ` +
+      "A language model wrote these words from the text of each rule, and nobody has confirmed them yet. " +
+      "They say what a rule is about, not what it says.",
+  )];
 }
 
 /** Pairs of a rule and a date that were drawn by lot and that a language model read on RBI's pages: when, how

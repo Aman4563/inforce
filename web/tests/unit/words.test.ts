@@ -9,8 +9,8 @@ import { type Seen, see } from "../../src/shared/look.ts";
 import { labelOf } from "../../src/shared/names.ts";
 import { type Note, noteText } from "../../src/shared/status.ts";
 import {
-  type Line, amendingText, apartLine, dayLines, doubts, inDays, laterLine, lifeText, noteLine, nothingLine, openFrom, paragraphsText, pastLine, plain, readLine,
-  relativeText, stepLine, why, withdrawal, withdrewLine,
+  type Line, amendingText, apartLine, dayLines, doubts, foundText, inDays, laterLine, lifeText, listsLine, noteLine, nothingLine, openFrom, paragraphsText,
+  pastLine, plain, readLine, relativeText, stepLine, why, withdrawal, withdrewLine,
 } from "../../src/shared/words.ts";
 import { folderReader, made } from "./shared.ts";
 
@@ -31,6 +31,31 @@ const NOTHING: Day = {
   day: "2026-01-02", begin: [], end: [], unsettled: [], wider: [], changed: [], updated: [], endOthers: [], past: [],
   pastOthers: [], undated: 0, withdrawn: 0, rbi_count: null,
 };
+
+test("above what a search finds stands how many, how many by subject, and which rules can be found so", () => {
+  const data = small();
+  const scope = "By subject a search finds only rules that were in force on 22 December 2026 or issued since 2025: 3 of those held here.";
+  assert.equal(foundText(data, 7, 0), "7 rules found.");
+  assert.equal(foundText(data, 1, 0), "1 rule found.");
+  assert.equal(foundText(data, 7, 5), `7 rules found, 5 of them by their subject. ${scope}`);
+  assert.equal(foundText(data, 7, 1), `7 rules found, 1 of them by its subject. ${scope}`);
+  assert.equal(foundText(data, 5, 5), `5 rules found by their subject. ${scope}`);
+  assert.equal(foundText(data, 1, 1, "RBI issued it later."), `1 rule found by its subject. RBI issued it later. ${scope}`);
+  assert.equal(foundText(data, 2, 0, "RBI issued them later."), "2 rules found. RBI issued them later.");
+  const unread = { ...data, timeline: { ...data.timeline, as_of: null } };
+  assert.match(foundText(unread, 1, 1), /only rules that were in force when we read RBI's lists or issued since 2025: 3 of/);
+});
+
+test("where nothing is found, the newest lists of Directions are offered", () => {
+  const data = small();
+  assert.deepEqual(listsLine(data), [
+    "Look through ", "", { find: "28 November 2025", most: 3, text: "the 3 Directions of 28 November 2025" }, " held here."]);
+  const july = new Map([...data.docs].map(([id, row], i) => [id, i < 2 ? { ...row, kind: "md" as const, issued: "2026-07-31" } : row]));
+  const sign = { list: "rbi:list:wd_dos", day: "2026-07-31", only: {} };
+  const both = { ...data, docs: july, files: { ...data.files, graph: { ...data.files.graph, signpost: sign } } };
+  assert.match(plain(listsLine(both)), /^Look through the 2 Directions of 31 July 2026 or the \d of 28 November 2025 held here\.$/);
+  assert.deepEqual(listsLine({ ...data, docs: new Map() }), []);
+});
 
 /** What must not be in a sentence for a visitor. */
 function readable(line: Line, where: string) {
