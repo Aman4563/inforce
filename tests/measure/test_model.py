@@ -48,6 +48,7 @@ def server(monkeypatch, nothing_else_runs):
     nothing_else_runs.add(address)
     monkeypatch.setenv("OLLAMA_HOST", address)
     monkeypatch.setattr(M, "pressure", lambda: 1)
+    monkeypatch.setattr(M, "own_bytes", lambda: 300_000_000)  # all the tests together can take more
     yield srv
     srv.shutdown()
     srv.server_close()
