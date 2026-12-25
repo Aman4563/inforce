@@ -13,14 +13,15 @@ import pytest
 from inforce.browser_config import PROMPT_TOKENS_MAX
 from inforce.eval.metrics import ratio_ci
 from inforce.measure import count, model
-from inforce.measure.compare import P_BELOW, exact_test, least_to_show, share
+from inforce.measure.compare import BESIDE, P_BELOW, exact_test, least_to_show, share
 from inforce.measure.questions import NOT_KNOWN
 from inforce.measure.run import RANKED
 from inforce.measure.search import ROWS, SIDE_ROW
+from inforce.measure.words import said, says_so
 from inforce.pipeline.answer import MAX_CHUNKS
 
-RULE = " ".join((Path(__file__).resolve().parents[2] / "docs" / "evaluation.md").read_text(encoding="utf-8")
-                .split())
+ROOT = Path(__file__).resolve().parents[2]
+RULE = " ".join((ROOT / "docs" / "evaluation.md").read_text(encoding="utf-8").split())
 
 
 def at_least(k: int, n: int, p: float) -> float:
@@ -32,6 +33,21 @@ def at_least(k: int, n: int, p: float) -> float:
     ("at most 3,696 tokens", PROMPT_TOKENS_MAX == 3696),
     ("fewer than 40 characters", count.SENTENCE_MIN == 40),
     ("For a day from 28 November 2025 to 21 December 2026", NOT_KNOWN == (date(2025, 11, 28), date(2026, 12, 21))),
+    ("The paragraph that the owner marked as the trap is let off only word for word", "nearly_trap" in BESIDE),
+    ('A joined "not" is taken apart first: "didn\'t apply", "isn\'t in force"',
+     all(says_so(f"The rule {words}.", date(2026, 6, 1)) for words in ("didn't apply", "isn't in force"))),
+    ('in words or in figures: "31-Dec-2023", "31st day of December 2023", "31.12.2023", "2023-12-31", "2023/12/31"',
+     all(says_so(f"It held until {day}.", date(2023, 12, 31)) and not says_so(f"It held until {day}.", date(2023, 12, 30))
+         for day in ("31-Dec-2023", "31st day of December 2023", "31.12.2023", "2023-12-31", "2023/12/31"))),
+    (("The lists of words** stand complete in `inforce/measure/words.py`. There \"first\" and \"third\" are figures"),
+     said("the first and the third").alike[0] == (1, 3) and (ROOT / "inforce/measure/words.py").exists()),
+    (('"limit" is a word for a rule, "framework" and "policy" are not, "notice" and "Act" only in a title'),
+     [says_so(f"The old {word} said 5.", date(2026, 6, 1)) for word in ("limit", "framework", "policy", "notice", "Act")]
+     == [True, False, False, False, False]
+     and [says_so(f"It is in the 2027 {word}.", date(2026, 6, 1)) for word in ("Framework", "Policy", "Notice", "Act")]
+     == [True, True, False, False]),
+    ('"2023-24" is read as 2023',
+     says_so("It was so until 2023-24.", date(2024, 1, 1)) and not says_so("It was so until 2023-24.", date(2023, 12, 31))),
     ("among the first 5, and among the first 10", RANKED == 10),
     ("gives p below 0.05, two-sided", P_BELOW == 0.05),
     (("1. keywords; 2. vectors instead; 3. both, joined by rank; 4. the reranker reads the first 30; 5. only "

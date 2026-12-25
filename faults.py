@@ -116,6 +116,57 @@ FAULTS = [
      "if self.memory + (own := own_bytes()) > BYTES_MAX:", "if (own := own_bytes()) < 0:"),
     ("goes on when the machine is short of memory", MODEL, "if short and self._short:", "if False:"),
     ("asks the questions of both parts", RUN, "items = [it for it in m.items if it.split == part]", "items = list(m.items)"),
+    # those of the second look
+    ("28 November 2025 itself is taken", QUESTIONS, "if first <= it.as_of <= last])", "if first < it.as_of <= last])"),
+    ("21 December 2026 itself is taken", QUESTIONS, "if first <= it.as_of <= last])", "if first <= it.as_of < last])"),
+    ("exactly half of the questions is too few", COMPARE, "if 2 * answered[side] < len(chosen)]",
+     "if 2 * answered[side] <= len(chosen)]"),
+    ("the exact interval goes by questions, not groups", COMPARE, "b = 1 - 0.025 ** (1 / len(sizes))",
+     "b = 1 - 0.025 ** (1 / n)"),
+    ("word for word in a rule for another kind of firm helps", COUNT,
+     "                     if _concerns(d, item) for spot in places(sentence, d))",
+     "                     for spot in places(sentence, d))"),
+    ("the count beside takes one of unknown status for wrong", COUNT, "if o and word is None]",
+     'if o and word != "applied"]'),
+    ("one place with an open question is enough", COUNT,
+     "        return (all(any(self._doubts.about(p.para_id, item.as_of, item.entity) for p in",
+     "        return (any(any(self._doubts.about(p.para_id, item.as_of, item.entity) for p in"),
+    ("the sentence gives plain's citations for ours", REPORT, "cited one on {cited['ours']}.",
+     "cited one on {cited['plain']}."),
+    ("what the server holds is asked through a proxy", MODEL,
+     'return httpx.get(f"{self.url}/api/{what}", timeout=30, trust_env=False).json()',
+     'return httpx.get(f"{self.url}/api/{what}", timeout=30).json()'),
+    ("taking the model out of memory goes through a proxy", MODEL, "timeout=60, trust_env=False,", "timeout=60,"),
+    ("a line of unknown status in a quote is passed over", COUNT,
+     'if p.kind == "heading" or self.reason(item, c.doc_id, p.start, p.end) is None:',
+     'if p.kind == "heading" or self.reason(item, c.doc_id, p.start, p.end) in (None, "status_unknown"):'),
+    # those of the last changes
+    ("a joined not is not heard", WORDS, "_SAYS_SO.search(_apart(text))", "_SAYS_SO.search(text)"),
+    ("31-Dec-2023 is not read", WORDS, r"-({_MONTH})-(?=\d{{4}})", r"-({_MONTH})-(?=\d{{9}})"),
+    ("31st day of December 2023 is not read", WORDS, "day of (?={_MONTH})", "days of (?={_MONTH})"),
+    ("2023/12/31 is not read", WORDS, r"\b(\d{4})/(\d\d?)/(\d\d?)(?!\d)", r"\b(\d{4})/(\d\d?)//(\d\d?)(?!\d)"),
+    ("2023/12/31 is read with its day for the month", WORDS, "{int(m[2]):02}-{int(m[3]):02}", "{int(m[3]):02}-{int(m[2]):02}"),
+    ("nearly lets the marked trap off", COUNT, "near = None if p.para_id == trap else self.nearly(", "near = self.nearly("),
+    ("nearly lets nothing off if the question has a trap", COUNT, "near = None if p.para_id == trap else", "near = None if trap else"),
+    ("word for word does not let the marked trap off in a longer quote", COUNT,
+     "word.append(self.elsewhere(item, page.doc.text[a:b]))",
+     "word.append(None if p.para_id == trap else self.elsewhere(item, page.doc.text[a:b]))"),
+    ("the count of marked traps takes in claims that are right", COUNT, "if item.trap_source and o and nearly is None",
+     "if item.trap_source and nearly is None"),
+    ("the count of marked traps takes in all that are wrong", COUNT, "by.says_the_same(unmarked, c)[1] is not None]", "True]"),
+    ("the counts of the two sides are exchanged", REPORT, 'plain, ours, n = main["plain"], main["ours"], main["n"]',
+     'ours, plain, n = main["plain"], main["ours"], main["n"]'),
+    ("says that ours cannot although it did", REPORT, "{ours or 'none, and by construction it cannot'}.",
+     "{'none, and by construction it cannot'}."),
+    ("the silent answers count as answers", COMPARE, '"answered": len(silent) - sum(silent)}', '"answered": len(silent)}'),
+    ("silence is counted on questions that both got wrong too", COMPARE, "if one and not two]", "if one]"),
+    ("silence is counted of the side that did so", COMPARE, "refused[other], strict=True)", "refused[side], strict=True)"),
+    ("nothing is said if the other side answered none", REPORT, 'if (got := main["alone"][side])["n"]]',
+     'if (got := main["alone"][side])["answered"]]'),
+    ("silence is said for one side only", REPORT, 'for side, other in (("plain", "ours"), ("ours", "plain"))',
+     'for side, other in (("plain", "ours"),)'),
+    ("the message leaves out that the last export is replaced", QUESTIONS, "`inforce gold export --replace`", "`inforce gold export`"),
+    ("no difference reads like one", REPORT, '("No difference is shown. With', '("A difference is shown. With'),
 ]
 
 
@@ -138,7 +189,7 @@ def main() -> int:
         assert text.count(old) == 1, f"{what}: {text.count(old)} places in {path}"
         file.write_text(text.replace(old, new), encoding="utf-8")
         try:
-            got = subprocess.run(["uv", "run", "pytest", "-q", "-p", "no:cacheprovider", "tests/measure"],
+            got = subprocess.run(["uv", "run", "pytest", "-q", "--maxfail=3", "-p", "no:cacheprovider", "tests/measure"],
                                  capture_output=True, text=True, check=False, timeout=1200)
         finally:
             file.write_text(text, encoding="utf-8")

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
@@ -169,7 +170,9 @@ class Counter:
 
     def says_the_same(self, item: GoldItem, c: Claim) -> tuple[str | None, str | None]:
         """How the rules fare that say the same as the sentences which ``c`` quotes and which did not
-        apply: first if they have to say it word for word, then if nearly is enough."""
+        apply: first if they have to say it word for word, then if nearly is enough. For the paragraph
+        marked as the trap it never is."""
+        trap = item.trap_source.para_id if item.trap_source else None
         whole = self.elsewhere(item, self.sentence(c))
         if whole == "applied":
             return whole, whole
@@ -182,7 +185,8 @@ class Counter:
             for a, b in page.sentences(i):
                 if a < c.end and c.start < b:
                     word.append(self.elsewhere(item, page.doc.text[a:b]))
-                    nearly.append(_better(word[-1], self.nearly(item, c.doc_id, a, b)))
+                    near = None if p.para_id == trap else self.nearly(item, c.doc_id, a, b)
+                    nearly.append(_better(word[-1], near))
         return _better(whole, _worst(word)), _better(whole, _worst(nearly))
 
 
@@ -231,6 +235,10 @@ def count(item: GoldItem, got: Given, graph: Graph | None, chunks: Mapping[str, 
     old = [g and not so for g, so in zip(gone, told, strict=True)]
     # those that would be wrong if a rule had to say the same word for word
     strict = [nearly for o, (word, nearly) in zip(old, same, strict=True) if o and word is None]
+    # those that are wrong because they quote the paragraph marked as the trap, and would be let off elsewhere
+    unmarked = replace(item, trap_source=None)
+    marked = [c for c, o, (_, nearly) in zip(got.claims, old, same, strict=True)
+              if item.trap_source and o and nearly is None and by.says_the_same(unmarked, c)[1] is not None]
     rests = [by.rests_on(item, c) for c, s in zip(got.claims, source, strict=True) if s == "applied"]
     known, left = _exceptions(item, got.claims, quoted, source, by)
     needed = {c.para_id for c in item.citations or []}
@@ -240,7 +248,8 @@ def count(item: GoldItem, got: Given, graph: Graph | None, chunks: Mapping[str, 
         "claims": len(got.claims), "dropped": got.dropped, "not_in_force": got.not_in_force,
         "bad_replies": got.bad_replies, "read": got.read, "refused": got.refused,
         "did_not_apply": int(not all(stated)), "word_for_word": int(bool(strict)),
-        "nearly": sum(nearly is not None for nearly in strict), "old_told": int(any(stated)),
+        "nearly": sum(nearly is not None for nearly in strict), "nearly_trap": len(marked),
+        "old_told": int(any(stated)),
         "quotes_old": int(any(old)),
         "unknown": int("unknown" in source or any(nearly == "unknown" for _, nearly in same)),
         "open_question": sum(is_open for is_open, _ in rests), "later_wording": sum(later for _, later in rests),

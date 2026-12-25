@@ -16,13 +16,11 @@ from inforce.measure.search import FIGURES, ROWS
 KEYS = {"about", "part", "state", "memory", "test_runs_before", "main", "examples", "tables", "cost", "counts"}
 NAMES = {"plain": "Plain", "ours": "Ours"}
 SAID = {
-    "plain_worse": "On these questions the plain system stated a rule that did not apply more often than ours",
-    "ours_worse": "On these questions ours stated a rule that did not apply more often than the plain system",
-    "not_shown": "On these questions no difference was shown",
-    "too_few_answers": "No difference is claimed on these questions, because {} answered fewer than half of them",
+    "plain_worse": "A difference is shown.", "ours_worse": "A difference is shown.",
+    "not_shown": ("No difference is shown. With so few questions a smaller one could be missed, so this says "
+                  "neither that the graph helps nor that it does not."),
+    "too_few_answers": "No difference is claimed, because {} answered fewer than half of them.",
 }
-SO_FEW = ("With so few questions a smaller one could be missed, so this says neither that the graph helps nor "
-          "that it does not.")
 TYPES = {"single_fact": "single facts", "table_lookup": "values from a table", "multi_hop": "on several rules",
          "in_force_temporal": "on past dates", "trap": "traps"}
 CONSTRUCTION = ("Ours throws away what the graph has as not in force, and this figure counts by the same graph. "
@@ -45,6 +43,7 @@ ANSWERS = {
 HANGS_ON = {
     "word_for_word": "questions, if a rule had to say the same word for word",
     "nearly": "claims let off because a rule says nearly the same",
+    "nearly_trap": "claims on the paragraph marked as the trap that this would let off: they count as wrong",
     "old_told": "questions on which its own words let such a claim off",
     "open_question": "claims that rest on a rule in force with an open question",
     "later_wording": "claims that rest on a rule of which only a later wording is held",
@@ -110,13 +109,11 @@ def _main(got: Mapping[str, Any]) -> list[str]:
     if main["verdict"] == "no_questions":
         return ["None of these questions has an answer on the pages, so there is nothing to compare."]
     n, groups, least = main["n"], main["groups"], main["least_to_show"]
-    said = SAID[main["verdict"]].format(" and ".join(main["too_few_answers"]))
     answered, cited = main["answered"], main["cited"]
-    said += (f"; of the {n}, plain answered {answered['plain']} and cited a needed paragraph on {cited['plain']}, "
-             f"ours answered {answered['ours']} and cited one on {cited['ours']}.")
-    if main["verdict"] == "not_shown":
-        said += f" {SO_FEW}"
-    out = [f"**{'Rehearsal: ' if got['about'] == 'invented' else ''}{said}**", ""]
+    said = [_counted(main), *_alone(main), SAID[main["verdict"]].format(" and ".join(main["too_few_answers"])),
+            (f"Of all {n}, plain answered {answered['plain']} and cited a needed paragraph on {cited['plain']}, "
+             f"ours answered {answered['ours']} and cited one on {cited['ours']}.")]
+    out = [f"**{'Rehearsal: ' if got['about'] == 'invented' else ''}{' '.join(said)}**", ""]
     takes = (f"It takes at least {least} groups to 0 to show a difference." if least else
              f"No outcome on {groups} groups could show a difference.")
     kinds = ", ".join(f"{main['types'][t]} {name}" for t, name in TYPES.items() if t in main["types"])
@@ -131,6 +128,23 @@ def _main(got: Mapping[str, Any]) -> list[str]:
     out += ["", "| beside the main figure | Plain | Ours |", "|---|---|---|"]
     out += [f"| {HANGS_ON[k]} | {main['beside']['plain'][k]} | {main['beside']['ours'][k]} |" for k in BESIDE]
     return [*out, "", CONSTRUCTION]
+
+
+def _counted(main: Mapping[str, Any]) -> str:
+    """On how many questions each side stated a rule that did not apply, first the one with more of them."""
+    plain, ours, n = main["plain"], main["ours"], main["n"]
+    if ours > plain:
+        return (f"On {ours} of these {n} questions ours stated a rule that did not apply. The plain system did on "
+                f"{plain or 'none'}.")
+    return (f"On {plain} of these {n} questions the plain system stated a rule that did not apply. Ours did on "
+            f"{ours or 'none, and by construction it cannot'}.")
+
+
+def _alone(main: Mapping[str, Any]) -> list[str]:
+    """How many of the questions that decide it the other side answered. It could be silent on just those."""
+    return [f"Of the {got['n']} question{'s' * (got['n'] > 1)} on which only {side} did so, {other} answered "
+            f"{got['answered']}." for side, other in (("plain", "ours"), ("ours", "plain"))
+            if (got := main["alone"][side])["n"]]
 
 
 def _answers(name: str, table: Mapping[str, Any]) -> list[str]:

@@ -4,16 +4,21 @@ on the invented set, whose files are made by the same code as the owner's."""
 from __future__ import annotations
 
 import dataclasses
+import io
+import re
 from datetime import date
 
 import pytest
+from rich.console import Console
+from typer.testing import CliRunner
 
-from inforce.eval import public
+from inforce.cli import app
+from inforce.eval import public, review
 from inforce.eval.files import read_records, write_records
 from inforce.eval.gold import GoldItem
 from inforce.measure import invented, material
 from inforce.measure.questions import Unconfirmed, confirmed
-from inforce.store import Snapshot
+from inforce.store import Snapshot, write_graph, write_snapshot
 
 
 @pytest.fixture
@@ -158,3 +163,60 @@ def test_no_question_on_rbis_pages_asks_about_a_day_on_which_too_much_is_not_kno
     monkeypatch.setattr("inforce.index.bundle.check_graph", check_graph)
     with pytest.raises(Unconfirmed if stops else GoesOn, match=asked[0].id if stops else "on to the graph"):
         material.confirmed_material("", "", "", invented.snapshot(), invented.graph())
+
+
+@pytest.mark.parametrize("keys, left, flags", [(["e", "y", "q"], 60, []), (["n", "1", "q"], 59, ["--done"])])
+def test_the_message_says_how_to_give_such_a_question_another_day_or_turn_it_down(tmp_path, monkeypatch, keys, left,
+                                                                                flags):
+    """From the refusal to a set that is taken, by the commands that the message names."""
+    today, snap = date(2026, 12, 26), invented.snapshot()
+    asked = [dataclasses.replace(it, as_of=today) if n and it.as_of == invented.NOW else it
+             for n, it in enumerate(invented.questions())]
+    monkeypatch.setattr(invented, "questions", lambda each=None: asked)
+    monkeypatch.setattr("inforce.index.bundle.check_graph", lambda snap: None)
+    monkeypatch.setattr("inforce.index.build.build_index", lambda snap: None)
+    # what the invented amendments do is known to this graph only, and not to one read from a folder
+    monkeypatch.setattr("inforce.cli._snap_and_graph", lambda folder: (snap, invented.graph()))
+    paths = invented.write(tmp_path / "gold")
+    drafts, pages = tmp_path / "gold" / "candidates.jsonl", tmp_path / "pages"
+    write_snapshot(snap, pages)
+    write_graph(snap, pages)
+
+    def measured() -> list[GoldItem]:
+        return material.confirmed_material(*(paths[k] for k in ("items", "accepted", "rejected")), snap,
+                                           invented.graph()).items
+
+    def gold(*words: str) -> tuple[int, str]:
+        files = [w for k in ("items", "accepted", "rejected") for w in (f"--{k}", str(paths[k]))]
+        got = CliRunner().invoke(app, ["gold", *words, *files])
+        return got.exit_code, got.output
+
+    def typed(*keys: str):
+        given = iter(keys)
+        return {"today": today, "console": Console(file=io.StringIO(), width=100),
+                "input": lambda prompt: "" if prompt == review.START else next(given)}
+
+    with pytest.raises(Unconfirmed) as exc:
+        measured()
+    (odd,) = (it.id for it in asked if it.as_of == invented.NOW)
+    assert str(exc.value) == (
+        f"{odd} asks about 2026-06-01, and from 2025-11-28 to 2026-12-21 too much is not known. Take it back with "
+        f"`inforce gold reopen {odd}`, give it another day or turn it down in `inforce gold review`, then run "
+        "`inforce gold export --replace`")
+    reopen, look, export = (c.split() for c in re.findall(r"`inforce gold ([^`]+)`", str(exc.value)))
+    assert review.reopen(reopen[1], drafts, paths["accepted"], paths["rejected"], **typed("y"))
+    assert look == ["review"]
+    monkeypatch.setattr(review, "_edit", lambda c, kept: {
+        **{k: c.to_dict()[k] for k in review.FIELDS}, "as_of": today.isoformat()})
+    review.review(drafts, paths["accepted"], paths["rejected"], snapshot=pages, **typed(*keys))
+
+    before = paths["items"].read_bytes()
+    code, said = gold("export", *flags)  # the last export holds the question as it was
+    assert code == 1 and "add --replace" in said and paths["items"].read_bytes() == before
+    if flags:
+        code, said = gold(*export)
+        assert code == 1 and "add --done" in said and paths["items"].read_bytes() == before
+    code, said = gold(*export, *flags)
+    assert code == 0, said
+    items = measured()
+    assert len(items) == left and {it.as_of for it in items if it.id == odd} == ({today} if left == 60 else set())

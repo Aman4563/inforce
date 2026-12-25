@@ -69,10 +69,11 @@ def confirmed(items: str | Path, accepted: str | Path, rejected: str | Path, sna
 
 def check_days(asked: list[GoldItem]) -> None:
     """``Unconfirmed`` if one of these questions on RBI's pages asks about one of the days ``NOT_KNOWN``:
-    too many claims would be counted apart."""
+    too many claims would be counted apart. The reason says how to change the question."""
     first, last = NOT_KNOWN
-    _stop([f"{it.id} asks about {it.as_of}, and from {first} to {last} too much is not known"
-           for it in asked if first <= it.as_of <= last])
+    _stop([f"{it.id} asks about {it.as_of}, and from {first} to {last} too much is not known. Take it back with "
+           f"`inforce gold reopen {it.id}`, give it another day or turn it down in `inforce gold review`, then run "
+           "`inforce gold export --replace`" for it in asked if first <= it.as_of <= last])
 
 
 def _stop(reasons: list[str]) -> None:

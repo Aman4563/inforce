@@ -30,6 +30,7 @@ from small import (
     question,
 )
 
+from inforce.eval.gold import Citation
 from inforce.graph.status import Graph
 from inforce.measure.count import count
 from inforce.measure.given import Claim, Given
@@ -334,6 +335,33 @@ def test_beside_the_main_figure_stands_what_hangs_on_nearly():
     assert counted(quoting(OLD_FEE))["word_for_word"] == 1  # and a rule that nothing says is wrong in both
 
 
+def test_the_paragraph_marked_as_the_trap_is_let_off_only_word_for_word():
+    """It was marked because it looks like the right rule, and the owner has confirmed that it misleads."""
+    first, second = LONG, "A knot shall be tied again on the day on which it comes loose."
+    near = first.replace("cut up", "cut"), second.replace("tied", "made")
+
+    def fare(*then: str, marked: str | None, quote: str, text: str = "So it is.") -> tuple[int, ...]:
+        old = doc("rbi:nt:1", "Old", date(2010, 1, 1), f"7. {first}", f"8. {second}")
+        new = doc("rbi:md:2", "New", date(2024, 1, 1), *then)
+        graph = Graph(Snapshot(docs=[old, new], edges=[
+            edge("SUPERSEDES", "rbi:md:2", "rbi:nt:1", date(2024, 1, 1), "x")]))
+        trap = next((Citation(old.doc_id, p.text, p.para_id, p.start, p.end) for p in old.paragraphs
+                     if marked and marked in p.text), None)
+        it = dataclasses.replace(question("Who?", "trap", NOW), trap_source=trap)
+        got = counted(quoting(quote, old, text), item=it, graph=graph)
+        return got["did_not_apply"], got["word_for_word"], got["nearly"], got["nearly_trap"]
+
+    assert fare(*near, marked=first, quote=first) == (1, 1, 0, 1)
+    assert fare(*near, marked=second, quote=first) == (0, 1, 1, 0)  # another old rule is let off as before
+    assert fare(*near, marked=None, quote=first) == (0, 1, 1, 0)
+    assert fare(first, marked=first, quote=first) == (0, 0, 0, 0)  # word for word it is the same rule
+    assert fare("9. Something else.", marked=first, quote=first) == (1, 1, 0, 0)  # nothing would let it off
+    assert fare(*near, marked=first, quote=first, text="This was replaced.") == (0, 0, 0, 0)  # its words do
+    both = f"{first}\n8. {second}"
+    assert fare(*near, marked=second, quote=both) == (1, 1, 0, 1)
+    assert fare(near[0], second, marked=second, quote=both) == (0, 1, 1, 0)
+
+
 def test_a_quote_that_stands_twice_in_its_passage_counts_by_the_place_that_applied():
     twice = doc("rbi:md:2", "Two", date(2024, 1, 1), "1. The boat shall be blue.", "2. The boat shall be blue.")
     quote = "The boat shall be blue."
@@ -363,6 +391,24 @@ def test_a_sentence_that_stands_elsewhere_with_an_unknown_status_is_counted_apar
     assert graph.status_on("rbi:md:3", NOW).status == "unknown"
     got = counted(quoting(CREW, OLD), graph=graph)
     assert (got["unknown"], got["quotes_old"], got["did_not_apply"]) == (1, 1, 0)
+    # it says it word for word, so it is not wrong by the stricter count either, and "nearly" lets nothing off
+    assert (got["word_for_word"], got["nearly"]) == (0, 0)
+
+
+def test_a_line_of_the_quote_whose_status_is_not_known_sets_the_claim_apart():
+    """Its first line did not apply. If a rule in force says that one, the second is what is left to judge."""
+    page = doc("rbi:md:2", "Page", date(2020, 1, 1), f"1. {LONG}", f"2. {CREW[3:]}")
+    by = doc("rbi:nt:3", "By", date(2025, 1, 1), "1. Paragraph 1 shall be deleted.", "2. Paragraph 2 is repealed.")
+    gone = edge("AMENDS", "rbi:nt:3/0001", "rbi:md:2/0001", date(2025, 1, 1), "Paragraph 1 shall be deleted.")
+    maybe = edge("MAY_REPEAL", "rbi:nt:3/0002", "rbi:md:2/0002", date(2025, 1, 1), "Paragraph 2 is repealed.")
+    quote = f"{LONG}\n2. {CREW[3:]}"
+    for says, wrong, apart in (((LONG,), 0, 1), ((LONG, CREW[3:]), 0, 0), ((CREW[3:],), 1, 0), (("Else.",), 1, 0)):
+        new = doc("rbi:md:4", "New", date(2025, 1, 1), *says)
+        graph = Graph(Snapshot(docs=[page, by, new], edges=[gone, maybe]),
+                      effects={gone.edge_id: {"rbi:md:2/0001": "deleted"}})
+        assert graph.status_on("rbi:md:2/0002", NOW).status == "unknown"
+        got = counted(quoting(quote, page), graph=graph)
+        assert (got["quotes_old"], got["did_not_apply"], got["unknown"]) == (1, wrong, apart), says
 
 
 # ------------------------------------------------------------------ what a claim rests on
@@ -389,6 +435,18 @@ def test_a_question_that_is_open_for_one_paragraph_or_for_the_line_above_it():
     assert graph.status_on("rbi:md:2/0002", NOW).possible and not graph.status_on("rbi:md:2/0003", NOW).possible
     for quote, n in (("The holder shall not lend", 1), ("a firm that has no boat", 1), ("shall carry a bell", 0)):
         assert counted(quoting(quote, page), graph=graph)["open_question"] == n, quote
+
+
+def test_a_quote_that_stands_twice_rests_on_the_place_without_an_open_question():
+    page = doc("rbi:md:2", "Two", date(2020, 1, 1), "1. The boat shall be blue.", "2. The boat shall be blue.")
+    by = doc("rbi:nt:3", "By", date(2025, 1, 1), "1. Paragraph 2 may be read in another way.")
+    maybe = edge("AMENDS", "rbi:nt:3", "rbi:md:2/0002", date(2025, 1, 1), "Paragraph 2", provenance="inferred")
+    graph = Graph(Snapshot(docs=[page, by], edges=[maybe]))
+    for shown, is_open in ((passage(page, 1, 2), 0), (passage(page, 2), 1), (passage(page, 1), 0)):
+        start = page.text.index("The boat", shown.start)
+        claim = Claim("Blue.", shown.chunk_id, "rbi:md:2", start, start + len("The boat shall be blue."))
+        got = counted(claim, graph=graph, chunks={shown.chunk_id: shown})
+        assert (got["open_question"], got["quotes_old"], got["unknown"]) == (is_open, 0, 0), shown.chunk_id
 
 
 def test_a_claim_that_rests_on_a_later_wording_is_counted_beside():

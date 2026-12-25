@@ -57,7 +57,7 @@ that is not in force decides. If its status is not known, the paragraph is count
 
 A rule in force *with an open question* counts as applied, for instance if RBI withdrew the circular later
 and it may have ended before. That favours the plain system. It is so for 50 to 62% of the rules that count
-as applied on four days from 2019 to mid-2025, and for 2% on 1 June 2026.
+as applied on four days from 2019 to mid-2025, and for 3% on 26 December 2026.
 
 **Of the search**, for each question that has an answer:
 
@@ -97,18 +97,22 @@ applied on the date, for that kind of firm, says the same if it holds that sente
 - "not", "no", "never", "nor", "neither", "nothing", "only", "except", "unless" and "without" stand in
   both, each as often. "Cannot" and "isn't" hold a "not".
 
+The paragraph that the owner marked as the trap is let off only word for word. It was chosen because it looks
+like the right one, and the owner has confirmed that it misleads.
+
 A quote from several sentences needs this for each that did not apply, headings aside, or word for word for
-all in one piece. One of fewer than 40 characters is not looked for: so few words can stand anywhere. If the
-status of the only such rule is not known, the claim is counted apart, as neither wrong nor right. For a day
-from 28 November 2025 to 21 December 2026 that would set apart about a fifth of the sentences of rules that
-are gone; no question asks about such a day, and the code refuses one that does.
+all in one piece. One of fewer than 40 characters is not looked for: so few words can stand anywhere. If all
+that is missing is a status, that of the only such rule or of another line of the quote, the claim is counted
+apart, as neither wrong nor right. For a day from 28 November 2025 to 21 December 2026 that would set apart
+about a fifth of the sentences of rules that are gone; no question asks about such a day, and the code refuses
+one that does and says how to change it.
 
 **Say so.** A claim's own words say that the rule did not apply if they hold:
 
 - "no longer"; "not (yet) in force", "in effect", "effective" or "applicable"; "did", "does" or "do not
   (yet) apply"; "repealed", "superseded", "expired", "lapsed", "ceased", "previously", "formerly" or "used
   to"; "will" or "shall" with "come into force" or "take effect"; "earlier", "previous", "former" or "old"
-  before a word for a rule;
+  before a word for a rule. A joined "not" is taken apart first: "didn't apply", "isn't in force";
 - "withdrawn", "replaced" or "deleted" behind "is", "are", "was", "were" or "been", with at most one word
   between them ("was later replaced");
 - "until", "till", "up to" or "before" with a date that is not after the date asked about. A year alone
@@ -118,12 +122,13 @@ are gone; no question asks about such a day, and the code refuses one that does.
   tense, "takes effect". Not in a title, that is before a word for a rule with nothing but capitalised words
   between ("in the 2027 Master Directions"), and no other later date, such as a deadline.
 
-The date stands directly behind these words or behind "the", in words or in figures ("31.12.2023",
-"2023-12-31"). A month stands for its first day. A number with a unit is no year ("up to 2000 rupees").
+The date stands directly behind these words or behind "the", in words or in figures: "31-Dec-2023", "31st day of
+December 2023", "31.12.2023", "2023-12-31", "2023/12/31". A month stands for its first day. A number with a unit
+is no year ("up to 2000 rupees").
 
 **Beside figure 1** stand the same figure if a rule had to say it word for word, the claims that "nearly" lets
-off, the questions on which a claim's own words do, and the claims that rest on a rule with an open question or
-on one of which only a later wording is held.
+off and, counted apart, those on the marked trap that it would let off, the questions on which a claim's own
+words do, and the claims that rest on a rule with an open question or on one of which only a later wording is held.
 
 ## The one main comparison
 
@@ -143,17 +148,19 @@ measurements, one that goes wrong on 25% in 9 of 10, and one that goes wrong on 
 
 **No difference is claimed if either side answers fewer than half of these questions.**
 
-**What will be said**, with the counts, the interval and p behind it:
+**What will be said**, with the interval and p behind it. First the counts, for example "On 6 of these 34
+questions the plain system stated a rule that did not apply. Ours did on none, and by construction it cannot."
+Or, if ours did so on more of them, "On 7 of these 34 questions ours stated a rule that did not apply. The plain
+system did on none." Next, both ways round, how many of the questions that decide it the other side answered: "Of
+the 6 questions on which only plain did so, ours answered 0." A side can be silent on just those. Then:
 
-- *shown:* "On these questions the plain system stated a rule that did not apply more often than ours", or
-  the other way round;
-- *not shown:* "On these questions no difference was shown", and behind it "With so few questions a smaller
-  one could be missed, so this says neither that the graph helps nor that it does not";
-- *too few answers:* "No difference is claimed on these questions, because" one side "answered fewer than
-  half of them".
+- *shown:* "A difference is shown.";
+- *not shown:* "No difference is shown. With so few questions a smaller one could be missed, so this says
+  neither that the graph helps nor that it does not.";
+- *too few answers:* "No difference is claimed, because" one side "answered fewer than half of them."
 
-The same sentence says how many of them each side answered and on how many it cited a needed paragraph. Behind
-it stands which questions these are, and in how many groups that share no rule.
+Last, on how many of all these questions each side answered, and on how many it cited a needed paragraph.
+Behind it stands which questions these are, and in how many groups that share no rule.
 
 ## Intervals
 
@@ -172,6 +179,12 @@ questions, and not how another model would do.
 - **The same rule in other words.** An old rule counts as wrong if the new one says the same with more than a
   few words changed, to the plain system's disadvantage. The other way round, one word can turn a rule and
   leave 9 of 10 the same, to its advantage: "may" and "shall", "secured" and "unsecured".
+- **Short rows of tables.** A row, or a sentence in one, of fewer than 40 characters, quoted alone, always counts
+  as wrong if it did not apply. On 26 December 2026, 1,989 of the 4,900 that were gone are so short, and 544 of
+  these, about a quarter, stand word for word in a rule that applied.
+- **The lists of words** stand complete in `inforce/measure/words.py`. There "first" and "third" are figures,
+  "limit" is a word for a rule, "framework" and "policy" are not, "notice" and "Act" only in a title, and
+  "2023-24" is read as 2023.
 - **"Say so".** The list misses a claim that says it in another way. And it lets one off that uses such a
   word for something else: money that "was withdrawn", or "It is 27 days, as the rule of 2024 was replaced" on
   the rule of 2016. The plain system is told to say so and has more reason to use such words. So the main
@@ -218,21 +231,39 @@ paragraph. A missing one is not replaced.
   both are asked all again from one commit.
 
 **26 December 2026**, still before any question of the real set was answered or opened. Code counted the drafted
-questions by type: 12 on past dates (10 are left), 11 traps, 20 single facts, 12 on several rules, 11 on
-tables, 9 without an answer. All but those on past dates ask about a day after 28 November 2025, when RBI
-withdrew thousands of circulars. It also counted, over the 34,861 rules on 256 pages and with the graph of
-commit 8d0c6c9, the shares given here and above.
+questions: 12 on past dates (10 are left), 11 traps, 20 single facts, 12 on several rules, 11 on tables, 9
+without an answer. The 10 ask about days before 28 November 2025, when RBI withdrew thousands of circulars, the
+others about 22 December 2026 or later. It also counted the shares of rules given here and above, over the
+34,861 rules on 256 pages and with the graph of commit 8d0c6c9.
 
 - Plain answers from row 5. That is one line of code, and the graph got the credit for it: on five days from
   2016 to mid-2025, 89 to 96% of the rules that did not apply stand in documents issued later.
 - Plain also gets the line that opens a list and the words to use for a rule that did not apply.
 - The main comparison is over all test questions that have an answer, not over the 12 or so on past dates and
   traps. Of what row 5 leaves, 5 to 8% did not apply on those five days (of half or more the status is not
-  known), but 64% on 1 June 2026. So a question about today is the hard one.
+  known), but 63% on 26 December 2026. So a question about today is the hard one.
 - No difference is claimed if a side answers fewer than half of the questions. One could win by silence.
-- Dates in figures count behind "until" and the like. A later date counts only behind the words listed:
-  "under the Directions, 2027" and "₹2030 a day" let a claim off.
+- Behind "until" and the like, dates in figures and a year alone count too. A later date counts only behind the
+  words listed: "under the Directions, 2027" and "₹2030 a day" let a claim off.
 - A rule that says nearly the same lets a claim off. One changed word had made it a wrong one.
+- The sentences of a quote are looked for one by one too. A heading between two had made a wrong claim of it.
+- A question about a day on which too much is not known is refused. None of the 73 drafts left asks about one.
 - A rule with an open question is named. The graph has had such since this day.
 - The intervals draw groups of questions, since those that share a rule stand or fall together.
 - Earlier answers to a test question count whichever part it was in then. A new division had hidden them.
+- The text now says what the code did before too: which status decides, when a passage has a needed paragraph,
+  which passage of a named document is shown, "was later replaced", and which claims are asked for exceptions.
+
+**Later on 26 December 2026**, still before any question of the real set was answered or opened:
+
+- "Didn't apply" and "isn't in force" say so, as "did not apply" does. Only plain is told to write such words, so
+  this had hit plain alone.
+- "31-Dec-2023", "31st day of December 2023" and "2023/12/31" are dates. They were not read, or as a year alone.
+- The paragraph marked as the trap is no longer let off by "nearly". An invented one on an auction had been, for a
+  rule on a sailing with 18 of its 20 words.
+- What will be said begins with the counts, and says that ours cannot state such a rule. The old sentence could
+  be read as if a rule had applied less often.
+- It also says how many of the questions that decide it the other side answered. A system can answer half of all
+  questions and be silent on just those.
+- The text now says what the code did before too: what becomes of a line of unknown status in a quote and of short
+  rows of tables, and where the lists of words stand.

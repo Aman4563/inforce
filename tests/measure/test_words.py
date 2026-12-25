@@ -22,27 +22,36 @@ SAYS = [
     "Previously the fee was ₹300.", "It was formerly ₹300.", "Boats used to pay ₹300.",
     "The earlier circular set ₹300.", "Under the old rule it is ₹300.", "The previous limit was 20.",
     "It will come into force later.", "The change shall take effect afterwards.",
+    # a joined not
+    "The rule didn't apply then.", "The circular doesn’t apply on that date.", "These rules don't yet apply.",
+    "It isn't in force on that date.", "IT WASN'T YET IN EFFECT.", "They aren’t applicable.", "They weren't effective.",
     # it had ended: until, till, up to, before, in all forms of a date
     "Until 31 December 2023 the fee was ₹300.", "The fee was ₹300 up to 1 June 2026.",
     "Until 31.12.2023 it was ₹300.", "Until 2023-12-31 it was ₹300.", "It held till 31/12/2023.",
     "It held till the 31st of December 2023.", "The fee was ₹300 up to the 31-12-2023.",
     "Before January 1, 2024 the fee was ₹300.", "It was ₹300 before the 1 Jan 2024.", "It was ₹300 until Dec 2023.",
     "Until 2023 the fee was ₹300.", "It was ₹300 before 2024.", "Before 2026 it was ₹300.", "It was ₹300 up to 2025.",
+    "Until 31-Dec-2023 it was ₹300.", "It held till the 1-january-2024.", "It was ₹300 up to 31st day of December 2023.",
+    "Until the 1 day of June, 2026 it was ₹300.", "Until 2026/06/01 it was ₹300.", "Before the 2026/6/1 it was ₹300.",
     # it had not begun: a later date behind from, since, in, as of, effective, into force
     "From 1 January 2027 the fee is ₹500.", "Since 2027-01-01 it is ₹500.", "From the 01.01.2027 it is ₹500.",
     "In 2027 the fee is ₹500.", "In July 2026 the fee is ₹500.", "From 2027 it is ₹500.", "As of July 1, 2026 it is ₹500.",
     "With effect from 1 July 2026 it is ₹500.", "It is ₹500, effective 1 July 2026.", "It is effective from 2 June 2026.",
     "It is effective on 1 July 2026.", "It comes into force on 1 July 2026.", "It goes into effect on 1 July 2026.",
     "It is in force on 1 July 2026.", "It takes effect on the 1st of July 2026.", "It took effect on 1 July 2026.",
+    "From 1-Jul-2026 it is ₹500.", "It takes effect on the 1st day of July 2026.", "Since 2026/7/1 it is ₹500.",
 ]
 SILENT = [
     "The fee is ₹300.", "From 1 January 2024 the fee is ₹500.", "The fee is ₹300 a year until it is paid.",
     "A customer may have withdrawn cash.", "The lost card must be replaced.", "He shall not delay.",
     "Under the 2011 circular the fee is ₹300.", "The old boat pays ₹300.", "An earlier sailing counts.",
     "The fee is ₹2,027.", "As of 1 June 2026 it is ₹300.", "Cash may be withdrawn at the counter.",
+    "He can't delay.", "It won't be paid.", "The boat isn't old.", "The fee isn’t refunded.", "He mustn't apply twice.",
     # it has not ended yet
     "The fee is ₹300 until 31 December 2026.", "The fee is ₹300 until 2026-06-02.", "It is ₹300 until 2026.",
-    "It is ₹300 up to 2027.", "Before 2027 it is ₹300.",
+    "It is ₹300 up to 2027.", "Before 2027 it is ₹300.", "The fee is ₹300 until 2-Jun-2026.",
+    "The fee is ₹300 until the 2nd day of June 2026.", "The fee is ₹300 until 2026/06/02.",
+    "From 1-Jan-2024 it is ₹500.", "Since the 1st day of June 2026 it is ₹500.", "As of 2026/06/01 it is ₹300.",
     # a title
     "The fee is ₹500 under the 2027 Directions.", "Under the Ferry Directions, 2027 it is ₹500.",
     "In the 2027 Directions the fee is ₹500.", "Since the 2027 Master Directions it is ₹500.",
@@ -54,11 +63,14 @@ SILENT = [
     "It is kept for up to 2000 hours.", "It costs from 2027.50 rupees.", "It is free up to 2000%.",
     # a deadline, or a day that something else is on
     "It must be paid before 1 July 2026.", "It must be paid by 1 July 2026.", "It is due on 1 July 2026.",
+    "It must be paid before 1-Jul-2026.", "It is due on the 1st day of July 2026.", "The next check is on 2026/07/01.",
+    "From the 1-Jul-2026 circular we know that it is ₹500.", "It holds from the first day of June 2026.",
     "The next check is on 2027-01-01.", "The boat was built for 2027.",
 ]
 # Known mistakes of the list (docs/evaluation.md): each of these is let off and says nothing of the kind.
 LET_OFF_WRONGLY = ["The cash was withdrawn on Monday.", "It had to be paid before 1 July 2024.",
-                   "It is so in 2030 villages.", "The rule does not apply to small boats."]
+                   "It is so in 2030 villages.", "The rule does not apply to small boats.",
+                   "The rule was not replaced.", "The rule wasn't replaced."]
 
 
 @pytest.mark.parametrize("text", SAYS)
@@ -79,9 +91,11 @@ def test_what_the_list_gets_wrong_is_known(text):
 def test_it_is_the_date_asked_about_that_a_date_is_held_against():
     text = "From 1 January 2024 the fee is ₹500."
     assert says_so(text, THEN) and not says_so(text, NOW)
-    for words, day, so in (("until 3 May 2015", THEN, True), ("until 4 May 2015", THEN, False),
-                           ("since 3 May 2015", THEN, False), ("since 4 May 2015", THEN, True)):
-        assert says_so(f"It was ₹300 {words}.", day) == so, words
+    for third, fourth in (("3 May 2015", "4 May 2015"), ("3-May-2015", "4-May-2015"), ("2015/05/03", "2015/05/04"),
+                          ("the 3rd day of May 2015", "the 4th day of May 2015"), ("2015-05-03", "2015-05-04")):
+        for words, so in ((f"until {third}", True), (f"until {fourth}", False), (f"since {third}", False),
+                          (f"since {fourth}", True)):
+            assert says_so(f"It was ₹300 {words}.", THEN) == so, words
 
 
 @pytest.mark.parametrize("words, on, so", [
@@ -110,6 +124,7 @@ def test_a_year_alone(words, on, so):
     # each of these is several numbers
     ("two, three or four", [2, 3, "or", 4]), ("between two and three", ["between", 2, "and", 3]), ("ten twenty", [10, 20]),
     ("30 60", [30, 60]), ("5 lakh and 10 men", [500_000, "and", 10, "men"]), ("two hundred (and ten)", [200, "and", 10]),
+    ("paragraphs 1,2 and 13", ["paragraphs", 1, 2, "and", 13]),
     ("2/2021", [2, 2021]), ("twenty eleven", [20, 11]), ("30-60 days", [30, 60, "days"]),
     # a letter behind a figure belongs to it only in an ordinal
     ("form 15G", ["form", 15, "g"]), ("the 3rds", ["the", 3, "rds"]),

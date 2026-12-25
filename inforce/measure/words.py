@@ -15,8 +15,20 @@ from fractions import Fraction
 from typing import NamedTuple
 
 from inforce.pipeline.answer import _SCALE, _UNIT
-from inforce.pipeline.router import _DATE, extract_date
+from inforce.pipeline.router import _DATE, _DAY, _MONTH, extract_date
 from inforce.textnorm import normalize
+
+_NOT = ((re.compile(r"\bcan(?:'|no)t\b"), "can not"), (re.compile(r"\bwon't\b"), "will not"),
+        (re.compile(r"\bshan't\b"), "shall not"), (re.compile(r"n't\b"), " not"))
+
+
+def _apart(text: str) -> str:
+    """``text`` in small letters, with each joined "not" taken apart: "isn't" is "is not"."""
+    text = text.lower()
+    for form, words in _NOT:
+        text = form.sub(words, text)
+    return text
+
 
 # ------------------------------------------------------------------ that a rule did not apply
 
@@ -37,6 +49,11 @@ _BEGINS = re.compile(
     r"\b(?:(?:effective|in(?:to)? force|into effect|(?:tak(?:e|es|en|ing)|took) effect) on"
     r"|from|since|in|as of|effective) (?:the )?", re.IGNORECASE)
 _YEAR = re.compile(r"(?<![\d,.])(?:19|20)\d\d(?![\d,.]*\d)")
+# forms of a date that the search does not read, and how it reads the same: 31-Dec-2023, 31st day of December
+# 2023 and 2023/12/31
+_FORMS = ((re.compile(rf"\b(\d\d?)-({_MONTH})-(?=\d{{4}})", re.IGNORECASE), r"\1 \2 "),
+          (re.compile(rf"\b({_DAY}) day of (?={_MONTH})", re.IGNORECASE), r"\1 "),
+          (re.compile(r"\b(\d{4})/(\d\d?)/(\d\d?)(?!\d)"), lambda m: f"{m[1]}-{int(m[2]):02}-{int(m[3]):02}"))
 _AMOUNT = re.compile(rf" ?(?:%|/-|per\b|(?:{_SCALE}|{_UNIT})(?!\w))", re.IGNORECASE)  # behind a number
 _TITLE = re.compile(  # behind a date: "2027 Master Directions"
     rf" (?:(?:[A-Z][\w&'-]*|\([^)]*\)|of|on|and|for) )*(?i:{_RULE}|acts?|amendments?|notices?|schemes?)\b")
@@ -45,8 +62,10 @@ _TITLE = re.compile(  # behind a date: "2027 Master Directions"
 def says_so(text: str, as_of: date) -> bool:
     """Whether a claim's own words say that the rule did not apply on ``as_of``."""
     text = normalize(text)
-    if _SAYS_SO.search(text):
+    if _SAYS_SO.search(_apart(text)):
         return True
+    for form, plain in _FORMS:
+        text = form.sub(plain, text)
     for m in _ENDED.finditer(text):
         if (day := _day_at(text, m.end())) and (day.first if m[1].lower() == "before" else day.over) <= as_of:
             return True
@@ -83,17 +102,15 @@ def is_amount(text: str, end: int) -> bool:
 # ------------------------------------------------------------------ nearly the same
 
 TURNING = ("not", "no", "never", "nor", "neither", "nothing", "only", "except", "unless", "without")
-_NOT = ((re.compile(r"\bcan(?:'|no)t\b"), "can not"), (re.compile(r"\bwon't\b"), "will not"),
-        (re.compile(r"\bshan't\b"), "shall not"), (re.compile(r"n't\b"), " not"))
-_TOKEN = re.compile(r"[^\W\d_]+|(\d+(?:,\d+)*(?:\.\d+)?)(?:(?:st|nd|rd|th)\b)?")
-_UNITS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
-          "seventeen eighteen nineteen"), (
-          "zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth "
-          "fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth")
-_TENS = ("twenty thirty forty fifty sixty seventy eighty ninety",
-         "twentieth thirtieth fortieth fiftieth sixtieth seventieth eightieth ninetieth")
-_VALUES = {w: n for row in _UNITS for n, w in enumerate(row.split())} | {
-    w: 10 * n for row in _TENS for n, w in enumerate(row.split(), 2)}
+_TOKEN = re.compile(r"[^\W\d_]+|(\d+(?:,\d{2,3})*(?:\.\d+)?)(?:(?:st|nd|rd|th)\b)?")
+_VALUES = {w: step * n for step, first, words in (
+    (1, 0, ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+            "sixteen seventeen eighteen nineteen")),
+    (1, 0, ("zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth "
+            "thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth")),
+    (10, 2, "twenty thirty forty fifty sixty seventy eighty ninety"),
+    (10, 2, "twentieth thirtieth fortieth fiftieth sixtieth seventieth eightieth ninetieth"),
+) for n, w in enumerate(words.split(), first)}
 _SCALES = {w: 10**n for n, words in (
     (2, "hundred hundreds hundredth"), (3, "thousand thousands thousandth"), (5, "lakh lakhs lac lacs"),
     (6, "million millions mn"), (7, "crore crores cr"), (9, "billion billions bn"), (12, "trillion trillions"),
@@ -113,10 +130,7 @@ class Said(NamedTuple):
 
 
 def said(text: str) -> Said:
-    text = normalize(text).lower()
-    for form, words in _NOT:
-        text = form.sub(words, text)
-    found = list(_words(text))
+    found = list(_words(_apart(normalize(text))))
     words = tuple(w if isinstance(w, str) else f"#{w}" for w in found)
     return Said(words, (tuple(w for w in found if not isinstance(w, str)), tuple(words.count(w) for w in TURNING)))
 

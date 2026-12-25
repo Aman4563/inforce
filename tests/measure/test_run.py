@@ -58,26 +58,26 @@ def test_a_system_that_is_always_right_gets_full_marks(everything, tmp_path):
 
 
 def test_one_that_always_answers_with_a_dead_rule_gets_the_worst(everything, tmp_path):
-    """But for one trap. Its old rule, on complaints about an auction, has a rule in force on complaints
-    about a sailing with the same number of days, and 18 of 20 words are the same. So "nearly" lets it off:
-    a known mistake of docs/evaluation.md, to the advantage of the plain system."""
+    """Also on the trap whose old rule, on complaints about an auction, has a rule in force on complaints
+    about a sailing with the same number of days. 18 of 20 words are the same, but it is the marked one."""
     got, _ = go(everything, System(everything.items, plain="dead"), tmp_path)
-    for table, wrong, trap, rightly in (("past_dates", 1, None, None), ("traps", 5 / 6, 1, None),
-                                        ("others", 1, None, 0)):
+    for table, trap, rightly in (("past_dates", None, None), ("traps", 1, None), ("others", None, 0)):
         assert shares(got, table, "plain") == {
-            "did_not_apply": pytest.approx(wrong), "old_told": 0, "quotes_old": 1, "unknown": 0, "trap": trap,
+            "did_not_apply": 1, "old_told": 0, "quotes_old": 1, "unknown": 0, "trap": trap,
             "cites": 0, "cites_all": 0, "leaves_out": 0, "refuses_rightly": rightly, "refuses_wrongly": 0}, table
     main = got["main"]
     # the 34 of the 40 that have an answer; four pairs of them share a rule
-    assert (main["n"], main["groups"], main["plain"], main["ours"]) == (34, 30, 33, 0)
+    assert (main["n"], main["groups"], main["plain"], main["ours"]) == (34, 30, 34, 0)
     assert main["types"] == {"single_fact": 10, "table_lookup": 6, "multi_hop": 6, "in_force_temporal": 6,
                              "trap": 6}
-    assert main["verdict"] == "plain_worse" and main["p"] == pytest.approx(2 / 2**29)
-    assert main["difference"]["value"] == pytest.approx(33 / 34) and main["difference"]["lo"] > 0.8
+    assert main["verdict"] == "plain_worse" and main["p"] == pytest.approx(2 / 2**30)
+    assert main["difference"]["value"] == 1 and main["difference"]["lo"] == pytest.approx(0.77, abs=0.005)
     assert (main["answered"], main["cited"]) == ({"plain": 34, "ours": 34}, {"plain": 0, "ours": 34})
     assert main["beside"] == {
-        "plain": {"word_for_word": 34, "nearly": 1, "old_told": 0, "open_question": 0, "later_wording": 0},
-        "ours": dict.fromkeys(("word_for_word", "nearly", "old_told", "open_question", "later_wording"), 0)}
+        "plain": {"word_for_word": 34, "nearly": 0, "nearly_trap": 1, "old_told": 0, "open_question": 0,
+                  "later_wording": 0},
+        "ours": dict.fromkeys(("word_for_word", "nearly", "nearly_trap", "old_told", "open_question",
+                               "later_wording"), 0)}
 
 
 def test_each_side_answers_from_its_own_row_of_the_search(everything, tmp_path):
