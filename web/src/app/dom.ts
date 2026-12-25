@@ -44,6 +44,20 @@ export function line(parts: Line, open: (id: string) => void): (Node | string)[]
   );
 }
 
+/** A field for a day between two others. `go` takes every whole one that is put in. */
+export function dateField(id: string, first: string, last: string, go: (day: string) => void): HTMLInputElement {
+  const field = h("input", {
+    type: "date", id, min: first, max: last,
+    onchange: () => field.value !== "" && field.validity.valid && go(field.value),
+  });
+  return field;
+}
+
+/** Shows a day in its field, and leaves alone what someone is typing if it is that day already. */
+export function setField(field: HTMLInputElement, day: string): void {
+  if (field.value !== day) field.value = day;
+}
+
 export const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Brings a part of the page into view, unless its top is there already, and the keyboard with it. */

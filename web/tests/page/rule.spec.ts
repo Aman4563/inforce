@@ -2,7 +2,7 @@
 import { CASES, check } from "./cases.ts";
 import { see } from "../../src/shared/look.ts";
 import type { Site } from "./sites.ts";
-import { TODAY, dataOf, expect, open, slider, test, tile } from "./shared.ts";
+import { TODAY, dataOf, day, expect, open, slider, test, tile } from "./shared.ts";
 
 /** One rule for each look that there is today. */
 async function looks(site: Site): Promise<[string, string][]> {
@@ -25,7 +25,7 @@ test("a rule in force before its amendment has a full tile, and after it not", a
   await expect(own).toHaveAttribute("data-look", "on");
   await slider(page).press("ArrowRight");
   await expect(own).toHaveAttribute("data-look", "part");
-  await expect(own.locator("button")).toHaveAttribute("aria-label", "Securitisation Transactions Directions, 2025: In force, changed in part");
+  await expect(own.locator("button")).toHaveAttribute("aria-label", "Securitisation Transactions Directions, 2025: In force, changed since the text we read");
 });
 
 test("what replaced it, and what it replaced, can be opened", async ({ page }) => {
@@ -34,16 +34,17 @@ test("what replaced it, and what it replaced, can be opened", async ({ page }) =
   await expect(after).toContainText("Credit Facilities Directions, 2025");
   await expect(after).toContainText("replaced it from 28 November 2025");
   await expect(after.locator(".sign")).toHaveAttribute("data-look", "on");
-  await page.getByRole("button", { name: /The day before/ }).click();
+  await page.getByRole("button", { name: /Before the big change/ }).click();
   await expect(after.locator(".sign")).toHaveAttribute("data-look", "later");
   await after.getByRole("button").click();
   await expect(page.locator("#rule-name")).toHaveText("Credit Facilities Directions, 2025");
   await expect(page.locator(".part", { hasText: "What it replaced" })).toContainText("Digital Lending Directions, 2025");
 });
 
-test("where RBI names nothing in its place, nothing is guessed", async ({ page }) => {
+test("where we know of nothing in its place, that is said, and nothing is guessed", async ({ page }) => {
   await open(page, "small", "#date=2025-11-28&rule=rbi:nt:12836");
-  await expect(page.locator(".part", { hasText: "What replaced it" })).toContainText("We found no rule that RBI names in its place, and we don't guess.");
+  await expect(page.locator(".part", { hasText: "What replaced it" })).toContainText(
+    "We don't know which rule took its place. That doesn't mean there is none: search for the subject.");
 });
 
 test("a repeal is not called a replacement", async ({ page }) => {
@@ -110,5 +111,60 @@ test("the day on which RBI's site was read is not shown as the end of a rule", a
   await expect(page.getByRole("button", { name: /^Next change/ })).toContainText("1 Apr 2027");
   await slider(page).press("ArrowRight");
   await expect(page.locator("#day-note")).toHaveText(
-    "RBI's site, read on this day, names 5 rules known by number as ended, but not when.");
+    "RBI's site, read on this day, names 7 circulars as ended, but not when.");
 });
+
+test("a notice that withdraws many says how many, with the numbers that the chart has", async ({ page }) => {
+  await open(page, "small", "#rule=rbi:nt:13170");
+  await expect(page.locator(".part", { hasText: "What it replaced" })).toContainText(
+    "It withdrew at least 7 circulars from 28 November 2025 and at least 1 from 1 January 2026. It does not say which rule took the place of which.");
+});
+
+test("an update by RBI of which nothing more is known is said on every date, and stands among the amendments", async ({ page }) => {
+  await open(page, "small", "#date=2025-11-27&rule=rbi:md:12957");
+  const state = page.locator(".rule-state");
+  for (const go of [/withdrawn/, /^Today/]) {
+    await expect(state).toContainText("RBI last updated this text on 15 July 2026. What changed isn't known here");
+    await page.getByRole("button", { name: go }).click();
+  }
+  await expect(state).toContainText("RBI last updated this text on 15 July 2026. What changed isn't known here.");
+  await expect(page.locator(".amendments li").first()).toHaveText("15 Jul 2026RBI updated this text. What changed isn't known here.");
+  await expect(page.locator('.life[data-role="self"] .amended[data-day="2026-07-15"]')).toHaveAttribute("title", "Updated by RBI on 15 July 2026");
+  await page.evaluate(() => (location.hash = "#date=2026-07-15"));
+  await expect(page.locator("#day-note")).toHaveText("RBI updates the text of 1 rule held here: what changed isn't known.");
+});
+
+for (const [what, size] of [["a wide page", { width: 1280, height: 860 }], ["a phone", { width: 390, height: 844 }]] as const) {
+  test(`the date can be asked about at the answer, which stays where it is: ${what}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await open(page, "small", "#rule=rbi:nt:12848");
+    const field = page.getByLabel("On another date");
+    const state = page.locator(".rule-state");
+    await field.scrollIntoViewIfNeeded();
+    await expect(field).toHaveValue(TODAY);
+    const top = async () => Math.round((await field.boundingBox())!.y);
+    const before = await top();
+    for (const [on, look, shown] of [
+      ["2025-11-27", "on", "27 November 2025: In force"], ["2025-11-28", "off", "28 November 2025: No longer in force"],
+      ["2025-05-07", "later", "7 May 2025: Not yet in force"],
+    ] as const) {
+      await field.fill(on);
+      await expect(state).toHaveAttribute("data-look", look);
+      await expect(state.locator(".verdict")).toHaveText(`On ${shown.replace(": ", ":")}`);
+      // it is said, and nothing else is
+      await expect(page.locator("#rule > [role=status]")).toHaveText(`Digital Lending Directions, 2025 on ${shown}.`);
+      await expect(page.locator(".when [role=status]")).toHaveText(/^25 December 2026: /);
+      await expect(page).toHaveURL(new RegExp(`#date=${on}&rule=rbi:nt:12848$`));
+      expect(Math.abs((await top()) - before), on).toBeLessThan(2);
+      await expect(state).toBeInViewport();
+      await expect(field).toBeFocused();
+      await expect(day(page)).toContainText(shown.split(":")[0]!);
+    }
+    // a day that the page doesn't have changes nothing
+    await field.fill("1901-01-01");
+    await expect(day(page)).toHaveText("7 May 2025");
+    // and the field goes along with the date above
+    await page.getByRole("button", { name: /^Today/ }).click();
+    await expect(field).toHaveValue(TODAY);
+  });
+}

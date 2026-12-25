@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { BundleError, type Reader, indexHash, readData, readFiles } from "../../src/shared/bundle.ts";
 import { folderReader, made } from "./shared.ts";
 
@@ -156,4 +156,12 @@ test("a packed file is checked as served and unpacked", async () => {
   assert.equal(m.index_hash, manifest.index_hash, "the hash is not of the packing");
   const reader = changed({ "manifest.json": data, [path]: new Uint8Array(body).buffer });
   await assert.rejects(readFiles(reader, m.index_hash, ["dense"]), { why: "damaged" });
+});
+
+test("a packed file that is not the one listed is refused, even if it unpacks to the right one", async () => {
+  const body = new Uint8Array(await read(pathOf("dense"))).slice();
+  body[4] = body[4]! ^ 1; // in the time that a gzip file has in its head, which unpacking passes over
+  assert.equal(sha256(gunzipSync(body)), manifest.files.dense.raw_sha256);
+  const reader = changed({ [pathOf("dense")]: body.buffer });
+  await assert.rejects(readFiles(reader, small.python.index_hash, ["dense"]), { why: "damaged" });
 });

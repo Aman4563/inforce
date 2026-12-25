@@ -1,6 +1,7 @@
 // How a rule may look on a date. A rule that is in force and one that may be, or that has changed
 // in part, never look the same: to take the second for the first is the mistake this page must not
 // cause. Every look has words of its own and, in the page, a sign of its own.
+import type { DocRow, Later } from "./bundle.ts";
 import { type Graph, type ParagraphChange, type Status, type StatusResult, edgeDate } from "./status.ts";
 
 export type Look =
@@ -8,7 +9,7 @@ export type Look =
   | "on"
   /** In force, but some of its paragraphs have been changed since the wording that is known. */
   | "part"
-  /** In force, but something that would change or replace it is not settled. */
+  /** In force, but something that would change or replace it is not settled, or not for everyone. */
   | "doubt"
   | "unknown"
   | "later"
@@ -16,7 +17,7 @@ export type Look =
 
 export const LOOKS: Record<Look, string> = {
   on: "In force",
-  part: "In force, changed in part",
+  part: "In force, changed since the text we read",
   doubt: "In force, with an open question",
   unknown: "Not known",
   later: "Not yet in force",
@@ -55,9 +56,16 @@ export function changesIn(graph: Graph, doc: string): readonly ParagraphChange[]
   return all.get(doc) ?? [];
 }
 
+/** What of a rule begins only after the day, or for whom. The soonest comes first. */
+export function laterOn(graph: Graph, id: string, on: string): Later[] {
+  const doc = graph.docs.get(id) as DocRow | undefined; // the graph is made of the rows of the files
+  return (doc?.later ?? []).filter((l) => l.from > on).sort((a, b) => (a.from < b.from ? -1 : 1));
+}
+
 function lookInForce(graph: Graph, id: string, on: string, status: StatusResult): Look {
   const changes = changesIn(graph, id).filter((c) => c.effective <= on);
   if (
+    laterOn(graph, id, on).length > 0 ||
     status.possible.some((e) => edgeDate(graph.edges.get(e)!) <= on) ||
     graph.documentAmendments(id, on).some((a) => a.in_effect) ||
     changes.some((c) => c.by_ended !== null && c.by_ended <= on)

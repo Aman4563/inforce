@@ -6,7 +6,7 @@
     <title>inforce: which RBI rules are in force</title>
     <meta
       name="description"
-      content="See which Reserve Bank of India rules for NBFCs and payment firms applied on any date, what replaced them, and what changes next. It all runs in your browser."
+      content="See which Reserve Bank of India rules for NBFCs and payment firms applied on any date, what ended them, and what changes next."
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
@@ -33,6 +33,7 @@
         <a href="#find">Find a rule</a>
         <a href="#next">What changes next</a>
         <a href="#about">What is in here</a>
+        <a href="#checked">How it was checked</a>
         <a href="https://github.com/Aman4563/inforce">GitHub</a>
       </nav>
     </header>
@@ -41,11 +42,12 @@
       <div class="hero wide">
         <h1>Which RBI rules are in force?</h1>
         <p class="lead">
-          See which Reserve Bank of India rules for NBFCs and payment firms applied on any date, what
-          replaced them, and what changes next. It all runs in your browser.
+          See which Reserve Bank of India rules for NBFCs and payment firms applied on any date, what ended
+          them, and what changes next.
         </p>
         <p class="fine">
-          RBI's own pages are the source, and RBI has not endorsed this one. It is not legal advice.
+          NBFCs are non-banking financial companies: they lend or invest, and are not banks. RBI's own
+          pages are the source, and RBI has not endorsed this one. It is not legal advice.
         </p>
       </div>
 
@@ -53,6 +55,7 @@
       <div id="trouble" class="wide" hidden></div>
 
       <div id="app" aria-busy="true">
+        <p id="odd" class="odd wide" role="status"></p>
         <section class="desk wide" aria-labelledby="day">
           <div class="when">
             <h2 id="day" class="day">&nbsp;</h2>
@@ -81,14 +84,19 @@
           <h2 id="about-title">What is in here, and what is not</h2>
           <div id="about-text" class="about-text"></div>
         </section>
+
+        <section id="checked" class="checked wide" aria-labelledby="checked-title" tabindex="-1">
+          <h2 id="checked-title">How this was checked</h2>
+          <div id="checked-text" class="about-text three"></div>
+        </section>
       </div>
     </main>
 
     <footer class="foot wide">
       <p id="credit"></p>
       <p>
-        inforce is an open project. <a href="https://github.com/Aman4563/inforce">Its code and how it was checked</a>
-        are on GitHub, which is also the place to report a mistake.
+        inforce is an open project, and all of it runs in your browser.
+        <a href="https://github.com/Aman4563/inforce">Its code is on GitHub</a>, which is also the place to report a mistake.
       </p>
     </footer>
   </body>

@@ -1,6 +1,6 @@
 // The date, and every way to move it.
 import type { Page } from "@playwright/test";
-import { TODAY, day, expect, open, slider, test } from "./shared.ts";
+import { TODAY, day, daysOf, expect, open, places, slider, test } from "./shared.ts";
 
 /** The place of the line, and of the plot it stands in. */
 async function line(page: Page) {
@@ -84,7 +84,7 @@ test("the days to go to, and any other", async ({ page }) => {
   await go.getByRole("button", { name: /withdrawn/ }).click();
   await expect(day(page)).toHaveText("28 November 2025");
   await expect(go.getByRole("button", { name: /withdrawn/ })).toHaveAttribute("aria-pressed", "true");
-  await go.getByRole("button", { name: /The day before/ }).click();
+  await go.getByRole("button", { name: /Before the big change/ }).click();
   await expect(day(page)).toHaveText("27 November 2025");
   await go.getByRole("button", { name: /Next change/ }).click();
   await expect(day(page)).toHaveText("28 November 2025");
@@ -99,7 +99,7 @@ test("the days to go to, and any other", async ({ page }) => {
 
 test("what the day brings is said below the date, and from which day the page knows", async ({ page }) => {
   await open(page, "small", "#date=2025-11-28");
-  await expect(page.locator("#day-note")).toHaveText("RBI withdraws 7 circulars. Of the rules held here, 4 begin and 1 ends.");
+  await expect(page.locator("#day-note")).toHaveText("RBI withdraws at least 7 circulars. Of the rules held here, 4 begin and 1 ends.");
   await expect(page.locator("#as-of")).toHaveText("As RBI's site had it on 22 December 2026. What RBI has published since is not in here.");
   await page.getByRole("button", { name: /^Today/ }).click();
   await expect(page.locator("#day-note")).toHaveText("Nothing that we know of changes on this day.");
@@ -130,7 +130,9 @@ test("the address holds the date and the rule, and brings them back", async ({ p
 
 test("an address that changes while the page is about to write its own is followed", async ({ page }) => {
   // the browser tells of a new address late: here not at all
-  await page.addInitScript(() => addEventListener("hashchange", (e) => e.stopImmediatePropagation(), { once: true }));
+  await page.addInitScript(() => {
+    for (const type of ["popstate", "hashchange"]) addEventListener(type, (e) => e.stopImmediatePropagation(), { once: true });
+  });
   await open(page, "small", "#date=2025-11-28");
   await page.evaluate(() => (location.hash = "#date=2025-11-27&rule=rbi:nt:12848"));
   await expect(day(page)).toHaveText("28 November 2025");
@@ -140,13 +142,103 @@ test("an address that changes while the page is about to write its own is follow
   await expect(page.locator("#rule-name")).toHaveText("Digital Lending Directions, 2025");
 });
 
-test("an address with nonsense in it is as good as none", async ({ page }) => {
-  for (const hash of ["#date=2026-02-30", "#date=1066-10-14", "#rule=rbi:md:1", "#date=<b>&rule=%", "#find"]) {
+test("an address that asks for a date or rule that isn't here says so, and shows today and another rule", async ({ page }) => {
+  const date = "The address asks for a date that this page doesn't have: it goes from 4 January 2019 to 2 July 2027. You see today.";
+  const rule = "The address asks for a rule that is not in here. You see another one.";
+  const odd = page.locator("#odd");
+  const first = "Securitisation Transactions Directions, 2025";
+  for (const [hash, says] of [
+    ["#date=2026-02-30", date], ["#date=1066-10-14", date], ["#date=", date], ["#rule=rbi:md:1", rule], ["#rule=", rule],
+    ["#date=<b>&rule=%", `${date} ${rule}`], ["#find", ""], ["#x=1", ""], ["", ""],
+  ] as const) {
     await page.goto("about:blank");
     await open(page, "small", hash);
+    await expect(odd, hash).toHaveText(says);
+    await expect(odd, hash).toBeVisible({ visible: says !== "" });
     await expect(day(page), hash).toHaveText("25 December 2026");
+    await expect(page.locator("#rule-name"), hash).toHaveText(first);
   }
+  // half of it may be here
+  await page.evaluate(() => (location.hash = "#date=2025-11-28&rule=rbi:md:1"));
+  await expect(odd).toHaveText(rule);
+  await expect(day(page)).toHaveText("28 November 2025");
+  // while the date is moved it stays, as nothing may jump. A rule that is opened ends it.
+  await slider(page).press("ArrowLeft");
+  await expect(odd).toHaveText(rule);
+  await page.getByRole("searchbox").fill("RBI/2025-26/36");
+  await page.locator(".found button").first().click();
+  await expect(odd).toBeHidden();
 });
+
+test("Back goes to the rule before, on the date that it was seen, and Forward to the next again", async ({ page }) => {
+  await open(page, "small", "#date=2025-11-28&rule=rbi:nt:12848");
+  const name = page.locator("#rule-name");
+  const from = page.url();
+  await slider(page).press("ArrowLeft");
+  await page.locator(".part", { hasText: "What replaced it" }).getByRole("button").first().click();
+  await expect(name).toHaveText("Credit Facilities Directions, 2025");
+  await expect(name).toBeFocused();
+  await page.getByLabel("On another date").fill("2027-04-01");
+  await expect(day(page)).toHaveText("1 April 2027");
+  await page.goBack();
+  await expect(name).toHaveText("Digital Lending Directions, 2025");
+  await expect(day(page)).toHaveText("27 November 2025");
+  await expect(page.locator(".tiles [aria-current]")).toHaveAttribute("aria-label", /^Digital Lending Directions, 2025: In force$/);
+  await page.goForward();
+  await expect(name).toHaveText("Credit Facilities Directions, 2025");
+  await expect(day(page)).toHaveText("1 April 2027");
+  await page.goBack();
+  await expect(name).toHaveText("Digital Lending Directions, 2025");
+  // moving the date is no step of its own, so one more leaves the page, as it did before
+  await page.goBack();
+  expect(page.url()).not.toContain("rule=");
+  expect(page.url()).not.toBe(from);
+});
+
+test("Back to the page as it first was shows today and the first rule", async ({ page }) => {
+  await open(page, "small");
+  const name = page.locator("#rule-name");
+  const first = (await name.textContent())!;
+  await page.getByRole("searchbox").fill("RBI/2025-26/36");
+  await page.locator(".found button").first().click();
+  await expect(name).toHaveText("Digital Lending Directions, 2025");
+  await page.goBack();
+  await expect(name).toHaveText(first);
+  await expect(day(page)).toHaveText("25 December 2026");
+  await expect(page.getByRole("searchbox")).toHaveValue("RBI/2025-26/36");
+});
+
+for (const [what, width] of [["wide", 1280], ["on a phone", 390]] as const) {
+  test(`data older than a month are named right below the date, ${what}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const asOf = page.locator("#as-of");
+    await page.clock.setFixedTime(new Date("2027-01-21T06:00:00Z")); // thirty days
+    await open(page, "small");
+    await expect(asOf).toHaveText("As RBI's site had it on 22 December 2026. What RBI has published since is not in here.");
+    // the next day comes while the page is open
+    await page.clock.setFixedTime(new Date("2027-01-22T06:00:00Z"));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    const old = (days: number) =>
+      `These data are ${days} days old: this is what RBI's site said on 22 December 2026. What it has published since is not in here.`;
+    await expect(asOf).toHaveText(old(31));
+    await page.clock.setFixedTime(new Date("2027-06-25T06:00:00Z"));
+    await page.reload();
+    await expect(asOf).toHaveText(old(185));
+    await expect(asOf).toHaveCSS("color", await page.locator(".looks .tile[data-look=doubt]").evaluate(() => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = "var(--doubt-ink)";
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    }));
+    const box = async (of: string) => (await page.locator(of).boundingBox())!;
+    const [date, own, plot] = [await box("#day"), await box("#as-of"), await box(".plot")];
+    expect(own.y - date.y - date.height).toBeLessThan(40);
+    expect(own.y + own.height).toBeLessThan(plot.y);
+    // nor does the page move with the date then
+    expect(await places(page, await daysOf("small"))).toHaveLength(1);
+  });
+}
 
 test("the numbers of the chart are in a table too", async ({ page }) => {
   await open(page, "small");
@@ -155,7 +247,7 @@ test("the numbers of the chart are in a table too", async ({ page }) => {
   await expect(row("27 November 2025")).toHaveCount(1);
   const before = await row("27 November 2025").locator("td").allTextContents();
   await slider(page).press("Home");
-  await page.getByRole("button", { name: /The day before/ }).click();
+  await page.getByRole("button", { name: /Before the big change/ }).click();
   await expect(slider(page)).toHaveAttribute("aria-valuetext", `27 November 2025: ${before[0]} circulars in force, ${before[1]} not known`);
 });
 

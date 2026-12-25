@@ -1,11 +1,21 @@
 // The time axis of the chart: decades on the left, and from `split` on a wider part in which a day
 // can be hit with a finger. One line from the first day to the last, with two slopes.
-import { dayNumber, fromDayNumber } from "../shared/dates.ts";
+import type { Timeline } from "../shared/bundle.ts";
+import { addDays, dayNumber, fromDayNumber } from "../shared/dates.ts";
+import { biggestDay } from "../shared/timeline.ts";
 
 export interface Span {
   first: string;
   split: string;
   last: string;
+}
+
+/** From the first day anything held to some months after today, or after the last of the `days` on
+ * which something is known to change. The wider part begins with the year of the biggest change. */
+export function spanOf(t: Timeline, days: readonly string[], today: string): Span {
+  const last = [t.days.at(-1)!, ...days, today].reduce((a, b) => (a > b ? a : b));
+  const turn = biggestDay(t)?.day ?? last;
+  return { first: t.days[0]!, split: `${turn.slice(0, 4)}-01-01`, last: addDays(last, 92) };
 }
 
 export class TimeScale {
@@ -40,15 +50,4 @@ export class TimeScale {
       : split + ((at - this.splitAt) / (this.width - this.splitAt)) * (last - split);
     return fromDayNumber(Math.round(n));
   }
-}
-
-/** The place in `days`, which are in order, of the last one that is not after `day`, or -1. */
-export function stepsAt(days: readonly string[], day: string): number {
-  let [low, high] = [0, days.length];
-  while (low < high) {
-    const mid = (low + high) >> 1;
-    if (days[mid]! <= day) low = mid + 1;
-    else high = mid;
-  }
-  return low - 1;
 }

@@ -1,39 +1,16 @@
 // How many circulars were in force over the years, with the chosen date as a line that can be
 // dragged, or moved with the keys.
-import type { Data, Timeline } from "../shared/bundle.ts";
+import type { Data } from "../shared/bundle.ts";
 import { addDays, dayNumber, fromDayNumber, longDate, monthsIn, shortDate } from "../shared/dates.ts";
-import { count, many } from "../shared/words.ts";
-import { h, s } from "./dom.ts";
-import { type Span, TimeScale, stepsAt } from "./scale.ts";
+import { biggestDay, heldOn } from "../shared/timeline.ts";
+import { apartLine, count, many, missingLine } from "../shared/words.ts";
+import { h, line, s } from "./dom.ts";
+import { type Span, TimeScale } from "./scale.ts";
 
 /** Room above the plot for the numbers at the line, and below it for the years. */
 const TOP = 46;
 const BOTTOM = 34;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-export interface Held {
-  in_force: number;
-  unknown: number;
-}
-
-export function heldOn(t: Timeline, day: string): Held {
-  const i = stepsAt(t.days, day);
-  return { in_force: t.in_force[i] ?? 0, unknown: t.unknown[i] ?? 0 };
-}
-
-/** The day on which RBI withdrew the most, and how many, if its lists give one. */
-export function biggestDay(t: Timeline): { day: string; circulars: number } | null {
-  return t.withdrawn.reduce<Timeline["withdrawn"][number] | null>(
-    (most, w) => (most === null || w.circulars > most.circulars ? w : most), null);
-}
-
-/** From the first day anything held to some months after the last change, or after today. The wider
- * part begins with the year of the biggest change. */
-export function spanOf(t: Timeline, today: string): Span {
-  const last = [t.days.at(-1)!, today].sort().at(-1)!;
-  const turn = biggestDay(t)?.day ?? last;
-  return { first: t.days[0]!, split: `${turn.slice(0, 4)}-01-01`, last: addDays(last, 92) };
-}
 
 /** Round numbers from 0 to at least `most`, four to six of them. */
 export function ticks(most: number): number[] {
@@ -58,8 +35,12 @@ export class Chart {
   #past: SVGRectElement | null = null;
   #on: string;
 
-  /** `set` takes the day that a visitor moves the line to, and `ends` hears when they let go. */
-  constructor(root: HTMLElement, data: Data, span: Span, on: string, set: (day: string) => void, ends: () => void) {
+  /** `set` takes the day that a visitor moves the line to, `ends` hears when they let go, and `open`
+   * takes a rule that they want to see. */
+  constructor(
+    root: HTMLElement, data: Data, span: Span, on: string, set: (day: string) => void, ends: () => void,
+    open: (id: string) => void,
+  ) {
     this.#data = data;
     this.#span = span;
     this.#set = set;
@@ -81,11 +62,12 @@ export class Chart {
         ? null
         : h("p", { class: "story", "aria-hidden": "true" }, h("strong", { class: "num" }, count(big.circulars)), "withdrawn on ", h("span", {}, longDate(big.day)));
     this.#plot = h("div", { class: "plot" });
-    const known = many(t.known, "circular");
+    const counted = (...text: (Node | string)[]) => h("p", { class: "counted" }, ...text);
+    const meaning = "“In force” here means begun and not yet withdrawn by RBI. A newer rule may have taken its place earlier.";
     root.replaceChildren(
       h(
         "figcaption", {},
-        h("h3", {}, "Circulars in force"),
+        h("h3", {}, "Circulars in force ", h("span", { class: "of" }, `of the ${count(t.known)} we know of`)),
         h(
           "ul", { class: "keys" },
           h("li", {}, h("span", { class: "key in-force", "aria-hidden": "true" }), "In force"),
@@ -93,14 +75,16 @@ export class Chart {
         ),
       ),
       this.#plot,
-      h(
-        "p", { class: "counted" },
-        `This counts the ${known} that we know of: RBI's lists of withdrawn ones, and the ` +
-          `${many(data.docs.size, "page")} held here. Rules in force for banks and other firms are not in it, ` +
-          "so the fall looks deeper than it was.",
+      h("p", { class: "counted meaning" }, meaning),
+      counted(
+        `This counts RBI's lists of withdrawn circulars and the ${many(data.docs.size, "page")} held here, which means ` +
+          `that they were read in full. ${apartLine(t.withdrawn)}`,
       ),
-      h(
-        "p", { class: "counted" },
+      counted(
+        "Rules in force for banks and other firms are not in it, so the fall looks deeper than it was. ",
+        ...line(missingLine(data), open),
+      ),
+      counted(
         "“Not known” are mostly circulars that RBI lists as withdrawn without giving the day. " +
           `The years from ${span.split.slice(0, 4)} on are drawn wider.`,
       ),

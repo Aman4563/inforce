@@ -1,16 +1,17 @@
 // Puts the page together: one date and one rule, and everything that shows them.
 import { BundleError, type Data, type Reader, readData } from "../shared/bundle.ts";
 import { Changes, type Day } from "../shared/changes.ts";
-import { addDays, longDate, shortDate, todayInIndia } from "../shared/dates.ts";
+import { addDays, daysBetween, longDate, shortDate, todayInIndia } from "../shared/dates.ts";
 import { Families } from "../shared/family.ts";
-import { count, dayLines, paragraphsOn, plain } from "../shared/words.ts";
-import { about } from "./about.ts";
+import { biggestDay, heldOn } from "../shared/timeline.ts";
+import { count, dayLines, many, paragraphsOn, plain } from "../shared/words.ts";
+import { about, checked } from "./about.ts";
 import { Board } from "./board.ts";
-import { Chart, biggestDay, heldOn, spanOf } from "./chart.ts";
-import { byId, goTo, h, timed } from "./dom.ts";
+import { Chart } from "./chart.ts";
+import { byId, dateField, goTo, h, setField, sign, timed } from "./dom.ts";
 import { Next } from "./next.ts";
 import { RuleCard } from "./rule.ts";
-import type { Span } from "./scale.ts";
+import { type Span, spanOf } from "./scale.ts";
 import { Search } from "./search.ts";
 import { tour } from "./tour.ts";
 
@@ -27,6 +28,9 @@ const read: Reader = async (path) => {
   if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
   return answer.arrayBuffer();
 };
+
+/** After so many days without a new reading of RBI's site the page calls its data old. */
+const OLD = 30;
 
 /** The rule to begin with: the one of which most paragraphs change next. */
 function firstRule(data: Data, changes: Changes, today: string): string {
@@ -51,7 +55,9 @@ class Page {
   readonly #next: Next;
   readonly #first: string;
   readonly #field: HTMLInputElement;
+  readonly #ask: HTMLElement;
   readonly #days = byId("days");
+  readonly #asOf = byId("as-of");
   readonly #said = h("p", { class: "hidden", role: "status" });
   /** The part of the address that this page wrote or followed last. */
   #kept = location.hash;
@@ -66,34 +72,36 @@ class Page {
   constructor(data: Data) {
     this.#data = data;
     this.#changes = new Changes(data);
-    this.#span = spanOf(data.timeline, this.#today);
+    this.#span = spanOf(data.timeline, this.#changes.days, this.#today);
     this.#first = firstRule(data, this.#changes, this.#today);
     const asked = this.#asked();
-    this.#on = asked.on ?? this.#today;
-    this.#rule = asked.rule ?? this.#first;
+    this.#on = asked?.on ?? this.#today;
+    this.#rule = asked?.rule ?? this.#first;
 
     const open = (id: string) => this.open(id);
     this.#chart = new Chart(byId("chart"), data, this.#span, this.#on, (day) => {
       this.#dragged = true;
       this.show(day);
-    }, () => this.#settle());
+    }, () => this.#settle(), open);
     this.#board = new Board(byId("board"), data, open);
-    this.#card = new RuleCard(byId("rule"), data, this.#changes, new Families(data), open);
+    this.#card = new RuleCard(byId("rule"), data, this.#changes, new Families(data), this.#span, open, (day) => {
+      this.show(day);
+      this.#dragged = true; // the card says itself how its rule stands
+      this.#settle();
+    });
     this.#search = new Search(byId("find-box"), data, this.#changes, this.#first, open);
     this.#next = new Next(byId("next-days"), data, this.#changes, open, (day) => {
       this.jump(day);
       goTo(byId("day"));
     });
-    about(byId("about-text"), data);
+    about(byId("about-text"), data, this.#changes, open);
+    checked(byId("checked-text"), data);
     byId("credit").textContent = data.attribution;
-    this.#field = h("input", {
-      type: "date", id: "date", min: this.#span.first, max: this.#span.last,
-      onchange: () => this.#field.value !== "" && this.#field.validity.valid && this.jump(this.#field.value),
-    });
+    this.#field = dateField("date", this.#span.first, this.#span.last, (day) => this.jump(day));
+    this.#ask = h("label", { class: "field-date" }, h("span", {}, "Any date"), this.#field);
+    this.#days.append(this.#ask);
     byId("day").after(this.#said);
-    const asOf = data.timeline.as_of;
-    byId("as-of").textContent =
-      asOf === null ? "" : `As RBI's site had it on ${longDate(asOf)}. What RBI has published since is not in here.`;
+    this.#age();
     // room for the longest of what a day may bring, so that nothing below it moves with the date
     const longest = [...new Set(this.#changes.days.map((d) => brings(this.#changes.on(d))))].sort((a, b) => b.length - a.length);
     this.#arrange();
@@ -102,7 +110,9 @@ class Page {
 
     this.#card.show(this.#rule, this.#on);
     this.#board.mark(this.#rule);
-    addEventListener("hashchange", () => this.#follow());
+    byId("odd").textContent = asked?.odd ?? "";
+    // Back and Forward tell of it first, before the browser puts the page back to where it was
+    for (const type of ["popstate", "hashchange"]) addEventListener(type, () => this.#follow());
     document.addEventListener("visibilitychange", () => this.#newDay());
     for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href^='#']")) {
       a.addEventListener("click", (e) => {
@@ -112,18 +122,32 @@ class Page {
     }
     this.#draw();
     this.#settle();
-    if (asked.on === null && asked.rule === null) this.#tour();
+    if (asked === null) this.#tour();
+  }
+
+  /** From when the data are. Once they are old it says so in the colour of doubt. */
+  #age(): void {
+    const read = this.#data.timeline.as_of;
+    if (read === null) return;
+    const days = daysBetween(read, this.#today);
+    this.#asOf.toggleAttribute("data-old", days > OLD);
+    this.#asOf.replaceChildren(
+      ...(days > OLD
+        ? [sign("doubt"), h("span", {}, `These data are ${many(days, "day")} old: this is what RBI's site said on ${longDate(read)}. What it has published since is not in here.`)]
+        : [`As RBI's site had it on ${longDate(read)}. What RBI has published since is not in here.`]),
+    );
   }
 
   /** On a narrow page the chart comes right after the date, and what else belongs to the date after
-   * the chart. It moves in the page itself and not only to the eye, so the keys and a screen reader
-   * go through it as it is seen. */
+   * the chart, but that the data are old. It moves in the page itself and not only to the eye, so the
+   * keys and a screen reader go through it as it is seen. */
   #arrange(): void {
     const held = document.activeElement;
-    const [day, notes, asOf] = [byId("day"), byId("day-note").parentElement!, byId("as-of")];
+    const old = this.#asOf.hasAttribute("data-old");
+    const [day, notes] = [byId("day"), byId("day-note").parentElement!];
     const plot = byId("chart").querySelector(".plot")!;
-    day.parentElement!.append(this.#days, notes, asOf);
-    if (COLUMN.matches) plot.after(asOf);
+    day.parentElement!.append(this.#days, ...(old ? [this.#asOf, notes] : [notes, this.#asOf]));
+    if (COLUMN.matches) (old ? this.#said : plot).after(this.#asOf);
     if (PHONE.matches) plot.after(notes, this.#days);
     day.closest<HTMLElement>(".desk")!.dataset.columns = COLUMN.matches ? "1" : "2";
     if (held instanceof HTMLElement && held !== document.activeElement) held.focus({ preventScroll: true });
@@ -161,7 +185,7 @@ class Page {
       this.#board.update(on);
       this.#card.drag(on);
       for (const b of this.#days.querySelectorAll<HTMLElement>("[data-day]")) b.setAttribute("aria-pressed", String(b.dataset.day === on));
-      if (document.activeElement !== this.#field) this.#field.value = on;
+      setField(this.#field, on);
     });
   }
 
@@ -193,13 +217,14 @@ class Page {
     const days: [string, string, string | null][] = [
       ["today", "Today", this.#today],
       ...(big === null ? [] : [
-        ["eve", "The day before", addDays(big.day, -1)],
+        ["eve", "Before the big change", addDays(big.day, -1)],
         ["big", `${count(big.circulars)} withdrawn`, big.day],
       ] as [string, string, string][]),
       ["next", "Next change", this.#changes.after(this.#on, 1)[0]?.day ?? null],
     ];
     const held = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.mark : undefined;
-    this.#days.replaceChildren(
+    for (const b of this.#days.querySelectorAll("button")) b.remove();
+    this.#ask.before( // which stays where it is, as someone may be typing in it
       ...days.map(([key, name, day]) =>
         h(
           "button",
@@ -210,7 +235,6 @@ class Page {
           h("span", {}, name), h("strong", {}, day === null ? "None known" : shortDate(day)),
         ),
       ),
-      h("label", { class: "field-date" }, h("span", {}, "Any date"), this.#field),
     );
     if (held) this.#days.querySelector<HTMLElement>(`[data-mark="${held}"]`)?.focus({ preventScroll: true });
   }
@@ -221,6 +245,8 @@ class Page {
     if (document.hidden || today === this.#today) return;
     const follows = this.#on === this.#today;
     this.#today = today;
+    this.#age();
+    this.#arrange();
     if (follows) this.jump(today);
     else this.#settle();
   }
@@ -243,27 +269,42 @@ class Page {
 
   // ---- the rule
 
+  /** Shows a rule that a visitor asked for. The one before is a step back away. */
   open(id: string): void {
+    const other = id !== this.#rule;
+    if (other) this.#keep(); // the step before has the date that was shown last
+    this.#turn(id);
+    this.#keep(other);
+    byId("odd").textContent = "";
+    goTo(this.#card.heading);
+  }
+
+  #turn(id: string): void {
     this.#rule = id;
     this.#card.show(id, this.#on);
     this.#board.mark(id);
-    this.#keep();
-    goTo(this.#card.heading);
   }
 
   // ---- the address of the page, which holds both
 
-  #asked(): { on: string | null; rule: string | null } {
+  /** What the address asks for, or null if it asks for nothing. What it lacks, or names and is not
+   * here, is null; `odd` then says so. */
+  #asked(): { on: string | null; rule: string | null; odd: string } | null {
     const given = new URLSearchParams(location.hash.slice(1));
+    if (!given.has("date") && !given.has("rule")) return null;
+    const { first, last } = this.#span;
     const [day, rule] = [given.get("date") ?? "", given.get("rule") ?? ""];
-    const real = /^\d{4}-\d\d-\d\d$/.test(day) && addDays(day, 0) === day;
-    return {
-      on: real && day >= this.#span.first && day <= this.#span.last ? day : null,
-      rule: this.#data.docs.has(rule) || this.#data.stubs.has(rule) ? rule : null,
-    };
+    const real = /^\d{4}-\d\d-\d\d$/.test(day) && addDays(day, 0) === day && day >= first && day <= last;
+    const known = this.#data.docs.has(rule) || this.#data.stubs.has(rule);
+    const odd = [
+      real || !given.has("date") ? "" : `The address asks for a date that this page doesn't have: it goes from ${longDate(first)} to ${longDate(last)}. You see today.`,
+      known || !given.has("rule") ? "" : "The address asks for a rule that is not in here. You see another one.",
+    ];
+    return { on: real ? day : null, rule: known ? rule : null, odd: odd.filter((o) => o !== "").join(" ") };
   }
 
-  #keep(): void {
+  /** Writes date and rule into the address, as a step of its own if a visitor may want to go back. */
+  #keep(step = false): void {
     // a new address that the browser has not told of yet
     if (location.hash !== this.#kept) return this.#follow();
     const own = [
@@ -271,15 +312,24 @@ class Page {
       ...(this.#rule === this.#first ? [] : [`rule=${this.#rule}`]),
     ].join("&");
     const url = own === "" ? location.pathname + location.search : `#${own}`;
-    if (own !== location.hash.slice(1)) history.replaceState(null, "", url);
+    if (own !== location.hash.slice(1)) history[step ? "pushState" : "replaceState"](null, "", url);
     this.#kept = location.hash;
   }
 
+  /** Shows what a new address asks for: one that somebody typed, or that of an earlier step. */
   #follow(): void {
+    if (location.hash === this.#kept) return;
     this.#kept = location.hash;
-    const { on, rule } = this.#asked();
-    if (rule !== null && rule !== this.#rule) this.open(rule);
-    if (on !== null) this.jump(on);
+    const asked = this.#asked();
+    if (asked === null && location.hash !== "") return; // a place on the page, nothing of ours
+    byId("odd").textContent = asked?.odd ?? "";
+    const rule = asked?.rule ?? this.#first;
+    if (rule !== this.#rule) {
+      const lost = byId("rule").contains(document.activeElement);
+      this.#turn(rule);
+      if (lost) this.#card.heading.focus({ preventScroll: true });
+    }
+    this.jump(asked?.on ?? this.#today);
   }
 }
 

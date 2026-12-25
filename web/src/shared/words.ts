@@ -3,9 +3,10 @@
 import type { Data } from "./bundle.ts";
 import type { Amending, Day, Named } from "./changes.ts";
 import { addDays, daysBetween, longDate, shortDate } from "./dates.ts";
-import { type Seen, changesIn, see } from "./look.ts";
+import { type Seen, changesIn, laterOn, see } from "./look.ts";
 import { labelOf } from "./names.ts";
 import { type AmendmentOn, type Edge, type EdgeType, type Graph, type Note, edgeDate } from "./status.ts";
+import type { Withdrawal } from "./timeline.ts";
 
 /** A piece of a sentence: words, or the name of another rule that can be opened. */
 export type Part = string | { id: string; text: string };
@@ -52,6 +53,18 @@ const NOUN: Partial<Record<EdgeType, string>> = {
   AMENDS: "amendment",
   MAY_REPEAL: "repeal",
 };
+
+/** RBI's circular on storing payment data. It is in force, and is known here only because other
+ * documents name it. */
+const EXAMPLE = "DPSS.CO.OD No.2785/06.08.005/2017-2018";
+
+/** Which rules in force the page lacks, with one that shows it if the files name it. */
+export function missingLine(data: Pick<Data, "stubs">): Line {
+  const lack = "Circulars in force that are not Master Directions are not in here";
+  const one = [...data.stubs.values()].find((s) => s.ref === EXAMPLE);
+  if (!one?.date) return [`${lack}.`];
+  return [`${lack}, for example `, { id: one.id, text: `the one of ${one.date.slice(0, 4)} on storing payment data` }, "."];
+}
 
 /** A note of the status, in a sentence for people. */
 export function noteLine(data: Known, note: Note): Line {
@@ -105,14 +118,15 @@ function undatedLine(data: Known, e: Edge): Line {
 
 /** What ended a rule, and how we know. */
 function endLines(data: Known, seen: Seen, e: Edge): Line[] {
-  const since = longDate(seen.status.since!);
+  const early = endOf(data.graph, seen.id)?.early === true;
+  const since = `${longDate(seen.status.since!)}${early ? " at the latest" : ""}`;
   const from = source(data, e.src);
   const out: Line[] =
     e.effective === null
       ? [undatedLine(data, e)]
       : isList(e.src)
         ? [[`${seen.label} from ${since}: it is on `, from, "."]]
-        : [[`${seen.label} from ${since} by `, from, "."]];
+        : [[`${seen.label} from ${since}${early ? "," : ""} by `, from, "."]];
   if (e.effective !== null && e.effective === data.graph.startOf(seen.id).start) {
     out.push(["It is dated that day itself, so one of the two dates may be wrong."]);
   }
@@ -162,7 +176,8 @@ export function lifeText(graph: Graph, id: string): string {
   return `${shortDate(start)} – ${end.early ? "by " : ""}${shortDate(end.day)}`;
 }
 
-/** What is known already to end the rule on a later day. */
+/** What is known already to end the rule on a later day. RBI withdrew many rules long after it had
+ * replaced them, so of one that is only withdrawn it says that too. */
 function aheadLines(data: Known, seen: Seen): Line[] {
   const { graph } = data;
   const own = [seen.id, graph.twinOf(seen.id)];
@@ -182,14 +197,35 @@ function aheadLines(data: Known, seen: Seen): Line[] {
     const from = source(data, end.src);
     const same = end.effective === graph.startOf(seen.id).start;
     const day = same ? "the same day" : `${longDate(end.effective!)}${mayHaveEnded(seen) ? " at the latest" : ""}`;
-    const rest = same ? ", so one of the two dates may be wrong." : ".";
+    const replaced = end.type === "WITHDRAWN_BY" && seen.look !== "later" && seen.look !== "unknown";
+    const rest =
+      same ? ", so one of the two dates may be wrong."
+      : replaced ? ". A newer rule may have taken its place before that day."
+      : ".";
     out.push(isList(end.src) ? [`It ends on ${day}: it is on `, from, rest] : [`It ends on ${day}, ${VERB[end.type]} by `, from, rest]);
   }
   return out;
 }
 
-/** Why a rule has its status, and until when. The first line is the main reason. */
-export function why(data: Known, seen: Seen): Line[] {
+/** When RBI last updated the text, if what it said on the date may differ, or if nothing here says
+ * what changed. `updates` are the days of which that is so. */
+function textLines(data: Known, seen: Seen, updates: readonly string[]): Line[] {
+  const note = seen.status.notes.find((n) => n.kind === "wording");
+  const own = data.docs.get(seen.id)?.version_date;
+  if (own === undefined || !updates.includes(own)) return note ? [noteLine(data, note)] : [];
+  const same = note?.updated === own;
+  return [
+    [
+      `RBI ${note && !same ? "" : "last "}updated this text on ${longDate(own)}. What changed isn't known here` +
+        (same ? `, so what it said on ${longDate(note.on)} may differ.` : "."),
+    ],
+    ...(note && !same ? [noteLine(data, note)] : []),
+  ];
+}
+
+/** Why a rule has its status, and until when. The first line is the main reason. `updates` are the
+ * days on which RBI changed its text and nothing here says how. */
+export function why(data: Known, seen: Seen, updates: readonly string[] = []): Line[] {
   const { graph } = data;
   const { status, look } = seen;
   const notes = (...kinds: Note["kind"][]) =>
@@ -211,7 +247,7 @@ export function why(data: Known, seen: Seen): Line[] {
       ...notes("deemed"),
     ];
   }
-  return [...lines, ...(look === "off" ? [] : aheadLines(data, seen)), ...notes("audience", "wording")];
+  return [...lines, ...(look === "off" ? [] : aheadLines(data, seen)), ...notes("audience"), ...textLines(data, seen, updates)];
 }
 
 /** On a later date than RBI's site was read: that it was. A rule that has ended needs it not. */
@@ -268,7 +304,9 @@ export function doubts(data: Data | (Known & Pick<Data, "files">), seen: Seen, o
       g.named.set(c.named, { para: c.named, number: paragraphNumber(data, c.named), effect });
     }
   }
-  const out: Line[] = [];
+  const out = laterOn(graph, seen.id, on).map(({ group, part, from }): Line => [
+    group !== undefined ? `Not for everyone yet: ${group} from ${longDate(from)}.` : `Not all of it yet: ${part} from ${longDate(from)}.`,
+  ]);
   /** The amendments of which some paragraphs are known, and others are not. */
   const inPart = new Set<string>();
   for (const a of graph.documentAmendments(seen.id, on)) {
@@ -347,11 +385,35 @@ export function amendingText(a: Amending): string {
 export const paragraphsOn = (day: Day): number =>
   new Set(day.changed.flatMap((c) => c.by.flatMap((a) => a.named.map((n) => n.para)))).size;
 
+/** How many circulars RBI withdrew on a day, by its own count. The files may not have that one, and
+ * two that we can't tell apart are one in them: then it is at least as many as they have. */
+function withdrawn({ circulars, rbi_count }: Omit<Withdrawal, "day">, unit = true): { text: string; differs: boolean } {
+  const n = rbi_count ?? circulars;
+  return { text: `${rbi_count == null ? "at least " : ""}${unit ? many(n, "circular") : count(n)}`, differs: n !== circulars };
+}
+
+/** What a notice withdrew, by day, with the numbers that the sentences for those days have. */
+export function withdrewLine(days: readonly Withdrawal[]): Line {
+  const parts = days.map((w, i) => {
+    const { text, differs } = withdrawn(w, i === 0);
+    return `${text} from ${longDate(w.day)}${differs ? ` by RBI's own count (we can tell ${count(w.circulars)} of them apart)` : ""}`;
+  });
+  return [`It withdrew ${list(parts)}. It does not say which rule took the place of which.`];
+}
+
+/** Why the chart may count fewer than RBI. */
+export function apartLine(days: readonly Withdrawal[]): string {
+  const others = days.filter((w) => withdrawn(w).differs)
+    .map((w) => ` RBI's own count for ${longDate(w.day)} is ${count(w.rbi_count!)}, and here it is ${count(w.circulars)}.`);
+  return `Circulars that we can't tell apart count once.${others.join("")}`;
+}
+
 /** What changes on a day, in a few short sentences. */
 export function dayLines(day: Day): Line[] {
   const out: string[] = [];
   if (day.withdrawn > 0) {
-    out.push(`RBI withdraws ${many(day.withdrawn, "circular")}.`);
+    const { text, differs } = withdrawn({ circulars: day.withdrawn, rbi_count: day.rbi_count });
+    out.push(`RBI withdraws ${text}${differs ? ` by its own count. We can tell ${count(day.withdrawn)} of them apart` : ""}.`);
   }
   // each amended rule counts once, by the most that is known of its amendments
   const rules = { named: 0, adds: 0, other: 0 };
@@ -366,6 +428,7 @@ export function dayLines(day: Day): Line[] {
   const held = [
     [day.begin.length, "begins", "begin"],
     [day.end.length, "ends", "end"],
+    [day.wider.length, "applies more widely", "apply more widely"],
     [uncertain.size, "becomes uncertain", "become uncertain"],
     [rules.named, `changes ${inParagraphs}`, `change ${inParagraphs}`],
     [rules.adds, "gets new text", "get new text"],
@@ -373,15 +436,17 @@ export function dayLines(day: Day): Line[] {
   ] as const;
   const parts = held.filter(([n]) => n > 0).map(([n, one, more]) => `${count(n)} ${n === 1 ? one : more}`);
   if (parts.length > 0) out.push(`Of the rules held here, ${list(parts)}.`);
+  if (day.updated.length > 0) {
+    const text = parts.length > 0 ? `also updates the text of ${count(day.updated.length)}` : `updates the text of ${many(day.updated.length, "rule")} held here`;
+    out.push(`RBI ${text}: what changed isn't known.`);
+  }
   if (day.endOthers.length > 0) {
     out.push(`${count(day.endOthers.length)} known by number ${day.endOthers.length === 1 ? "ends" : "end"}.`);
   }
-  const [past, others] = [day.past.length, day.pastOthers.length];
-  if (past + others > 0) {
-    const rules =
-      past === 0 ? `${many(others, "rule")} known by number`
-      : `${many(past, "rule")} held here${others > 0 ? ` and ${many(others, "other")}` : ""}`;
-    out.push(`RBI's site, read on this day, names ${rules} as ended, but not when.`);
+  if (day.undated > 0) {
+    const held = day.past.length;
+    out.push(`RBI's site, read on this day, names ${many(day.undated, "circular")} as ended, but not when.`);
+    if (held > 0) out.push(`${count(held)} ${held === 1 ? "is" : "are"} held here.`);
   }
   return (out.length > 0 ? out : ["Nothing that we know of changes on this day."]).map((s) => [s]);
 }

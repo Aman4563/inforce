@@ -1,31 +1,63 @@
-// Every number in a sentence comes from the data: with other data the page has other numbers.
+// Every number in a sentence comes from the data: with other data the page has other numbers. The ones
+// expected here were counted by hand, by the dates on the cut pages. None comes from the page's code.
 import { readFileSync, readdirSync } from "node:fs";
-import { biggestDay, heldOn } from "../../src/app/chart.ts";
-import { TODAY, dataOf, expect, open, test } from "./shared.ts";
+import type { Page } from "@playwright/test";
+import { expect, open, slider, test } from "./shared.ts";
 
 /** What the app's own data say. None of it may be in the page when it has other files. */
-const OWN = ["8,419", "10,128", "3,549", "6,323", "256"];
+const OWN = ["8,419", "10,128", "3,549", "6,323", "1,266", "256"];
+
+/** The chart, and the tiles in the order of their key: in force, changed since, open question, not
+ * known, not yet, no longer. */
+const DAYS = {
+  small: [
+    ["2025-11-27", "27 November 2025", 9, 5, [2, 0, 0, 0, 6, 0], "Nothing that we know of changes on this day."],
+    ["2025-11-28", "28 November 2025", 6, 5, [5, 0, 0, 0, 2, 1], "RBI withdraws at least 7 circulars. Of the rules held here, 4 begin and 1 ends."],
+    ["2026-12-25", "25 December 2026", 6, 0, [6, 0, 0, 0, 1, 1], "Nothing that we know of changes on this day."],
+  ],
+  doubt: [
+    ["2025-11-27", "27 November 2025", 7, 3, [4, 0, 1, 0, 23, 0], "Nothing that we know of changes on this day."],
+    ["2025-11-28", "28 November 2025", 16, 3, [12, 0, 1, 0, 15, 0], "Of the rules held here, 8 begin."],
+    ["2026-12-25", "25 December 2026", 25, 2, [20, 0, 2, 0, 6, 0], "Nothing that we know of changes on this day."],
+  ],
+} as const;
+
+const WORDS = {
+  small: [
+    "Circulars in force of the 27 we know of", "Of the 8 rules held here", "and the 8 pages held here",
+    "among 8 rules held here and 17 known only by their number or date", "7 withdrawn",
+    "8 pages of RBI's, held here", "17 circulars known by number", "1 of them has no number there, only a date",
+    "Another 2 from RBI's lists", "0 pages held here have an amendment that it could not place", "RBI has updated 4 pages held here on a day for which we found no amendment",
+  ],
+  doubt: [
+    "Circulars in force of the 34 we know of", "Of the 28 rules held here", "and the 28 pages held here",
+    "among 28 rules held here and 5 known only by their number or date",
+    "28 pages of RBI's, held here", "5 circulars known by number", "2 of them have no number there, only a date",
+    "2 pages held here have an amendment that it could not place", "RBI has updated 2 pages held here on a day for which we found no amendment",
+  ],
+} as const;
+
+const said = async (page: Page) => (await page.locator("body").innerText()).replace(/\s+/g, " ");
 
 for (const site of ["small", "doubt"] as const) {
-  test(`the numbers are those of the data it has: ${site}`, async ({ page }) => {
-    const data = await dataOf(site);
+  test(`the numbers of three days: ${site}`, async ({ page }) => {
+    for (const [on, day, inForce, unknown, looks, brings] of DAYS[site]) {
+      await page.goto("about:blank");
+      await open(page, site, `#date=${on}`);
+      await expect(page.locator(".flag")).toContainText(`${inForce} in force${unknown} not known`);
+      await expect(slider(page)).toHaveAttribute("aria-valuetext", `${day}: ${inForce} circulars in force, ${unknown} not known`);
+      expect(await page.locator(".looks strong").allTextContents(), on).toEqual(looks.map(String));
+      await expect(page.locator("#day-note")).toHaveText(brings);
+    }
+  });
+
+  test(`the numbers in the words are those of the data it has: ${site}`, async ({ page }) => {
     await open(page, site);
     for (const summary of await page.locator("summary").all()) await summary.click();
-    const text = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+    const text = await said(page);
     for (const n of OWN) expect(text).not.toMatch(new RegExp(`(?<![\\d,/.-])${n}(?![\\d,/])`));
-    const { in_force, unknown } = heldOn(data.timeline, TODAY);
-    for (const words of [
-      `the ${data.timeline.known} circulars that we know of`,
-      `the ${data.docs.size} pages held here`,
-      `The ${data.docs.size} rules held here, newest first`,
-      `among ${data.docs.size} rules held here and ${data.stubs.size} known by number`,
-      `${in_force} in force`,
-      `${unknown} not known`,
-      `${data.stubs.size} circulars known by number`,
-    ]) expect(text).toContain(words);
-    const big = biggestDay(data.timeline);
-    if (big === null) expect(text).not.toMatch(/\d withdrawn/);
-    else expect(text).toContain(`${big.circulars} withdrawn`);
+    for (const words of WORDS[site]) expect(text).toContain(words);
+    if (site === "doubt") expect(text).not.toMatch(/\d withdrawn/);
   });
 }
 

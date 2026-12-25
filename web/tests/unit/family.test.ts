@@ -44,13 +44,22 @@ test("the two sides of a link agree", () => {
   }
 });
 
-test("a rule that withdrew others says how many, and they are not called replaced", () => {
-  const data = sets[0]!;
-  const own = new Families(data).of("rbi:nt:13170");
-  const links = data.files.graph.edges.filter((e) => e.type === "WITHDRAWN_BY" && e.src === "rbi:nt:13170");
-  assert.ok(links.length > 0);
-  assert.equal(own.withdrew, new Set(links.map((e) => e.dst)).size);
-  assert.deepEqual(own.before, []);
+test("a rule that withdrew others says how many and when, with the numbers that those days have", () => {
+  const families = new Families(sets[0]!);
+  const own = families.of("rbi:nt:13170");
+  assert.deepEqual(own.withdrew, [{ day: "2025-11-28", circulars: 7 }, { day: "2026-01-01", circulars: 1 }]);
+  assert.deepEqual(own.before, [], "they are not called replaced");
+  assert.deepEqual(families.of("rbi:md:12957").withdrew, []);
+});
+
+test("no two documents withdraw on one day, so its number is that of the one", () => {
+  for (const data of sets) {
+    const { graph, timeline } = data;
+    for (const { day } of timeline.withdrawn) {
+      const by = new Set([...graph.edges.values()].filter((e) => e.type === "WITHDRAWN_BY" && e.effective === day).map((e) => e.src));
+      assert.equal(by.size, 1, `${day}: ${[...by]}`);
+    }
+  }
 });
 
 test("where RBI gives no day, none is made up", () => {
@@ -71,6 +80,6 @@ test("a link that nobody has confirmed makes no family", () => {
     id: "f".repeat(16), src: "rbi:nt:13778", dst: "rbi:md:12957", effective: "2026-12-10",
     provenance: "inferred", review: "none",
   });
-  const families = new Families({ graph: graphOf(files) });
+  const families = new Families({ graph: graphOf(files), timeline: files.timeline });
   assert.ok(families.of("rbi:md:12957").after.every((r) => r.id !== "rbi:nt:13778"));
 });

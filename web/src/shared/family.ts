@@ -1,6 +1,7 @@
 // What a rule replaced and what replaced it, whatever the date, for the drawing beside it.
 import type { Data } from "./bundle.ts";
 import { type Edge, type EdgeType, edgeDate, qualifies } from "./status.ts";
+import type { Withdrawal } from "./timeline.ts";
 
 /** Another rule, and the link to it. */
 export interface Relative {
@@ -15,18 +16,19 @@ export interface Relative {
 export interface Family {
   before: Relative[];
   after: Relative[];
-  /** How many circulars it withdrew. RBI does not say that it replaced them. */
-  withdrew: number;
+  /** The days on which it withdraws circulars, and how many there are on each by the data files: most
+   * of them are only counted there. RBI does not say that it replaced them. */
+  withdrew: Withdrawal[];
 }
 
 const REPLACES = new Set<EdgeType>(["SUPERSEDES", "CONSOLIDATES", "REPEALS"]);
 
 export class Families {
-  readonly #data: Pick<Data, "graph">;
+  readonly #data: Pick<Data, "graph" | "timeline">;
   readonly #out = new Map<string, Edge[]>();
   readonly #into = new Map<string, Edge[]>();
 
-  constructor(data: Pick<Data, "graph">) {
+  constructor(data: Pick<Data, "graph" | "timeline">) {
     this.#data = data;
     const { graph } = data;
     const put = (map: Map<string, Edge[]>, id: string, e: Edge) => {
@@ -58,14 +60,15 @@ export class Families {
   }
 
   of(id: string): Family {
-    const { graph } = this.#data;
+    const { graph, timeline } = this.#data;
     const out = this.#out.get(id) ?? [];
+    const days = new Set(out.filter((e) => e.type === "WITHDRAWN_BY").map((e) => e.effective));
     // of a number with two dates nothing says which of the two circulars was replaced
     const two = graph.statusOn(id, "9999-12-31").notes.some((n) => n.kind === "two_dates");
     return {
       before: this.#relatives(out, (e) => graph.docOf(e.dst)),
       after: two ? [] : this.#relatives(this.#into.get(id) ?? [], (e) => graph.docOf(e.src)),
-      withdrew: new Set(out.filter((e) => e.type === "WITHDRAWN_BY").map((e) => e.dst)).size,
+      withdrew: timeline.withdrawn.filter((w) => days.has(w.day)),
     };
   }
 }

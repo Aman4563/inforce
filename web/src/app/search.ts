@@ -5,9 +5,9 @@ import { longDate, shortDate } from "../shared/dates.ts";
 import { Finder } from "../shared/find.ts";
 import { see } from "../shared/look.ts";
 import { nameOf, numberOf } from "../shared/names.ts";
-import { count, many } from "../shared/words.ts";
-import { biggestDay } from "./chart.ts";
-import { h, sign, timed } from "./dom.ts";
+import { biggestDay } from "../shared/timeline.ts";
+import { type Line, count, many, missingLine } from "../shared/words.ts";
+import { h, line, sign, timed } from "./dom.ts";
 
 const MOST = 8;
 const SOON = 5;
@@ -39,7 +39,11 @@ export class Search {
     const words = WORDS.find((w) => this.#finder.find(w).hits.length > 0);
     const tries = [numberOf(data, example), words, big && longDate(big.day)].filter((t): t is string => !!t);
     root.append(
-      h("label", { for: "query" }, `By number, date or title, among ${count(data.docs.size)} rules held here and ${count(data.stubs.size)} known by number.`),
+      h(
+        "label", { for: "query" },
+        `By number, date or title, among ${count(data.docs.size)} rules held here and ${count(data.stubs.size)} known only ` +
+          "by their number or date, because other documents name them.",
+      ),
       h("div", { class: "query" }, this.#input),
       h(
         "p", { class: "tries" }, "Try ",
@@ -90,15 +94,17 @@ export class Search {
   #draw(): void {
     const query = this.#input.value;
     if (query.trim() === "") return this.#soon();
-    const { hits, total } = timed("find", () => this.#finder.find(query, MOST));
+    const { graph } = this.#data;
+    const standing = (id: string) => (["on", "part", "doubt"].includes(see(graph, id, this.#on).look) ? 0 : 1);
+    const { hits, total } = timed("find", () => this.#finder.find(query, MOST, standing));
     const left = this.#data.counts.stubs_left_out ?? 0;
-    const nothing =
-      "Nothing to show has that number, date or title. The circular may still exist: RBI's rules for banks are not in here" +
-      (left > 0 ? `, and ${count(left)} withdrawn circulars are only counted in the chart.` : ".");
-    this.#said.textContent =
-      total === 0 ? nothing
-      : total > MOST ? `${many(total, "rule")} found. The first ${count(MOST)}:`
-      : `${many(total, "rule")} found.`;
+    const nothing: Line = [
+      "Nothing to show has that number, date or title. The circular may still exist. ", ...missingLine(this.#data),
+      " Nor are RBI's rules for banks" + (left > 0 ? `, and ${count(left)} withdrawn circulars are only counted in the chart.` : "."),
+    ];
+    this.#said.replaceChildren(
+      ...(total > 0 ? [`${many(total, "rule")} found.${total > MOST ? ` The first ${count(MOST)}:` : ""}`] : line(nothing, this.#open)),
+    );
     this.#found.replaceChildren(...hits.map((hit) => this.#item(hit.id, hit.number, null)));
   }
 
@@ -108,6 +114,7 @@ export class Search {
     for (const d of this.#changes.after(this.#on, 3)) {
       for (const c of d.changed) if (!soon.has(c.doc)) soon.set(c.doc, `changes on ${shortDate(d.day)}`);
       for (const id of d.end) if (!soon.has(id)) soon.set(id, `ends on ${shortDate(d.day)}`);
+      for (const id of d.updated) if (!soon.has(id)) soon.set(id, `updated by RBI on ${shortDate(d.day)}`);
     }
     this.#said.textContent = soon.size > 0 ? `Changing next, after ${longDate(this.#on)}:` : "";
     this.#found.replaceChildren(...[...soon].slice(0, SOON).map(([id, what]) => this.#item(id, null, what)));
