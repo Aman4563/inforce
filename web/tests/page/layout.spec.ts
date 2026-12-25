@@ -40,6 +40,19 @@ for (const [width, height] of SIZES) {
   });
 }
 
+test("in the key of the tiles the words stand still, whatever their number is", async ({ page }) => {
+  await open(page, "small");
+  const [none, many] = await page.evaluate(() => [0, 999].map((n) =>
+    [...document.querySelectorAll(".looks strong")].map((e) => {
+      e.textContent = String(n);
+      const words = document.createRange();
+      words.selectNodeContents(e.nextElementSibling!);
+      return words.getClientRects()[0]!.left;
+    })));
+  expect(none).toHaveLength(6);
+  expect(many).toEqual(none); // so they break into lines at the same place on every date
+});
+
 test("no name or number is cut off, at any width", async ({ page }) => {
   for (const [site, at] of [["small", "#date=2025-11-27&rule=rbi:nt:12848"], ["small", "#date=2027-01-01&rule=rbi:md:12951"], ["doubt", "#date=2027-01-01&rule=rbi:md:12961"]] as const) {
     await open(page, site, at);
@@ -115,8 +128,9 @@ test("on a phone the chart stays at the top while the rest scrolls under it", as
     return { plot: top(".plot"), days: top(".days"), tiles: top(".tiles") };
   });
   expect(at.days).toBeLessThan(0); // what comes after the chart is long gone
-  expect(at.tiles).toBeCloseTo(260, 0);
-  expect(at.plot).toBeCloseTo(0, 0);
+  // a browser may scroll by whole pixels only
+  expect(Math.abs(at.tiles - 260)).toBeLessThan(1);
+  expect(Math.abs(at.plot)).toBeLessThan(1);
 });
 
 test("at 200% zoom on a laptop all is there", async ({ browser }) => {

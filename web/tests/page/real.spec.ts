@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { see } from "../../src/shared/look.ts";
 import { nameOf } from "../../src/shared/names.ts";
 import { longDate } from "../../src/shared/dates.ts";
+import { made } from "../unit/shared.ts";
 import { CASES, check } from "./cases.ts";
 import { TODAY, dataOf, day, daysOf, expect, open, places, slider, test } from "./shared.ts";
 
@@ -15,6 +16,30 @@ for (const c of HELD) {
 }
 
 test("five of the cases are held", () => expect(HELD).toHaveLength(5));
+
+/** Three days, counted with Python in the files that have this hash: the chart, and the tiles in the
+ * order of their key. Other files need numbers of their own. */
+const COUNTED = {
+  hash: "34059018",
+  days: [
+    ["2025-11-27", "27 November 2025", ["8,428", "1,389"], [119, 0, 2, 27, 93, 15], "Nothing that we know of changes on this day."],
+    ["2025-11-28", "28 November 2025", ["89", "1,372"], [40, 0, 0, 18, 57, 141],
+      "RBI withdraws at least 8,419 circulars. Of the rules held here, 36 begin and 126 end."],
+    ["2026-12-25", "25 December 2026", ["96", "74"], [87, 0, 2, 0, 8, 159], "Nothing that we know of changes on this day."],
+  ],
+} as const;
+
+test("the numbers of three days are those that were counted apart from the page", async ({ page }) => {
+  expect(made("corpus")!.python.index_hash.slice(0, 8), "the files that the numbers were counted in").toBe(COUNTED.hash);
+  for (const [on, name, [inForce, unknown], looks, brings] of COUNTED.days) {
+    await page.goto("about:blank");
+    await open(page, "corpus", `#date=${on}`);
+    await expect(page.locator(".flag")).toContainText(`${inForce} in force${unknown} not known`);
+    await expect(slider(page)).toHaveAttribute("aria-valuetext", `${name}: ${inForce} circulars in force, ${unknown} not known`);
+    expect(await page.locator(".looks strong").allTextContents(), on).toEqual(looks.map(String));
+    await expect(page.locator("#day-note")).toHaveText(brings);
+  }
+});
 
 test("every tile looks as the status says, on each day of change since November 2025 and on some before", async ({ page }) => {
   test.setTimeout(120_000);

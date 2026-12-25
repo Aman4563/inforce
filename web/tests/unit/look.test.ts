@@ -32,7 +32,8 @@ test("a rule is lit only if it is in force and nothing about it is in doubt", (t
         const may = status.possible.some((e) => edgeDate(graph.edges.get(e)!) <= on);
         const unplaced = graph.documentAmendments(id, on).some((a) => a.in_effect);
         const changed = (doc.get(id) ?? []).some((c) => c.effective <= on);
-        const plain = status.status === "in_force" && !may && !unplaced && !changed;
+        const later = (data.docs.get(id)?.later ?? []).some((l) => l.from > on);
+        const plain = status.status === "in_force" && !may && !unplaced && !changed && !later;
         assert.equal(look === "on", plain, `${id} on ${on}: ${look}`);
         const ended = ["withdrawn", "repealed", "superseded"].includes(status.status);
         assert.equal(look === "off", ended, `${id} on ${on}: ${look}`);
@@ -49,9 +50,9 @@ const looks = (graph: Graph, id: string, day: string): [Seen["look"], Seen["look
   see(graph, id, day).look,
 ];
 
-test("a paragraph that is replaced leaves the rule changed in part", () => {
+test("a paragraph that is replaced leaves the rule changed since the text we read", () => {
   assert.deepEqual(looks(small().graph, "rbi:md:12951", "2027-04-01"), ["on", "part"]);
-  assert.equal(see(small().graph, "rbi:md:12951", "2027-04-01").label, "In force, changed in part");
+  assert.equal(see(small().graph, "rbi:md:12951", "2027-04-01").label, "In force, changed since the text we read");
 });
 
 test("a rule before its first day, on it, and withdrawn", () => {
@@ -78,6 +79,18 @@ test("a link that nobody has confirmed puts a rule in doubt from its day", () =>
   );
   assert.deepEqual(looks(graph, "rbi:md:12957", "2026-12-10"), ["on", "doubt"]);
   assert.equal(see(graph, "rbi:md:12957", "2026-12-10").label, "In force, with an open question");
+});
+
+test("a rule that does not bind everyone yet, or not all of it, is not lit until it does", () => {
+  for (const what of [{ group: "small operators" }, { part: "paragraph 6" }]) {
+    const graph = withMore((f) => {
+      f.docs.find((d) => d.id === "rbi:md:12957")!.later = [{ ...what, from: "2027-05-01" }, { ...what, from: "2027-03-01" }];
+    });
+    assert.deepEqual(looks(graph, "rbi:md:12957", "2025-11-28"), ["later", "doubt"]);
+    assert.equal(see(graph, "rbi:md:12957", "2027-03-01").look, "doubt");
+    assert.deepEqual(looks(graph, "rbi:md:12957", "2027-05-01"), ["doubt", "on"]);
+    assert.equal(see(graph, "rbi:nt:12848", "2025-11-27").look, "on", "no other rule");
+  }
 });
 
 test("an amendment that is not placed puts a rule in doubt from its day, also after it has ended", () => {

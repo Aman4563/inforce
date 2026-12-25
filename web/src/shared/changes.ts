@@ -4,6 +4,7 @@ import type { Data } from "./bundle.ts";
 import { changesIn, see } from "./look.ts";
 import { addDays } from "./dates.ts";
 import { type DocumentAmendment, type Edge, edgeDate, qualifies } from "./status.ts";
+import { heldOn } from "./timeline.ts";
 
 /** A paragraph that an amendment names, and what it does to it. */
 export interface Named {
@@ -32,7 +33,11 @@ export interface Day {
   end: string[];
   /** Held rules of which it is not known from this day whether they still hold. */
   unsettled: string[];
+  /** Held rules that from this day bind more firms, or in more parts. */
+  wider: string[];
   changed: { doc: string; by: Amending[] }[];
+  /** Held rules of which RBI changed the text on this day, and nothing here says how. */
+  updated: string[];
   /** Other rules that end by a link of another kind than RBI's lists of withdrawn circulars. */
   endOthers: string[];
   /** Held rules that had ended by this day, RBI does not say when. The day is only the one on which
@@ -40,14 +45,17 @@ export interface Day {
   past: string[];
   /** The same of other rules. */
   pastOthers: string[];
-  /** How many circulars RBI's lists say it withdrew. */
+  /** How many circulars had ended by this day in the same way, with those that only the chart counts. */
+  undated: number;
+  /** How many circulars RBI withdrew that we can tell apart, and its own count, if it gives one. */
   withdrawn: number;
+  rbi_count: number | null;
 }
 
 /** Does nothing that we know of change on the day? */
 export const isQuiet = (d: Day): boolean =>
   d.withdrawn === 0 &&
-  [d.begin, d.end, d.unsettled, d.changed, d.endOthers].every((x) => x.length === 0);
+  [d.begin, d.end, d.unsettled, d.wider, d.changed, d.updated, d.endOthers].every((x) => x.length === 0);
 
 const byPlace = (a: Named, b: Named): number => (a.para < b.para ? -1 : a.para > b.para ? 1 : 0);
 
@@ -60,6 +68,10 @@ export class Changes {
   readonly #known = new Map<string, Day>();
   /** By held rule, the days on which something amends it. */
   readonly #amended = new Map<string, Set<string>>();
+  readonly #wider = new Map<string, string[]>();
+  /** The updates by RBI that no amendment explains, by day and by rule. */
+  readonly #updates = new Map<string, string[]>();
+  readonly #updated = new Map<string, string[]>();
 
   constructor(data: Data) {
     this.#data = data;
@@ -69,18 +81,22 @@ export class Changes {
       days.add(day);
       map.set(day, [...(map.get(day) ?? []), value]);
     };
-    const amended = (id: string, day: string) => {
+    /** By held rule, the days on which its amendments apply, and those on which they were issued. */
+    const explained = new Map<string, Set<string | null>>();
+    const amended = (id: string, day: string, by: string) => {
       days.add(day);
       this.#amended.set(id, (this.#amended.get(id) ?? new Set()).add(day));
+      const issued = data.docs.get(by)?.issued ?? data.stubs.get(by)?.date ?? null;
+      explained.set(id, (explained.get(id) ?? new Set()).add(day).add(issued));
     };
     for (const id of data.docs.keys()) {
       const { start } = graph.startOf(id);
       if (start !== null) put(this.#begins, start, id);
       for (const c of changesIn(graph, id)) {
-        amended(id, c.effective);
-        if (c.by_ended !== null) amended(id, c.by_ended);
+        amended(id, c.effective, c.by);
+        if (c.by_ended !== null) amended(id, c.by_ended, c.by);
       }
-      for (const a of graph.documentAmendments(id, "9999-12-31")) amended(id, a.effective);
+      for (const a of graph.documentAmendments(id, "9999-12-31")) amended(id, a.effective, a.by);
     }
     for (const e of graph.edges.values()) {
       if (e.type === "REFERS_TO" || e.audience !== null) continue;
@@ -89,7 +105,7 @@ export class Changes {
         const ended = graph.endOf(e.src);
         if (!qualifies(e) || (ended !== null && ended < edgeDate(e))) continue;
         put(this.#amends, edgeDate(e), e);
-        if (data.docs.has(graph.docOf(e.dst))) amended(graph.docOf(e.dst), edgeDate(e));
+        if (data.docs.has(graph.docOf(e.dst))) amended(graph.docOf(e.dst), edgeDate(e), graph.docOf(e.src));
         continue;
       }
       const dst = graph.docOf(e.dst);
@@ -98,6 +114,12 @@ export class Changes {
       const twin = graph.twinOf(dst); // the page's other address ends with it
       if (twin !== null) ends.add(twin);
       days.add(edgeDate(e));
+    }
+    for (const { id, issued, version_date, updates = [], later = [] } of data.docs.values()) {
+      for (const { from } of later) put(this.#wider, from, id);
+      const own = [...new Set([version_date, ...updates])].filter((d) => d > issued && !explained.get(id)?.has(d)).sort();
+      this.#updated.set(id, own);
+      for (const day of own) put(this.#updates, day, id);
     }
     this.#days = [...days].sort();
   }
@@ -153,10 +175,12 @@ export class Changes {
     if (known) return known;
     const { graph, docs, timeline } = this.#data;
     const eve = addDays(day, -1);
+    const withdrawn = timeline.withdrawn.find((w) => w.day === day);
     const out: Day = {
       day, begin: this.#begins.get(day) ?? [], end: [], unsettled: [], endOthers: [], past: [], pastOthers: [],
-      changed: this.#changed(day),
-      withdrawn: timeline.withdrawn.find((w) => w.day === day)?.circulars ?? 0,
+      wider: (this.#wider.get(day) ?? []).filter((id) => see(graph, id, day).look !== "off"),
+      changed: this.#changed(day), updated: this.#updates.get(day) ?? [], undated: 0,
+      withdrawn: withdrawn?.circulars ?? 0, rbi_count: withdrawn?.rbi_count ?? null,
     };
     for (const id of [...(this.#ends.get(day) ?? [])].sort()) {
       const [was, is] = [see(graph, id, eve), see(graph, id, day)];
@@ -170,6 +194,9 @@ export class Changes {
         out.unsettled.push(id);
       }
     }
+    const named = out.past.length + out.pastOthers.length;
+    // most of them are only counted, and until this day they are "not known"
+    if (named > 0) out.undated = Math.max(named, heldOn(timeline, eve).unknown - heldOn(timeline, day).unknown);
     this.#known.set(day, out);
     return out;
   }
@@ -180,6 +207,11 @@ export class Changes {
       const own = this.on(day).changed.find((c) => c.doc === id);
       return own ? [{ day, by: own.by }] : [];
     });
+  }
+
+  /** The days on which RBI changed the text of a held rule, and nothing here says how. */
+  updated(id: string): readonly string[] {
+    return this.#updated.get(id) ?? [];
   }
 
   /** The next days after `on` on which something changes, at most `limit` of them. */

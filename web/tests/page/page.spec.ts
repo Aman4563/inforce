@@ -8,9 +8,10 @@ test("the title, the heading and what stands below it", async ({ page }) => {
   await expect(page).toHaveTitle("inforce: which RBI rules are in force");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Which RBI rules are in force?");
   await expect(page.locator(".lead")).toHaveText(
-    /^\s*See which Reserve Bank of India rules for NBFCs and payment firms applied on any date, what\s+replaced them, and what changes next\. It all runs in your browser\.\s*$/,
+    /^\s*See which Reserve Bank of India rules for NBFCs and payment firms applied on any date, what ended\s+them, and what changes next\.\s*$/,
   );
-  await expect(page.locator(".fine")).toContainText("RBI has not endorsed this one. It is not legal advice.");
+  await expect(page.locator(".fine")).toHaveText(
+    /^\s*NBFCs are finance companies that are not banks\. RBI's own pages are the source\. Not endorsed by\s+RBI, not legal advice\.\s*$/);
   await expect(page.locator("#credit")).toHaveText("Based on information from the Reserve Bank of India. Not endorsed by RBI.");
 });
 
@@ -90,4 +91,30 @@ test("without a net it works on, once it is loaded", async ({ page, context }) =
   await expect(page.locator("#rule-name")).toHaveText("Credit Facilities Directions, 2025");
   await page.getByText("These rules as a list, with their names").click();
   await expect(page.locator(".board tbody tr")).toHaveCount(8);
+});
+
+test("what is not in here is said at the chart, near the end, and where nothing is found", async ({ page }) => {
+  await open(page, "small");
+  const lack = "Circulars in force that are not Master Directions are not in here";
+  await expect(page.locator(".chart .counted").nth(2)).toContainText(lack);
+  await expect(page.locator("#about section", { hasText: "Not in here" })).toContainText(lack);
+  await page.getByRole("searchbox").fill("zebra crossing");
+  await expect(page.locator("#query-said")).toContainText(`Nothing to show has that number, date or title. The circular may still exist. ${lack}`);
+});
+
+test("what the page means by its words stands where they are first used", async ({ page }) => {
+  await open(page, "small");
+  await expect(page.locator(".chart .counted").first()).toHaveText(
+    "“In force” here means begun and not yet withdrawn by RBI. A newer rule may have taken its place earlier.");
+  await expect(page.locator(".chart .counted").nth(1)).toContainText("held here, which means that they were read in full");
+  await expect(page.locator("label[for=query]")).toContainText("known only by their number or date, because other documents name them");
+});
+
+test("near the end it says how it was checked, and what is still wrong", async ({ page }) => {
+  await open(page, "small");
+  const own = page.locator("#checked");
+  await expect(own.getByRole("heading", { level: 3 })).toHaveText(["What was hard", "How it was compared", "What is still open"]);
+  await expect(own).toContainText("28 rules were drawn by lot on 25 December 2026, and what the page said of each was compared with RBI's own pages");
+  await expect(own).toContainText("For 19 nothing was false, for 9 something was. No lawyer has checked it.");
+  await expect(own).toContainText("a rule can look in force for years after RBI replaced it");
 });

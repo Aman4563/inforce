@@ -1,7 +1,7 @@
 // What changes on a day, and next.
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
-import { type Data, readData } from "../../src/shared/bundle.ts";
+import { type Data, graphOf, readData } from "../../src/shared/bundle.ts";
 import { Changes, isQuiet } from "../../src/shared/changes.ts";
 import { addDays } from "../../src/shared/dates.ts";
 import { see } from "../../src/shared/look.ts";
@@ -66,6 +66,34 @@ test("the day on which RBI's site was read is no day of change", () => {
   assert.deepEqual([day.end, day.endOthers, day.past, day.pastOthers.length], [[], [], [], 5]);
   assert.ok(isQuiet(day));
   assert.ok(changes.after("2026-12-21", 1).every((d) => d.day > "2026-12-22"));
+});
+
+test("an update by RBI that no amendment explains is a change of its day", () => {
+  const { data, changes } = small();
+  const updates = [...data.docs.keys()].flatMap((id) => changes.updated(id).map((day) => [id, day]));
+  assert.deepEqual(updates.sort(), [
+    ["rbi:md:12799", "2026-01-19"], ["rbi:md:12799", "2026-08-07"], ["rbi:md:12799", "2026-09-11"],
+    ["rbi:md:12938", "2026-03-10"], ["rbi:md:12951", "2026-07-01"],
+    ["rbi:md:12957", "2026-02-13"], ["rbi:md:12957", "2026-04-01"], ["rbi:md:12957", "2026-07-01"], ["rbi:md:12957", "2026-07-15"],
+  ]);
+  assert.deepEqual(changes.on("2026-07-01").updated, ["rbi:md:12951", "rbi:md:12957"]);
+  for (const [id, day] of updates as [string, string][]) {
+    assert.ok(changes.on(day).updated.includes(id));
+    assert.ok(!isQuiet(changes.on(day)), day);
+  }
+  assert.equal(changes.after("2026-07-01", 1)[0]!.day, "2026-07-15");
+  // of eight rules that RBI updated, six on a day that an amendment names
+  const doubt = sets[1]!;
+  assert.deepEqual([...doubt.data.docs.keys()].filter((id) => doubt.changes.updated(id).length > 0), ["rbi:md:12939", "rbi:md:12961"]);
+});
+
+test("an update that is explained by an amendment issued that day is not said to be unknown", () => {
+  const files = structuredClone(small().data.files);
+  const amended = files.docs.find((d) => d.id === "rbi:md:12951")!;
+  amended.version_date = "2026-11-23"; // on which the amendment was issued that applies from April
+  amended.updates = ["2026-08-01", "2027-04-01"]; // other days, by RBI's own notes
+  const data = { ...small().data, files, graph: graphOf(files), docs: new Map(files.docs.map((d) => [d.id, d])) };
+  assert.deepEqual(new Changes(data).updated("rbi:md:12951"), ["2026-08-01"]);
 });
 
 test("the next days are in order, after the one asked for, and none is quiet", () => {
@@ -143,4 +171,6 @@ test("what comes next in all that is held", async (t) => {
     changed: d.changed.map((c) => [c.doc, new Set(c.by.flatMap((a) => a.named.map((n) => n.para))).size]),
   }));
   t.diagnostic(JSON.stringify(lines));
+  const updated = [...all.data.docs.keys()].filter((id) => all.changes.updated(id).length > 0);
+  t.diagnostic(`${updated.length} rules that RBI updated, and nothing here says how: ${updated.join(" ")}`);
 });

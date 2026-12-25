@@ -42,8 +42,11 @@ export class Lives {
     const near = (all: Relative[]) =>
       [...all].sort((a, b) => ((graph.startOf(a.id).start ?? "") < (graph.startOf(b.id).start ?? "") ? 1 : -1)).slice(0, MOST).reverse();
     this.#lives = [...near(before).map(life("before")), life("self")({ id }), ...near(after).map(life("after"))];
-    const amended = changes.amending(id).map((a) => a.day);
-    const days = [...this.#lives.flatMap((l) => [l.start, l.end]), ...amended].filter((d) => d !== null).map(dayNumber);
+    const marks = [
+      ...changes.amending(id).map(({ day }) => [day, "Amended"] as const),
+      ...changes.updated(id).map((day) => [day, "Updated by RBI"] as const),
+    ];
+    const days = [...this.#lives.flatMap((l) => [l.start, l.end]), ...marks.map(([day]) => day)].filter((d) => d !== null).map(dayNumber);
     const [first, last] = [Math.min(...days), Math.max(...days)];
     const pad = Math.max((last - first) * 0.06, 200);
     [this.#from, this.#to] = [first - pad, last + pad];
@@ -62,8 +65,8 @@ export class Lives {
         h("span", { class: "life-days num" }, lifeText(graph, l.id)),
         h(
           "div", { class: "track" }, bar,
-          ...(l.role === "self" ? [...new Set(amended)].map((day) => {
-            const mark = h("i", { class: "amended", title: `Amended on ${longDate(day)}`, "data-day": day });
+          ...(l.role === "self" ? marks.map(([day, what]) => {
+            const mark = h("i", { class: "amended", title: `${what} on ${longDate(day)}`, "data-day": day });
             mark.style.left = `${this.#at(dayNumber(day))}%`;
             return mark;
           }) : []),

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TimeScale, stepsAt } from "../../src/app/scale.ts";
+import { TimeScale, spanOf } from "../../src/app/scale.ts";
 import { addDays, dayNumber } from "../../src/shared/dates.ts";
+import { stepsAt } from "../../src/shared/timeline.ts";
 
 const scale = new TimeScale({ first: "1944-04-22", split: "2025-01-01", last: "2028-07-01" }, 1000, 0.4);
 
@@ -37,4 +38,15 @@ test("the value on a day is that of the last day listed before it", () => {
   assert.equal(stepsAt(days, "2009-12-31"), 0);
   assert.equal(stepsAt(days, "2010-01-01"), 1);
   assert.equal(stepsAt(days, "2099-01-01"), 2);
+});
+
+test("the axis goes from the first day of the chart to some months after the last day that anything is known of", () => {
+  const timeline = {
+    as_of: "2026-12-22", known: 9, days: ["1944-04-22", "2025-11-28", "2027-04-01"], in_force: [1, 2, 3], unknown: [0, 0, 0],
+    withdrawn: [{ day: "2025-11-28", circulars: 7 }],
+  };
+  assert.deepEqual(spanOf(timeline, ["2027-04-01"], "2026-12-25"), { first: "1944-04-22", split: "2025-01-01", last: "2027-07-02" });
+  // a rule that begins later for some, which the chart does not count
+  assert.equal(spanOf(timeline, ["2025-11-28", "2028-04-01"], "2026-12-25").last, "2028-07-02");
+  assert.equal(spanOf(timeline, ["2027-04-01"], "2029-01-01").last, "2029-04-03");
 });

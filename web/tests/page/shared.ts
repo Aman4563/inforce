@@ -81,6 +81,37 @@ export function cut(page: Page): Promise<string[]> {
     .map((e) => `${e.className}: ${e.textContent!.trim().slice(0, 40)}`));
 }
 
+export type Colour = [red: number, green: number, blue: number];
+export interface Box { x: number; y: number; width: number; height: number }
+
+/** The colour that most of a part of the page is drawn in, whatever it was asked to be. */
+export async function ground(page: Page, clip: Box): Promise<Colour> {
+  const picture = [...(await page.screenshot({ clip }))];
+  return page.evaluate(async (bytes) => {
+    const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+    const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+    const pen = canvas.getContext("2d")!;
+    pen.drawImage(image, 0, 0);
+    const { data } = pen.getImageData(0, 0, image.width, image.height);
+    const seen = new Map<string, number>();
+    for (let i = 0; i < data.length; i += 4) {
+      const colour = [data[i], data[i + 1], data[i + 2]].join();
+      seen.set(colour, (seen.get(colour) ?? 0) + 1);
+    }
+    return [...seen].sort((a, b) => b[1] - a[1])[0]![0].split(",").map(Number) as [number, number, number];
+  }, picture);
+}
+
+/** From 1, no difference, to 21, black on white: the contrast ratio of WCAG 2. */
+export function contrast(a: Colour, b: Colour): number {
+  const light = (c: Colour) => {
+    const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as Colour;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [dark, bright] = [light(a), light(b)].sort((x, y) => x - y) as [number, number];
+  return (bright + 0.05) / (dark + 0.05);
+}
+
 export const slider = (page: Page) => page.getByRole("slider", { name: "Date" });
 export const day = (page: Page) => page.locator("#day");
 /** The tile of a rule, by its id. */

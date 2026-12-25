@@ -26,7 +26,7 @@ Measured on 2026-12-25 on the 256 held documents. MB is 1,000,000 bytes.
 - `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 5.0 MB, under the cap of 6,000,000 bytes.
 - Two builds on one machine are byte for byte the same.
 - 6,323 documents known only from RBI's withdrawn lists are left out: no reference with a year names them, so nothing in the app could reach them. The other 3,549 are listed by number and date only, **without their titles, on purpose**. With titles the file would copy most of RBI's lists of withdrawn circulars. So the site shows a circular we do not hold as its number and date.
-- `timeline.json` is there because of them: the site draws how many documents were in force over the years, and cannot count the ones it does not have. It holds dates and numbers only. Each address on RBI's site counts once, and five documents have two.
+- `timeline.json` is there because of them: the site draws how many documents were in force over the years, and cannot count the ones it does not have. It holds dates and numbers only. Each address on RBI's site counts once, and five documents have two. Withdrawn circulars that share a date and a title count as one, so RBI's own count is higher.
 - A visit downloads about 32.3 MB in all (**estimate**): these files, and the model that reads the question, the runtime and the page's code as the browser spike measured them. The reranker is not needed, which saves 46.3 MB with WebGPU and 23.9 MB without.
 - `quotes.json` is the one place for RBI's own words. It is empty so far. The limits are in `inforce/index/bundle_check.py`.
 
@@ -37,7 +37,7 @@ these files: `docs`, `stubs`, `refs`, `graph` and `timeline`. Its build puts tho
 and leaves out the passages, the quotes and the **vectors**. So what is said below about vectors does not
 concern it. What it does publish is titles of the held pages, numbers, dates and links between rules.
 
-With its code and two typefaces a visit is about 3.3 MB, or 0.4 MB with gzip (measured on 2026-12-25).
+With its code and two typefaces a visit is about 3.4 MB, or 0.4 MB with gzip (measured on 2026-12-25).
 Nothing else is loaded: the headers in `web/vercel.json` forbid a request to any other place.
 
 ## What the app must check
@@ -168,9 +168,9 @@ in-browser, offline search that Release 1 is built around, so neither is done no
 
 **What this means for publishing.**
 
-- The built files (`inforce bundle build`) may be published **only with the owner's explicit go-ahead.**
-  Until then they are not to be put on the web. That holds for the page with the dates too, which has no vectors.
+- The built files (`inforce bundle build`) are **not published**, and merging code does not publish them. That holds
+  for the page with the dates too, which has no vectors.
 - Release 1 ships this project on GitHub, with the live search **not deployed.** The bundle stays
   git-ignored; nothing in the committed repository carries RBI passage text. Every number here is backed by
   [0005-web-files.json](0005-web-files.json), and the reconstructions hash to `6a8ce830…f23c66`.
-- Whether to deploy the live search is a separate decision for the owner. Merging the code publishes no text.
+- Putting the live search on the web is a separate decision. Merging the code publishes no text.

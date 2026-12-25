@@ -11,7 +11,7 @@ import { h, setSign, sign, timed } from "./dom.ts";
 /** The words of the key, and what is left out of them to the eye. A tile says its own in full. */
 const KEY: [Look, string, string?][] = [
   ["on", "in force"],
-  ["part", "changed in part"],
+  ["part", "changed since the text we read"],
   ["doubt", "open question"],
   ["unknown", "not known"],
   ["later", "not yet", " in force"],
@@ -46,7 +46,7 @@ export class Board {
       const button = h("button", { type: "button", class: "tile", tabindex: i === 0 ? 0 : -1, onclick: () => open(doc.id) }, own);
       return { doc, name: nameOf(data, doc.id), button, sign: own, seen: null, item: h("li", {}, button) };
     });
-    this.#list = h("ul", { class: "tiles", "aria-labelledby": "board-title" });
+    this.#list = h("ul", { class: "tiles", "aria-label": "The rules held here, newest first" });
     let year = "";
     for (const t of this.#tiles) {
       if (t.doc.issued.slice(0, 4) !== year) {
@@ -60,13 +60,16 @@ export class Board {
     root.replaceChildren(
       h(
         "div", { class: "board-head" },
-        h("h3", { id: "board-title" }, `The ${count(docs.length)} rules held here, newest first`),
+        h("h3", {}, `Of the ${count(docs.length)} rules held here`, h("span", { class: "of" }, ", newest first")),
         h(
           "ul", { class: "keys looks", "aria-label": "How many look like this on the date" },
           ...KEY.map(([look, words, rest]) => {
             const n = h("strong", { class: "num" }, "0");
             this.#counts.set(look, n);
-            return h("li", {}, h("span", { class: "tile small", "data-look": look }, sign(look)), h("span", {}, n, ` ${words}`, rest && h("span", { class: "hidden" }, rest)));
+            return h(
+              "li", {}, h("span", { class: "tile small", "data-look": look }, sign(look)), n,
+              h("span", {}, ` ${words}`, rest && h("span", { class: "hidden" }, rest)),
+            );
           }),
         ),
       ),
@@ -120,7 +123,7 @@ export class Board {
     this.#tip.replaceChildren(
       h("strong", {}, t.name),
       h("span", { class: "num" }, `${numberOf(this.#data, doc.id) ?? ""}`),
-      h("span", { class: "state" }, sign(seen!.look), `${LOOKS[seen!.look]} on ${shortDate(this.#on)}`),
+      h("span", { class: "state" }, sign(seen!.look), `On ${shortDate(this.#on)}: ${LOOKS[seen!.look]}`),
     );
     this.#tip.hidden = false;
     const field = this.#tip.parentElement!.getBoundingClientRect();

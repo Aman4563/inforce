@@ -22,6 +22,14 @@ const MAY_BE = "eval";
 /** What the page needs. The others are for searching by a question. */
 const NEEDED = ["docs", "stubs", "refs", "graph", "timeline"] as const;
 
+/** Whom, or what part of it, a rule binds only from a day after its first: one of the two. */
+export interface Later {
+  group?: string;
+  part?: string;
+  from: string;
+}
+
+/** `later` and `updates` are only there where they say something. */
 export interface DocRow extends Doc {
   kind: "md" | "nt";
   title: string;
@@ -29,6 +37,11 @@ export interface DocRow extends Doc {
   listed_status: string;
   /** RBI's page, as text: "www.rbi.org.in/…". */
   address: string;
+  /** Set if it does not bind everyone from its first day, or not all of it does. */
+  later?: Later[];
+  /** Days on which RBI changed its text, by RBI's own notes, and no link says how. Its last update
+   * is `version_date`. */
+  updates?: string[];
 }
 
 export interface StubRow extends Stub {
@@ -54,7 +67,9 @@ export interface Timeline {
   days: string[];
   in_force: number[];
   unknown: number[];
-  withdrawn: { day: string; circulars: number }[];
+  /** By day, how many it withdrew that we can tell apart. On the day of a notice that gives a number,
+   * `rbi_count` is that one: it counts also those that go on a later day. */
+  withdrawn: { day: string; circulars: number; rbi_count?: number | null }[];
 }
 
 export interface Files {

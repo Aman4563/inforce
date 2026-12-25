@@ -48,10 +48,27 @@ test("each one found shows how it stands on the date", async ({ page }) => {
   await expect(page.getByRole("searchbox")).toHaveValue("digital lending");
 });
 
+test("of those found by their titles, what is in force on the date comes first", async ({ page }) => {
+  await open(page, "small", "#date=2025-11-27");
+  await page.getByRole("searchbox").fill("directions");
+  const looks = () => found(page).locator(".sign").evaluateAll((all) => all.map((s) => (s as HTMLElement).dataset.look));
+  const lit = (all: (string | undefined)[]) => all.map((l) => ["on", "part", "doubt"].includes(l!));
+  const before = await looks();
+  expect(lit(before)).toEqual([...lit(before)].sort((a, b) => Number(b) - Number(a)));
+  expect(new Set(lit(before)).size).toBe(2);
+  await expect(found(page).first()).toContainText("Digital Lending Directions, 2025");
+  await page.getByRole("button", { name: /^Today/ }).click();
+  await expect(found(page).first()).not.toContainText("Digital Lending Directions, 2025");
+  const after = await looks();
+  expect(lit(after)).toEqual([...lit(after)].sort((a, b) => Number(b) - Number(a)));
+});
+
 test("nothing found is not the same as nothing in force", async ({ page }) => {
   await open(page, "small");
   await page.getByRole("searchbox").fill("RBI/1999-00/9999");
-  await expect(said(page)).toHaveText(/^Nothing to show has that number, date or title\. The circular may still exist: /);
+  await expect(said(page)).toHaveText(
+    "Nothing to show has that number, date or title. The circular may still exist. Circulars in force that are not Master " +
+      "Directions are not in here. Nor are RBI's rules for banks, and 2 withdrawn circulars are only counted in the chart.");
   await expect(found(page)).toHaveCount(0);
 });
 

@@ -6,9 +6,10 @@ import { longDate, shortDate } from "../shared/dates.ts";
 import type { Families, Relative } from "../shared/family.ts";
 import { LOOKS, type Seen, see } from "../shared/look.ts";
 import { labelOf, nameOf, numberOf } from "../shared/names.ts";
-import { amendingText, count, doubts, many, readLine, why } from "../shared/words.ts";
-import { copyText, h, line, sign } from "./dom.ts";
+import { amendingText, count, doubts, readLine, why, withdrewLine } from "../shared/words.ts";
+import { copyText, dateField, h, line, setField, sign } from "./dom.ts";
 import { Lives, drawable } from "./lives.ts";
+import type { Span } from "./scale.ts";
 
 /** Longer lists show this many, and the others when asked. */
 const SHOWN = 6;
@@ -29,12 +30,22 @@ export class RuleCard {
   #on = "";
   #lives: Lives | null = null;
   readonly #state = h("div", { class: "rule-state" });
+  /** The date, beside the answer to it. */
+  readonly #field: HTMLInputElement;
+  readonly #ask: HTMLElement;
+  readonly #said = h("p", { class: "hidden", role: "status" });
   /** The signs beside other rules, which go with the date too. */
   #others: { id: string; el: HTMLElement }[] = [];
   #replaced: HTMLElement | null = null;
 
-  constructor(root: HTMLElement, data: Data, changes: Changes, families: Families, open: (id: string) => void) {
+  /** `open` takes a rule that a visitor wants to see, and `go` a date that they ask about here. */
+  constructor(
+    root: HTMLElement, data: Data, changes: Changes, families: Families, span: Span,
+    open: (id: string) => void, go: (day: string) => void,
+  ) {
     this.#root = root;
+    this.#field = dateField("rule-date", span.first, span.last, (day) => this.#at(day, go));
+    this.#ask = h("label", { class: "ask-day" }, h("span", {}, "On another date"), this.#field);
     this.#data = data;
     this.#changes = changes;
     this.#families = families;
@@ -43,6 +54,15 @@ export class RuleCard {
 
   get heading(): HTMLElement {
     return this.#root.querySelector<HTMLElement>("#rule-name")!;
+  }
+
+  /** Goes to a date that was put in here. The answer stays where it is on the screen, and is said. */
+  #at(day: string, go: (day: string) => void): void {
+    const top = () => this.#field.getBoundingClientRect().top;
+    const before = top();
+    go(day);
+    scrollBy({ top: top() - before, behavior: "instant" });
+    this.#said.textContent = `${nameOf(this.#data, this.#id)} on ${longDate(day)}: ${LOOKS[see(this.#data.graph, this.#id, day).look]}.`;
   }
 
   /** Shows another rule. */
@@ -57,6 +77,7 @@ export class RuleCard {
     const issued = doc?.issued ?? own?.date ?? null;
     const numbers = doc?.refs ?? (own?.ref ? [own.ref] : []);
     this.#replaced = h("p", { class: "none" });
+    this.#said.textContent = "";
     this.#root.replaceChildren(
       h("h3", { id: "rule-name", tabindex: -1 }, nameOf(data, id)),
       h(
@@ -64,18 +85,18 @@ export class RuleCard {
         ...numbers.filter((n) => n !== nameOf(data, id)).map((n) => h("span", { class: "num" }, n)),
         issued === null ? null : h("span", {}, `Issued ${longDate(issued)}`),
       ),
+      this.#ask,
+      this.#said,
       this.#state,
       ...(this.#lives ? [this.#lives.root] : []),
       this.#part(
         "What replaced it",
         family.after.length > 0 ? this.#list(family.after, (r) => whenOf(r, "it ")) : this.#replaced,
       ),
-      family.before.length + family.withdrew > 0
+      family.before.length + family.withdrew.length > 0
         ? this.#part(
             "What it replaced",
-            family.withdrew > 0
-              ? h("p", {}, `It withdrew ${many(family.withdrew, "circular")}. RBI does not say which of them its own rules replace.`)
-              : null,
+            family.withdrew.length > 0 ? h("p", {}, ...line(withdrewLine(family.withdrew), this.#open)) : null,
             family.before.length > 0 ? this.#list(family.before, (r) => whenOf(r, "")) : null,
           )
         : "",
@@ -132,16 +153,20 @@ export class RuleCard {
   }
 
   #amendments(): HTMLElement | string {
-    const days = this.#changes.amending(this.#id);
+    const days = [
+      ...this.#changes.amending(this.#id),
+      ...this.#changes.updated(this.#id).map((day) => ({ day, by: null })),
+    ];
     if (days.length === 0) return "";
-    const newest = [...days].reverse();
+    const newest = days.sort((a, b) => (a.day > b.day ? -1 : 1));
     const row = ({ day, by }: (typeof days)[number]) =>
       h(
         "li", { "data-day": day },
         h("span", { class: "num day-of" }, shortDate(day)),
         h(
           "div", {},
-          ...by.map((a) => {
+          by === null && h("p", {}, "RBI updated this text. What changed isn't known here."),
+          ...(by ?? []).map((a) => {
             const known = this.#data.docs.has(a.by) || this.#data.stubs.has(a.by);
             const name = labelOf(this.#data, a.by);
             return h("p", {}, ...line([known ? { id: a.by, text: name } : name, ` ${amendingText(a)}.`], this.#open));
@@ -191,11 +216,12 @@ export class RuleCard {
     this.#lives?.update(on);
     const data = this.#data;
     const seen = see(data.graph, this.#id, on);
+    setField(this.#field, on);
     const open = doubts(data, seen, on);
     const read = readLine(data, seen, on);
     const said = [
-      h("p", { class: "verdict" }, sign(seen.look), h("span", {}, h("strong", {}, LOOKS[seen.look]), " ", h("span", { class: "then" }, `on ${longDate(on)}`))),
-      ...why(data, seen).map((l) => h("p", {}, ...line(l, this.#open))),
+      h("p", { class: "verdict" }, h("span", { class: "then" }, `On ${longDate(on)}:`), sign(seen.look), h("strong", {}, LOOKS[seen.look])),
+      ...why(data, seen, this.#changes.updated(this.#id)).map((l) => h("p", {}, ...line(l, this.#open))),
       open.length > 0 ? h("ul", { class: "doubts" }, ...open.map((l) => h("li", {}, ...line(l, this.#open)))) : "",
       read === null ? "" : h("p", { class: "read" }, ...line(read, this.#open)),
     ];
@@ -209,7 +235,9 @@ export class RuleCard {
 
   #nothing(seen: Seen): string {
     if (seen.status.possible.length > 0) return "Nothing that anyone has confirmed. What may have is named above.";
-    if (this.#data.graph.endOf(seen.id) !== null) return "We found no rule that RBI names in its place, and we don't guess.";
+    if (this.#data.graph.endOf(seen.id) !== null) {
+      return "We don't know which rule took its place. That doesn't mean there is none: search for the subject.";
+    }
     return "Nothing, as far as we know.";
   }
 

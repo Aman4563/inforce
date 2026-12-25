@@ -8,7 +8,7 @@ import { type Seen, see } from "../../src/shared/look.ts";
 import { labelOf } from "../../src/shared/names.ts";
 import { type Note, noteText } from "../../src/shared/status.ts";
 import {
-  type Line, amendingText, dayLines, doubts, inDays, lifeText, noteLine, paragraphsText, plain, readLine, why,
+  type Line, amendingText, apartLine, dayLines, doubts, inDays, lifeText, noteLine, paragraphsText, plain, readLine, why, withdrawal, withdrewLine,
 } from "../../src/shared/words.ts";
 import { folderReader, made } from "./shared.ts";
 
@@ -23,6 +23,12 @@ before(async () => {
 });
 const small = () => sets[0]!.data;
 const text = (lines: Line[]) => lines.map(plain).join(" ");
+
+/** A day on which nothing changes. */
+const NOTHING: Day = {
+  day: "2026-01-02", begin: [], end: [], unsettled: [], wider: [], changed: [], updated: [], endOthers: [], past: [],
+  pastOthers: [], undated: 0, withdrawn: 0, rbi_count: null,
+};
 
 /** What must not be in a sentence for a visitor. */
 function readable(line: Line, where: string) {
@@ -42,7 +48,7 @@ test("paragraphs, as one would say them", () => {
 
 test("a day on which rules are amended, by how much is known of it", () => {
   const day = (by: Partial<Amending>[]): Day => ({
-    day: "2026-01-01", begin: [], end: [], unsettled: [], endOthers: [], past: [], pastOthers: [], withdrawn: 0,
+    ...NOTHING, day: "2026-01-01",
     changed: by.map((a, i) => ({ doc: String(i), by: [{ by: "x", named: [], adds: false, unplaced: null, over: false, ...a }] })),
   });
   const named = [{ para: "a", number: "1", effect: "replaced" as const }];
@@ -191,14 +197,15 @@ test("after the day on which RBI's site was read, a rule says that it may have c
 test("a rule that is known to end says when, before it does", () => {
   const on = "2025-11-27";
   const line = text(why(small(), see(small().graph, "rbi:nt:12848", on)));
-  assert.equal(line, "In force since 8 May 2025. It ends on 28 November 2025, withdrawn by RBI/2025-26/100.");
+  assert.equal(line, "In force since 8 May 2025. It ends on 28 November 2025, withdrawn by RBI/2025-26/100. A newer rule may have taken its place before that day.");
 });
 
 /** The small data with something changed in them. */
 function changed(how: (files: Data["files"]) => void): Data {
   const files = structuredClone(small().files);
   how(files);
-  return { ...small(), files, graph: graphOf(files), stubs: new Map(files.stubs.map((s) => [s.id, s])) };
+  const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
+  return { ...small(), files, graph: graphOf(files), docs: byId(files.docs), stubs: byId(files.stubs) };
 }
 
 test("a circular dated on the very day of its withdrawal says that one of the days may be wrong", () => {
@@ -236,10 +243,12 @@ test("the day on which RBI's site was read is not called the end of a rule", () 
     for (const e of files.graph.edges) if (e.dst === id) Object.assign(e, { effective: null, observed: read });
   });
   const said = (d: Data) => text(dayLines(new Changes(d).on(read)));
-  assert.equal(said(data), "RBI's site, read on this day, names 1 rule held here and 5 others as ended, but not when.");
-  assert.equal(said(small()), "RBI's site, read on this day, names 5 rules known by number as ended, but not when.");
-  const day = new Changes(data).on(read);
-  assert.equal(text(dayLines({ ...day, pastOthers: [] })), "RBI's site, read on this day, names 1 rule held here as ended, but not when.");
+  // seven circulars, of which the page has five by number and the chart counts two more
+  assert.equal(said(small()), "RBI's site, read on this day, names 7 circulars as ended, but not when.");
+  assert.equal(said(data), "RBI's site, read on this day, names 7 circulars as ended, but not when. 1 is held here.");
+  const day = { ...NOTHING, past: ["a", "b"], undated: 1266 };
+  assert.equal(text(dayLines(day)), "RBI's site, read on this day, names 1,266 circulars as ended, but not when. 2 are held here.");
+  assert.equal(text(dayLines({ ...NOTHING, pastOthers: ["a"], undated: 1 })), "RBI's site, read on this day, names 1 circular as ended, but not when.");
   assert.equal(lifeText(data.graph, id), "8 May 2025 – by 22 Dec 2026");
   assert.equal(lifeText(small().graph, id), "8 May 2025 – 28 Nov 2025");
 });
@@ -300,4 +309,163 @@ test("the line for a day says what changes, and says so if nothing does", () => 
     }
     readable(dayLines(all.on(addDays("2031-01-01", 3)))[0]!, "quiet");
   }
+});
+
+// ---- what the page knows of a doubt, it says before and after
+
+test("a rule that may have ended before its last day says so on that day and later too", () => {
+  let early = 0;
+  for (const { data } of sets) {
+    for (const id of [...data.docs.keys(), ...data.stubs.keys()]) {
+      const end = data.graph.endOf(id);
+      if (end === null) continue;
+      const seen = see(data.graph, id, end);
+      if (data.graph.edges.get(seen.status.by[0]!)!.effective === null) continue; // "may have been earlier" is in its own words
+      const before = text(why(data, see(data.graph, id, addDays(end, -1))));
+      for (const on of [end, "2027-07-01"]) {
+        const after = text(why(data, see(data.graph, id, on)));
+        assert.equal(/at the latest/.test(after), /at the latest/.test(before), `${id} on ${on}: ${before} | ${after}`);
+      }
+      if (/at the latest/.test(before)) early++;
+    }
+  }
+  assert.ok(early >= 4, String(early));
+});
+
+test("the words of an end that may have been earlier", () => {
+  const cited = "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21";
+  const line = (data: Data, id: string, on: string) => text(why(data, see(data.graph, id, on)));
+  assert.equal(line(small(), cited, "2025-04-01"), "Replaced from 1 April 2025 at the latest, by RBI/FIDD/2024-25/128.");
+  assert.equal(line(small(), "rbi:nt:12848", "2025-11-28"), "Withdrawn from 28 November 2025 by RBI/2025-26/100.");
+  // on one of RBI's lists with a day, of a circular that other documents only name
+  const data = changed(({ graph }) => {
+    const listed = graph.edges.find((e) => e.src === "rbi:list:wd_dos")!;
+    graph.edges = [...graph.edges.filter((e) => e.dst !== cited && e !== listed), { ...listed, effective: "2026-01-31", dst: cited }];
+  });
+  assert.equal(line(data, cited, "2026-01-31"),
+    "Withdrawn from 31 January 2026 at the latest: it is on RBI's list of circulars withdrawn by its Department of Supervision.");
+});
+
+test("RBI's last update without an amendment that we know of is said on every date", () => {
+  const data = small();
+  const changes = new Changes(data);
+  const line = (id: string, on: string) => text(why(data, see(data.graph, id, on), changes.updated(id)));
+  const [id, day] = ["rbi:md:12957", "2026-07-15"];
+  assert.equal(changes.updated(id).at(-1), day);
+  assert.equal(line(id, "2025-11-28"),
+    "In force since 28 November 2025. RBI last updated this text on 15 July 2026. What changed isn't known here, so what it said on 28 November 2025 may differ.");
+  for (const on of [day, "2026-12-25", "2027-07-01"]) {
+    assert.equal(line(id, on), "In force since 28 November 2025. RBI last updated this text on 15 July 2026. What changed isn't known here.");
+  }
+  // before it begins there is nothing to differ from
+  assert.equal(line(id, "2025-11-27"),
+    "Begins on 28 November 2025. RBI last updated this text on 15 July 2026. What changed isn't known here.");
+  // one that RBI has never updated, and one of which the amendment of that day is known
+  assert.equal(line("rbi:nt:12848", "2025-11-27"),
+    "In force since 8 May 2025. It ends on 28 November 2025, withdrawn by RBI/2025-26/100. A newer rule may have taken its place before that day.");
+  const doubt = sets[1]!.data;
+  assert.deepEqual(new Changes(doubt).updated("rbi:md:12942"), []);
+  assert.match(text(why(doubt, see(doubt.graph, "rbi:md:12942", "2025-12-01"))),
+    /RBI last updated its text on 1 July 2026\. What it said on 1 December 2025 may differ\.$/);
+});
+
+test("of several updates that no amendment explains the last one is said, and as RBI's last only if it is", () => {
+  const id = "rbi:md:12957"; // the head of its page has 15 July 2026
+  const line = (last: string, on: string) => {
+    const data = changed((files) => {
+      files.docs.find((d) => d.id === id)!.updates = ["2026-03-02", "2026-09-01"];
+      files.graph.last_endnote[id] = last;
+    });
+    return text(why(data, see(data.graph, id, on), new Changes(data).updated(id))).replace("In force since 28 November 2025. ", "");
+  };
+  assert.equal(line("2026-09-01", "2026-08-01"),
+    "RBI last updated this text on 1 September 2026. What changed isn't known here, so what it said on 1 August 2026 may differ.");
+  // an amendment explains a later one
+  assert.equal(line("2026-10-01", "2026-08-01"),
+    "RBI updated this text on 1 September 2026. What changed isn't known here, so what it said on 1 August 2026 may differ. " +
+      "RBI last updated its text on 1 October 2026. What it said on 1 August 2026 may differ.");
+  assert.equal(line("2026-10-01", "2026-09-15"),
+    "RBI updated this text on 1 September 2026. What changed isn't known here. " +
+      "RBI last updated its text on 1 October 2026. What it said on 15 September 2026 may differ.");
+  assert.equal(line("2026-10-01", "2026-12-25"), "RBI updated this text on 1 September 2026. What changed isn't known here.");
+});
+
+test("a day on which RBI updated a rule, and nothing here says how, is not one without changes", () => {
+  const changes = new Changes(small());
+  assert.equal(text(dayLines(changes.on("2026-07-15"))), "RBI updates the text of 1 rule held here: what changed isn't known.");
+  assert.equal(text(dayLines({ ...NOTHING, updated: ["a", "b", "c"] })), "RBI updates the text of 3 rules held here: what changed isn't known.");
+  assert.equal(text(dayLines({ ...NOTHING, begin: ["x"], updated: ["a"] })),
+    "Of the rules held here, 1 begins. RBI also updates the text of 1: what changed isn't known.");
+});
+
+test("where RBI counts otherwise than we do, both numbers are said", () => {
+  // two of a date and title may be one here, so without RBI's own count there may be more
+  assert.equal(text(dayLines({ ...NOTHING, withdrawn: 7 })), "RBI withdraws at least 7 circulars.");
+  assert.deepEqual(withdrawal({ circulars: 7 }), { n: 7, least: true });
+  assert.equal(text(dayLines({ ...NOTHING, withdrawn: 7, rbi_count: 7 })), "RBI withdraws 7 circulars.");
+  assert.deepEqual(withdrawal({ circulars: 1207, rbi_count: 1300 }), { n: 1300, least: false });
+  assert.equal(text(dayLines({ ...NOTHING, withdrawn: 1207, rbi_count: 1300 })),
+    "RBI withdraws 1,300 circulars by its own count, and 1,207 by ours.");
+  const [first, second] = [{ day: "2025-11-28", circulars: 1207 }, { day: "2026-01-01", circulars: 1 }];
+  assert.equal(plain(withdrewLine([first, second])),
+    "It withdrew at least 1,207 circulars from 28 November 2025 and at least 1 from 1 January 2026. " +
+      "It does not say which rule took the place of which.");
+  // the notice counts all that it withdraws, also what goes on a later day
+  assert.equal(plain(withdrewLine([{ ...first, rbi_count: 1300 }, second])),
+    "It withdrew 1,300 circulars by RBI's own count. We can tell 1,208 of them apart: 1,207 from 28 November 2025 and 1 from 1 January 2026. " +
+      "It does not say which rule took the place of which.");
+  assert.equal(plain(withdrewLine([{ ...first, rbi_count: 1208 }, second])),
+    "It withdrew 1,208 circulars by RBI's own count: 1,207 from 28 November 2025 and 1 from 1 January 2026. " +
+      "It does not say which rule took the place of which.");
+  assert.equal(apartLine([first, second]), "Circulars that we can't tell apart count once.");
+  assert.equal(apartLine([{ ...first, rbi_count: 1207 }, second]), "Circulars that we can't tell apart count once.");
+  assert.equal(apartLine([{ ...first, rbi_count: 1300 }, second]),
+    "Circulars that we can't tell apart count once. RBI's notice of 28 November 2025 counts 1,300, and here 1,207 end on that day.");
+});
+
+test("a rule that does not bind everyone yet says whom, and from when", () => {
+  const id = "rbi:md:12957";
+  const data = changed((files) => {
+    files.docs.find((d) => d.id === id)!.later = [
+      { group: "small operators", from: "2028-04-01" }, { part: "paragraph 6", from: "2027-01-01" },
+    ];
+  });
+  const line = (on: string) => text(doubts(data, see(data.graph, id, on), on));
+  assert.equal(line("2026-12-31"), "Not all of it yet: paragraph 6 from 1 January 2027. Not for everyone yet: small operators from 1 April 2028.");
+  assert.equal(line("2027-01-01"), "Not for everyone yet: small operators from 1 April 2028.");
+  assert.equal(line("2028-04-01"), "");
+  assert.equal(text(dayLines(new Changes(data).on("2028-04-01"))), "Of the rules held here, 1 applies more widely.");
+});
+
+test("an amendment that has itself ended is said to have", () => {
+  // of one whose paragraphs are known, and of one whose are not
+  const known = changed((files) => files.graph.paragraph_changes.forEach((c) => (c.by_ended = "2027-05-01")));
+  const line = (data: Data, id: string, on: string) => text(doubts(data, see(data.graph, id, on), on));
+  assert.equal(line(known, "rbi:md:12951", "2027-04-30"), "From 1 April 2027, RBI/2026-27/306 replaces paragraphs 26 and 27.");
+  assert.equal(line(known, "rbi:md:12951", "2027-05-01"),
+    "From 1 April 2027, RBI/2026-27/306 replaces paragraphs 26 and 27. RBI/2026-27/306 itself ended on 1 May 2027. What applies to them since is not known.");
+  const doubt = sets[1]!.data;
+  assert.equal(line(doubt, "rbi:md:12961", "2026-12-31"), "RBI/2026-27/17 changes Annex I from 27 April 2026. We don't hold that annex.");
+  assert.match(line(doubt, "rbi:md:12961", "2027-03-01"),
+    /^RBI\/2026-27\/17 changes Annex I from 27 April 2026\. We don't hold that annex\. RBI\/2026-27\/17 itself ended on 1 March 2027\. What applies since is not known\./);
+});
+
+test("a rule in force that RBI only withdrew later says that a newer one may have taken its place before", () => {
+  const caveat = / A newer rule may have taken its place before that day\./;
+  let said = 0;
+  for (const { data, name } of sets) {
+    const { graph } = data;
+    for (const id of [...data.docs.keys(), ...data.stubs.keys()]) {
+      const end = graph.endOf(id);
+      if (end === null) continue;
+      const seen = see(graph, id, addDays(end, -1));
+      const last = graph.edges.get(see(graph, id, end).status.by[0]!)!;
+      const lit = seen.look !== "unknown" && seen.look !== "later" && seen.look !== "off";
+      // a rule that names the one it replaces tells the day of that itself
+      const expected = lit && last.type === "WITHDRAWN_BY";
+      assert.equal(caveat.test(text(why(data, seen))), expected, `${name} ${id} before ${end}`);
+      if (expected) said++;
+    }
+  }
+  assert.ok(said > 0);
 });

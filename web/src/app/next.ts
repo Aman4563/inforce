@@ -115,7 +115,9 @@ export class Next {
         changed.length > 0 ? h("div", { class: "group" }, h("h4", {}, "Changed"), h("ul", {}, ...changed)) : null,
         this.#names("Begins", d.begin),
         this.#names("Ends", d.end),
+        this.#names("Applies more widely", d.wider),
         this.#names("No longer certain", d.unsettled),
+        this.#names("Text updated by RBI, what changed isn't known here", d.updated),
         this.#names("Ends, known by number only", d.endOthers),
       ),
     );
