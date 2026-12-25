@@ -106,13 +106,14 @@ _NAMES = [re.compile(p, re.IGNORECASE) for p in (
     # what "shall not apply", "shall apply only to" and "it would suffice" speak of,
     (rf"\b(?:{_PARA}\s*(?P<a>{_LIST})|section\s+(?P<b>{_LIST})(?=\s+{_HERE})){_PLACE}"
      rf"(?:(?:shall|will|would|is|are|do|does)\b(?:,?\s*however,?)?\s*{_NOT}|{_ONLY}"
-     r"|it\s+(?:shall|will|would)\s+(?:suffice|be\s+sufficient)\b)"),
+     r"|(?:(?:shall|will|do|does|is|are)\s+not\s+(?:extend\s+to|bind(?:ing)?)|ha(?:s|ve)\s+no\s+application"
+     r"|it\s+(?:shall|will|would)\s+(?:suffice|be\s+sufficient))\b)"),
     # or "nothing in ... shall apply" or "shall prevent",
     (rf"\bnothing\s+(?:\w+\s+)?in\s+(?:the\s+)?{_PARA}\s*(?P<a>{_LIST}){_PLACE}"
      r"(?:shall|will|would)\s+(?:(?:be\s+)?appl(?:y|icable)|prevent|preclude|restrict|prohibit)\b"),
     # what stands behind "notwithstanding" or "may exceed",
-    (r"\b(?:notwithstanding|as\s+an\s+exception\s+to|in\s+relaxation\s+of"
-     r"|in\s+(?:partial\s+)?modification\s+(?:of|to))(?:\s+\w+){0,8}?\s+"
+    (r"\b(?:notwithstanding|despite|as\s+an\s+exception\s+to|in\s+(?:relaxation|lieu|place)\s+of"
+     r"|instead\s+of|in\s+(?:partial\s+)?modification\s+(?:of|to))(?:\s+\w+){0,8}?\s+"
      rf"{_PARA}\s*(?P<a>{_LIST})(?!\s*\w*\s*of\s+(?!(?:these|this)\b))"),
     (r"(?:^|[.;]\s)(?:(?!\b(?:no|none|neither)\b)[^.;])*?\bmay\s+exceed\b(?:,?\s+[\w/]+){0,10}?\s+"
      rf"{_PARA}\s*(?P<a>{_LIST})"),
@@ -124,8 +125,10 @@ _NAMES = [re.compile(p, re.IGNORECASE) for p in (
      r"stands?\s+(?:changed|modified|relaxed|reduced|extended)\b"),
     # what becomes of a duty under it, from when and how long it holds,
     (rf"\b{_PARA}\s*(?P<a>{_LIST}){_PLACE}(?:[^,.;]*,\s*)?"
-     r"(?:(?:is|are|(?:may|can|shall|will)\s+be)\s+(?:relaxed|waived|extended|reversed|written\s+back)"
-     r"|(?:shall|will)\s+(?:lapse|cease|(?:be|remain)\s+(?:valid|in\s+force)\b[^.;]*?\s(?:un)?till?)"
+     r"(?:(?:is|are|(?:may|can|shall|will)\s+be)\s+(?:relaxed|waived|extended|reversed|written\s+back"
+     r"|reduced|raised|increased|deferred|suspended|dispensed\s+with|exceeded)"
+     r"|(?:(?:shall|will)\s+)?(?:lapses?|ceases?)"
+     r"|(?:shall|will)\s+(?:be|remain)\s+(?:valid|in\s+force)\b[^.;]*?\s(?:un)?till?"
      rf"|(?:which\s+)?(?:shall|will)\s+{_STARTS})\b"),
     # what it is subject to ("a lender under paragraph 5 is subject to ..." speaks of the lender),
     (rf"(?<!\bunder )\b{_PARA}\s*(?P<a>{_LIST}){_PLACE}(?:is|are|(?:shall|will)\s+be)\s+subject\s+to\b"),
@@ -135,7 +138,8 @@ _NAMES = [re.compile(p, re.IGNORECASE) for p in (
     (r"\b(?:(?:do(?:es)?|did)\s+not\s+(?:meet|satisfy|fulfil|comply\s+with)"
      r"|(?:is|are)\s+(?:not\s+able|unable)\s+to)\b(?:,?\s+\w+){0,8}?\s+"
      rf"{_PARA}\s*(?P<a>{_LIST})"),
-    (r"(?<!\bnot )\b(?:exempt(?:ed|ion)?\s+from|need\s+not\s+(?:comply\s+with|follow|meet)"
+    (r"(?<!\bnot )\b(?:exempt(?:ed|ion)?\s+from|relieved\s+(?:of|from)"
+     r"|may\s+(?:disregard|deviate\s+from)|need\s+not\s+(?:comply\s+with|follow|meet)"
      r"|not\s+(?:be\s+)?(?:subject\s+to|required\s+to\s+(?:comply\s+with|follow|meet)))\b"
      rf"(?:\s+(?!except|excluding)\w+){{0,6}}?\s+{_PARA}\s*(?P<a>{_LIST})"))]
 _MAY_NAME = re.compile(r"para|section|except", re.IGNORECASE)  # one of these is in each of them

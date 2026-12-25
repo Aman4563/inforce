@@ -104,7 +104,9 @@ where a rule or heading changes a quoted rule and nothing said so. 10 of them ar
 and 19 as a guess. Four are still missed: `rbi:md:12951/0091`, `rbi:md:12942/0203`,
 `rbi:md:12957/0327` and `rbi:md:13761/0024`. The search was fitted to these 33 places, so on a new page
 more than four in 33 may be missed. The lines that name a rule by its number hold three more that are
-missed: `rbi:md:12956/0070`, `rbi:md:13592/0361` and `rbi:md:13761/0025`.
+missed: `rbi:md:12956/0070`, `rbi:md:13592/0361` and `rbi:md:13761/0025`. Pages for earlier dates have
+267 more such lines, which were read too: 15 change a rule and are missed, and 14 of these extend a
+period that another paragraph sets.
 
 ## What the page has to show
 
