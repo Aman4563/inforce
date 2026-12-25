@@ -36,6 +36,35 @@ jobs:
       - run: uv run pytest -m "not raw and not live and not llm"
       - run: uv run inforce gold validate --files-only
 
+  web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # small data files from the committed snapshot, and what Python says of them; no models
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+        working-directory: .
+      - run: uv run python scripts/web_test_data.py
+        working-directory: .
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
+      # the page itself, built with those files
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:page
+
   authors:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

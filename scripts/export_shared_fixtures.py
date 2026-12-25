@@ -48,6 +48,7 @@ from graph_fixtures import (
     rows_of,
 )
 
+from inforce.graph.amend_clauses import only_adds
 from inforce.graph.changes import edge_effects
 from inforce.graph.edges import edge_id
 from inforce.graph.endnotes import page_dates
@@ -70,7 +71,9 @@ GRAPH_DESCRIPTION = (
     "node and 'dst' the affected or older one. 'effects' says, by edge_id, what an AMENDS edge "
     "of a paragraph does to that paragraph and to each one that belongs to it, read from the "
     "texts (inforce/graph/changes.py): 'deleted', 'replaced' or 'amended' (changed in part, or "
-    "not clearly said). 'added_later' gives, by paragraph, the date from which the page's "
+    "not clearly said). 'only_adds' lists the AMENDS edges whose clause only adds text or rewords "
+    "a heading (inforce/graph/amend_clauses.py), so that every paragraph held still holds. "
+    "'added_later' gives, by paragraph, the date from which the page's "
     "endnotes, or a later document that the paragraph names, show its wording, and "
     "'last_endnote', by document, the latest change that its page shows "
     "(inforce/graph/endnotes.py). Dates are ISO YYYY-MM-DD. Lists are sorted by id."
@@ -175,7 +178,8 @@ CASES_DESCRIPTION = (
     "AMENDMENTS warn that a document changes in paragraphs we could not identify: its "
     "qualifying AMENDS edges with no audience, dated after its version_date, whose source has "
     "not ended before that date, and whose quote does more than add text or reword a heading "
-    "(inforce/graph/amend_clauses.py, only_adds), by date then edge_id. 'why' is 'paragraphs' "
+    "(the graph's 'only_adds' lists those that do no more; an extra edge never does), by date "
+    "then edge_id. 'why' is 'paragraphs' "
     "for these. Five more kinds are read from the texts and from RBI's list of amendments, and no "
     "case here has one: 'date' (the page does not plainly say when it takes effect), 'wording' (it "
     "took effect by the version_date, and the endnotes, which name other amendments, do not name "
@@ -219,6 +223,8 @@ def graph_json(snap: Snapshot) -> dict[str, Any]:
         "stubs": [s.to_dict() for s in sorted(snap.stubs, key=lambda s: s.doc_id)],
         "edges": [e.to_dict() for e in sorted(snap.edges, key=lambda e: e.edge_id)],
         "effects": effects_json(snap),
+        "only_adds": sorted(e.edge_id for e in snap.edges
+                            if e.type == "AMENDS" and only_adds(e.evidence.quote)),
         "added_later": {k: v.isoformat() for k, v in later.items()},
         "last_endnote": {k: v.isoformat() for k, v in changed.items()},
     }

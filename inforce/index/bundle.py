@@ -10,6 +10,7 @@
 | ``stubs.json`` | the same, less the title, of documents we know of and do not hold |
 | ``refs.json`` | canonical reference to the ids of documents and stubs |
 | ``graph.json`` | paragraph numbers, links between rules, and what amendments change |
+| ``timeline.json`` | how many of all known documents held on each day (inforce.index.timeline) |
 | ``quotes.json`` | the few sentences quoted from RBI (inforce.index.bundle_check) |
 | ``dense.bin`` | one vector for each passage (inforce.index.dense) |
 | ``eval.json`` | the figures of an evaluation, if given: named numbers only |
@@ -76,6 +77,7 @@ from inforce.index.bundle_check import (
     sha256,
 )
 from inforce.index.dense import MAX_TOKENS, Embedder, dense_bytes, read_dense
+from inforce.index.timeline import timeline
 from inforce.ingest.scope import MD_URL, NT_URL
 from inforce.models import Chunk, Doc, Edge, Evidence, Paragraph, Stub
 from inforce.pipeline.retrieve import web_retrieval_config
@@ -84,13 +86,13 @@ from inforce.store import Snapshot
 if TYPE_CHECKING:
     from inforce.config import Sources
 
-SCHEMA = 3  # 1 had the keyword counts, 2 had no dates from the endnotes
+SCHEMA = 4  # 1 had the keyword counts, 2 no dates from the endnotes, 3 no numbers over the years
 CAP_BYTES = 6_000_000  # of all files, as a browser downloads them
 MANIFEST = "manifest.json"
 RAW_DIR = Path("data/raw")  # where the commands look for the raw pages, unless told
 # every file there may be, but eval.json: the kind of each by its stem
 FILES = {"chunks": "json", "docs": "json", "stubs": "json", "refs": "json", "graph": "json",
-         "quotes": "json", "dense": "bin"}
+         "timeline": "json", "quotes": "json", "dense": "bin"}
 MADE_UP = frozenset({"constructed", "owner_review"})  # extractors of links in tests
 _URL = {"md": MD_URL, "nt": NT_URL}
 
@@ -288,7 +290,8 @@ def _counts(files: dict[str, Any]) -> dict[str, int]:
     """How many of each thing the unpacked and parsed ``files`` hold."""
     return {"documents": len(files["docs"]), "chunks": len(files["chunks"]),
             "stubs": len(files["stubs"]), "references": len(files["refs"]),
-            "edges": len(files["graph"]["edges"]), "quotes": len(files["quotes"])}
+            "edges": len(files["graph"]["edges"]), "days": len(files["timeline"]["days"]),
+            "quotes": len(files["quotes"])}
 
 
 def build_bundle(
@@ -321,6 +324,7 @@ def build_bundle(
         "stubs": [_stub_row(s) for s in facts.stubs],
         "refs": facts.refs,
         "graph": facts.graph_file(),
+        "timeline": timeline(snap, graph),
         "quotes": [q.to_dict() for q in quotes],
     }
     raw = {f"{stem}.json": _json(value) for stem, value in parts.items()}

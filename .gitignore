@@ -8,6 +8,8 @@ data/inforce.sqlite
 .models/
 web/node_modules/
 web/dist/
+web/dist-*/
+web/.data/
 web/public/bundle/
 web/spike/data/
 eval/out/

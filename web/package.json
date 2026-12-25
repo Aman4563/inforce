@@ -3,6 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite --config page.vite.config.ts",
+    "build": "vite build --config page.vite.config.ts",
+    "preview": "vite preview --config page.vite.config.ts",
+    "check": "tsc -p tsconfig.page.json",
+    "test": "node --test tests/unit/",
+    "test:page": "playwright test --config page.playwright.config.ts",
+    "test:real": "INFORCE_REAL=1 playwright test --config page.playwright.config.ts",
     "build:spike": "vite build",
     "spike": "playwright test spike/run.spec.ts --project=spike-chrome"
   },
@@ -11,6 +18,9 @@
     "@mlc-ai/web-llm": "0.2.89"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "@fontsource-variable/red-hat-mono": "^5.3.1",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "typescript": "^7.1.2",

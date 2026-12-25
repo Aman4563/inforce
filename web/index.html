@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>inforce: which RBI rules are in force</title>
+    <meta
+      name="description"
+      content="See which Reserve Bank of India rules for NBFCs and payment firms applied on any date, what ended them, and what changes next."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#070c18" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="./src/app/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/app/page.css" />
+    <script type="module" src="./src/app/main.ts"></script>
+  </head>
+  <body>
+    <!-- One sign for each way a rule can look, drawn on a 16 by 16 field. -->
+    <svg class="signs" aria-hidden="true" width="0" height="0">
+      <symbol id="sign-on" viewBox="0 0 16 16"><path d="M3.4 8.6l3 3 6.2-7" /></symbol>
+      <symbol id="sign-part" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2" /><path class="solid" d="M8 2.8a5.2 5.2 0 0 0 0 10.4z" /></symbol>
+      <symbol id="sign-doubt" viewBox="0 0 16 16"><path d="M8 3v6" /><path d="M8 12.6v.1" /></symbol>
+      <symbol id="sign-unknown" viewBox="0 0 16 16"><path d="M5.4 5.9a2.7 2.7 0 1 1 3.9 2.4c-.9.5-1.3.9-1.3 1.9" /><path d="M8 12.9v.1" /></symbol>
+      <symbol id="sign-later" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2" /></symbol>
+      <symbol id="sign-off" viewBox="0 0 16 16"><path d="M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2" /></symbol>
+    </svg>
+
+    <a class="skip" href="#find">Skip to finding a rule</a>
+    <header class="top wide">
+      <a class="mark" href="./"><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="9" height="9" rx="2.4" /><rect class="dim" x="13" y="2" width="9" height="9" rx="2.4" /><rect class="dim" x="2" y="13" width="9" height="9" rx="2.4" /><rect x="13" y="13" width="9" height="9" rx="2.4" /></svg>inforce</a>
+      <nav aria-label="On this page">
+        <a href="#find">Find a rule</a>
+        <a href="#next">What changes next</a>
+        <a href="#about">What is in here</a>
+        <a href="#checked">How it was checked</a>
+        <a href="https://github.com/Aman4563/inforce">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <div class="hero wide">
+        <h1>Which RBI rules are in force?</h1>
+        <p class="lead">
+          See which Reserve Bank of India rules for NBFCs and payment firms applied on any date, what ended
+          them, and what changes next.
+        </p>
+        <p class="fine">
+          NBFCs are finance companies that are not banks. RBI's own pages are the source. Not endorsed by
+          RBI, not legal advice.
+        </p>
+      </div>
+
+      <noscript><p class="wide trouble">This page works out every status in your browser, so it needs JavaScript.</p></noscript>
+      <div id="trouble" class="wide" hidden></div>
+
+      <div id="app" aria-busy="true">
+        <p id="odd" class="odd wide" role="status"></p>
+        <section class="desk wide" aria-labelledby="day">
+          <div class="when">
+            <h2 id="day" class="day">&nbsp;</h2>
+            <div id="days" class="days" role="group" aria-label="Go to a day"></div>
+            <div class="notes"><p id="day-note">Loading what is known of the rules…</p></div>
+            <p id="as-of" class="as-of"></p>
+          </div>
+          <figure id="chart" class="chart"></figure>
+          <div id="board" class="board"></div>
+        </section>
+
+        <section id="find" class="find wide" aria-labelledby="find-title" tabindex="-1">
+          <div id="find-box" class="find-box">
+            <h2 id="find-title">Find a rule</h2>
+            <!-- The button for asking a question in plain words goes here, next to the field. -->
+          </div>
+          <article id="rule" class="rule" aria-labelledby="rule-name" tabindex="-1"></article>
+        </section>
+
+        <section id="next" class="next wide" aria-labelledby="next-title" tabindex="-1">
+          <h2 id="next-title">What changes next</h2>
+          <div id="next-days"></div>
+        </section>
+
+        <section id="about" class="about wide" aria-labelledby="about-title" tabindex="-1">
+          <h2 id="about-title">What is in here, and what is not</h2>
+          <div id="about-text" class="about-text"></div>
+        </section>
+
+        <section id="checked" class="checked wide" aria-labelledby="checked-title" tabindex="-1">
+          <h2 id="checked-title">How this was checked</h2>
+          <div id="checked-text" class="about-text three"></div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="foot wide">
+      <p id="credit"></p>
+      <p>
+        inforce is an open project, and all of it runs in your browser.
+        <a href="https://github.com/Aman4563/inforce">Its code is on GitHub</a>, which is also the place to report a mistake.
+      </p>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,114 @@
+// How a rule may look. The one that matters: nothing in doubt looks like a rule in force.
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { type Data, graphOf, readData } from "../../src/shared/bundle.ts";
+import { addDays } from "../../src/shared/dates.ts";
+import { type Seen, see } from "../../src/shared/look.ts";
+import { type Graph, edgeDate } from "../../src/shared/status.ts";
+import { folderReader, made } from "./shared.ts";
+
+const sets: { name: string; data: Data; days: string[] }[] = [];
+before(async () => {
+  for (const name of ["small", "doubt", "corpus"] as const) {
+    const given = made(name);
+    if (!given) continue;
+    const data = await readData(folderReader(given.bundle), given.python.index_hash);
+    sets.push({ name, data, days: [...new Set(given.python.groups[0]!.days)].sort() });
+  }
+});
+const small = () => sets[0]!.data;
+const paragraphChanges = (graph: Graph, doc: string) =>
+  [...graph.changes].filter(([para]) => para.startsWith(`${doc}/`)).flatMap(([, c]) => c);
+
+test("a rule is lit only if it is in force and nothing about it is in doubt", (t) => {
+  let looked = 0;
+  for (const { data, days } of sets) {
+    const { graph } = data;
+    const doc = new Map([...data.docs.keys()].map((id) => [id, paragraphChanges(graph, id)]));
+    for (const id of [...data.docs.keys(), ...data.stubs.keys()]) {
+      for (const on of data.docs.has(id) ? days : days.filter((_, i) => i % 40 === 0)) {
+        const { look, status } = see(graph, id, on);
+        looked++;
+        const may = status.possible.some((e) => edgeDate(graph.edges.get(e)!) <= on);
+        const unplaced = graph.documentAmendments(id, on).some((a) => a.in_effect);
+        const changed = (doc.get(id) ?? []).some((c) => c.effective <= on);
+        const plain = status.status === "in_force" && !may && !unplaced && !changed;
+        assert.equal(look === "on", plain, `${id} on ${on}: ${look}`);
+        const ended = ["withdrawn", "repealed", "superseded"].includes(status.status);
+        assert.equal(look === "off", ended, `${id} on ${on}: ${look}`);
+        assert.equal(look === "unknown", status.status === "unknown", `${id} on ${on}: ${look}`);
+        assert.equal(look === "later", status.status === "not_yet_effective", `${id} on ${on}: ${look}`);
+      }
+    }
+  }
+  t.diagnostic(`${looked.toLocaleString("en")} looks`);
+});
+
+const looks = (graph: Graph, id: string, day: string): [Seen["look"], Seen["look"]] => [
+  see(graph, id, addDays(day, -1)).look,
+  see(graph, id, day).look,
+];
+
+test("a paragraph that is replaced leaves the rule changed since the text we read", () => {
+  assert.deepEqual(looks(small().graph, "rbi:md:12951", "2027-04-01"), ["on", "part"]);
+  assert.equal(see(small().graph, "rbi:md:12951", "2027-04-01").label, "In force, changed since the text we read");
+});
+
+test("a rule before its first day, on it, and withdrawn", () => {
+  assert.deepEqual(looks(small().graph, "rbi:nt:13755", "2027-04-01"), ["later", "on"]);
+  assert.deepEqual(looks(small().graph, "rbi:md:12957", "2025-11-28"), ["later", "on"]);
+  assert.deepEqual(looks(small().graph, "rbi:nt:12848", "2025-11-28"), ["on", "off"]);
+  assert.equal(see(small().graph, "rbi:nt:12848", "2025-11-28").label, "Withdrawn");
+});
+
+/** The small files, with something more in them. */
+function withMore(change: (files: Data["files"]) => void): Graph {
+  const files = structuredClone(small().files);
+  change(files);
+  return graphOf(files);
+}
+
+test("a link that nobody has confirmed puts a rule in doubt from its day", () => {
+  const graph = withMore((f) =>
+    f.graph.edges.push({
+      ...f.graph.edges.find((e) => e.type === "SUPERSEDES")!,
+      id: "f".repeat(16), src: "rbi:nt:13778", dst: "rbi:md:12957", effective: "2026-12-10",
+      provenance: "inferred", review: "none",
+    }),
+  );
+  assert.deepEqual(looks(graph, "rbi:md:12957", "2026-12-10"), ["on", "doubt"]);
+  assert.equal(see(graph, "rbi:md:12957", "2026-12-10").label, "In force, with an open question");
+});
+
+test("a rule that does not bind everyone yet, or not all of it, is not lit until it does", () => {
+  for (const what of [{ group: "small operators" }, { part: "paragraph 6" }]) {
+    const graph = withMore((f) => {
+      f.docs.find((d) => d.id === "rbi:md:12957")!.later = [{ ...what, from: "2027-05-01" }, { ...what, from: "2027-03-01" }];
+    });
+    assert.deepEqual(looks(graph, "rbi:md:12957", "2025-11-28"), ["later", "doubt"]);
+    assert.equal(see(graph, "rbi:md:12957", "2027-03-01").look, "doubt");
+    assert.deepEqual(looks(graph, "rbi:md:12957", "2027-05-01"), ["doubt", "on"]);
+    assert.equal(see(graph, "rbi:nt:12848", "2025-11-27").look, "on", "no other rule");
+  }
+});
+
+test("an amendment that is not placed puts a rule in doubt from its day, also after it has ended", () => {
+  for (const why of ["paragraphs", "date", "wording", "annex", "page", "target"] as const) {
+    for (const ended of [null, "2026-12-15"]) {
+      const graph = withMore((f) =>
+        f.graph.document_amendments.push({
+          doc_id: "rbi:md:12957", by: "rbi:nt:13778", effective: "2026-12-10", edge_id: null,
+          ended, why, names: null,
+        }),
+      );
+      assert.deepEqual(looks(graph, "rbi:md:12957", "2026-12-10"), ["on", "doubt"], why);
+      assert.equal(see(graph, "rbi:md:12957", "2026-12-20").look, "doubt", why);
+    }
+  }
+});
+
+test("a paragraph whose amendment has itself ended leaves the rule in doubt", () => {
+  const graph = withMore((f) => f.graph.paragraph_changes.forEach((c) => (c.by_ended = "2027-05-01")));
+  assert.equal(see(graph, "rbi:md:12951", "2027-04-30").look, "part");
+  assert.equal(see(graph, "rbi:md:12951", "2027-05-01").look, "doubt");
+});

@@ -9,9 +9,9 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import date
-from functools import cache
-from itertools import batched
+from bisect import bisect_right
+from collections import Counter
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -21,30 +21,26 @@ import pytest
 from typer.testing import CliRunner
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tests" / "pipeline"))
+sys.path[:0] = [str(ROOT / "tests" / d) for d in ("pipeline", "index")]
 
-import pipeline_fixtures as px
-from excerpts import excerpts
+from bundle_sources import FIXTURE, REFUSED, SOURCES, WAITING
 
 from inforce import browser_config
 from inforce.cli import app
 from inforce.config import load_sources
-from inforce.graph import build_graph
 from inforce.graph.clauses import sentences
 from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
 from inforce.index import bundle
-from inforce.index.build import IndexBundle, build_index, ref_map
 from inforce.index.bundle import CAP_BYTES, build_bundle, read_bundle, read_files
 from inforce.index.bundle_check import BundleError, Quote, copied, sha256
 from inforce.index.chunker import embedder_role
 from inforce.index.dense import read_dense
 from inforce.index.sizes import RECORD_PATH
-from inforce.models import Chunk, Stub, UnreadDoc
+from inforce.index.timeline import timeline
+from inforce.models import UnreadDoc
 from inforce.pipeline.retrieve import Query, retrieve, web_retrieval_config
 from inforce.store import (
-    SNAPSHOT_DIR,
-    Snapshot,
     read_snapshot,
     write_edges,
     write_graph,
@@ -52,7 +48,6 @@ from inforce.store import (
 )
 
 SCHEMA = json.loads((ROOT / "web/src/shared/bundle-schema.json").read_text(encoding="utf-8"))
-CORPUS = ROOT / SNAPSHOT_DIR
 DATES = (date(2003, 1, 1), date(2025, 6, 1), date(2026, 1, 15), date(2026, 12, 22), date(2027, 1, 1),
          date(2027, 3, 1), date(2027, 4, 1), date.max)
 QUESTIONS = (
@@ -62,103 +57,6 @@ QUESTIONS = (
     "What is the maximum loan-to-value ratio for loans against gold jewellery?",
     "RBI/2025-26/36", "DOR.CRE.REC.69/07.10.002/2024-25 gold loans", "zzzz",
 )
-
-REFUSED, WAITING = "0" * 16, "f" * 16  # ids of two made-up links
-
-
-@dataclasses.dataclass(frozen=True)
-class Source:
-    name: str
-    folder: Path
-
-    @cache  # noqa: B019  (two of them, for the whole run)
-    def snap(self):
-        snap = read_snapshot(self.folder)
-        if self.name == "fixture":  # the committed one was cut by hand, not made by a graph build
-            snap.stamp, snap.parsed = stamp(snap), parsed(snap)
-        return snap
-
-    @cache  # noqa: B019
-    def graph(self):
-        return Graph(self.snap())
-
-    @cache  # noqa: B019
-    def index(self):
-        return px.index() if self.name == "fixture" else build_index(self.snap())
-
-    def write(self, out, **kw):
-        sources = kw.pop("sources", load_sources())
-        return build_bundle(self.snap(), self.graph(), self.index(), sources, out, **kw)
-
-
-class Amended(Source):
-    """The committed excerpts of amendments and of what they amend, with made-up links and stubs,
-    so that every fact the files carry decides something. Passages are five paragraphs each, and
-    the vectors are random. Made-up links do not verify, so this one goes without that check."""
-
-    def write(self, out, **kw):
-        with mock.patch.object(bundle, "check_graph"):
-            return super().write(out, **kw)
-
-    @cache  # noqa: B019
-    def snap(self):
-        docs = []
-        for d in excerpts().values():  # numbered on from 1, as a whole page is
-            paras = [dataclasses.replace(p, ordinal=n, para_id=f"{d.doc_id}/{n:04d}")
-                     for n, p in enumerate(d.paragraphs, 1)]
-            docs.append(dataclasses.replace(d, paragraphs=paras))
-        snap = Snapshot(docs=docs)
-        snap.edges = build_graph(snap, [], previous=[]).edges
-        md = snap.doc("rbi:md:12942")
-
-        def stub(i, **kw):
-            return Stub(i, **{"source": "ref", "ref": None, "title": "", "date": None,
-                              "department": None, "page_id": None, **kw})
-        snap.stubs += [
-            stub("rbi:nt:12942", source="wd_dor", title=md.title, date=date(2024, 5, 1)),
-            stub("rbi:ref:RBI/2010-11/901", ref="RBI/2010-11/901", date=date(2010, 7, 1),
-                 dates_differ=True),
-            stub("rbi:md:99901", source="link", date=date(2026, 5, 1), updated=True,
-                 listed_on=date(2026, 6, 1)),
-            stub("rbi:ref:RBI/2010-11/902", ref="RBI/2010-11/902", date=date(2010, 7, 2)),
-            stub("rbi:ref:RBI/2010-11/904", ref="RBI/2010-11/904", date=date(2010, 7, 4)),
-            stub("rbi:nt:99903", source="wd_dor", date=date(2010, 7, 3)),
-        ]
-        snap.edges += [
-            px.constructed_edge("REFERS_TO", "rbi:md:12939", "rbi:md:99901", None),
-            dataclasses.replace(
-                px.constructed_edge("REPEALS", "rbi:md:12939", "rbi:ref:RBI/2010-11/902",
-                                    date(2026, 6, 1)), deemed_until=date(2026, 6, 1)),
-            # one a person refused, and one still to be looked at
-            dataclasses.replace(px.constructed_edge(
-                "SUPERSEDES", "rbi:md:12939", "rbi:ref:RBI/2010-11/901", date(2025, 11, 28)),
-                edge_id=REFUSED, provenance="inferred", review="rejected"),
-            dataclasses.replace(px.constructed_edge(
-                "SUPERSEDES", "rbi:md:12939", "rbi:ref:RBI/2010-11/904", date(2025, 11, 28)),
-                edge_id=WAITING, provenance="inferred", review="none"),
-            # amendments that end after they have taken effect
-            *(px.constructed_edge("REPEALS", "rbi:md:12939", f"rbi:nt:{n}", date(2027, 3, 1))
-              for n in (1173, 13379, 13493, 13494, 13567, 13575)),
-        ]
-        return snap
-
-    @cache  # noqa: B019
-    def index(self):
-        snap = self.snap()
-        chunks = [
-            Chunk(f"{d.doc_id}#{n:04d}", d.doc_id, n, [p.para_id for p in own],
-                  d.text[own[0].start : own[-1].end], own[0].start, own[-1].end, 0, d.title)
-            for d in sorted(snap.docs, key=lambda d: d.doc_id)
-            for n, own in enumerate(batched(d.paragraphs, 5), 1)]
-        codes = np.random.default_rng(0).integers(-127, 128, (len(chunks), 384)).astype(np.int8)
-        return IndexBundle(
-            variant="breadcrumb", chunks=chunks, texts=[], reads=[], bm25=None,
-            idf={}, codes=codes, scales=np.full(len(chunks), 0.01, np.float32),
-            embedder=px.index().embedder, reranker=None, colbert=None, refs=ref_map(snap))
-
-
-FIXTURE = Source("fixture", px.SNAPSHOT)
-SOURCES = [FIXTURE, Amended("amended", px.SNAPSHOT), Source("corpus", CORPUS)]
 
 
 @pytest.fixture(scope="module", params=SOURCES, ids=lambda s: s.name)
@@ -216,6 +114,51 @@ def test_every_file_fits_the_schema(built):
         if ext == "json":
             jsonschema.validate(
                 json.loads(data), {"$ref": f"#/$defs/{stem}", "$defs": SCHEMA["$defs"]})
+
+
+def test_the_numbers_over_the_years_are_those_of_every_day(source, built):
+    """The page draws them. They are of every circular known, also of those the files leave out, so
+    the app cannot work them out for itself."""
+    snap, graph = source.snap(), source.graph()
+    line = json.loads(raw_files(built)["timeline.json"])
+    known = [i for i in (*graph.docs, *graph.stubs) if graph.resolve(i) == i]
+    counts = json.loads((built / "manifest.json").read_bytes())["counts"]
+    assert line["known"] == len(known) == sum(
+        counts[k] for k in ("documents", "stubs", "stubs_left_out"))
+    days = [date.fromisoformat(d) for d in line["days"]]
+    assert days == sorted(set(days)) and len(days) == len(line["in_force"]) == len(line["unknown"])
+
+    said = {d for e in snap.edges for d in (e.effective, e.observed, e.deemed_until) if d}
+    said |= {d for x in snap.docs for d in (x.issued, x.effective, x.version_date) if d}
+    if source.name != "corpus":  # there it would take minutes, and every date on a link is enough
+        said |= {d for x in snap.stubs for d in (x.date, x.listed_on) if d}
+    asked = sorted({min(days), *days[1::len(days) // 5 + 1], *(
+        d + timedelta(n) for d in said for n in (-1, 0, 1))})
+    for on in (d for d in asked if d >= days[0]):
+        held = Counter(graph.status_on(i, on).status for i in known)
+        row = bisect_right(days, on) - 1
+        assert (line["in_force"][row], line["unknown"][row]) == (
+            held["in_force"], held["unknown"]), on
+    earlier = {graph.status_on(i, days[0] - timedelta(1)).status for i in known}
+    assert earlier <= {"not_yet_effective", "unknown"}, "something held before the first day"
+
+    ended = Counter(e.effective.isoformat() for e in snap.edges
+                    if e.type == "WITHDRAWN_BY" and e.effective and graph.resolve(e.dst) in known)
+    assert {x["day"]: x["circulars"] for x in line["withdrawn"]} == ended
+    assert line["withdrawn"] == sorted(line["withdrawn"], key=lambda x: x["day"])
+
+
+def test_the_files_say_from_which_day_they_are(source, built):
+    """What RBI has published since is not in them, and the page has to say so. If its lists were
+    read on different days, the first one counts."""
+    said = json.loads(raw_files(built)["timeline.json"])["as_of"]
+    assert said == {"amended": None}.get(source.name, "2026-12-22")
+    snap = FIXTURE.snap()
+    for days, expected in (((3, 1, None, 2), "2026-12-01"), ((None,), None), ((), None)):
+        lists = [dataclasses.replace(snap.lists[0], list_id=str(n),
+                                     fetched_on=date(2026, 12, d) if d else None)
+                 for n, d in enumerate(days)]
+        assert timeline(dataclasses.replace(snap, lists=lists), FIXTURE.graph())["as_of"] == expected
 
 
 def test_names_hashes_and_nothing_else_in_the_folder(built):
@@ -365,8 +308,8 @@ def test_a_manifest_that_is_missing_or_cut_is_refused(small, tmp_path):
     for n in (0, 1, len(data) // 2, len(data) - 3):
         path.write_bytes(data[:n])
         refused(tmp_path, "damaged")
-    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 3, "files": []}',
-                  b'{"schema": 3, "files": {"chunks": 1}}'):
+    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 4, "files": []}',
+                  b'{"schema": 4, "files": {"chunks": 1}}'):
         path.write_bytes(other)
         refused(tmp_path, "manifest")
     path.unlink()
@@ -447,7 +390,7 @@ def test_a_file_we_do_not_write_is_refused(small, tmp_path):
     refused(tmp_path, "or lists .*bm25")
 
 
-@pytest.mark.parametrize("name", ["documents", "chunks", "stubs", "references", "edges", "quotes"])
+@pytest.mark.parametrize("name", ["documents", "chunks", "stubs", "references", "edges", "days", "quotes"])
 def test_the_files_hold_what_the_manifest_counts(small, tmp_path, name):
     sign(copy(small, tmp_path), lambda m: m["counts"].update({name: m["counts"][name] + 1}))
     refused(tmp_path, f"as many {name}")
@@ -461,17 +404,17 @@ def test_a_part_that_is_not_a_table_is_refused(small, tmp_path, part, value):
     refused(tmp_path, f"has no {part}", read_bundle, embedder=FIXTURE.index().embedder)
 
 
-@pytest.mark.parametrize("schema", [1, 2])
+@pytest.mark.parametrize("schema", [1, 2, 3])
 def test_a_bundle_of_an_older_schema_is_refused_by_its_number(tmp_path, schema):
     """Schema 2 had no dates from the endnotes: without them a later rule reads as in force."""
     (tmp_path / "manifest.json").write_text(json.dumps({"schema": schema}))
-    refused(tmp_path, f"the bundle has schema {schema}, not 3")
+    refused(tmp_path, f"the bundle has schema {schema}, not 4")
 
 
 def test_a_bundle_of_another_kind_is_refused(small, tmp_path):
     embedder = FIXTURE.index().embedder
-    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=2))
-    refused(tmp_path / "a", "schema 2, not 3")
+    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=3))
+    refused(tmp_path / "a", "schema 3, not 4")
     sign(copy(small, tmp_path / "b"), lambda m: m["models"]["embedder"].update(revision="0" * 40))
     refused(tmp_path / "b", "another embedder", read_bundle, embedder=embedder)
     sign(copy(small, tmp_path / "c"), lambda m: m["retrieval"].update(variant="text"))
@@ -537,7 +480,7 @@ def test_no_file_for_the_words_of_a_passage(source, built, read):
     """Passages have been rebuilt from their keyword counts, so nothing like them may come back."""
     manifest = json.loads((built / "manifest.json").read_bytes())
     assert set(manifest["files"]) == {
-        "chunks", "docs", "stubs", "refs", "graph", "quotes", "dense"}
+        "chunks", "docs", "stubs", "refs", "graph", "timeline", "quotes", "dense"}
     assert manifest["retrieval"]["keywords"] is False
     assert read[0].bm25 is None and read[0].texts == read[0].reads == [] and read[0].idf == {}
     # what is said of a passage: two numbers in chunks.json, and 388 bytes of vector and scale

@@ -1,0 +1,165 @@
+// Finds a rule by its number, by words of its title, or by its date, while someone types.
+import type { Data } from "./bundle.ts";
+import { parseDate } from "./dates.ts";
+import { shortName } from "./names.ts";
+
+export interface Hit {
+  id: string;
+  held: boolean;
+  by: "number" | "date" | "title";
+  /** The number that fits, if one does. A rule can have several, and is shown by its first. */
+  number: string | null;
+}
+
+interface Numbered {
+  text: string;
+  tokens: string[];
+  plain: string;
+}
+
+interface Entry {
+  id: string;
+  held: boolean;
+  date: string;
+  numbers: Numbered[];
+  words: string[];
+}
+
+/** The parts of a number: runs of letters and runs of figures. Without the "No." and the "Master
+ * Direction" that are there in one place and not in another, without leading zeros, and with
+ * "2026-2027" as "2026-27", so that "DNBR (PD) CC.No.008" and "dnbr.pd.cc 8" have the same ones. */
+const tokensOf = (ref: string): string[] =>
+  (
+    ref
+      .toUpperCase()
+      .replace(/\b((?:19|20)\d\d)-(?:19|20)(\d\d)\b/g, "$1-$2")
+      .replace(/\b(?:MASTER DIRECTIONS?|NOTIFICATION(?: NO\b)?)/g, " ")
+      .replace(/NO(?=[^A-Z\d]*\d)/g, " ")
+      .match(/[A-Z]+|\d+/g) ?? []
+  ).map((t) => t.replace(/^0+(?=\d)/, ""));
+
+function numbered(text: string): Numbered {
+  const tokens = tokensOf(text);
+  return { text, tokens, plain: tokens.join("") };
+}
+
+/** The words of a text, as titles and questions have them: letters or figures. */
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** The short names that people use, and the words that the titles have for them. */
+export const SHORT: Readonly<Record<string, string>> = {
+  aa: "account aggregator",
+  cic: "core investment company",
+  hfc: "housing finance company",
+  kyc: "know your customer",
+  mgc: "mortgage guarantee company",
+  nbfc: "non banking financial company",
+  p2p: "peer to peer",
+  pa: "payment aggregator",
+  ppi: "prepaid payment instrument",
+  spd: "standalone primary dealer",
+};
+/** By short name, the beginnings of its words that fit "company" and "companies" alike. */
+const LONG = new Map(Object.entries(SHORT).map(([name, words]) => [name, wordsOf(words).map((w) => w.replace(/y$/, ""))]));
+
+const begins = (words: readonly string[], w: string): boolean => words.some((x) => x.startsWith(w));
+
+/** Where `asked` stands in a row in `tokens`, its last part perhaps not typed to the end. */
+function placeOf(asked: string[], tokens: string[]): number {
+  const last = asked.length - 1;
+  const typed = asked[last] === "0" ? "" : asked[last]!; // "0" of "04", which is held as "4"
+  for (let at = 0; at + last < tokens.length; at++) {
+    let same = tokens[at + last]!.startsWith(typed);
+    for (let i = 0; same && i < last; i++) same = tokens[at + i] === asked[i];
+    if (same) return at;
+  }
+  return -1;
+}
+
+/** A title that has the long form of a short name comes before numbers that have its letters in them. */
+const [LONG_NAME, TITLE, NONE] = [2.5, 5, 9];
+
+/** How well a number fits: 0 is the whole of it, 1 its end, 2 its beginning, 3 a part, 4 a part
+ * that was typed without what stands between. */
+function rankOf(asked: Numbered, n: Numbered): number {
+  if (asked.tokens.length === 0) return NONE;
+  if (asked.plain === n.plain) return 0;
+  const at = placeOf(asked.tokens, n.tokens);
+  if (at >= 0) {
+    const ends = at + asked.tokens.length === n.tokens.length && n.tokens.at(-1) === asked.tokens.at(-1);
+    return ends ? 1 : at === 0 ? 2 : 3;
+  }
+  return asked.tokens.length <= 2 && asked.plain.length >= 5 && n.plain.includes(asked.plain) ? 4 : NONE;
+}
+
+/** How well a title fits: with the long form of a short name, by the beginnings of its words, or not. */
+function rankOfTitle(asked: readonly string[], words: readonly string[]): number {
+  let rank = TITLE;
+  for (const w of asked) {
+    if (LONG.get(w)?.every((x) => begins(words, x))) rank = LONG_NAME;
+    else if (!begins(words, w)) return NONE;
+  }
+  return rank;
+}
+
+export class Finder {
+  readonly #entries: Entry[];
+
+  constructor(data: Pick<Data, "docs" | "stubs"> & { files: Pick<Data["files"], "refs"> }) {
+    // the numbers that other documents and lists give a rule, besides its own
+    const given = new Map<string, string[]>();
+    for (const [ref, ids] of Object.entries(data.files.refs)) {
+      for (const id of ids) given.set(id, [...(given.get(id) ?? []), ref]);
+    }
+    const numbers = (id: string, own: readonly string[]) => {
+      const out = new Map<string, Numbered>();
+      for (const n of [...own, ...(given.get(id) ?? [])].map(numbered)) if (!out.has(n.plain)) out.set(n.plain, n);
+      return [...out.values()];
+    };
+    this.#entries = [
+      ...[...data.docs.values()].map((d) => ({
+        id: d.id, held: true, date: d.issued, numbers: numbers(d.id, d.refs),
+        words: [...new Set(wordsOf(`${d.title} ${shortName(d.title)}`))],
+      })),
+      ...[...data.stubs.values()].map((s) => ({
+        id: s.id, held: false, date: s.date ?? "", numbers: numbers(s.id, s.ref === null ? [] : [s.ref]), words: [],
+      })),
+    ];
+  }
+
+  /** The best `limit` of what fits, and how many there are. A whole number comes first, then a
+   * part of one, then words of a title; what is held before what is not, and new before old. Of
+   * those found by their titles the ones with the lowest `standing` come first. */
+  find(query: string, limit = 12, standing: (id: string) => number = () => 0): { hits: Hit[]; total: number } {
+    const words = wordsOf(query);
+    if (words.length === 0) return { hits: [], total: 0 };
+    const day = parseDate(query);
+    const asked = numbered(query);
+    const found: { hit: Hit; rank: number; stands: number; date: string }[] = [];
+    for (const e of this.#entries) {
+      let rank = NONE;
+      let hit: Pick<Hit, "by" | "number"> = { by: "date", number: null };
+      if (day !== null) {
+        if (e.date.startsWith(day)) rank = 0;
+      } else {
+        for (const n of e.numbers) {
+          const own = rankOf(asked, n);
+          if (own < rank) [rank, hit] = [own, { by: "number", number: n.text }];
+        }
+        const title = rankOfTitle(words, e.words);
+        if (title < rank) [rank, hit] = [title, { by: "title", number: null }];
+      }
+      if (rank === NONE) continue;
+      found.push({ hit: { id: e.id, held: e.held, ...hit }, rank, stands: hit.by === "title" ? standing(e.id) : 0, date: e.date });
+    }
+    found.sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        a.stands - b.stands ||
+        Number(b.hit.held) - Number(a.hit.held) ||
+        (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) ||
+        (a.hit.id < b.hit.id ? -1 : 1),
+    );
+    return { hits: found.slice(0, limit).map((f) => f.hit), total: found.length };
+  }
+}

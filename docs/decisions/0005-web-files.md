@@ -9,7 +9,7 @@ writes them from the local index; they are not in this repository.
 
 ## The files
 
-Measured on 2026-12-24 on the 256 held documents. MB is 1,000,000 bytes.
+Measured on 2026-12-25 on the 256 held documents. MB is 1,000,000 bytes.
 
 | File | Holds | As served | With gzip |
 |---|---|---|---|
@@ -17,23 +17,35 @@ Measured on 2026-12-24 on the 256 held documents. MB is 1,000,000 bytes.
 | `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text | 111,638 | 11,665 |
 | `stubs.json` | of 3,549 documents we know of and do not hold: number and date | 632,341 | 52,690 |
 | `refs.json` | 4,226 references, each to the ids of its documents | 238,201 | 38,795 |
-| `graph.json` | paragraph numbers, 4,508 links between rules, and what amendments change | 1,954,431 | 144,244 |
+| `graph.json` | paragraph numbers, 4,508 links between rules, and what amendments change | 2,083,291 | 158,418 |
+| `timeline.json` | on 5,836 days: how many of all 10,128 documents we know of were in force, and for how many we don't know | 128,566 | 30,499 |
 | `quotes.json` | short credited quotes; none yet | 2 | 22 |
-| `dense.bin` | a vector of 384 small numbers for each passage (1,865,124 bytes unpacked) | 1,472,437 | 1,472,437 |
-| **All** | with a manifest of 3,827 bytes besides | **4,741,095** | **1,756,741** |
+| `dense.bin` | a vector of 384 small numbers for each passage (1,865,124 bytes unpacked) | 1,472,423 | 1,472,423 |
+| **All** | with a manifest of 4,135 bytes besides | **4,998,507** | **1,801,400** |
 
-- `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 4.7 MB, under the cap of 6,000,000 bytes.
+- `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 5.0 MB, under the cap of 6,000,000 bytes.
 - Two builds on one machine are byte for byte the same.
 - 6,323 documents known only from RBI's withdrawn lists are left out: no reference with a year names them, so nothing in the app could reach them. The other 3,549 are listed by number and date only, **without their titles, on purpose**. With titles the file would copy most of RBI's lists of withdrawn circulars. So the site shows a circular we do not hold as its number and date.
-- A visit downloads about 32.2 MB in all (**estimate**): these files, and the model that reads the question, the runtime and the page's code as the browser spike measured them. The reranker is not needed, which saves 46.3 MB with WebGPU and 23.9 MB without.
+- `timeline.json` is there because of them: the site draws how many documents were in force over the years, and cannot count the ones it does not have. It holds dates and numbers only. Each address on RBI's site counts once, and five documents have two. Withdrawn circulars that share a date and a title count as one, so RBI's own count is higher.
+- A visit downloads about 32.3 MB in all (**estimate**): these files, and the model that reads the question, the runtime and the page's code as the browser spike measured them. The reranker is not needed, which saves 46.3 MB with WebGPU and 23.9 MB without.
 - `quotes.json` is the one place for RBI's own words. It is empty so far. The limits are in `inforce/index/bundle_check.py`.
+
+## The page with the dates
+
+`web/index.html` shows which rule applied on which date. It searches nothing by meaning, so it needs five of
+these files: `docs`, `stubs`, `refs`, `graph` and `timeline`. Its build puts those and the manifest on the site
+and leaves out the passages, the quotes and the **vectors**. So what is said below about vectors does not
+concern it. What it does publish is titles of the held pages, numbers, dates and links between rules.
+
+With its code and two typefaces a visit is about 3.4 MB, or 0.4 MB with gzip (measured on 2026-12-25).
+Nothing else is loaded: the headers in `web/vercel.json` forbid a request to any other place.
 
 ## What the app must check
 
 - **The bundle is the one it was made for.** The app's own code must carry the expected `index_hash` and refuse any other. The hash covers everything the manifest says, except how the files are packed. Without a value from outside, a manifest and files changed together would pass.
 - **Each file is the one the manifest lists**, by length and sha256, as served and unpacked, and every file is listed.
 
-`read_files` in `inforce/index/bundle.py` does the same in Python.
+`web/src/shared/bundle.ts` does this in the browser, and `read_files` in `inforce/index/bundle.py` in Python.
 
 ## An old graph is refused
 
@@ -125,7 +137,7 @@ The rule was fixed first: titles go in only if the mean of 1/rank rises by 0.02 
 - The questions were written by someone who had just read the passage, and only passages with its words count as right. So the figures compare the searches with each other; they do not say how often a visitor will find an answer.
 
 **Example questions.** Ten questions, each asked for two dates, written before any search was run. Nothing was tuned on them.
-The files were read back in Python. No browser has loaded them yet.
+The files were read back in Python. No browser has searched them yet.
 
 | First passage in force answers the question | Yes | Partly | No |
 |---|---|---|---|
@@ -156,9 +168,9 @@ in-browser, offline search that Release 1 is built around, so neither is done no
 
 **What this means for publishing.**
 
-- The built files (`inforce bundle build`) may be published **only with the owner's explicit go-ahead.**
-  Until then they are not to be put on the web.
+- The built files (`inforce bundle build`) are **not published**, and merging code does not publish them. That holds
+  for the page with the dates too, which has no vectors.
 - Release 1 ships this project on GitHub, with the live search **not deployed.** The bundle stays
   git-ignored; nothing in the committed repository carries RBI passage text. Every number here is backed by
   [0005-web-files.json](0005-web-files.json), and the reconstructions hash to `6a8ce830…f23c66`.
-- Whether to deploy the live search is a separate decision for the owner. Merging the code publishes no text.
+- Putting the live search on the web is a separate decision. Merging the code publishes no text.
