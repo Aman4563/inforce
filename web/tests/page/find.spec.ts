@@ -74,6 +74,14 @@ test("above rules that all came after the date stands when RBI issued them, and 
   await expect(said(page)).toHaveText("4 rules found.");
 });
 
+test("it doesn't say so if a rule further down the list, not shown yet, was issued before the date", async ({ page }) => {
+  await open(page, "doubt", "#date=2014-01-01");
+  await page.getByRole("searchbox").fill("nbfc");
+  await expect(found(page)).toHaveCount(12);
+  for (const text of await found(page).allInnerTexts()) expect(text).toContain("Not yet in force");
+  await expect(said(page)).toHaveText("21 rules found. The first 12:");
+});
+
 const SCOPE = "By subject a search finds only rules that were in force on 22 December 2026 or issued since 2025: 3 of those held here.";
 
 test("by its subject, with the word that fits, and below those found by their title", async ({ page }) => {
