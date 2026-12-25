@@ -14,14 +14,14 @@ Measured on 2026-12-25 on the 256 held documents. MB is 1,000,000 bytes.
 | File | Holds | As served | With gzip |
 |---|---|---|---|
 | `chunks.json` | of each of 4,807 passages: its id, its document, its first and last paragraph | 332,045 | 36,888 |
-| `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text, how it begins if its page alone does not say it, what begins later or only in part, updates without a known amendment, from when it is open if it still applied | 116,621 | 12,695 |
-| `stubs.json` | of 3,612 documents we know of and do not hold: number, date, how a few of them began by another page, and from when it is open if they still applied | 727,529 | 56,609 |
+| `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text, how it begins if its page alone does not say it, what begins later or only in part, updates without a known amendment, from when it is open if it still applied | 116,895 | 12,814 |
+| `stubs.json` | of 3,612 documents we know of and do not hold: number, date, how a few of them began by another page, and from when it is open if they still applied | 727,836 | 56,817 |
 | `refs.json` | 4,226 references, each to the ids of its documents | 238,201 | 39,039 |
-| `graph.json` | paragraph numbers, 4,762 links between rules, what amendments change, and how long after its issue a held rule began | 2,171,771 | 169,735 |
-| `timeline.json` | on 5,835 days: how many of all 10,934 documents we know of had begun and not been withdrawn, and for how many we don't know; how many RBI withdrew on a day, by our count and by its own | 128,693 | 30,628 |
+| `graph.json` | paragraph numbers, 4,774 links between rules, what amendments change, and how long after its issue a held rule began | 2,176,369 | 170,747 |
+| `timeline.json` | on 5,871 days: how many of all 10,934 documents we know of had begun and not been withdrawn, and for how many we don't know; how many RBI withdrew on a day, by our count and by its own | 129,369 | 29,424 |
 | `quotes.json` | short credited quotes; none yet | 2 | 22 |
 | `dense.bin` | a vector of 384 small numbers for each passage (1,865,124 bytes unpacked) | 1,472,423 | 1,472,423 |
-| **All** | with a manifest of 4,135 bytes besides | **5,187,285** | **1,818,039** |
+| **All** | with a manifest of 4,135 bytes besides | **5,193,140** | **1,818,174** |
 
 - `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 5.2 MB, under the cap of 6,000,000 bytes.
 - Two builds on one machine are byte for byte the same.

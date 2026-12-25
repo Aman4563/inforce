@@ -278,20 +278,24 @@ def test_the_rows_of_the_day_of_a_notification_end_with_it():
     """RBI's lists enter some notifications several times: as issued, and as amended up to a day."""
     number = "Notification ABCD.12/CGM(XY)-2031"
     amended = [entry(f"Amended upto {until} - {TITLE}", MARCH, number) for until in ("01.05.2031", "01.09.2032")]
-    # with a day of its own it is a print, and with another number it is another text
-    printed = entry(f"Notification as amended up to June 30, 2033 - '{TITLE}'", date(2033, 7, 1), "ABCD (PD)CC No. 9/03.02/2033-34")
+    # with a day of its own it is a print, and with another number it is another text, wholly or in part
+    print_title = f"Notification as amended up to June 30, 2033 - '{TITLE}'"
+    printed = entry(print_title, date(2033, 7, 1), "ABCD (PD)CC No. 9/03.02/2033-34")
+    numbered = entry(print_title, date(2033, 7, 1), OLD)  # with the day of the notification beside its number
     other = entry(f"Amended upto 01.09.2032 - {TITLE}", MARCH, "Notification ABCD.13/CGM(XY)-2031")
-    rows = [*amended, printed, other]
+    both = entry(f"Amended upto 01.10.2032 - {TITLE}", MARCH, f"{number} and Notification ABCD.13/CGM(XY)-2031")
+    rows = [*amended, printed, numbered, other, both]
     for clause, type in ((f"9. The {TITLE} contained in {OLD} shall stand repealed.", "REPEALS"),
                          (f"In supersession of the {TITLE} contained in {OLD}, the Bank gives these.", "SUPERSEDES")):
         edges, _, snap = linked(ISSUED, newer(clause), rows=rows)
         assert {k: e.effective for k, e in edges.items() if k[0] == type} == {
             (type, "rbi:nt:9", node): NEW for node in ("rbi:nt:1", *map(row_node_id, amended))}
-        assert ("MAY_REPEAL", "rbi:nt:9", row_node_id(printed)) in edges
+        for open_ in (printed, numbered, both):
+            assert ("MAY_REPEAL", "rbi:nt:9", row_node_id(open_)) in edges
         assert not [k for k in edges if k[2] == row_node_id(other)]
         # the checker works it out for itself
         end = edges[type, "rbi:nt:9", row_node_id(amended[0])]
-        for wrong in (row_node_id(printed), row_node_id(other)):
+        for wrong in map(row_node_id, (printed, numbered, other, both)):
             assert not Verifier(snap).verify(dataclasses.replace(end, dst=wrong)).ok
         # without the notification itself nothing says which of them RBI meant
         assert {k[0] for k in linked(newer(clause), rows=rows)[0] if k[2] != "rbi:nt:1"} == {"MAY_REPEAL"}

@@ -441,13 +441,14 @@ def test_prints_name_amendments_that_have_no_link_to_what_they_change():
 
 @pages_here
 def test_which_rules_held_are_certain_on_the_eve_of_the_notice():
-    """The Directions since 2016 that RBI kept up to date, and the amendments of those."""
+    """The Directions since 2016 that RBI kept up to date, the amendments of those, and 12704, whose end on 31 July
+    2026 a person read."""
     g = pages()
     rules = {n: g.status_on(n, EVE) for n in g.docs}
     on = {n for n, st in rules.items() if st.status == "in_force"}
     assert {n for n in on if note() not in rules[n].notes} == {
         *(f"rbi:md:{n}" for n in (10563, 10564, 10567, 10598, 10690, 11137, 12156, 12616, 12896, 12898)),
-        *(f"rbi:nt:{n}" for n in (10568, 10621, 11137, 12030, 12256, 12300, 12550, 12620, 12848))}
-    assert len(on) == 66
+        *(f"rbi:nt:{n}" for n in (10568, 10621, 11137, 12030, 12256, 12300, 12550, 12620, 12704, 12848))}
+    assert len(on) == 67
     today = date(2026, 12, 25)
     assert not [n for n in g.docs if any("withdrew it only" in x for x in g.status_on(n, today).notes)]
