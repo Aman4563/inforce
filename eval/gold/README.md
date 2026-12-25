@@ -137,7 +137,8 @@ The first line says how many are accepted and how many are left to 60. One key a
 - Drafts that both readers accept come first. One that fails the check in code is shown only with
   `--show-failed`, and a type that has all its questions is not shown.
 - An edited draft goes through the check again. When an edit cannot be used, the text is kept for the
-  next `e`.
+  next `e`. A question without an answer whose question, date or audience is edited loses the passages
+  found for the old one, and waits until `inforce gold precheck` has searched again.
 - The answers are the owner's own, so the command runs only in a terminal, with nothing piped in or
   redirected. Only one session can be open at a time. After a crash there is nothing to clean up.
 

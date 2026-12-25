@@ -423,7 +423,7 @@ def test_a_draft_that_waits_for_the_search_is_counted_as_that(tmp_path):
     files = Files(tmp_path, [cand("How large is the reserve?"), unanswerable(None), lost])
     stats, text, _ = go(files, "q")
     assert (stats.waiting, stats.hidden, stats.shown) == (1, 1, 1)
-    assert "1 more waits for a search of the documents (`inforce gold precheck`)." in text
+    assert f"1 more waits for a search of the documents (`{R.SEARCH}`)." in text
     assert "1 more failed the code check" in text
 
 
@@ -850,13 +850,15 @@ def test_an_edit_changes_its_own_draft_and_nothing_else(tmp_path, monkeypatch):
     editor(tmp_path, monkeypatch, f"it['question'] = 'How large is the reserve?'; {SAVE}")
 
     def meanwhile():
-        checked = {**a.provenance, "prechecks": {**a.provenance["prechecks"], "found": []}}
+        code = {"ok": True, "reasons": ["meanwhile"]}
+        checked = {**a.provenance, "prechecks": {**a.provenance["prechecks"], "code": code}}
         write_candidates([dataclasses.replace(a, provenance=checked), late], files.cands)
 
     go(files, Keys("e", "q", at_prompt=when(1, meanwhile)))
     mine, other = read_candidates(files.cands)
     assert other == late and mine.question == "How large is the reserve?"
-    assert mine.provenance["edited"] is True and mine.provenance["prechecks"]["found"] == []
+    assert mine.provenance["edited"] is True
+    assert mine.provenance["prechecks"]["code"]["reasons"] == ["meanwhile"]
 
 
 def test_a_recheck_keeps_an_item_accepted_meanwhile(tmp_path):
@@ -1431,6 +1433,33 @@ def test_every_passage_found_has_to_be_seen_before_a_yes_counts(tmp_path):
     assert "Class two | 6" not in first and "leave this question without an answer" in last
     assert ["y accept" in p for p in asked.prompts[: n + 1]] == [False] * n + [True]
     assert len(files.kept()) == 1
+
+
+@pytest.mark.parametrize("change", [
+    "it['question'] = 'What penal interest does a covered entity pay?'",
+    "it['as_of'] = '2025-06-01'", "it['entity'] = 'payments'"])
+def test_an_edited_question_loses_the_passages_found_for_the_old_one(tmp_path, monkeypatch, change):
+    found = [{"doc_id": "rbi:md:100", "para_ids": ["rbi:md:100/0003"]}]
+    files = Files(tmp_path, [unanswerable(found)])
+    editor(tmp_path, monkeypatch, f"{change}; {SAVE}")
+    stats, text, _ = go(files, "e", "y", "q")
+    assert stats.edited == 1 and stats.accepted == 0 and files.kept() == []
+    (held,) = read_candidates(files.cands)
+    assert "found" not in held.provenance["prechecks"] and "model_a" in held.provenance["prechecks"]
+    assert "uv run inforce gold precheck --export-tasks data/cache/unread.md" in text
+    assert "Nothing is lost by this: every answer and edit is saved." in text
+    # and the search then runs for the new text
+    again = readers.search([held], SNAP, GRAPH, find=lambda c: found)
+    assert again == {held.cand_id: {"found": found}}
+
+
+def test_an_edit_of_the_answer_alone_keeps_the_passages_found(tmp_path, monkeypatch):
+    found = [{"doc_id": "rbi:md:100", "para_ids": ["rbi:md:100/0003"]}]
+    files = Files(tmp_path, [unanswerable(found)])
+    editor(tmp_path, monkeypatch, f"it['answer'] = 'The pages held do not say it.'; {SAVE}")
+    go(files, "e", "q")
+    (held,) = read_candidates(files.cands)
+    assert held.provenance["prechecks"]["found"] == found
 
 
 # ------------------------------------------------------------------ what the owner is told

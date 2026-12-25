@@ -102,7 +102,10 @@ ABOUT_AGAIN = ("These questions were drawn by lot from those checked a while ago
                "then is not shown. Is each a good question with a right answer?")
 AGAIN_KEYS = (("y", "yes; it counts once you have seen every page of the question"), ("n", "no"),
               ("u", "undo the last answer"), ("space", "next page; b goes back"))
-NO_PASSAGE = "there is no passage to judge this by: run `inforce gold precheck` first"
+SEARCH = "uv run inforce gold precheck --export-tasks data/cache/unread.md"
+NO_PASSAGE = ("there is no passage to judge this by. Press q, run `" + SEARCH + "`, which "
+              "searches the documents, and start the review again. Nothing is lost by this: every "
+              "answer and edit is saved.")
 NO_UNDO = "Nothing to undo in this session. `inforce gold reopen <ID>` takes back an earlier answer."
 LAST = "That was the last one. u undo · any other key to finish > "
 START = "q quit · any other key to start > "
@@ -623,8 +626,12 @@ class _Review(_Sitting):
         def mine(held: list[Record]) -> list[Record]:
             at = next((i for i, r in enumerate(held) if r.get("cand_id") == c.cand_id), len(held))
             now = held[at] if at < len(held) else c.to_dict()
-            new.update({**now, **after, "id": make_id(after["question"]),
-                        "provenance": {**(now.get("provenance") or {}), "edited": True}})
+            prov = {**(now.get("provenance") or {}), "edited": True}
+            # the passages were found for the question as it was, on its date, for its audience
+            if any(after[k] != now.get(k) for k in ("question", "as_of", "entity")):
+                checks = prov.get("prechecks") or {}
+                prov["prechecks"] = {k: v for k, v in checks.items() if k != "found"}
+            new.update({**now, **after, "id": make_id(after["question"]), "provenance": prov})
             return [*held[:at], new, *held[at + 1 :]]
 
         if not self.save(self.cands_path, mine):
@@ -668,7 +675,7 @@ class _Review(_Sitting):
             f"{s.same} more not shown: another draft of the same question has its answer."
             if s.same else "",
             f"{s.waiting} more wait{'s' * (s.waiting == 1)} for a search of the documents "
-            "(`inforce gold precheck`)." if s.waiting else "",
+            f"(`{SEARCH}`)." if s.waiting else "",
             f"{s.hidden} more failed the code check; --show-failed shows them." if s.hidden else "",
             "`inforce gold reopen <ID>` takes back an answer later."
             if s.accepted or s.rejected else ""]
