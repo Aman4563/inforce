@@ -391,6 +391,24 @@ def test_a_sentence_that_stands_elsewhere_with_an_unknown_status_is_counted_apar
     assert graph.status_on("rbi:md:3", NOW).status == "unknown"
     got = counted(quoting(CREW, OLD), graph=graph)
     assert (got["unknown"], got["quotes_old"], got["did_not_apply"]) == (1, 1, 0)
+    # it says it word for word, so it is not wrong by the stricter count either, and "nearly" lets nothing off
+    assert (got["word_for_word"], got["nearly"]) == (0, 0)
+
+
+def test_a_line_of_the_quote_whose_status_is_not_known_sets_the_claim_apart():
+    """Its first line did not apply. If a rule in force says that one, the second is what is left to judge."""
+    page = doc("rbi:md:2", "Page", date(2020, 1, 1), f"1. {LONG}", f"2. {CREW[3:]}")
+    by = doc("rbi:nt:3", "By", date(2025, 1, 1), "1. Paragraph 1 shall be deleted.", "2. Paragraph 2 is repealed.")
+    gone = edge("AMENDS", "rbi:nt:3/0001", "rbi:md:2/0001", date(2025, 1, 1), "Paragraph 1 shall be deleted.")
+    maybe = edge("MAY_REPEAL", "rbi:nt:3/0002", "rbi:md:2/0002", date(2025, 1, 1), "Paragraph 2 is repealed.")
+    quote = f"{LONG}\n2. {CREW[3:]}"
+    for says, wrong, apart in (((LONG,), 0, 1), ((LONG, CREW[3:]), 0, 0), ((CREW[3:],), 1, 0), (("Else.",), 1, 0)):
+        new = doc("rbi:md:4", "New", date(2025, 1, 1), *says)
+        graph = Graph(Snapshot(docs=[page, by, new], edges=[gone, maybe]),
+                      effects={gone.edge_id: {"rbi:md:2/0001": "deleted"}})
+        assert graph.status_on("rbi:md:2/0002", NOW).status == "unknown"
+        got = counted(quoting(quote, page), graph=graph)
+        assert (got["quotes_old"], got["did_not_apply"], got["unknown"]) == (1, wrong, apart), says
 
 
 # ------------------------------------------------------------------ what a claim rests on
@@ -417,6 +435,18 @@ def test_a_question_that_is_open_for_one_paragraph_or_for_the_line_above_it():
     assert graph.status_on("rbi:md:2/0002", NOW).possible and not graph.status_on("rbi:md:2/0003", NOW).possible
     for quote, n in (("The holder shall not lend", 1), ("a firm that has no boat", 1), ("shall carry a bell", 0)):
         assert counted(quoting(quote, page), graph=graph)["open_question"] == n, quote
+
+
+def test_a_quote_that_stands_twice_rests_on_the_place_without_an_open_question():
+    page = doc("rbi:md:2", "Two", date(2020, 1, 1), "1. The boat shall be blue.", "2. The boat shall be blue.")
+    by = doc("rbi:nt:3", "By", date(2025, 1, 1), "1. Paragraph 2 may be read in another way.")
+    maybe = edge("AMENDS", "rbi:nt:3", "rbi:md:2/0002", date(2025, 1, 1), "Paragraph 2", provenance="inferred")
+    graph = Graph(Snapshot(docs=[page, by], edges=[maybe]))
+    for shown, is_open in ((passage(page, 1, 2), 0), (passage(page, 2), 1), (passage(page, 1), 0)):
+        start = page.text.index("The boat", shown.start)
+        claim = Claim("Blue.", shown.chunk_id, "rbi:md:2", start, start + len("The boat shall be blue."))
+        got = counted(claim, graph=graph, chunks={shown.chunk_id: shown})
+        assert (got["open_question"], got["quotes_old"], got["unknown"]) == (is_open, 0, 0), shown.chunk_id
 
 
 def test_a_claim_that_rests_on_a_later_wording_is_counted_beside():
