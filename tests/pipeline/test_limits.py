@@ -56,14 +56,82 @@ LIST = ["5. A lender keeps a book of:", "(1) blue tokens;", "(i) paid;", "(ii) u
         "(2) red tokens."]
 
 
-def test_an_exception_behind_a_whole_list_limits_every_item_and_the_opening_line():
-    texts = [*LIST, "Provided that a small lender may keep a list.", "6. A fee is paid."]
-    assert [limits(at, *texts) for at in range(7)] == [[5], [5], [5], [5], [5], [], []]
+def sure_and_maybe(*texts: str) -> tuple[list[list[int]], list[list[int]]]:
+    """For each line of a page what limits it for sure in its own rule, and what only may change it."""
+    return tuple([look(at, *texts) for at in range(len(texts))] for look in (limits, may_change))
 
 
-def test_an_exception_behind_one_item_limits_that_item_and_what_stands_under_it():
+@pytest.mark.parametrize("said", ["Note: A small lender may keep a list.", "Explanation: A small lender keeps a list.",
+                                  "A small lender need not keep it."])
+def test_a_note_behind_a_whole_list_limits_every_item_and_the_opening_line(said):
+    assert sure_and_maybe(*LIST, said, "6. A fee is paid.") == ([[5], [5], [5], [5], [5], [], []], [[]] * 7)
+
+
+@pytest.mark.parametrize("said", ["Provided that a small lender may keep a list.",
+                                  "(Provided, a small lender may keep a list.)",
+                                  "Further, provided that a small lender may keep a list.",
+                                  "Proviso: A small lender may keep a list."])
+def test_a_proviso_behind_the_last_item_limits_that_item_and_may_change_the_ones_before_it(said):
+    sure, maybe = sure_and_maybe(*LIST, said, "6. A fee is paid.")
+    assert sure == [[5], [], [], [], [5], [], []]  # also the line that opens the list
+    assert maybe == [[], [5], [5], [5], [], [], []]
+
+
+def test_a_proviso_behind_the_last_item_of_an_inner_list_limits_that_item_and_the_lines_that_open_it():
     texts = [*LIST[:4], "Provided that a lost token is left out.", LIST[4], "6. A fee is paid."]
-    assert [limits(at, *texts) for at in (1, 2, 3, 5, 6)] == [[4], [4], [4], [], []]
+    assert sure_and_maybe(*texts) == ([[4], [4], [], [4], [], [], []], [[], [], [4], [], [], [], []])
+    texts[4] = "Note: A lost token is left out."
+    assert sure_and_maybe(*texts) == ([[4], [4], [4], [4], [], [], []], [[]] * 7)
+
+
+def test_a_proviso_may_change_what_stands_under_the_items_before_the_last():
+    texts = ["5. A lender keeps a book of:", "(1) blue tokens;", "Provided that a lost token is left out.",
+             "(2) red tokens.", "Provided that a small lender may keep a list.",
+             "Provided further that the list is closed at night.", "6. A fee is paid."]
+    assert sure_and_maybe(*texts) == ([[2, 4, 5], [2], [], [4, 5], [5], [4], []],
+                                      [[], [4, 5], [4, 5], [], [], [], []])
+
+
+def test_a_proviso_behind_a_list_that_stands_in_the_middle_of_a_rule():
+    texts = ["5. A lender has a house.", "It is open at noon.", "A lender who", "(1) is new, or", "(2) is small",
+             "keeps a book of:", "(a) blue tokens;", "(b) red tokens.", "Provided that the book is blue."]
+    sure, maybe = sure_and_maybe(*texts)
+    assert [at for at, x in enumerate(sure) if x == [8]] == [0, 5, 7]  # the rule, the list and its last item
+    assert [at for at, x in enumerate(maybe) if x == [8]] == [1, 2, 3, 4, 6]
+    texts = ["17. A lender", "(1) that is new, and", "(2) that is small,", "keeps a book.",
+             "Provided that the book is blue."]
+    assert sure_and_maybe(*texts) == ([[4], [], [4], [4], []], [[], [4], [], [], []])
+
+
+def test_the_first_line_of_a_rule_that_is_an_item_itself_is_one_of_the_others():
+    texts = ["5. (1) A lender keeps a book.", "(2) It lists:", "(i) blue tokens;", "(ii) red tokens.",
+             "Provided that a lost token is left out."]
+    assert sure_and_maybe(*texts) == ([[], [4], [], [4], []], [[4], [], [4], [], []])
+
+
+def test_the_heading_that_a_rule_begins_with_has_the_proviso_behind_its_items():
+    texts = ["# 5. Books", "(1) A lender keeps a book.", "(2) It is blue.", "Provided that a small lender may keep a list."]
+    assert sure_and_maybe(*texts) == ([[3], [], [3], []], [[], [3], [], []])
+
+
+def test_a_proviso_that_is_an_item_itself_is_about_the_item_before_it():
+    texts = ["5. A lender keeps a book of:", "(1) blue tokens;", "(2) red tokens;", "(i) paid;",
+             "(3) Provided that a lost token is left out;", "(4) old tokens.", "6. A fee is paid."]
+    assert sure_and_maybe(*texts) == ([[4], [], [4], [4], [], [], []], [[], [4], [], [], [], [4], []])
+
+
+def test_a_proviso_under_no_number_may_change_the_text_before_its_list():
+    texts = ["# Books", "A lender has a house.", "It keeps a book of:", "(1) blue tokens;", "(2) red tokens.",
+             "Provided that the book is blue."]
+    assert sure_and_maybe(*texts) == ([[], [], [5], [], [5], []], [[], [5], [], [5], [], []])
+
+
+def test_a_proviso_with_no_list_before_it_limits_all_of_its_rule():
+    texts = ["5. A lender keeps a book.", "It is blue.", "Provided that a small lender may keep a list."]
+    assert sure_and_maybe(*texts) == ([[2], [2], []], [[], [], []])
+    texts = ["5. A lender keeps a book of:", "(1) blue tokens;", "(2) red tokens.", "# Case 1", "A token is lost.",
+             "Provided that it is red.", "# Case 2", "A token is found.", "6. A fee is paid."]
+    assert sure_and_maybe(*texts) == ([[5], [], [], [5], [5], [], [], [], []], [[]] * 9)
 
 
 def test_an_exception_behind_an_inner_item_limits_only_that_one():
@@ -100,6 +168,20 @@ def test_an_item_that_limits_only_itself_is_not_shown_beside_the_others(said):
     assert limits(1, *LIST, said, "6. A fee is paid.") == []
 
 
+@pytest.mark.parametrize("said, limits_it", [
+    ("(3) A red token is one paid in red (this is not applicable to a blue one).", False),
+    ("(3) A red token is one paid in red (as asked by a lender (LDR), but not required of a new one).", False),
+    ("(3) A small lender (a new one too) need not keep it.", True),
+    ("(3) This rule (on books) shall not apply to a small lender (or a new one).", True)])
+def test_what_an_item_says_in_brackets_is_about_itself(said, limits_it):
+    assert limits(1, *LIST, said, "6. A fee is paid.") == [5] * limits_it
+
+
+def test_a_line_that_is_no_item_may_limit_its_rule_in_brackets():
+    texts = ["5. A lender keeps a book.", "It is closed at night (this is not required of a small lender)."]
+    assert limits(0, *texts) == [1]
+
+
 def test_an_exception_with_a_list_of_its_own_is_shown_whole():
     texts = [*LIST, "(3) This rule shall not apply to:", "(i) a small lender;",
              "(ii) a new lender.", "(4) The book is blue.", "6. A fee is paid."]
@@ -109,7 +191,7 @@ def test_an_exception_with_a_list_of_its_own_is_shown_whole():
              "(i) it may keep a list; and", "(ii) it closes the list at night.",
              "Provided further that the list is blue.", "6. A fee is paid."]
     assert limits(0, *texts) == [1, 2, 3, 4]
-    assert limits(2, *texts) == [4]
+    assert (limits(3, *texts), limits(2, *texts), may_change(2, *texts)) == ([4], [], [4])
 
 
 @pytest.mark.parametrize("begins", ["Provided that,", "Provided that", "Note:", "Note -", "Exceptions:",
@@ -310,6 +392,18 @@ def test_a_heading_that_says_whom_its_part_does_not_concern_limits_every_line_up
              "(1) blue tokens.", "6. A fee is paid.", "# B. Fees", "7. The fee is not applicable to tokens.",
              "# 8. Tokens (Not applicable to a new lender)", "A token is blue."]
     assert [far(at, *texts) for at in range(8)] == [[], [0], [0], [0], [], [], [], [6]]
+
+
+@pytest.mark.parametrize("lines, under", [
+    (["(1) A lender keeps a book.", "(2) It is blue.", "5. A fee is paid.", "It is small."], [1, 2]),
+    (["4.1 A lender keeps a book.", "4.2 It is blue.", "5. A fee is paid."], [1, 2]),
+    (["1. A lender keeps a book.", "2. It is blue.", "3. It is new.", "5. A fee is paid."], [1, 2, 3]),
+    # nothing tells whether the fee is rule 5 or goes on with the list
+    (["1. A book.", "2. A card.", "3. A list.", "4. A note.", "5. A fee."], [1, 2, 3, 4, 5]),
+    (["A lender keeps a book.", "1. It is blue.", "2. It is new."], [1, 2, 3])])
+def test_a_heading_with_a_number_limits_no_line_of_the_next_rule(lines, under):
+    texts = ["# 4. Books (not applicable to a small lender)", *lines, "# B. Tokens", "9. A token is blue."]
+    assert [at for at in range(len(texts)) if far(at, *texts) == [0]] == under
 
 
 @pytest.mark.parametrize("heading, limits_it", [

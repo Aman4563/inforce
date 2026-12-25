@@ -117,11 +117,20 @@ def test_the_note_of_a_table_is_given_with_the_item_that_holds_the_table():
     assert item["under"] == [{"id": pid(5), "text": "Note : A lost token costs nothing."}]
 
 
-def test_every_item_of_a_list_has_the_exception_behind_the_whole_list():
+def test_every_item_of_a_list_has_the_note_behind_the_whole_list():
+    note = "Note: A small lender may keep a list."
+    d = book_of("5. A lender keeps a book of:", "(1) blue tokens;", "(2) red tokens;", "(3) old tokens.", note, FEE)
+    first, second, third = given(d, (1, 2), (3,), (4,))
+    assert first["under"] == [{"id": pid(5), "text": note}]
+    assert second["under"] == third["under"] == [pid(5)]  # given once
+
+
+def test_a_proviso_behind_a_list_is_sure_for_the_last_item_and_a_guess_for_the_others():
     d = book_of("5. A lender keeps a book of:", "(1) blue tokens;", "(2) red tokens;", "(3) old tokens.", SMALL, FEE)
     first, second, third = given(d, (1, 2), (3,), (4,))
-    assert first["under"] == [{"id": pid(5), "text": SMALL}]
-    assert second["under"] == third["under"] == [pid(5)]  # given once
+    assert first["under"] == [{"id": pid(5), "text": SMALL}]  # it holds the line that opens the list
+    assert second["under_maybe"] == third["under"] == [pid(5)]
+    assert not any("under_maybe" in x for x in (first, third)) and "under" not in second
 
 
 def test_an_exception_in_another_passage_of_the_prompt_is_named_there():
@@ -559,9 +568,10 @@ def test_the_reader_sees_the_exceptions_of_each_quoted_paragraph():
     got, _ = ask(d, [passage(d, 1, 1, 4)], said(quote.replace("\n", " ")))
     one, _, two = got.claims[0].rules
     assert (one.para_id, two.para_id) == (pid(2), pid(4))
-    assert [(x.para_ids, x.text, x.far, x.read) for x in one.limits] == [
+    assert [(x.para_ids, x.text, x.far, x.read) for x in two.limits] == [
         ([pid(5)], SMALL, False, True), ([pid(6)], d.paragraphs[5].text, True, True)]
-    assert [x.para_ids for x in two.limits] == [[pid(5)], [pid(6)]]
+    assert [x.para_ids for x in one.limits] == [[pid(6)]] and two.may_change == []
+    assert [(x.para_ids, x.text, x.far, x.read) for x in one.may_change] == [([pid(5)], SMALL, False, True)]
 
 
 def test_the_reader_sees_what_may_change_a_rule_apart_from_what_limits_it():

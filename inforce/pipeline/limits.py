@@ -1,16 +1,18 @@
 """Which lines limit a quoted one: the provisos, notes, explanations and exceptions of its rule, and
-rules elsewhere on the page that name it by its number. And which later rules only may change it.
+rules elsewhere on the page that name it by its number. And which lines only may change it.
 
 A line limits others by its words. It begins as a proviso, note, explanation or exception does, or
 it says that something does not apply, is not required or applies only to some. An item that begins
-with "Unless" or "Except" speaks of itself only. So does one that says in a later sentence what does
-not apply, unless the sentence points back ("the above provisions").
+with "Unless" or "Except" speaks of itself only. So does one that says in brackets what does not
+apply, or in a later sentence, unless the sentence points back ("the above provisions").
 
 **Whose exception it is** shows in what comes after it, not in the line itself:
 
 - In front of the next item of a list it belongs to the item before that one, with all that stands
   under it. In front of a heading inside the rule it belongs to the part under the last heading.
 - Where the rule ends, it belongs to all of the rule: behind a whole list, to every item.
+- But a proviso behind an item may speak of that item alone. So it belongs to the item and the lines
+  that open its list, and it is a guess (see below) for the other items.
 - An exception that is an item itself belongs to the items beside it and the line that opens them.
 - A note in a table belongs to the table and the item that holds it.
 
@@ -20,19 +22,20 @@ A line that opens a list, and the first line of a rule, also have what limits th
 paragraph 5 shall apply ...", "Notwithstanding paragraph 5, ...", "These Directions except paragraph
 5 shall apply ...", "The period in paragraph 5 stands changed ...", "What is held under paragraph 5
 may be written back ...", "One that does not meet paragraph 5 ..." and "... is exempt from paragraph
-5" limit rules that may stand far away. A line that only names a rule does not, but it may change it
-in words that are not known here, so the reader gets its id (``Limits.named_in``). What limits an
-exception by number comes along with it. A rule that begins with "However" or "Notwithstanding the
-conditions above" limits the one right before it in the same way. So does a heading that says whom
-its part does not concern, "(not applicable to ...)", "(other than ...)" or "(... only)": it limits
-every line up to the next heading.
+5" limit rules that may stand far away. What limits an exception by number comes along with it. A rule
+that begins with "However" or "Notwithstanding the conditions above" limits the one right before it
+in the same way. So does a heading that says whom its part does not concern, "(not applicable to
+...)", "(other than ...)" or "(... only)": it limits every line up to the next heading, and one with
+a number only the lines of its own rule.
 
-**A guess** is a later rule that speaks like a limit but does not say of which rule: "The above shall
-not apply ...", "In exceptional cases ...", "Exceptions". It may change every rule before it, up to
-the last heading, or it speaks of something else. A number that two rules of the page have is a guess
-for each of them. So the line between what is sure and what is a guess is whether the words say whose
-limit it is. A guess is marked (``maybe``), and so is all that is found by way of one, and it is
-shown apart.
+**A guess** is a limit whose words do not say whose it is. A later rule may speak like one: "The above
+shall not apply ...", "In exceptional cases ...", "Exceptions". It may change every rule before it, up
+to the last heading, or it speaks of something else. A number that two rules of the page have is a
+guess for each of them, and a proviso behind an item is one for the other items. A guess is marked
+(``maybe``), and so is all that is found by way of one, and it is shown apart.
+
+**What is not judged.** A line that only names a rule may change it in words that are not known here.
+So the reader gets its id (``Limits.named_in``), and nobody has judged what it says.
 
 An exception in another document is not found, nor one that names a number which no rule of the page
 has, nor a later rule that speaks like a limit only in its second sentence.
@@ -65,8 +68,8 @@ _MARK = (r"[\W_]*(?:\d+\[)?[\W_]*(?:(?:\(\s*(?:\d{1,3}|[A-Za-z]{1,4})\s*\)"
 _NOTE = (r"(?:(?:foot)?notes?\b\s*(?:[-\u2013\u2014:.,(]|\d|$|that\b)|n\.\s?b\."
          r"|explanat(?:ions?|ory)\b)")
 _BEGINS = re.compile(
-    rf"{_MARK}(?:{_NOTE}|(?:further\s*,?\s+)?provided\b(?!\s+(?:by|with|to|under)\b)|(?:proviso"
-    r"|clarifications?|it\s+is\s+(?:\w+\s+)?clarified"
+    rf"{_MARK}(?:{_NOTE}|(?P<proviso>(?:further\s*,?\s+)?provided\b(?!\s+(?:by|with|to|under)\b)"
+    r"|proviso\b)|(?:clarifications?|it\s+is\s+(?:\w+\s+)?clarified"
     r"|for\s+(?:the\s+)?removal\s+of\s+(?:any\s+)?doubts?"
     r"|however|exceptions?|exempt(?:ions?|ed)?|notwithstanding"
     r"|nothing\s+(?:contained\s+|stated\s+)?in|(?P<self>except|unless(?!\s+the\s+context)))\b)",
@@ -195,8 +198,8 @@ _Read = list[tuple[int | None, list[int]]]
 @dataclass(frozen=True)
 class Limit:
     """The lines ``first`` to ``last`` of a page, which limit another one. ``far``: they stand
-    outside its rule. ``maybe``: they speak like a limit but do not say of which rule, so they only
-    may change it."""
+    outside its rule. ``maybe``: they speak like a limit but do not say whose it is, so they only may
+    change it."""
 
     first: int
     last: int
@@ -214,6 +217,8 @@ def _limits(p: Paragraph, item: bool) -> bool:
         return begins is not None
     if _STAR.match(text):
         return True
+    while item and (rest := re.sub(r"\([^()]*\)", "", text)) != text:
+        text = rest  # what an item says in brackets is about itself
     first, *later = _SENTENCE.split(text)
     return _SAYS.search(first) is not None or any(
         _SAYS.search(s) and (not item or _BACK.search(s)) for s in later)
@@ -326,10 +331,13 @@ class Limits:
                 continue
             low, high = _region(k, end, lines, read)
             over = {*range(low, high + 1), *(n for _, own in read[low : high + 1] for n in own)}
+            others = _others(k, low, high, lines, read)
             if numbered:
                 over.add(0)
+                if read[0][0] is None:
+                    others.discard(0)
             for n in over - {*range(k, end + 1)}:
-                self._over[places[n]].add(Limit(places[k], places[end]))
+                self._over[places[n]].add(Limit(places[k], places[end], maybe=n in others))
 
     def _end(self, k: int, places: list[int], lines: list[Paragraph], read: _Read) -> int:
         """The last line of what the line ``k`` begins: the list it opens, the notes under it, or
@@ -365,12 +373,16 @@ class Limits:
         return end
 
     def _headings(self) -> None:
-        """Notes the headings that say whom their part does not concern, for every line of it."""
-        limit = None
+        """Notes the headings that say whom their part does not concern, for every line of it: up to
+        the next heading, and one with a number of its own not beyond the end of its rule."""
+        limit, last = None, 0
         for at, p in enumerate(self.paragraphs):
             if p.kind == "heading":
                 limit = Limit(at, at, far=True) if _WHOM.search(p.text) else None
-            elif limit:
+                own = self.rules.reach(at)
+                ends = self.rules.number(at) is not None and own.doubt is None
+                last = own.last if ends else len(self.paragraphs)
+            elif limit and at <= last:
                 self._over[at].add(limit)
 
     def _by_number(self) -> None:
@@ -517,6 +529,18 @@ def _region(k: int, end: int, lines: list[Paragraph], read: _Read) -> tuple[int,
     return outer[-1], next(behind, last + 1) - 1
 
 
+def _others(k: int, low: int, high: int, lines: list[Paragraph], read: _Read) -> set[int]:
+    """If a proviso ``k`` stands behind an item, those of the lines ``low`` to ``high`` of which
+    nothing tells whether it speaks of them too: the ones before that item, without those that open
+    its list, and if the proviso is an item itself also the ones behind it."""
+    begins = _BEGINS.match(_bare(lines[k]))
+    item = next((n for n in reversed(range(low, k)) if read[n][0] is not None), None)
+    if item is None or begins is None or not begins["proviso"]:
+        return set()
+    behind = range(k, high + 1) if read[k][0] is not None else ()
+    return {*range(low, item), *behind} - {*read[item][1]}
+
+
 @dataclass(frozen=True)
 class RuleLimit:
     """What limits a quoted paragraph on a date: the paragraphs of one exception that are in force
@@ -551,10 +575,10 @@ class QuotedRule:
     """What a reader has to see with a quoted paragraph: what limits it, what may have limited it in
     words that are not held, and where its rule goes on in the source behind what is shown, or may
     go on, each by the id of the first paragraph there. ``may_change`` and ``may_change_not_held``
-    are the same for later rules that speak like a limit but do not say of which rule: a guess, to be
-    shown as one and apart from what is sure. ``named_in`` holds an id for each other rule that names
-    this one by its number and is in force: its first line that does and is not shown here already.
-    Nobody has judged what it says, so it stands apart from both, and the model never gets it."""
+    are the same for lines that speak like a limit but do not say whose it is: a guess, to be shown as
+    one and apart from what is sure. ``named_in`` holds an id for each other rule that names this one
+    by its number and is in force: its first line that does and is not shown here already. Nobody has
+    judged what it says, so it stands apart from both, and the model never gets it."""
 
     para_id: str
     limits: list[RuleLimit]
