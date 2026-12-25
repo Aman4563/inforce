@@ -36,8 +36,8 @@ class Note:
 @dataclass(frozen=True)
 class QuoteStatus:
     """``paragraphs`` are those of the document that the quote touches, whole, in order; none if
-    the document is not held. ``openers`` are the lines that open the lists the first of them
-    belongs to, outermost first. ``reason`` is None if the document and every one of all these is
+    the document is not held. ``openers`` are the other lines that open the lists any of them
+    belongs to, in the page's order, so outermost first. ``reason`` is None if the document and every one of all these is
     in force, else one of ``NOT_IN_FORCE``, for the first that is not."""
 
     paragraphs: list[Paragraph]
@@ -74,7 +74,8 @@ def quote_in_force(
     held = doc.paragraphs if doc else []
     touched = [i for i, p in enumerate(held) if p.start < end and start < p.end]
     paragraphs = [held[i] for i in touched]
-    opening = openers(held, touched[0]) if touched else []
+    opened = {q.ordinal: q for i in touched for q in openers(held, i)}
+    opening = [q for _, q in sorted(opened.items()) if q not in paragraphs]
     reason: str | None = None
     notes: list[Note] = []
     of_document: set[str] = set()  # not said again of each paragraph

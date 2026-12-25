@@ -674,3 +674,29 @@ def test_each_sub_paragraph_changed_in_part_is_noted_under_its_own_id():
     [c] = check(reply(claim(quote=quote)), both, graph, date(2026, 3, 1)).kept
     assert [n.node_id for n in c.notes] == ["rbi:md:1/0001", "rbi:md:1/0002"]
     assert all(n.text.startswith("changed in part by rbi:md:2") for n in c.notes)
+
+
+# the row has no opening line of its own; the item behind it hangs on the rule's first line
+ROWED = ["5. A test lender shall not:", "Red tokens of another lender | five",
+         "(a) hold blue tokens of another lender;"]
+FROM_THE_ROW = "another lender | five\n(a) hold blue tokens"
+
+
+def rowed(*edges, later: date | None = None):
+    d = doc("rbi:md:1", date(2024, 1, 1), *ROWED)
+    one, row, item = d.paragraphs
+    d = dataclasses.replace(d, paragraphs=[
+        dataclasses.replace(one, number="5"), dataclasses.replace(row, kind="table_row"), item])
+    graph = Graph(Snapshot(docs=[d, D2], edges=list(edges)))
+    if later:
+        graph.added_later = {one.para_id: later}
+    chunks = {ONE_ID: cut(d, 1, 0, len(d.text))}
+    return d, check_claims(reply(claim(quote=FROM_THE_ROW)), chunks, graph, date(2026, 3, 1), None)
+
+
+def test_every_paragraph_of_a_quote_brings_the_lines_that_open_its_list():
+    d, got = rowed()
+    assert got.kept[0].paragraph_span == (0, d.paragraphs[2].end)
+    assert reasons(rowed(later=date(2026, 4, 1))[1]) == ["added_later"]
+    gone = constructed_edge("WITHDRAWN_BY", "rbi:md:2", "rbi:md:1/0001", date(2026, 2, 1))
+    assert reasons(rowed(gone)[1]) == ["withdrawn"]
