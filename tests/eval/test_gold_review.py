@@ -1360,6 +1360,15 @@ def test_after_an_edit_every_page_has_to_be_seen_again(tmp_path, monkeypatch):
     assert "page 4 of 4" in "\n".join(screens[4]) and "y accept" in asked.prompts[4]
 
 
+def test_an_edit_of_the_answer_alone_has_every_page_read_again(tmp_path, monkeypatch):
+    """The quotes and their marks stay where they were, so the pages look much as before."""
+    files = long_files(tmp_path)
+    editor(tmp_path, monkeypatch, f"it['answer'] = 'Seven units of capital.'; {SAVE}")
+    screens, asked = pages(files, " ", " ", " ", "e", "y", "q")
+    assert "y accept" in asked.prompts[3] and "y accept" not in asked.prompts[4]
+    assert page(screens[4]) == (1, 4) and files.kept() == []
+
+
 def test_a_draft_can_be_rejected_from_its_first_page(tmp_path):
     files = long_files(tmp_path)
     pages(files, "n", "1", "q")
