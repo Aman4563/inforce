@@ -186,7 +186,7 @@ figcaption, .board-head { display: flex; flex-wrap: wrap; justify-content: space
 
 .chart, .board, .board-head, .rule, .part { grid-template-columns: minmax(0, 1fr); }
 .chart { min-width: 0; display: grid; gap: 12px; align-content: start; }
-.plot { position: relative; height: 372px; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.plot { --room: 46px; position: relative; height: 372px; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .plot svg { display: block; overflow: visible; }
 .grid { stroke: rgb(255 255 255 / 9%); }
 .split { stroke: rgb(255 255 255 / 16%); }
@@ -199,7 +199,7 @@ figcaption, .board-head { display: flex; flex-wrap: wrap; justify-content: space
 .top-line { fill: none; stroke: var(--on-ground); stroke-width: 2; stroke-linejoin: round; }
 .plot text { font: 500 13px "Red Hat Mono", ui-monospace, monospace; fill: var(--soft); }
 .plot .year.main { fill: var(--ink); font-weight: 600; }
-.handle { position: absolute; left: -1px; top: 34px; bottom: 34px; width: 2px; background: #ffffff; will-change: transform; }
+.handle { position: absolute; left: -1px; top: calc(var(--room) - 12px); bottom: 34px; width: 2px; background: #ffffff; will-change: transform; }
 .handle::before { content: ""; position: absolute; inset: 0 -14px; }
 .grip {
   position: absolute; left: 50%; top: 36%; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: #ffffff; color: #1f4fe0; display: grid; place-items: center;
@@ -413,7 +413,7 @@ section.find, section.next, section.about, section.checked { padding-block: clam
   .plot, .notes { margin-top: -6px; }
   .chart > .as-table { margin-top: -8px; }
   .board { margin-top: 12px; }
-  .plot { height: 232px; position: sticky; top: 0; z-index: 2; }
+  .plot { --room: 62px; height: 232px; position: sticky; top: 0; z-index: 2; }
   .plot::before { content: ""; position: absolute; inset: 0 calc(-1 * clamp(16px, 3vw, 36px)); background: var(--card); }
   .plot svg { position: relative; }
   .flag { padding: 0; font-size: 14px; line-height: 1.45; }

@@ -8,8 +8,7 @@ import { apartLine, count, many, missingLine, withdrawal } from "../shared/words
 import { h, line, s } from "./dom.ts";
 import { type Span, TimeScale } from "./scale.ts";
 
-/** Room above the plot for the numbers at the line, and below it for the years. */
-const TOP = 46;
+/** Room below the plot for the years. That above it, for the numbers at the line, is `--room` in page.css. */
 const BOTTOM = 34;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -116,8 +115,9 @@ export class Chart {
     this.#scale = scale;
     const most = Math.max(...t.in_force.map((n, i) => n + t.unknown[i]!));
     const marks = ticks(most);
+    const room = parseFloat(getComputedStyle(this.#plot).getPropertyValue("--room"));
     const base = height - BOTTOM;
-    const y = (n: number) => base - (n / marks.at(-1)!) * (base - TOP);
+    const y = (n: number) => base - (n / marks.at(-1)!) * (base - room);
 
     // one value for each pixel is all that can be seen; a day at which many end falls between two
     const at = Array.from({ length: Math.floor(width) + 1 }, (_, x) => ({ x, ...heldOn(t, scale.day(x)) }));
@@ -127,7 +127,7 @@ export class Chart {
     const band = `M${top}L${[...upper].reverse().join("L")}Z`;
 
     this.#past = s("rect", { x: 0, y: 0, height });
-    const line = (x: number, name: string) => s("line", { class: name, x1: x, x2: x, y1: TOP, y2: base });
+    const line = (x: number, name: string) => s("line", { class: name, x1: x, x2: x, y1: room, y2: base });
     const svg = s(
       "svg", { width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" },
       s(
