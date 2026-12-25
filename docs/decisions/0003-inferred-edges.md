@@ -110,7 +110,7 @@ Finding a quote in the right paragraph is not enough: the quote must say what th
 - **A repeal or supersession dated before the Directions that state it took effect**, or before the amendment that added it to them.
 - **An inferred edge that is not shaped as above:** not SUPERSEDES, list evidence, a src that is not one of the repeal clauses, a quote outside that clause or without its subject, or a date other than the Direction's. The word "repealed" on its own backs nothing.
 
-Over the 256 parsed pages and the frozen listings the extractors build 10,649 edges, and all of them verify.
+Over the 256 parsed pages and the frozen listings the extractors build 11,829 edges, and all of them verify.
 
 ## Lists of repealed circulars
 
@@ -217,9 +217,22 @@ RBI does not say when a yearly print stops applying. Most of them were withdrawn
 - **Which is the next.** The first one after it, by date, whose title has the same words and the same year. If one of the two titles gives no year, the words must do. On one day a held page goes before a row.
 - **Rows without a day of their own.** A row such as "Amended upto 01.10.2002 - ..." has the number and the day of the notification. It goes before the first edition that is out after the day in its title, and after none.
 - **What the verifier asks.** The quote must be a title that the newer edition bears, at the top of its page or in its row, and the older one must bear it too. The verifier works out again which edition is the next.
-- **Which texts.** Only those of which we hold an edition. The lists have several hundred more yearly titles. A row shows nothing but its title, and two departments may have used the same one, so we follow none of these. An older print that only a list names can still read "in force" on a past date.
+- **Which texts.** Only those of which we hold an edition. The lists have several hundred more yearly titles. A row shows nothing but its title, and two departments may have used the same one, so we follow none of these. An older print that only a list names still reads "in force" on a past date, with the open question of the next section.
 
 There are 91 such edges, into 90 older editions; 51 of them are pages held here.
+
+## Ended only by the notice of 2025
+
+For 9,168 documents, 112 of them held, the only end that we know is notice 13170 of November 28, 2025. It says of its circulars that they had been taken into the new Directions or had become obsolete, and not which is true of which. So "in force" until the day before says more than RBI does. `inforce/graph/late_end.py` works out from which day it is open if such a document still applied. The status stays `in_force`, as RBI had not withdrawn it yet. A note says what is open, so answers to questions carry it, and the page gives the rule the sign of an open question.
+
+- **From when.** From the first July 1 after its issue, because RBI collected its circulars anew every July 1. For one issued on a July 1 it is the next one. A list row that has only the day of an update counts from that day.
+- **Not for Directions that RBI kept up to date.** Those are the Master Directions and Directions issued from 2016 on, held or known by number. Only 10296 has later Directions of the same name (12825), and is open from their day, 2025-04-01. A circular about Directions is not one of them, whatever its title begins with.
+- **Not for an amendment, as long as a text that it amends is certain.** That needs a link. 11 amendments held here are open only from the day on which RBI replaced a text that they change: 632 and 706 from 2007-02-22, and 6196, 6217, 7205, 7245, 7564, 8600, 8663, 8679 and 8830 from 2015-03-27. Three others (11764, 12342, 12721) change Directions that were certain, but their text gives us no link, so they are open too.
+- **Not where another end is known.** A document that RBI ended by its number, its title or a dated list reads "in force" up to that day. A repeal that does not settle it is no such end: 8162 and 9068 are open from the July 1 after them, and "unknown" from the repeal in 10622.
+
+9,055 documents have such a day, 55 of them held. The rest of the 9,168 are the Directions above, amendments of those, circulars withdrawn before their first July 1, and older editions, which read "unknown" from the next one on.
+
+**What it can't do.** If RBI replaced a circular before its first July 1 and nothing held says so, it is certain here for too long. So is an amendment whose text ended before that July 1: 3097 of September 2006 is certain until July 1, 2007, though the Directions that it changes ended on February 22.
 
 ## What "in force" needs
 

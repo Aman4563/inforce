@@ -14,19 +14,19 @@ Measured on 2026-12-25 on the 256 held documents. MB is 1,000,000 bytes.
 | File | Holds | As served | With gzip |
 |---|---|---|---|
 | `chunks.json` | of each of 4,807 passages: its id, its document, its first and last paragraph | 332,045 | 36,888 |
-| `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text, what begins later or only in part, updates without a known amendment | 115,026 | 12,563 |
-| `stubs.json` | of 3,612 documents we know of and do not hold: number and date | 643,661 | 53,803 |
+| `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text, what begins later or only in part, updates without a known amendment, from when it is open if it still applied | 116,621 | 12,695 |
+| `stubs.json` | of 3,612 documents we know of and do not hold: number, date, and from when it is open if they still applied | 727,529 | 56,609 |
 | `refs.json` | 4,226 references, each to the ids of its documents | 238,201 | 39,039 |
 | `graph.json` | paragraph numbers, 4,762 links between rules, and what amendments change | 2,171,771 | 169,735 |
-| `timeline.json` | on 5,835 days: how many of all 10,934 documents we know of were in force, and for how many we don't know; how many RBI withdrew on a day, by our count and by its own | 128,693 | 30,628 |
+| `timeline.json` | on 5,835 days: how many of all 10,934 documents we know of had begun and not been withdrawn, and for how many we don't know; how many RBI withdrew on a day, by our count and by its own | 128,693 | 30,628 |
 | `quotes.json` | short credited quotes; none yet | 2 | 22 |
 | `dense.bin` | a vector of 384 small numbers for each passage (1,865,124 bytes unpacked) | 1,472,423 | 1,472,423 |
-| **All** | with a manifest of 4,135 bytes besides | **5,101,822** | **1,815,101** |
+| **All** | with a manifest of 4,135 bytes besides | **5,187,285** | **1,818,039** |
 
-- `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 5.1 MB, under the cap of 6,000,000 bytes.
+- `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 5.2 MB, under the cap of 6,000,000 bytes.
 - Two builds on one machine are byte for byte the same.
-- 7,066 documents known only from RBI's withdrawn lists are left out: no reference with a year names them, so nothing in the app could reach them. The other 3,612 are listed by number and date only, **without their titles, on purpose**. With titles the file would copy most of RBI's lists of withdrawn circulars. So the site shows a circular we do not hold as its number and date.
-- `timeline.json` is there because of them: the site draws how many documents were in force over the years, and cannot count the ones it does not have. It holds dates and numbers only. Each address on RBI's site counts once, and five documents have two. Its number, date and title tell a withdrawn circular from the others. RBI's own count for its notice of 28 November 2025 is 9,445 and ours is 9,207; [0002](0002-corpus.md) says where the other 238 are. The page names both numbers.
+- 7,066 documents known only from RBI's withdrawn lists are left out: no reference with a year names them, so nothing in the app could reach them. The other 3,612 are listed by number and date only, **without their titles, on purpose**. With titles the file would copy most of RBI's lists of withdrawn circulars. So the site shows a circular we do not hold as its number and date. From which day it is open if one still applied depends on its title ([0003](0003-inferred-edges.md)), so the files carry that day.
+- `timeline.json` is there because of them: the site draws how many documents were not yet withdrawn over the years, and cannot count the ones it does not have. It holds dates and numbers only. Each address on RBI's site counts once, and five documents have two. Its number, date and title tell a withdrawn circular from the others. RBI's own count for its notice of 28 November 2025 is 9,445 and ours is 9,207; [0002](0002-corpus.md) says where the other 238 are. The page names both numbers.
 - A visit downloads about 32.3 MB in all (**estimate**): these files, and the model that reads the question, the runtime and the page's code as the browser spike measured them. The reranker is not needed, which saves 46.3 MB with WebGPU and 23.9 MB without.
 - `quotes.json` is the one place for RBI's own words. It is empty so far. The limits are in `inforce/index/bundle_check.py`.
 
@@ -145,7 +145,7 @@ The files were read back in Python. No browser has searched them yet.
 | The site's search, vectors alone | 10 | 3 | 7 |
 | Keywords and vectors (the form taken back) | 11 | 3 | 6 |
 
-- These searches were run before repeals by title and later editions were read ([0003](0003-inferred-edges.md)), and have not been run again. Of three first passages for June 2025, one of the site's and two of the local search's, it is now not known if their rule still applied then.
+- These searches were run before repeals by title and later editions were read ([0003](0003-inferred-edges.md)), and have not been run again. Of three first passages for June 2025, one of the site's and two of the local search's, it is now not known if their rule still applied then. Four more, two of each, are from rules in force with an open question.
 - No person has judged the passages. The AI assistant that built the search did. A second AI reviewer judged the site's 20 first passages separately, and also got 10 yes, 3 partly and 7 no. For 20 results, a difference of one says little.
 - Each judgement is in [0005-web-files.json](0005-web-files.json), by question, with the id of the passage.
 - The first passage is not the local one in 8 of the 20. Better: the leverage ratio in June 2025. Worse, all for June 2025: the net owned fund, where the site shows a rule on insurance; outsourcing internal audit, where it shows a rule for core investment companies only; and the cap on default loss guarantees, where it shows worked examples and not the rule.
