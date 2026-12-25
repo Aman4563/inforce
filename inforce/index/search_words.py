@@ -33,8 +33,8 @@ SEARCH_WORDS = Path(__file__).resolve().parents[2] / "config" / "search_words.js
 LEAST, MOST = 5, 15  # entries for a rule
 LONGEST = 4  # words in an entry
 SINCE = 2025  # rules of this year and later have search words also when they no longer hold
-SMALL = frozenset(["a", "an", "and", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"])
-# web/src/shared/find.ts has the same two
+SMALL = frozenset(["a", "against", "an", "and", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"])
+# web/src/shared/find.ts has the same small words, and the same two endings
 _ENDING = re.compile(r"^(.{4,}?)(?:i[sz]ations?|ations?|ments?|i[sz]ing|i[sz]e[ds]?|ings?|ies|ers?|ors?|ed|es|al|e|y)$")
 _PLURAL = re.compile(r"^(.{2,}[^s])s$")
 
