@@ -138,14 +138,14 @@ have one in which a single paragraph was replaced.
 
 All are 95% percentile intervals from 10,000 draws of the questions with seed 4563
 (`inforce/eval/metrics.py`). For a difference each question keeps both its values. In the search table
-each row is also compared with the row above. Where all questions have the same value, a draw shows no spread, and
-"0 of 12" would look certain. There the exact interval for a share stands instead: 0 of 12 is
-compatible with up to 26%, 0 of 40 with up to 9%.
+each row is also compared with the row above. Where all questions have the same value, a draw shows no
+spread, and "0 of 12" would look certain. There the exact interval for a share stands instead: 0 of 12
+is compatible with up to 26%, 0 of 40 with up to 9%.
+
+The intervals tell how much hangs on which questions were drawn. They do not tell how another model, or
+this one with other settings, would have done.
 
 Questions on past dates and traps stand in tables of their own, and so do development and test.
-
-They tell how much hangs on which questions were drawn. They do not tell how another model, or this one
-with other settings, would have done.
 
 ## Where the code can be wrong
 
@@ -181,6 +181,13 @@ on invented pages, and this decides, in this order:
 How often a model states a rule that did not apply is not looked at for this. Its name, digest, settings
 and the form of its reply are pinned in `config/measure.json`. A run stops by itself if the model and the
 program that asks it take more than 4 GB together, or if the machine is short of memory for a minute.
+
+**Pinned for now: `granite4.1:3b`.** Both have the Apache-2.0 licence, and with the context the server
+reports 2.7 GB for `granite4.1:3b` and 3.2 GB for `qwen3.5:4b`. The third step is not finished. It asks
+for 34 answers, two to each of 17 questions. `granite4.1:3b` has a claim that stands in 30 of them.
+`qwen3.5:4b` has one in 13 of its first 14, where `granite4.1:3b` has one in 11, and then the machine
+had no memory left for it. With 18 or more of the other 20 it takes the place, with fewer it does not.
+That is settled before any question of the real set is answered.
 
 ## What a result is made from
 
@@ -221,5 +228,6 @@ If there is none of a kind, that is said, and nothing else takes its place.
   the first answers a claim was let off for a word about another rule, and the paragraph on "says so"
   now gives that case. The main figure and the list of words stay as they were.
 - 25 December 2026, the same day, before any real question: what was missing in the description. What the
-  intervals do not tell, the two commands, where a run stops for memory, and what the count of earlier
-  test runs rests on. No figure and no rule changed by that.
+  intervals do not tell, the two commands, where a run stops for memory, what the count of earlier test
+  runs rests on, and which model is pinned until the choice is finished. No figure and no rule changed
+  by that.
