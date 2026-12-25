@@ -1868,7 +1868,9 @@ def on_a_terminal(body: str, *steps: tuple[str, float, bytes], rows: int = 24,
                 break
             out += chunk
     os.waitpid(pid, 0)
-    return out.decode(errors="replace")
+    # macOS ends some lines with two carriage returns if a program writes a whole screen at once: when the
+    # terminal's buffer is full between the return and the line feed, it sends the return again
+    return re.sub(r"\r+\n", "\r\n", out.decode(errors="replace"))
 
 
 def wait_for(fd: int, text: str) -> None:
