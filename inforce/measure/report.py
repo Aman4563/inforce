@@ -93,10 +93,10 @@ def _main(got: Mapping[str, Any]) -> list[str]:
     if main["verdict"] == "no_questions":
         return [SAID["no_questions"]]
     silent = " and ".join(NAMES[s] for s in main["refused_everything"])
-    out = [f"**{SAID[main['verdict']]}**" if not silent else
-           f"**{silent} refused everything, so no difference is claimed.**", ""]
+    said = SAID[main["verdict"]] if not silent else f"{silent} refused everything, so no difference is claimed."
+    out = [f"**{'Rehearsal: ' if got['about'] == 'invented' else ''}{said}**", ""]
     n, least = main["n"], main["least_to_show"]
-    takes = (f"It takes {least} to 0 of {n} to show a difference." if least else
+    takes = (f"It takes at least {least} to 0 of {n} to show a difference." if least else
              f"No outcome on {n} questions could show a difference.")
     out += [(f"- States a rule that did not apply. Plain: {main['plain']} of {n}. Ours: {main['ours']} of {n}. "
             f"Difference: {_points(main['difference'])}, p = {_p(main['p'])}. {takes}")]

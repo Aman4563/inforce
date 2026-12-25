@@ -142,6 +142,9 @@ compatible with up to 26%, 0 of 40 with up to 9%.
 
 Questions on past dates and traps stand in tables of their own, and so do development and test.
 
+They tell how much hangs on which questions were drawn. They do not tell how another model, or this one
+with other settings, would have done.
+
 ## Where the code can be wrong
 
 - **The graph.** A change that it lacks is seen by neither side, and one that it has wrongly makes the
@@ -182,6 +185,9 @@ was. Answers that were made from another state are refused, not mixed in.
 
 RBI's text and the answers in words stay on the machine that made them. A result file holds ids, counts
 and figures only.
+
+`inforce measure run` lets both sides answer the development questions, with `--part test` those of the
+test, and with `--invented` the invented ones, to rehearse. `inforce measure report` prints a result.
 
 ## Examples for readers
 
