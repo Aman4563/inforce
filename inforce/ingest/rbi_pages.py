@@ -115,8 +115,9 @@ _PLEASE_REFER = re.compile(r"^please refer to\b", re.IGNORECASE)
 # A footnote reference: #F1, #FN1, #FT1 or #FM1 (the four shapes on the research pages,
 # 208 references in all; only 93 are the bare #F1 shape).
 FOOTNOTE_REF = re.compile(r"^#F[NTM]?\d+$", re.IGNORECASE)
-# The text of a <sup> that is a footnote mark: a number or a footnote symbol. Not "th".
-_MARK = re.compile(r"\d{1,3}|[*#@$\u2020\u2021\u00a7]{1,3}")
+# The text of a <sup> that is a footnote mark: a number, in digits or in small Roman numerals (one
+# page numbers its notes i to xxiii), or a footnote symbol. Not "th".
+_MARK = re.compile(r"\d{1,3}|[ivxl]{1,6}|[*#@$\u2020\u2021\u00a7]{1,3}")
 
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 RBI_DOMAIN = "rbi.org.in"
