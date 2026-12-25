@@ -286,3 +286,11 @@ def test_a_line_that_names_a_later_document_by_its_title_dates_from_it(words):
 def test_a_link_dates_nothing_unless_the_words_name_a_later_document(words, issued):
     graph = naming(words, issued)
     assert graph.added_after("rbi:md:1/0001", date(2024, 6, 1)) is None
+
+
+def test_a_rule_number_that_stands_twice_on_the_page_dates_neither():
+    """An endnote that names "paragraph 15A" does not say which of two such rules it means."""
+    once = ("15A. A file is kept.", "16. A book.", ("^ Paragraph 15A inserted vide X dated "
+                                                     "March 10, 2026.", "1"))
+    assert ids(page(*once)) == {1: date(2026, 3, 10)}
+    assert ids(page("15A. A file is kept.", "15A. A file is closed.", *once[1:])) == {}
