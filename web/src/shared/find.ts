@@ -45,6 +45,24 @@ function numbered(text: string): Numbered {
 /** The words of a text, as titles and questions have them: letters or figures. */
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
+/** The short names that people use, and the words that the titles have for them. */
+export const SHORT: Readonly<Record<string, string>> = {
+  aa: "account aggregator",
+  cic: "core investment company",
+  hfc: "housing finance company",
+  kyc: "know your customer",
+  mgc: "mortgage guarantee company",
+  nbfc: "non banking financial company",
+  p2p: "peer to peer",
+  pa: "payment aggregator",
+  ppi: "prepaid payment instrument",
+  spd: "standalone primary dealer",
+};
+/** By short name, the beginnings of its words that fit "company" and "companies" alike. */
+const LONG = new Map(Object.entries(SHORT).map(([name, words]) => [name, wordsOf(words).map((w) => w.replace(/y$/, ""))]));
+
+const begins = (words: readonly string[], w: string): boolean => words.some((x) => x.startsWith(w));
+
 /** Where `asked` stands in a row in `tokens`, its last part perhaps not typed to the end. */
 function placeOf(asked: string[], tokens: string[]): number {
   const last = asked.length - 1;
@@ -57,7 +75,8 @@ function placeOf(asked: string[], tokens: string[]): number {
   return -1;
 }
 
-const NONE = 9;
+/** A title that has the long form of a short name comes before numbers that have its letters in them. */
+const [LONG_NAME, TITLE, NONE] = [2.5, 5, 9];
 
 /** How well a number fits: 0 is the whole of it, 1 its end, 2 its beginning, 3 a part, 4 a part
  * that was typed without what stands between. */
@@ -70,6 +89,16 @@ function rankOf(asked: Numbered, n: Numbered): number {
     return ends ? 1 : at === 0 ? 2 : 3;
   }
   return asked.tokens.length <= 2 && asked.plain.length >= 5 && n.plain.includes(asked.plain) ? 4 : NONE;
+}
+
+/** How well a title fits: with the long form of a short name, by the beginnings of its words, or not. */
+function rankOfTitle(asked: readonly string[], words: readonly string[]): number {
+  let rank = TITLE;
+  for (const w of asked) {
+    if (LONG.get(w)?.every((x) => begins(words, x))) rank = LONG_NAME;
+    else if (!begins(words, w)) return NONE;
+  }
+  return rank;
 }
 
 export class Finder {
@@ -98,13 +127,14 @@ export class Finder {
   }
 
   /** The best `limit` of what fits, and how many there are. A whole number comes first, then a
-   * part of one, then words of a title; what is held before what is not, and new before old. */
-  find(query: string, limit = 12): { hits: Hit[]; total: number } {
+   * part of one, then words of a title; what is held before what is not, and new before old. Of
+   * those found by their titles the ones with the lowest `standing` come first. */
+  find(query: string, limit = 12, standing: (id: string) => number = () => 0): { hits: Hit[]; total: number } {
     const words = wordsOf(query);
     if (words.length === 0) return { hits: [], total: 0 };
     const day = parseDate(query);
     const asked = numbered(query);
-    const found: { hit: Hit; rank: number; date: string }[] = [];
+    const found: { hit: Hit; rank: number; stands: number; date: string }[] = [];
     for (const e of this.#entries) {
       let rank = NONE;
       let hit: Pick<Hit, "by" | "number"> = { by: "date", number: null };
@@ -115,15 +145,16 @@ export class Finder {
           const own = rankOf(asked, n);
           if (own < rank) [rank, hit] = [own, { by: "number", number: n.text }];
         }
-        if (rank === NONE && e.words.length > 0 && words.every((w) => e.words.some((x) => x.startsWith(w)))) {
-          [rank, hit] = [5, { by: "title", number: null }];
-        }
+        const title = rankOfTitle(words, e.words);
+        if (title < rank) [rank, hit] = [title, { by: "title", number: null }];
       }
-      if (rank !== NONE) found.push({ hit: { id: e.id, held: e.held, ...hit }, rank, date: e.date });
+      if (rank === NONE) continue;
+      found.push({ hit: { id: e.id, held: e.held, ...hit }, rank, stands: hit.by === "title" ? standing(e.id) : 0, date: e.date });
     }
     found.sort(
       (a, b) =>
         a.rank - b.rank ||
+        a.stands - b.stands ||
         Number(b.hit.held) - Number(a.hit.held) ||
         (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) ||
         (a.hit.id < b.hit.id ? -1 : 1),
