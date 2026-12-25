@@ -160,6 +160,22 @@ def test_a_finished_run_is_not_answered_again(everything, tmp_path):
     assert go(everything, again, tmp_path)[0] == want and again.asked == []
 
 
+def test_what_the_model_weighed_is_known_after_a_sitting_without_a_question(everything, tmp_path):
+    """The server is asked for it after the first call. A last sitting may have none."""
+    want, _ = go(everything, System(everything.items), tmp_path)
+    again = System(everything.items)
+    again.memory = 0
+    assert go(everything, again, tmp_path)[0]["memory"] == want["memory"] == 2_700_000_000
+
+
+def test_a_damaged_state_is_refused(everything, tmp_path):
+    go(everything, System(everything.items), tmp_path)
+    (path,) = (tmp_path / "kept").rglob("state.json")
+    path.write_bytes(path.read_bytes()[:50])
+    with pytest.raises(R.OtherState, match="state.json"):
+        go(everything, System(everything.items), tmp_path)
+
+
 def test_a_run_ends_when_its_time_is_over(everything, tmp_path, monkeypatch):
     now = [0.0]
     system = System(everything.items)

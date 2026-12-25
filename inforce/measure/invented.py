@@ -153,7 +153,7 @@ def _rules(t: Trade, figures: tuple[int, int, int, int, int], n: int) -> Iterato
         f"10. The holder shall be insured for at least ₹{cover} lakh against harm to persons and for "
         f"₹{2 * cover + n} lakh against harm to goods, for the whole time for which the {t.paper} is good.")
     yield "complaint", (
-        f"11. The holder shall answer a complaint about a {t.event} within {days} days of the day on which "
+        f"11. The holder shall answer a complaint about {_article(t.event)} within {days} days of the day on which "
         "it is made. The answer shall say what was found and what will be done, and shall name the officer "
         "of the Board to whom the person can turn who is not content with it.")
 
@@ -263,8 +263,8 @@ _ASKED = {
                "For how many months did holders hold on to a {record} on {day}?", "{} months"),
     "gear": ("How often do the {gear} of {units} have to be checked?",
              "How often did the {gear} of {units} have to be checked on {day}?", "every {} months"),
-    "complaint": ("How many days does a holder have to deal with a complaint about a {event}?",
-                  "How many days did a holder have to deal with a complaint about a {event} on {day}?",
+    "complaint": ("How many days does a holder have to deal with a complaint about {an_event}?",
+                  "How many days did a holder have to deal with a complaint about {an_event} on {day}?",
                   "{} days"),
     "cover": ("How much cover for harm to persons goes with a {paper}?",
               "How much cover for harm to persons went with a {paper} on {day}?", "₹{} lakh"),
@@ -272,7 +272,7 @@ _ASKED = {
 _FACTS = (
     ("apply", "How early must someone apply who wants to run {units}?", "In good time before the first {event}."),
     ("lasts", "How many years is a {paper} good for?", "A few years, and it can be renewed."),
-    ("report", "How soon must the Board hear of a {mishap}?", "Within hours."),
+    ("report", "How soon must the Board hear of {a_mishap}?", "Within hours."),
     ("training", "How much training does a person need who works on {units}?", "Some hours, on {skill}."),
 )
 _NOWHERE = ("What is the fine for running {units} without a {paper}?",
@@ -294,8 +294,8 @@ def _questions() -> Iterator[GoldItem]:
                         "recheck": None})
 
     for n, t in enumerate(TRADES):
-        words = {k: getattr(t, k) for k in ("unit", "units", "paper", "record", "event", "gear", "mishap",
-                                            "skill")}
+        words = {k: getattr(t, k) for k in ("unit", "units", "paper", "record", "event", "gear", "skill")}
+        words |= {"an_event": _article(t.event), "a_mishap": _article(t.mishap)}
         for k in (n % 4, (n + 1) % 4):
             rule, text, said = _FACTS[k]
             yield ask("single_fact", text.format(**words), said.format(**words), [(w.rule(n, rule), rule)])
