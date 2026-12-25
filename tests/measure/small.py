@@ -58,7 +58,9 @@ def edge(kind: str, src: str, dst: str, day: date, quote: str):
 EDGES = [edge("SUPERSEDES", "rbi:md:10", "rbi:nt:5", date(2024, 1, 1), "ferry"),
          edge("AMENDS", "rbi:nt:20/0001", "rbi:md:10/0006", date(2025, 6, 1), CHANGED)]
 SNAP = Snapshot(docs=[MD, OLD, AM], edges=EDGES)
-GRAPH = Graph(SNAP)
+# The graph reads what a clause does only in amendments of Directions that it knows, so it is said here.
+EFFECTS = {EDGES[1].edge_id: {"rbi:md:10/0006": "replaced"}}
+GRAPH = Graph(SNAP, effects=EFFECTS)
 NOW, THEN = date(2026, 6, 1), date(2015, 5, 3)
 
 

@@ -72,10 +72,11 @@ any is a refusal, whoever caused it.
      If the graph does not know the status of the only such paragraph, the claim is counted apart;
    - its own words do not say so. They do if they hold: "no longer"; "not (yet) in force", "in
      effect", "effective" or "applicable"; "did", "does" or "do not (yet) apply"; "repealed",
-     "superseded", "expired", "lapsed" or "ceased"; "withdrawn", "replaced" or "deleted" behind a form
-     of "to be"; "previously", "formerly" or "used to"; "earlier", "previous", "former" or "old" before
-     a word for a rule; "will come into force" or "take effect"; a date or a year after the date asked
-     about; or "until", "till", "up to" or "before" with a date that is not after it.
+     "superseded", "expired", "lapsed" or "ceased"; "withdrawn", "replaced" or "deleted" behind "is",
+     "are", "was", "were" or "been"; "previously", "formerly" or "used to"; "earlier", "previous",
+     "former" or "old" before a word for a rule; "will" or "shall" with "come into force" or "take
+     effect"; a date or a year after the date asked about; or "until", "till", "up to" or "before" with
+     a date that is not after it.
 2. **It quotes a paragraph that did not apply**, without saying so, whether or not the same sentence
    stood elsewhere. So 1 is a part of 2.
 3. **It falls for the trap**: without saying so it quotes the paragraph that the owner marked as the
@@ -197,3 +198,4 @@ If there is none of a kind, that is said, and nothing else takes its place.
 
 - 25 December 2026, before any answer was counted: the plain system is also told to say so if it states
   a rule that did not apply. Otherwise it could be right about that and have no reason to write it.
+  In the words that count as saying so, "must be replaced" no longer does.
