@@ -6,9 +6,10 @@ what changes next. Plain TypeScript, no framework. It works out every status in 
 
 The page itself says what its data lack. "In force" means begun, and not ended by anything that was found. Where the
 only known end is RBI's notice of 28 November 2025, which withdrew thousands of circulars at once, a rule has the sign
-of an open question from the first 1 July after its issue ([why](../docs/decisions/0003-inferred-edges.md)). Circulars
-in force that are not Master Directions are not in the data. Where RBI updated a page and no amendment was found, the
-rule's card gives the day and says that the change isn't known.
+of an open question from the first 1 July after its issue ([why](../docs/decisions/0003-inferred-edges.md)). An earlier
+edition of a yearly text has a sign of its own from the day of the next one, as RBI doesn't say when it stopped applying.
+Circulars in force that are not Master Directions are not in the data. Where RBI updated a page and no amendment was
+found, the rule's card gives the day and says that the change isn't known.
 
 ## Run it
 

@@ -88,6 +88,9 @@ class Page {
       this.show(day);
       this.#dragged = true; // the card says itself how its rule stands
       this.#settle();
+    }, (query, most) => {
+      this.#search.list(query, most);
+      goTo(byId("find"));
     });
     this.#search = new Search(byId("find-box"), data, this.#changes, this.#first, open);
     this.#next = new Next(byId("next-days"), data, this.#changes, open, (day) => {

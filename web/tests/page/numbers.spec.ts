@@ -8,18 +8,18 @@ import { expect, open, slider, test } from "./shared.ts";
 const OWN = ["9,191", "10,934", "3,612", "7,066", "1,294", "256"];
 
 /** The chart (not yet withdrawn, not known), and the tiles in the order of their key: in force, changed
- * since, open question, not known, not yet, no longer. */
+ * since, open question, not known, earlier edition, not yet, no longer. */
 const DAYS = {
   small: [
-    ["2025-11-27", "27 November 2025", 9, 5, [2, 0, 0, 0, 6, 0], "Nothing that we know of changes on this day."],
-    ["2025-11-28", "28 November 2025", 6, 5, [5, 0, 0, 0, 2, 1],
+    ["2025-11-27", "27 November 2025", 9, 5, [2, 0, 0, 0, 0, 6, 0], "Nothing that we know of changes on this day."],
+    ["2025-11-28", "28 November 2025", 6, 5, [5, 0, 0, 0, 0, 2, 1],
       "RBI withdraws 9,445 circulars by its own count, and 7 by ours. Of the rules held here, 4 begin and 1 ends."],
-    ["2026-12-25", "25 December 2026", 6, 0, [6, 0, 0, 0, 1, 1], "Nothing that we know of changes on this day."],
+    ["2026-12-25", "25 December 2026", 6, 0, [6, 0, 0, 0, 0, 1, 1], "Nothing that we know of changes on this day."],
   ],
   doubt: [
-    ["2025-11-27", "27 November 2025", 6, 4, [4, 0, 1, 0, 23, 0], "Nothing that we know of changes on this day."],
-    ["2025-11-28", "28 November 2025", 15, 4, [12, 0, 1, 0, 15, 0], "Of the rules held here, 8 begin."],
-    ["2026-12-25", "25 December 2026", 24, 3, [20, 0, 2, 0, 6, 0], "Nothing that we know of changes on this day."],
+    ["2025-11-27", "27 November 2025", 8, 4, [4, 0, 1, 0, 0, 23, 0], "Nothing that we know of changes on this day."],
+    ["2025-11-28", "28 November 2025", 17, 4, [10, 0, 3, 0, 0, 15, 0], "Of the rules held here, 8 begin."],
+    ["2026-12-25", "25 December 2026", 26, 3, [19, 0, 3, 0, 0, 6, 0], "Nothing that we know of changes on this day."],
   ],
 } as const;
 
@@ -33,10 +33,10 @@ const WORDS = {
     "Another 2 from RBI's lists", "0 pages held here have an amendment that it could not place", "RBI has updated 4 pages held here on a day for which we found no amendment",
   ],
   doubt: [
-    "Circulars not yet withdrawn of the 34 we know of", "Of the 28 rules held here", "and the 28 pages held here",
-    "among 28 rules held here and 6 known only by their number or date",
-    "28 pages of RBI's, held here", "6 circulars known by number", "3 of them have no number there, only a date",
-    "2 pages held here have an amendment that it could not place", "RBI has updated 2 pages held here on a day for which we found no amendment",
+    "Circulars not yet withdrawn of the 36 we know of", "Of the 28 rules held here", "and the 28 pages held here",
+    "among 28 rules held here and 8 known only by their number or date",
+    "28 pages of RBI's, held here", "8 circulars known by number", "4 of them have no number there, only a date",
+    "3 pages held here have an amendment that it could not place", "RBI has updated 4 pages held here on a day for which we found no amendment",
   ],
 } as const;
 

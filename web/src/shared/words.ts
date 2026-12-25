@@ -8,10 +8,11 @@ import { type Seen, changesIn, isLate, laterOn, see } from "./look.ts";
 import { labelOf } from "./names.ts";
 import { lateEndLine, questionLines } from "./reasons.ts";
 import { type AmendmentOn, type Edge, type EdgeType, type Graph, type Note, edgeDate, onlyAsks } from "./status.ts";
-import type { Withdrawal } from "./timeline.ts";
+import { type Withdrawal, biggestDay } from "./timeline.ts";
 
-/** A piece of a sentence: words, or the name of another rule that can be opened. */
-export type Part = string | { id: string; text: string };
+/** A piece of a sentence: words, the name of another rule that can be opened, or the name of a list
+ * of rules: the first `most` that a search finds. */
+export type Part = string | { id: string; text: string } | { find: string; most: number; text: string };
 export type Line = Part[];
 
 export const plain = (line: Line): string => line.map((p) => (typeof p === "string" ? p : p.text)).join("");
@@ -174,12 +175,25 @@ function openLines(data: Known, seen: Seen): Line[] {
 /** Notes on a rule that may have ended before the day that is known. */
 const ENDS_EARLY: Note["kind"][] = ["undated", "two_dates", "exception", "several", "edition", "cited"];
 const mayHaveEnded = (seen: Seen): boolean =>
-  isLate(seen.status) || (seen.look === "unknown" && seen.status.notes.some((n) => ENDS_EARLY.includes(n.kind)));
+  isLate(seen.status) || (seen.status.status === "unknown" && seen.status.notes.some((n) => ENDS_EARLY.includes(n.kind)));
 
 /** The day of a rule's end, and whether it may have ended before it. */
 export function endOf(graph: Graph, id: string): { day: string; early: boolean } | null {
   const day = graph.endOf(id);
   return day === null ? null : { day, early: mayHaveEnded(see(graph, id, addDays(day, -1))) };
+}
+
+/** The first day on which it is open whether the rule still holds. It stays so up to its end, if that is
+ * known. Null if it never is, or no more. */
+export function openFrom(graph: Graph, id: string): string | null {
+  const end = graph.endOf(id);
+  const isOpen = (on: string) => mayHaveEnded(see(graph, id, on));
+  const last = end === null ? "9999-12-31" : addDays(end, -1);
+  if (!isOpen(last)) return null;
+  const row = graph.docs.get(id) ?? graph.stubs.get(id);
+  const asking = graph.statusOn(id, last).by.map((e) => graph.edges.get(e)!.effective);
+  const days = [graph.startOf(id).start, row?.question_from, graph.undatedEnd(id)?.from, ...asking];
+  return days.filter((d): d is string => d != null && d !== "" && d <= last).sort().find(isOpen) ?? null;
 }
 
 /** From when to when a rule held, in short, as for a drawing. */
@@ -234,14 +248,38 @@ export function relativeText(r: Relative, list: "after" | "before"): string {
   return `${r.printed === null ? "" : "prints the text that "}${did} it ${day}`;
 }
 
+/** Where to look for a rule on a subject: the Directions held here of the day on which RBI withdrew the
+ * most circulars. A search for that day finds them first. */
+function newDirections(data: Pick<Data, "docs" | "timeline">): { day: string; n: number; forNbfcs: boolean } | null {
+  const day = biggestDay(data.timeline)?.day;
+  const own = [...data.docs.values()].filter((d) => d.kind === "md" && d.issued === day);
+  return day === undefined || own.length < 2 ? null : { day, n: own.length, forNbfcs: own.every((d) => d.entity_types.includes("nbfc")) };
+}
+
 /** What stands under "What replaced it" if nothing is known to have done so. */
-export function nothingLine(data: Known, seen: Seen, edition: string | null): Line {
+export function nothingLine(data: Known & Pick<Data, "timeline">, seen: Seen, edition: string | null): Line {
   if (seen.status.possible.length > 0) return ["Nothing that anyone has confirmed. What may have is named above."];
   if (edition !== null) return ["RBI doesn't say. A later edition of it exists: ", source(data, edition), "."];
-  if (data.graph.endOf(seen.id) !== null) {
-    return ["We don't know which rule took its place. That doesn't mean there is none: search for the subject."];
-  }
-  return ["Nothing, as far as we know."];
+  if (data.graph.endOf(seen.id) === null) return ["Nothing, as far as we know."];
+  const known = "We don't know which rule took its place. That doesn't mean there is none";
+  const place = newDirections(data);
+  if (place === null) return [`${known}.`];
+  const { day, n, forNbfcs } = place;
+  return [
+    `${known}: ${forNbfcs ? "for NBFCs, " : ""}look for its subject among `,
+    { find: longDate(day), most: n, text: `the ${count(n)} Directions of ${longDate(day)}` }, " held here.",
+  ];
+}
+
+/** Notes after which nothing on the card says where to read on. An edition and an exception name the
+ * later document. */
+const NO_LEAD: Note["kind"][] = ["undated", "two_dates", "several", "cited"];
+
+/** What to do next with a rule that may have lapsed, or null if the card names what to read. */
+export function stepLine(seen: Seen): string | null {
+  const { status, look } = seen;
+  const lost = isLate(status) || (look === "unknown" && status.notes.some((n) => NO_LEAD.includes(n.kind)));
+  return lost ? "Look for newer Directions on the subject from before this date. If none is here, ask RBI." : null;
 }
 
 /** The page of a rule known by its number, or of its other address, was not read by us. */
@@ -257,7 +295,7 @@ function beganLines(data: Known, seen: Seen, first: boolean): Line[] {
   const row = data.docs.get(id) ?? data.docs.get(graph.twinOf(id) ?? "") ?? data.stubs.get(id)!;
   const ahead = look === "later";
   const may = `it may ${ahead ? "begin" : "have begun"} later`;
-  const holds = look !== "off" && look !== "unknown";
+  const holds = look !== "off" && status.status !== "unknown";
   const since = ahead ? "Begins on" : !holds || isLate(status) ? "It began on" : "In force since";
   const from = issued === null ? "" : `${first ? "Issued" : "It was issued"} on ${longDate(issued)}.`;
   if (row.begins?.with !== undefined) {
@@ -303,7 +341,7 @@ export function why(data: Known, seen: Seen, updates: readonly string[] = []): L
     status.notes.filter((n) => kinds.includes(n.kind)).map((n) => noteLine(data, n));
   const main =
     look === "off" ? endLines(data, seen, graph.edges.get(status.by[0]!)!)
-    : look === "unknown" ? openLines(data, seen)
+    : status.status === "unknown" ? openLines(data, seen)
     : [];
   const lines = [...main, ...beganLines(data, seen, main.length === 0), ...(main.length === 0 ? notes("deemed") : [])];
   return [...lines, ...(look === "off" ? [] : aheadLines(data, seen)), ...notes("audience"), ...textLines(data, seen, updates)];
@@ -367,9 +405,10 @@ export function doubts(data: Data | (Known & Pick<Data, "files">), seen: Seen, o
     n.kind === "late_end" ? [lateEndLine(n.day, source(data, graph.edges.get(graph.statusOn(seen.id, n.day).by[0]!)!.src))] : [],
   );
   if (graph.mayBeginLater(seen.id, on)) {
+    const [begun, end] = [graph.begunBy(graph.issuedOn(seen.id)!), graph.endOf(seen.id)];
     out.push([
-      `It may not have begun yet: rules that we have read began up to ${many(data.files.graph.wait.days, "day")} after their issue. ` +
-        `From ${longDate(graph.begunBy(graph.issuedOn(seen.id)!))} on we take it as begun.`,
+      `It may not have begun yet: rules that we have read began up to ${many(data.files.graph.wait.days, "day")} after their issue.` +
+        (end === null || begun < end ? ` From ${longDate(begun)} on we take it as begun.` : ""),
     ]);
   }
   for (const { group, part, from, by } of laterOn(graph, seen.id, on)) {
@@ -467,7 +506,8 @@ export function withdrewLine(days: readonly Withdrawal[]): Line {
   const ours = days.reduce((sum, w) => sum + w.circulars, 0);
   const least = (n: number, i: number) => `at least ${i === 0 ? many(n, "circular") : count(n)}`;
   const parts = list(days.map((w, i) => `${own === 0 ? least(w.circulars, i) : count(w.circulars)} from ${longDate(w.day)}`));
-  const all = own === 0 ? "" : `${many(own, "circular")} by RBI's own count${own === ours ? "" : `. We can tell ${count(ours)} of them apart`}: `;
+  const here = own === ours ? "" : `, which are ${count(ours)} here, as those on one page count once`;
+  const all = own === 0 ? "" : `${many(own, "circular")} by RBI's own count${here}: `;
   return [`It withdrew ${all}${parts}. It does not say which rule took the place of which.`];
 }
 
@@ -475,7 +515,16 @@ export function withdrewLine(days: readonly Withdrawal[]): Line {
 export function apartLine(days: readonly Withdrawal[]): string {
   const others = days.filter((w) => w.rbi_count != null && w.rbi_count !== w.circulars)
     .map((w) => ` RBI's notice of ${longDate(w.day)} counts ${count(w.rbi_count!)}, and here ${count(w.circulars)} end on that day.`);
-  return `Circulars that we can't tell apart count once.${others.join("")}`;
+  return `Circulars on one page count once.${others.join("")}`;
+}
+
+/** Why so many rules are not certain on a past date, for beside the key. */
+export function pastLine(timeline: Data["timeline"]): string {
+  const big = biggestDay(timeline);
+  const why = "On past dates much stays open, as RBI often doesn't say when a rule stopped applying";
+  if (big === null) return `${why}.`;
+  const { n, least } = withdrawal(big);
+  return `${why}: on ${longDate(big.day)} it withdrew ${least ? "at least " : ""}${many(n, "circular")} at once, some of them obsolete by then.`;
 }
 
 /** What changes on a day, in a few short sentences. */

@@ -41,10 +41,22 @@ test("what replaced it, and what it replaced, can be opened", async ({ page }) =
   await expect(page.locator(".part", { hasText: "What it replaced" })).toContainText("Digital Lending Directions, 2025");
 });
 
-test("where we know of nothing in its place, that is said, and nothing is guessed", async ({ page }) => {
+test("where we know of nothing in its place, that is said, and a list to look through is shown when asked", async ({ page }) => {
   await open(page, "small", "#date=2025-11-28&rule=rbi:nt:12836");
-  await expect(page.locator(".part", { hasText: "What replaced it" })).toContainText(
-    "We don't know which rule took its place. That doesn't mean there is none: search for the subject.");
+  const after = page.locator(".part", { hasText: "What replaced it" });
+  await expect(after).toContainText(
+    "We don't know which rule took its place. That doesn't mean there is none: look for its subject among the 3 Directions of 28 November 2025 held here.");
+  await after.getByRole("button", { name: "the 3 Directions of 28 November 2025" }).click();
+  await expect(page.getByRole("searchbox")).toHaveValue("28 November 2025");
+  await expect(page.locator("#query-said")).toHaveText("4 rules found. The first 3:");
+  await expect(page.locator(".found li")).toHaveCount(3);
+  for (const found of await page.locator(".found strong").allInnerTexts()) expect(found).toMatch(/Directions, 2025$/);
+  await expect(page.locator("#find-title")).toBeInViewport();
+  await expect(page.locator("#find")).toBeFocused();
+  // the rule is still there, and what somebody types next finds as many as before
+  await expect(page.locator("#rule-name")).toHaveText("DOR.LRG.REC.18/03.10.001/2025-26");
+  await page.getByRole("searchbox").fill("2025");
+  await expect(page.locator(".found li")).toHaveCount(8);
 });
 
 test("a repeal is not called a replacement", async ({ page }) => {
@@ -74,6 +86,42 @@ test("the drawing has a line for each, and the date crosses them", async ({ page
   await slider(page).press("PageDown");
   await expect(page.locator(".now span")).toHaveText("29 Oct 2025");
   expect((await x(".now")).x).toBeLessThan(now.x);
+});
+
+test("the part of a life of which it is open if the rule still held has the colour of that question", async ({ page }) => {
+  await open(page, "small", "#date=2023-06-30&rule=rbi:nt:12407"); // withdrawn on 1 January 2026, open from 1 July 2023
+  const life = page.locator('.life[data-role="self"]');
+  const [sure, asks] = [life.locator(".bar.sure"), life.locator(".bar.open")];
+  const colour = (el: typeof sure) => el.evaluate((e) => getComputedStyle(e).backgroundColor);
+  const box = async (el: typeof sure) => (await el.boundingBox())!;
+  const now = await box(page.locator(".now"));
+  const [a, b] = [await box(sure), await box(asks)];
+  expect(Math.abs(a.x + a.width - b.x)).toBeLessThan(1.5);
+  expect(Math.abs(b.x - (now.x + now.width / 2))).toBeLessThan(3);
+  await expect(asks).toHaveAttribute("title", "From 1 July 2023 on it is not sure that it still applied");
+  const ground = (look: string) => page.evaluate((l) => {
+    const el = document.querySelector(".rule")!.appendChild(document.createElement("i"));
+    el.style.backgroundColor = `var(--${l}-ground)`;
+    const own = getComputedStyle(el).backgroundColor;
+    el.remove();
+    return own;
+  }, look);
+  // it has it on every date, and the part before has never the colour of what came after it
+  for (const [on, before] of [["2023-10-31", "doubt"], ["2023-11-01", "doubt"], ["2025-12-31", "doubt"], ["2026-01-01", "off"]] as const) {
+    await page.evaluate((d) => (location.hash = `#date=${d}&rule=rbi:nt:12407`), on);
+    await expect(sure).toHaveAttribute("data-look", before);
+    await expect(asks).toHaveAttribute("data-look", "doubt");
+    expect(await colour(asks), on).toBe(await ground("doubt"));
+  }
+  // an earlier edition from the day of the next: the part before it keeps the look that it had then
+  await open(page, "doubt", "#date=2012-01-01&rule=rbi:ref:RBI/2010-11/902");
+  await expect(life).toHaveAttribute("data-look", "edition");
+  await expect(asks).toHaveAttribute("data-look", "edition");
+  await expect(sure).toHaveAttribute("data-look", "doubt");
+  // of one that held to its last day the line is in one piece
+  await open(page, "small", "#date=2025-11-27&rule=rbi:nt:12848");
+  await expect(life.locator(".bar")).toHaveCount(1);
+  await expect(life.locator(".bar")).toHaveAttribute("data-look", "on");
 });
 
 test("a circular without a number is not said to be known by it", async ({ page }) => {
@@ -124,8 +172,8 @@ test("the day on which RBI's site was read is not shown as the end of a rule", a
 test("a notice that withdraws many says how many, with the numbers that the chart has", async ({ page }) => {
   await open(page, "small", "#rule=rbi:nt:13170");
   await expect(page.locator(".part", { hasText: "What it replaced" })).toContainText(
-    "It withdrew 9,445 circulars by RBI's own count. We can tell 8 of them apart: 7 from 28 November 2025 and 1 from 1 January 2026. " +
-      "It does not say which rule took the place of which.");
+    "It withdrew 9,445 circulars by RBI's own count, which are 8 here, as those on one page count once: " +
+      "7 from 28 November 2025 and 1 from 1 January 2026. It does not say which rule took the place of which.");
 });
 
 test("an update by RBI of which nothing more is known is said on every date, and stands among the amendments", async ({ page }) => {

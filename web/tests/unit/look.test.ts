@@ -39,7 +39,9 @@ test("a rule is lit only if it is in force and nothing about it is in doubt", (t
         assert.equal(look === "on", plain, `${id} on ${on}: ${look}`);
         const ended = ["withdrawn", "repealed", "superseded"].includes(status.status);
         assert.equal(look === "off", ended, `${id} on ${on}: ${look}`);
-        assert.equal(look === "unknown", status.status === "unknown", `${id} on ${on}: ${look}`);
+        const edition = status.notes.some((n) => n.kind === "edition");
+        assert.equal(look === "unknown", status.status === "unknown" && !edition, `${id} on ${on}: ${look}`);
+        assert.equal(look === "edition", status.status === "unknown" && edition, `${id} on ${on}: ${look}`);
         assert.equal(look === "later", status.status === "not_yet_effective", `${id} on ${on}: ${look}`);
       }
     }
@@ -110,7 +112,49 @@ test("a rule that RBI only withdrew years later is not lit once it is open if it
   const old = withMore((f) => (f.stubs.find((s) => s.id === known)!.date = "2021-01-01"));
   assert.deepEqual(looks(old, known, "2023-07-01"), ["on", "doubt"]);
   assert.deepEqual(looks(graph, known, "2026-01-01"), ["doubt", "off"]);
-  assert.equal(see(graph, known, "2023-07-01").label, "In force, with an open question");
+  assert.equal(see(graph, known, "2023-07-01").label, "Not withdrawn yet, may have lapsed");
+});
+
+test("the headline of a rule in doubt says which kind of doubt it is", () => {
+  const [id, on, later] = ["rbi:md:12957", "2026-12-01", "2027-05-01"];
+  const given = (change: (row: Data["files"]["docs"][number], files: Data["files"]) => void) => {
+    const { look, head, label } = see(withMore((f) => change(f.docs.find((d) => d.id === id)!, f)), id, on);
+    assert.equal(look, "doubt");
+    assert.equal(label, head);
+    return head;
+  };
+  const unplaced = (f: Data["files"]) =>
+    f.graph.document_amendments.push({
+      doc_id: id, by: "rbi:nt:13778", effective: "2026-11-01", edge_id: null, ended: null, why: "wording", names: null,
+    });
+  const [group, part] = [{ group: "small operators", from: later }, { part: "paragraph 6", from: later }];
+  assert.equal(given((row) => (row.later = [group])), "In force, not yet for all or in full");
+  assert.equal(given((row) => (row.later = [part])), "In force, not yet for all or in full");
+  assert.equal(given((_, f) => unplaced(f)), "In force, with an open question");
+  assert.equal(given((row, f) => { row.later = [part]; unplaced(f); }), "In force, with an open question", "the day is known of the one only");
+  // one that has nothing but the notice for its end may not hold at all any more, and that comes first
+  const old = withMore((f) => {
+    const row = f.docs.find((d) => d.id === "rbi:nt:12848")!;
+    row.question_from = "2025-07-01";
+    row.later = [{ part: "paragraph 6", from: "2025-11-01" }];
+  });
+  assert.equal(see(old, "rbi:nt:12848", "2025-06-30").head, "In force, not yet for all or in full");
+  assert.equal(see(old, "rbi:nt:12848", "2025-07-01").head, "Not withdrawn yet, may have lapsed");
+  // and one that has ended says in its headline only that, and how in the lists
+  const over = see(old, "rbi:nt:12848", "2025-11-28");
+  assert.deepEqual([over.head, over.label], ["No longer in force", "Withdrawn"]);
+});
+
+test("an earlier edition of a yearly text has a look of its own from the day of the next one until it ends", () => {
+  const { data } = sets.find((s) => s.name === "doubt")!;
+  const next = [...data.graph.edges.values()].find((e) => e.type === "NEW_EDITION_OF")!;
+  const id = data.graph.resolve(next.dst)!;
+  const [before, on] = looks(data.graph, id, next.effective!);
+  assert.notEqual(before, "edition");
+  assert.equal(on, "edition");
+  assert.equal(see(data.graph, id, next.effective!).label, "Earlier edition, may have lapsed");
+  const end = data.graph.endOf(id);
+  if (end !== null) assert.deepEqual(looks(data.graph, id, end), ["edition", "off"]);
 });
 
 test("a rule known by its number only is not lit for as long as the ones we read took to begin", () => {

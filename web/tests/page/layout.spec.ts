@@ -67,7 +67,7 @@ test("in the key of the tiles the words stand still, whatever their number is", 
       words.selectNodeContents(e.nextElementSibling!);
       return words.getClientRects()[0]!.left;
     })));
-  expect(none).toHaveLength(6);
+  expect(none).toHaveLength(7);
   expect(many).toEqual(none); // so they break into lines at the same place on every date
 });
 

@@ -1,7 +1,7 @@
 // What changes on a day: which rules begin and end, and which paragraphs are amended. For "what
 // changes next", and for the line under the date.
 import type { Data } from "./bundle.ts";
-import { changesIn, see } from "./look.ts";
+import { type Seen, changesIn, see } from "./look.ts";
 import { addDays } from "./dates.ts";
 import { type DocumentAmendment, type Edge, edgeDate, qualifies } from "./status.ts";
 import { heldOn } from "./timeline.ts";
@@ -58,6 +58,9 @@ export interface Day {
 export const isQuiet = (d: Day): boolean =>
   d.withdrawn === 0 &&
   [d.begin, d.end, d.unsettled, d.wider, d.changed, d.updated, d.endOthers].every((x) => x.length === 0);
+
+/** Is it not known whether the rule holds, whatever the reason? */
+const isOpen = (seen: Seen): boolean => seen.status.status === "unknown";
 
 const byPlace = (a: Named, b: Named): number => (a.para < b.para ? -1 : a.para > b.para ? 1 : 0);
 
@@ -193,7 +196,7 @@ export class Changes {
     };
     for (const id of [...(this.#ends.get(day) ?? [])].sort()) {
       const [was, is] = [see(graph, id, eve), see(graph, id, day)];
-      if (was.look === is.look) continue;
+      if (was.look === is.look || (isOpen(was) && isOpen(is))) continue;
       if (is.look === "off") {
         const by = is.status.by.map((e) => graph.edges.get(e)!);
         if (by.every((e) => e.effective === null)) (docs.has(id) ? out.past : out.pastOthers).push(id);
@@ -204,9 +207,9 @@ export class Changes {
       }
     }
     for (const id of this.#asked.get(day) ?? []) {
-      const [was, is] = [see(graph, id, eve).look, see(graph, id, day).look];
-      const open = is === "doubt" || is === "unknown";
-      if (was !== is && open && !out.begin.includes(id) && !out.unsettled.includes(id)) out.unsettled.push(id);
+      const [was, is] = [see(graph, id, eve), see(graph, id, day)];
+      const asks = was.look !== is.look && !isOpen(was) && (is.look === "doubt" || isOpen(is));
+      if (asks && !out.begin.includes(id) && !out.unsettled.includes(id)) out.unsettled.push(id);
     }
     const named = out.past.length + out.pastOthers.length;
     // most of them are only counted, and until this day they are "not known"

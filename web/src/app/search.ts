@@ -23,6 +23,8 @@ export class Search {
   readonly #found: HTMLElement;
   readonly #said: HTMLElement;
   #on = "";
+  /** How many of the rules found are shown. */
+  #most = MOST;
 
   constructor(root: HTMLElement, data: Data, changes: Changes, example: string, open: (id: string) => void) {
     this.#data = data;
@@ -55,7 +57,10 @@ export class Search {
       this.#said,
       this.#found,
     );
-    this.#input.addEventListener("input", () => this.#draw());
+    this.#input.addEventListener("input", () => {
+      this.#most = MOST;
+      this.#draw();
+    });
     this.#input.addEventListener("keydown", (e) => {
       const first = this.#found.querySelector("button");
       if (!first) return;
@@ -79,8 +84,14 @@ export class Search {
   }
 
   #ask(text: string): void {
-    this.#input.value = text;
+    this.list(text);
     this.#input.focus();
+  }
+
+  /** Shows the first `most` rules that `query` finds, as if a visitor had typed it. */
+  list(query: string, most = MOST): void {
+    this.#input.value = query;
+    this.#most = most;
     this.#draw();
   }
 
@@ -96,14 +107,14 @@ export class Search {
     if (query.trim() === "") return this.#soon();
     const { graph } = this.#data;
     const standing = (id: string) => (["on", "part", "doubt"].includes(see(graph, id, this.#on).look) ? 0 : 1);
-    const { hits, total } = timed("find", () => this.#finder.find(query, MOST, standing));
+    const { hits, total } = timed("find", () => this.#finder.find(query, this.#most, standing));
     const left = this.#data.counts.stubs_left_out ?? 0;
     const nothing: Line = [
       "Nothing to show has that number, date or title. The circular may still exist. ", ...missingLine(this.#data),
       " Nor are RBI's rules for banks" + (left > 0 ? `, and ${count(left)} withdrawn circulars are only counted in the chart.` : "."),
     ];
     this.#said.replaceChildren(
-      ...(total > 0 ? [`${many(total, "rule")} found.${total > MOST ? ` The first ${count(MOST)}:` : ""}`] : line(nothing, this.#open)),
+      ...(total > 0 ? [`${many(total, "rule")} found.${total > hits.length ? ` The first ${count(hits.length)}:` : ""}`] : line(nothing, this.#open)),
     );
     this.#found.replaceChildren(...hits.map((hit) => this.#item(hit.id, hit.number, null)));
   }

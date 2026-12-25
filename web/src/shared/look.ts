@@ -13,6 +13,9 @@ export type Look =
    * begun yet, as nothing here says when it did. */
   | "doubt"
   | "unknown"
+  /** Not known either, and the reason is that the next edition of the same yearly text is out: RBI
+   * doesn't say when an edition stopped applying. */
+  | "edition"
   | "later"
   | "off";
 
@@ -21,9 +24,15 @@ export const LOOKS: Record<Look, string> = {
   part: "In force, changed since the text we read",
   doubt: "In force, with an open question",
   unknown: "Not known",
+  edition: "Earlier edition, may have lapsed",
   later: "Not yet in force",
   off: "No longer in force",
 };
+
+/** What is said instead of a rule in doubt if only RBI's notice on thousands of circulars is known to
+ * have ended it, and of one in which nothing is open but that a part of it, or a group, has to wait. */
+const LAPSED = "Not withdrawn yet, may have lapsed";
+const NOT_ALL = "In force, not yet for all or in full";
 
 const ENDED: Partial<Record<Status, string>> = {
   withdrawn: "Withdrawn",
@@ -34,7 +43,9 @@ const ENDED: Partial<Record<Status, string>> = {
 export interface Seen {
   id: string;
   look: Look;
-  /** The look in words, and for a rule that has ended, how it did. */
+  /** The look in words, as the headline of the rule on that date. */
+  head: string;
+  /** The same, but for a rule that has ended, how it did. */
   label: string;
   status: StatusResult;
 }
@@ -67,29 +78,34 @@ export function laterOn(graph: Graph, id: string, on: string): Later[] {
  * known to have ended it? */
 export const isLate = (status: StatusResult): boolean => status.notes.some((n) => n.kind === "late_end");
 
-function lookInForce(graph: Graph, id: string, on: string, status: StatusResult): Look {
+/** The look of a rule in force, and its headline. */
+function lookInForce(graph: Graph, id: string, on: string, status: StatusResult): [Look, string] {
+  if (isLate(status)) return ["doubt", LAPSED];
   const changes = changesIn(graph, id).filter((c) => c.effective <= on);
   if (
-    isLate(status) ||
     graph.mayBeginLater(id, on) ||
-    laterOn(graph, id, on).length > 0 ||
     status.possible.some((e) => edgeDate(graph.edges.get(e)!) <= on) ||
     graph.documentAmendments(id, on).some((a) => a.in_effect) ||
     changes.some((c) => c.by_ended !== null && c.by_ended <= on)
   ) {
-    return "doubt";
+    return ["doubt", LOOKS.doubt];
   }
-  return changes.length > 0 ? "part" : "on";
+  if (laterOn(graph, id, on).length > 0) return ["doubt", NOT_ALL];
+  return changes.length > 0 ? ["part", LOOKS.part] : ["on", LOOKS.on];
 }
 
 /** How a document looks on a date. Throws if the id names nothing. */
 export function see(graph: Graph, id: string, on: string): Seen {
   const status = graph.statusOn(id, on);
+  if (status.status === "in_force") {
+    const [look, head] = lookInForce(graph, id, on, status);
+    return { id, look, head, label: head, status };
+  }
   const ended = ENDED[status.status];
   const look: Look =
     ended !== undefined ? "off"
-    : status.status === "in_force" ? lookInForce(graph, id, on, status)
     : status.status === "not_yet_effective" ? "later"
+    : status.notes.some((n) => n.kind === "edition") ? "edition"
     : "unknown";
-  return { id, look, label: ended ?? LOOKS[look], status };
+  return { id, look, head: LOOKS[look], label: ended ?? LOOKS[look], status };
 }

@@ -9,8 +9,8 @@ import { type Seen, see } from "../../src/shared/look.ts";
 import { labelOf } from "../../src/shared/names.ts";
 import { type Note, noteText } from "../../src/shared/status.ts";
 import {
-  type Line, amendingText, apartLine, dayLines, doubts, inDays, lifeText, noteLine, nothingLine, paragraphsText, plain, readLine, relativeText, why, withdrawal,
-  withdrewLine,
+  type Line, amendingText, apartLine, dayLines, doubts, inDays, lifeText, noteLine, nothingLine, openFrom, paragraphsText, pastLine, plain, readLine,
+  relativeText, stepLine, why, withdrawal, withdrewLine,
 } from "../../src/shared/words.ts";
 import { folderReader, made } from "./shared.ts";
 
@@ -146,7 +146,7 @@ test("every status is explained, by its date and by what set it", () => {
           assert.ok(all.includes(longDate(seen.status.since!)), `${id} on ${on}: ${all}`);
           assert.ok(all.includes(labelOf(data, data.graph.docs.has(edge.src) ? edge.src : edge.src.replace(/\/\d+$/, ""))), all);
         }
-        if (seen.look === "unknown") {
+        if (seen.status.status === "unknown") {
           // whatever leaves it open is named, if something does
           for (const by of seen.status.by) {
             const src = data.graph.edges.get(by)!.src;
@@ -173,7 +173,7 @@ test("every status is explained, by its date and by what set it", () => {
           // only what is known by its day; one that RBI merely listed by a day is not announced
           // one that may have ended before does so "at the latest"; one of which only the beginning is not known does not
           const eve = see(data.graph, id, addDays(end, -1));
-          const early = late(eve) || (eve.look === "unknown" && eve.status.notes.some((n) => ["undated", "two_dates", "exception", "several", "edition", "cited"].includes(n.kind)));
+          const early = late(eve) || (eve.status.status === "unknown" && eve.status.notes.some((n) => ["undated", "two_dates", "exception", "several", "edition", "cited"].includes(n.kind)));
           const known = early ? " at the latest" : "";
           const ahead = new RegExp(`ends on (${longDate(end)}${known}|the same day)[,:]`);
           // one of which it is open whether it still applied says so in a sentence of its own, with the day
@@ -271,6 +271,9 @@ test("a rule known by its number only says that it may have begun after its issu
   }
   assert.equal(line("2023-11-01"), issued + end);
   assert.equal(line("2026-01-01"), `Withdrawn from 1 January 2026 by RBI/2025-26/100. ${issued.replace("I", "It was i")}`);
+  // one that ended within that time is never taken as begun
+  assert.equal(line("2025-12-31", (row) => (row.date = "2025-06-02")),
+    `${issued.replace("1 November 2022", "2 June 2025")}${end} It may not have begun yet: rules that we have read began up to 129 days after their issue.`);
   // RBI's own text says more of some
   const by = "rbi:md:12957";
   const later = (row: Data["files"]["stubs"][number]) => (row.later = [{ group: "firms that chose no earlier day", from: "2023-01-01", by }]);
@@ -425,7 +428,7 @@ test("the days of a rule in short say if it may have ended earlier", () => {
       const by = graph.statusOn(id, end).by.map((e) => graph.edges.get(e)!);
       const eve = see(graph, id, addDays(end, -1));
       if (by.every((e) => e.effective === null) || late(eve)) assert.match(said, /\bby /, id);
-      else if (eve.look !== "unknown") assert.doesNotMatch(said, /\bby /, id);
+      else if (eve.status.status !== "unknown") assert.doesNotMatch(said, /\bby /, id);
     }
   }
 });
@@ -536,11 +539,11 @@ test("what another rule did, for the lists of the card", () => {
   assert.equal(relativeText(print, "before"), "replaced from 4 December 2026, by the text printed here");
 });
 
-test("where nothing is known to have replaced a rule, that says what else is known", () => {
+test("where nothing is known to have replaced a rule, that says what else is known, and where to look", () => {
   const { graph } = small();
   const line = (id: string, on: string, edition: string | null = null) => plain(nothingLine(small(), see(graph, id, on), edition));
   assert.equal(line("rbi:nt:12836", "2025-11-28"),
-    "We don't know which rule took its place. That doesn't mean there is none: search for the subject.");
+    "We don't know which rule took its place. That doesn't mean there is none: look for its subject among the 3 Directions of 28 November 2025 held here.");
   assert.equal(line("rbi:md:12957", "2026-12-25"), "Nothing, as far as we know.");
   for (const on of ["2025-11-27", "2025-11-28"]) {
     assert.equal(line("rbi:nt:12836", on, "rbi:md:12957"), "RBI doesn't say. A later edition of it exists: RBI/DOR/2025-26/347.");
@@ -548,6 +551,42 @@ test("where nothing is known to have replaced a rule, that says what else is kno
   const doubt = sets[1]!.data;
   assert.equal(plain(nothingLine(doubt, see(doubt.graph, "rbi:ref:RBI/2010-11/904", "2025-11-28"), null)),
     "Nothing that anyone has confirmed. What may have is named above.");
+});
+
+test("the Directions to look among are those held of the day on which RBI withdrew the most, and can be listed", () => {
+  const of = (data: Data) => nothingLine(data, see(data.graph, "rbi:nt:12836", "2025-11-28"), null);
+  const link = of(small()).find((p) => typeof p !== "string");
+  assert.deepEqual(link, { find: "28 November 2025", most: 3, text: "the 3 Directions of 28 November 2025" });
+  const docs = (change: (row: Data["files"]["docs"][number]) => void) => changed((files) => files.docs.forEach(change));
+  // whom they are for is only said if it is so of all of them
+  assert.match(plain(of(docs((row) => (row.entity_types = ["nbfc"])))), /none: for NBFCs, look for its subject among the 3 Directions/);
+  // and without them there is no place to name
+  const none = docs((row) => { if (row.issued === "2025-11-28" && row.kind === "md" && row.id !== "rbi:md:12957") row.issued = "2025-11-27"; });
+  assert.deepEqual(of(none), ["We don't know which rule took its place. That doesn't mean there is none."]);
+});
+
+test("what to do next is said where a rule may have lapsed, but not where the card names the next edition", () => {
+  const next = (data: Data, id: string, on: string) => stepLine(see(data.graph, id, on));
+  const step = "Look for newer Directions on the subject from before this date. If none is here, ask RBI.";
+  const old = changed((files) => (files.docs.find((d) => d.id === "rbi:nt:12848")!.question_from = "2025-07-01"));
+  assert.equal(next(old, "rbi:nt:12848", "2025-06-30"), null);
+  assert.equal(next(old, "rbi:nt:12848", "2025-07-01"), step);
+  assert.equal(next(old, "rbi:nt:12848", "2025-11-28"), null, "it has ended");
+  // one that a list names without a day, one that is known by its number only, and one that is in force
+  assert.equal(next(small(), "rbi:nt:12711", "2026-12-21"), step);
+  assert.equal(next(small(), "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21", "2025-03-31"), step);
+  assert.equal(next(small(), "rbi:md:12957", "2026-12-25"), null);
+  const doubt = sets[1]!.data;
+  const [edition, by] = [doubt.graph.resolve("rbi:ref:RBI/2010-11/902")!, "2012-01-01"];
+  assert.equal(see(doubt.graph, edition, by).look, "edition");
+  assert.equal(next(doubt, edition, by), null);
+  // where a later document repeals it with an exception, that one is to be read, and is named
+  const excepted = changed(({ graph }) => {
+    const e = graph.edges.find((e) => e.type === "SUPERSEDES")!;
+    graph.edges.push({ ...e, id: "f".repeat(16), type: "MAY_REPEAL", src: "rbi:nt:13778", dst: "rbi:md:12957", effective: "2026-12-10" });
+  });
+  assert.equal(see(excepted.graph, "rbi:md:12957", "2026-12-10").look, "unknown");
+  assert.equal(next(excepted, "rbi:md:12957", "2026-12-10"), null);
 });
 
 test("RBI's last update without an amendment that we know of is said on every date", () => {
@@ -617,15 +656,52 @@ test("where RBI counts otherwise than we do, both numbers are said", () => {
       "It does not say which rule took the place of which.");
   // the notice counts all that it withdraws, also what goes on a later day
   assert.equal(plain(withdrewLine([{ ...first, rbi_count: 1300 }, second])),
-    "It withdrew 1,300 circulars by RBI's own count. We can tell 1,208 of them apart: 1,207 from 28 November 2025 and 1 from 1 January 2026. " +
+    "It withdrew 1,300 circulars by RBI's own count, which are 1,208 here, as those on one page count once: 1,207 from 28 November 2025 and 1 from " +
+      "1 January 2026. " +
       "It does not say which rule took the place of which.");
   assert.equal(plain(withdrewLine([{ ...first, rbi_count: 1208 }, second])),
     "It withdrew 1,208 circulars by RBI's own count: 1,207 from 28 November 2025 and 1 from 1 January 2026. " +
       "It does not say which rule took the place of which.");
-  assert.equal(apartLine([first, second]), "Circulars that we can't tell apart count once.");
-  assert.equal(apartLine([{ ...first, rbi_count: 1207 }, second]), "Circulars that we can't tell apart count once.");
+  assert.equal(apartLine([first, second]), "Circulars on one page count once.");
+  assert.equal(apartLine([{ ...first, rbi_count: 1207 }, second]), "Circulars on one page count once.");
   assert.equal(apartLine([{ ...first, rbi_count: 1300 }, second]),
-    "Circulars that we can't tell apart count once. RBI's notice of 28 November 2025 counts 1,300, and here 1,207 end on that day.");
+    "Circulars on one page count once. RBI's notice of 28 November 2025 counts 1,300, and here 1,207 end on that day.");
+});
+
+test("beside the key one sentence says why past dates stay open", () => {
+  const { timeline } = small();
+  const [first, ...rest] = timeline.withdrawn;
+  const why = "On past dates much stays open, as RBI often doesn't say when a rule stopped applying";
+  assert.equal(pastLine(timeline),
+    `${why}: on 28 November 2025 it withdrew 9,445 circulars at once, some of them obsolete by then.`);
+  assert.equal(pastLine({ ...timeline, withdrawn: [{ day: first!.day, circulars: 1207 }, ...rest] }),
+    `${why}: on 28 November 2025 it withdrew at least 1,207 circulars at once, some of them obsolete by then.`);
+  assert.equal(pastLine({ ...timeline, withdrawn: [] }), `${why}.`);
+});
+
+test("from which day on it is open whether a rule still holds, and that it stays so, for the drawing", () => {
+  const { graph } = small();
+  // one that RBI only withdrew years later, one that a list names without a day, one that is known by its number only
+  assert.equal(openFrom(graph, "rbi:nt:12407"), "2023-07-01");
+  const undated = graph.undatedEnd("rbi:nt:12711")!.from;
+  assert.equal(openFrom(graph, "rbi:nt:12711"), undated);
+  assert.equal(see(graph, "rbi:nt:12711", undated).look, "unknown");
+  assert.equal(openFrom(graph, "rbi:nt:12848"), null, "it held to its last day");
+  assert.equal(openFrom(graph, "rbi:md:12957"), null, "it holds");
+  const doubt = sets[1]!.data.graph;
+  assert.equal(openFrom(doubt, doubt.resolve("rbi:ref:RBI/2010-11/902")!), "2010-07-04");
+  for (const { data } of sets) {
+    for (const id of [...data.docs.keys(), ...data.stubs.keys()]) {
+      const { graph } = data;
+      const [from, end, { start }] = [openFrom(graph, id), graph.endOf(id), graph.startOf(id)];
+      const open = (on: string) => { const s = see(graph, id, on); return late(s) || s.status.status === "unknown"; };
+      if (from === null) continue;
+      assert.ok(open(from), `${id} on ${from}`);
+      if (end !== null) assert.ok(from < end && open(addDays(end, -1)), `${id} before ${end}`);
+      if (start !== null && from > start) assert.ok(!open(addDays(from, -1)), `${id} before ${from}`);
+      for (let y = Number(from.slice(0, 4)) + 1; `${y}-01-01` < (end ?? "2028"); y++) assert.ok(open(`${y}-01-01`), `${id} in ${y}`);
+    }
+  }
 });
 
 test("a rule that does not bind everyone yet says whom, and from when", () => {

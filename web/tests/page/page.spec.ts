@@ -120,6 +120,12 @@ test("near the end it says how long it is open when a rule began that is known b
       "Some firms, or a part of a rule, get more time, here up to 177 days. So its card says for good that it may have begun later.");
 });
 
+test("near the end it says from when a rule is open that RBI ended without a day", async ({ page }) => {
+  await open(page, "small");
+  await expect(page.locator("#about section", { hasText: "Where it is not sure" })).toContainText(
+    "Of 5 rules we know that RBI ended them, but not when. They are “Not known” from the first 1 July after their issue on.");
+});
+
 test("near the end it says how it was checked, and what is still open", async ({ page }) => {
   await open(page, "small");
   const own = page.locator("#checked");
@@ -128,7 +134,7 @@ test("near the end it says how it was checked, and what is still open", async ({
     "corrected. What the page said of each was compared with RBI's own pages, sentence by sentence.");
   await expect(own).toContainText("For 32 nothing was false. What was false for the other 8 has been corrected since.");
   await expect(own).toContainText("Then 20 more were drawn, only of rules that the page has in force without an open question on a day before " +
-    "28 November 2025. Nothing on RBI's pages speaks against any of the 20. For 2 of them the page gives the day of issue as the first day, and " +
-    "RBI's text names another beginning. No lawyer has checked any of this.");
+    "28 November 2025. Nothing on RBI's pages speaks against any of the 20. For 2 of them the page gave the day of issue as the first day, though " +
+    "RBI's text names another beginning, and their cards say so now. No lawyer has checked any of this.");
   await expect(own).toContainText("We don't know which of the rules with the sign of an open question still applied.");
 });

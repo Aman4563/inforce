@@ -37,11 +37,17 @@ export function setSign(el: SVGSVGElement, look: Look): void {
   el.firstElementChild!.setAttribute("href", `#sign-${look}`);
 }
 
-/** A sentence, with the names of rules as buttons that open them. */
-export function line(parts: Line, open: (id: string) => void): (Node | string)[] {
-  return parts.map((p) =>
-    typeof p === "string" ? p : h("button", { type: "button", class: "to-rule", onclick: () => open(p.id) }, p.text),
-  );
+/** Shows the first `most` rules that a search for `query` finds. */
+export type List = (query: string, most: number) => void;
+
+/** A sentence, with the names of rules as buttons that open them, and that of a list as one that shows it. */
+export function line(parts: Line, open: (id: string) => void, list?: List): (Node | string)[] {
+  const button = (text: string, onclick: () => void) => h("button", { type: "button", class: "to-rule", onclick }, text);
+  return parts.map((p) => {
+    if (typeof p === "string") return p;
+    if ("id" in p) return button(p.text, () => open(p.id));
+    return list === undefined ? p.text : button(p.text, () => list(p.find, p.most));
+  });
 }
 
 /** A field for a day between two others. `go` takes every whole one that is put in. */

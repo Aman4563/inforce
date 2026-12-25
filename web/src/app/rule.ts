@@ -4,10 +4,10 @@ import type { Data } from "../shared/bundle.ts";
 import type { Changes } from "../shared/changes.ts";
 import { longDate, shortDate } from "../shared/dates.ts";
 import type { Families, Relative } from "../shared/family.ts";
-import { LOOKS, see } from "../shared/look.ts";
+import { see } from "../shared/look.ts";
 import { labelOf, nameOf, numberOf } from "../shared/names.ts";
-import { amendingText, count, doubts, nothingLine, readLine, relativeText, why, withdrewLine } from "../shared/words.ts";
-import { copyText, dateField, h, line, setField, sign } from "./dom.ts";
+import { amendingText, count, doubts, nothingLine, readLine, relativeText, stepLine, why, withdrewLine } from "../shared/words.ts";
+import { type List, copyText, dateField, h, line, setField, sign } from "./dom.ts";
 import { Lives, drawable } from "./lives.ts";
 import type { Span } from "./scale.ts";
 
@@ -20,6 +20,7 @@ export class RuleCard {
   readonly #changes: Changes;
   readonly #families: Families;
   readonly #open: (id: string) => void;
+  readonly #find: List;
   #id = "";
   #on = "";
   #lives: Lives | null = null;
@@ -33,10 +34,11 @@ export class RuleCard {
   #replaced: HTMLElement | null = null;
   #edition: string | null = null;
 
-  /** `open` takes a rule that a visitor wants to see, and `go` a date that they ask about here. */
+  /** `open` takes a rule that a visitor wants to see, `go` a date that they ask about here, and `find`
+   * what they want to have a list of. */
   constructor(
     root: HTMLElement, data: Data, changes: Changes, families: Families, span: Span,
-    open: (id: string) => void, go: (day: string) => void,
+    open: (id: string) => void, go: (day: string) => void, find: List,
   ) {
     this.#root = root;
     this.#field = dateField("rule-date", span.first, span.last, (day) => this.#at(day, go));
@@ -45,6 +47,7 @@ export class RuleCard {
     this.#changes = changes;
     this.#families = families;
     this.#open = open;
+    this.#find = find;
   }
 
   get heading(): HTMLElement {
@@ -57,7 +60,7 @@ export class RuleCard {
     const before = top();
     go(day);
     scrollBy({ top: top() - before, behavior: "instant" });
-    this.#said.textContent = `${nameOf(this.#data, this.#id)} on ${longDate(day)}: ${LOOKS[see(this.#data.graph, this.#id, day).look]}.`;
+    this.#said.textContent = `${nameOf(this.#data, this.#id)} on ${longDate(day)}: ${see(this.#data.graph, this.#id, day).head}.`;
   }
 
   /** Shows another rule. */
@@ -214,17 +217,18 @@ export class RuleCard {
     const seen = see(data.graph, this.#id, on);
     setField(this.#field, on);
     const open = doubts(data, seen, on);
-    const read = readLine(data, seen, on);
+    const [step, read] = [stepLine(seen), readLine(data, seen, on)];
     const said = [
-      h("p", { class: "verdict" }, h("span", { class: "then" }, `On ${longDate(on)}:`), sign(seen.look), h("strong", {}, LOOKS[seen.look])),
+      h("p", { class: "verdict" }, h("span", { class: "then" }, `On ${longDate(on)}:`), sign(seen.look), h("strong", {}, seen.head)),
       ...why(data, seen, this.#changes.updated(this.#id)).map((l) => h("p", {}, ...line(l, this.#open))),
       open.length > 0 ? h("ul", { class: "doubts" }, ...open.map((l) => h("li", {}, ...line(l, this.#open)))) : "",
+      step === null ? "" : h("p", { class: "step" }, step),
       read === null ? "" : h("p", { class: "read" }, ...line(read, this.#open)),
     ];
     // the look and the words change together
     this.#state.dataset.look = seen.look;
     this.#state.replaceChildren(...said);
-    this.#replaced?.replaceChildren(...line(nothingLine(data, seen, this.#edition), this.#open));
+    this.#replaced?.replaceChildren(...line(nothingLine(data, seen, this.#edition), this.#open, this.#find));
     this.#signs();
     this.#past();
   }

@@ -20,6 +20,7 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
   const edges = [...data.graph.edges.values()];
   const earlier = new Set(edges.filter((e) => e.type === "NEW_EDITION_OF" && data.docs.has(e.dst)).map((e) => e.dst)).size;
   const late = held.filter((id) => data.docs.get(id)!.question_from !== undefined).length;
+  const undated = [...held, ...data.stubs.keys()].filter((id) => data.graph.undatedEnd(id) !== null).length;
   const big = biggestDay(timeline);
   const part = (title: string, ...text: Line) => h("section", {}, h("h3", {}, title), h("p", {}, ...line(text, open)));
   const unsure = part(
@@ -28,8 +29,10 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
       "could not place. Such a rule has a sign of its own from the day of the amendment, and says what is open. " +
       `RBI has updated ${many(updated, "page")} held here on a day for which we found no amendment, and their cards say so.` +
       (earlier === 0 ? "" : ` ${many(earlier, "page")} held here ${earlier === 1 ? "is an earlier edition" : "are earlier editions"} of a ` +
-        "yearly text. RBI doesn't say when an edition stopped applying, so it is “Not known” from the day of the next one " +
-        "until RBI withdrew it."),
+        "yearly text. RBI doesn't say when an edition stopped applying, so it has a sign of its own from the day of the next one " +
+        "until RBI withdrew it.") +
+      (undated === 0 ? "" : ` Of ${many(undated, "rule")} we know that RBI ended ${undated === 1 ? "it" : "them"}, but not when. ` +
+        `${undated === 1 ? "It is" : "They are"} “Not known” from the first 1 July after ${undated === 1 ? "its" : "their"} issue on.`),
   );
   if (late > 0 && big !== null) {
     unsure.append(h(
@@ -37,7 +40,8 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
       `${many(late, "page")} held here ${late === 1 ? "has" : "have"} the sign of an open question from the first 1 July after the day ` +
         `of issue, or later. We know no other end for ${late === 1 ? "it" : "them"} than RBI's notice of ${longDate(big.day)}, which ` +
         "withdrew thousands of circulars at once and says that some had become obsolete before. RBI used to collect its circulars " +
-        "anew every 1 July. Directions that it kept up to date don't get the sign, nor do amendments while a text that they change is certain.",
+        "anew every 1 July. Directions that it kept up to date don't get the sign. Nor do amendments while a text is certain that they " +
+        "change, as far as a link here or one of RBI's footnotes shows it.",
     ));
   }
   root.replaceChildren(
@@ -73,8 +77,8 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
 /** Pairs of a rule and a date that were drawn by lot and read on RBI's pages: when, how many, and of how
  * many nothing that the page said was false. What was false for the others is right by now. */
 const DRAWN = { on: "2026-12-25", pairs: 40, right: 32 };
-/** More of them, only of rules that the page has in force without an open question on a day before the
- * one named here. Nothing spoke against any; some don't begin on the day that the page gives. */
+/** More of them, only of rules that the page had in force without an open question on a day before the
+ * one named here. Nothing spoke against any; some didn't begin on the day that the page gave, and do now. */
 const SURE = { before: "2025-11-28", pairs: 20, begin: 2 };
 
 export function checked(root: HTMLElement, { counts }: Data): void {
@@ -93,7 +97,8 @@ export function checked(root: HTMLElement, { counts }: Data): void {
         `For ${count(DRAWN.right)} nothing was false. What was false for the other ${count(DRAWN.pairs - DRAWN.right)} has been corrected since. ` +
         `Then ${count(SURE.pairs)} more were drawn, only of rules that the page has in force without an open question on a day before ` +
         `${longDate(SURE.before)}. Nothing on RBI's pages speaks against any of the ${count(SURE.pairs)}. For ${count(SURE.begin)} of them the ` +
-        "page gives the day of issue as the first day, and RBI's text names another beginning. No lawyer has checked any of this.",
+        "page gave the day of issue as the first day, though RBI's text names another beginning, and their cards say so now. " +
+        "No lawyer has checked any of this.",
     ),
     part(
       "What is still open",

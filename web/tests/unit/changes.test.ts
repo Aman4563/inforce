@@ -52,7 +52,8 @@ test("a rule ends on a day only if RBI gives that day", () => {
       for (const id of [...d.end, ...d.endOthers]) assert.ok(given(id), `${id} on ${d.day}`);
       for (const id of [...d.past, ...d.pastOthers]) {
         assert.ok(!given(id), `${id} on ${d.day}`);
-        assert.deepEqual([addDays(d.day, -1), d.day].map((on) => see(graph, id, on).look), ["unknown", "off"], id);
+        assert.equal(see(graph, id, addDays(d.day, -1)).status.status, "unknown", id);
+        assert.equal(see(graph, id, d.day).look, "off", id);
       }
       assert.ok(d.past.every((id) => docs.has(id)) && d.pastOthers.every((id) => !docs.has(id)));
       past += d.past.length + d.pastOthers.length;
@@ -162,8 +163,8 @@ test("no rule changes its look on a day that is not listed", () => {
     for (const day of said) {
       const eve = addDays(day, -1);
       for (const id of data.docs.keys()) {
-        const [was, is] = [see(data.graph, id, eve).look, see(data.graph, id, day).look];
-        if (was === is) continue;
+        const [was, is] = [see(data.graph, id, eve), see(data.graph, id, day)].map(({ look, status }) => (status.status === "unknown" ? "not known" : look));
+        if (was === is) continue; // and an earlier edition is not known either
         if (changes.on(day).past.includes(id)) continue; // the line for the day says so
         const d = listed.get(day);
         assert.ok(d, `${id} goes from ${was} to ${is} on ${day}`);
@@ -202,6 +203,24 @@ test("so is the first July after which a list without a day leaves it open", () 
   const data = { ...small().data, files, graph: graphOf(files), docs: new Map(files.docs.map((d) => [d.id, d])) };
   assert.deepEqual(["2025-06-30", "2025-07-01"].map((on) => see(data.graph, id, on).look), ["on", "unknown"]);
   assert.deepEqual(new Changes(data).on("2025-07-01").unsettled, [id]);
+});
+
+test("so is the day of the next yearly edition, but for a rule of which it was open already", () => {
+  const [id, day] = ["rbi:nt:12848", "2025-08-01"];
+  const next = (open: boolean) => {
+    const files = structuredClone(small().data.files);
+    if (open) for (const e of files.graph.edges) if (e.dst === id) Object.assign(e, { effective: null, observed: "2026-12-22" });
+    files.graph.edges.push({
+      ...files.graph.edges.find((e) => e.type === "SUPERSEDES")!, id: "e".repeat(16), type: "NEW_EDITION_OF", src: "rbi:nt:13778", dst: id, effective: day,
+    });
+    delete files.docs.find((d) => d.id === id)!.later;
+    const data = { ...small().data, files, graph: graphOf(files), docs: new Map(files.docs.map((d) => [d.id, d])) };
+    return { looks: ["2025-07-31", day].map((on) => see(data.graph, id, on).look), changes: new Changes(data) };
+  };
+  assert.deepEqual(next(false).looks, ["on", "edition"]);
+  assert.deepEqual(next(false).changes.on(day).unsettled, [id]);
+  assert.deepEqual(next(true).looks, ["unknown", "edition"]);
+  assert.ok(isQuiet(next(true).changes.on(day)));
 });
 
 test("what comes next in all that is held", async (t) => {
