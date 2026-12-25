@@ -118,8 +118,9 @@ are gone; no question asks about such a day, and the code refuses one that does.
   tense, "takes effect". Not in a title, that is before a word for a rule with nothing but capitalised words
   between ("in the 2027 Master Directions"), and no other later date, such as a deadline.
 
-The date stands directly behind these words or behind "the", in words or in figures ("31.12.2023",
-"2023-12-31"). A month stands for its first day. A number with a unit is no year ("up to 2000 rupees").
+The date stands directly behind these words or behind "the", in words or in figures: "31-Dec-2023", "31st day of
+December 2023", "31.12.2023", "2023-12-31", "2023/12/31". A month stands for its first day. A number with a unit
+is no year ("up to 2000 rupees").
 
 **Beside figure 1** stand the same figure if a rule had to say it word for word, the claims that "nearly" lets
 off, the questions on which a claim's own words do, and the claims that rest on a rule with an open question or
@@ -245,3 +246,4 @@ others about 22 December 2026 or later. It also counted the shares of rules give
 
 - "Didn't apply" and "isn't in force" say so, as "did not apply" does. Only plain is told to write such words, so
   this had hit plain alone.
+- "31-Dec-2023", "31st day of December 2023" and "2023/12/31" are dates. They were not read, or as a year alone.

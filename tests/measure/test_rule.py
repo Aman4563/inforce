@@ -35,6 +35,9 @@ def at_least(k: int, n: int, p: float) -> float:
     ("For a day from 28 November 2025 to 21 December 2026", NOT_KNOWN == (date(2025, 11, 28), date(2026, 12, 21))),
     ('A joined "not" is taken apart first: "didn\'t apply", "isn\'t in force"',
      all(says_so(f"The rule {words}.", date(2026, 6, 1)) for words in ("didn't apply", "isn't in force"))),
+    ('in words or in figures: "31-Dec-2023", "31st day of December 2023", "31.12.2023", "2023-12-31", "2023/12/31"',
+     all(says_so(f"It held until {day}.", date(2023, 12, 31)) and not says_so(f"It held until {day}.", date(2023, 12, 30))
+         for day in ("31-Dec-2023", "31st day of December 2023", "31.12.2023", "2023-12-31", "2023/12/31"))),
     ("among the first 5, and among the first 10", RANKED == 10),
     ("gives p below 0.05, two-sided", P_BELOW == 0.05),
     (("1. keywords; 2. vectors instead; 3. both, joined by rank; 4. the reranker reads the first 30; 5. only "
