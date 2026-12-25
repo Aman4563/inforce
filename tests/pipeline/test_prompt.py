@@ -40,9 +40,9 @@ def passage(d: Doc, n: int, first: int, last: int | None = None) -> Chunk:
 
 
 def ask(d: Doc, chunks: list[Chunk], *replies: str, question: str = "Which book is kept?", day: date = DAY,
-        gone: str | None = None, upcoming: list[Chunk] = ()):
+        gone: str | None = None, how: str = "WITHDRAWN_BY", upcoming: list[Chunk] = ()):
     """The answer, and the prompts the model was sent. ``gone``: the paragraph that another Direction withdrew on
-    2026-02-01."""
+    2026-02-01, or did to it what ``how`` says."""
     left, prompts = list(replies or [REFUSE]), []
 
     def model(prompt: str) -> str:
@@ -50,7 +50,7 @@ def ask(d: Doc, chunks: list[Chunk], *replies: str, question: str = "Which book 
         return left.pop(0)
 
     other = dataclasses.replace(d, doc_id="rbi:md:2", rbi_id=2, paragraphs=[])
-    edges = [constructed_edge("WITHDRAWN_BY", "rbi:md:2", gone, date(2026, 2, 1))] if gone else []
+    edges = [constructed_edge(how, "rbi:md:2", gone, date(2026, 2, 1))] if gone else []
     hits = {s: [Hit(c.doc_id, c.chunk_id, 1.0, StatusResult(s, None, [], [], [], []), None) for c in cs]
             for s, cs in (("in_force", chunks), ("not_yet_effective", upcoming))}
     result = Result(
@@ -178,6 +178,48 @@ def test_an_exception_added_after_the_date_is_neither_given_nor_shown():
         assert [x.text for x in got.claims[0].rules[0].limits] == [added] * there
 
 
+def not_held(got) -> list[tuple[list[str], str]]:
+    return [(x.para_ids, x.reason) for x in got.claims[0].rules[0].not_held]
+
+
+def test_an_exception_added_or_changed_after_the_date_is_named():
+    d = book_of(KEEPS, "1[Provided that a small lender may keep:", "(i) a list; or", "(ii) a note.]", FEE,
+                "^1 Vide circular dated March 10, 2026.")
+    for day, named in ((date(2026, 3, 9), [pid(2)]), (date(2026, 3, 10), [])):
+        got, [prompt] = ask(d, [passage(d, 1, 1)], said("A lender keeps a book."), day=day)
+        assert items(prompt)[0].get("without", []) == got.left_out == named
+        assert "rest_maybe" not in items(prompt)[0]  # it is named once
+        assert not_held(got) == [([pid(2), pid(3), pid(4)], "added_later")] * len(named)
+        assert got.claims[0].rules[0].may_go_on is None
+
+
+def test_a_line_of_an_exception_changed_after_the_date_is_named():
+    d = book_of(KEEPS, "Provided that a small lender may keep:", "(i) a list; or", "1[(ii) a note; or]",
+                "(iii) a card.", FEE, "^1 Vide circular dated March 10, 2026.")
+    got, [prompt] = ask(d, [passage(d, 1, 1)], said("A lender keeps a book."), day=date(2026, 3, 9))
+    [item] = items(prompt)
+    assert under(item) == ["\n".join(p.text for p in d.paragraphs[1:3]), d.paragraphs[4].text]
+    assert item["without"] == got.left_out == [pid(4)]
+    assert [x.para_ids for x in got.claims[0].rules[0].limits] == [[pid(2), pid(3), pid(5)]]
+    assert not_held(got) == [([pid(4)], "added_later")]
+
+
+def test_an_exception_replaced_before_the_date_is_named():
+    d = book_of(KEEPS, SMALL, FEE)
+    for day, named in ((date(2026, 1, 15), []), (DAY, [pid(2)])):
+        got, [prompt] = ask(d, [passage(d, 1, 1)], said("A lender keeps a book."), day=day, gone=pid(2),
+                            how="SUPERSEDES")
+        assert (SMALL in prompt) == (not named)
+        assert items(prompt)[0].get("without", []) == got.left_out == named
+        assert not_held(got) == [([i], "replaced") for i in named]
+
+
+def test_an_exception_that_ended_before_the_date_is_not_named():
+    d = book_of(KEEPS, SMALL, FEE)
+    got, _ = ask(d, [passage(d, 1, 1)], said("A lender keeps a book."), gone=pid(2))
+    assert got.left_out == not_held(got) == []
+
+
 def test_an_upcoming_passage_has_no_exceptions():
     d = dataclasses.replace(book_of(KEEPS, SMALL, FEE), effective=date(2027, 1, 1))
     _, [prompt] = ask(d, [], upcoming=[passage(d, 1, 1)])
@@ -258,6 +300,17 @@ def test_where_the_rule_may_go_on_is_said():
     assert Rules(d.paragraphs).reach(0).doubt == 2
     [item] = given(d, (1,))
     assert item["rest_maybe"] == pid(3) and "rest" not in item
+
+
+def test_a_rest_added_or_changed_after_the_date_may_be_one():
+    d = book_of("5. A lender keeps a book of:", "(1) blue tokens;", "1[(2) red tokens;]", "(3) old tokens.", FEE,
+                "^1 Vide circular dated March 10, 2026.")
+    for cut, day, rest, maybe in ((2, date(2026, 3, 9), pid(4), pid(3)), (2, date(2026, 3, 10), pid(3), None),
+                                  (4, date(2026, 3, 9), None, None)):
+        got, [prompt] = ask(d, [passage(d, 1, 1, cut)], said("A lender keeps a book of:\n(1) blue tokens;"), day=day)
+        assert (items(prompt)[0].get("rest"), items(prompt)[0].get("rest_maybe")) == (rest, maybe)
+        last = got.claims[0].rules[-1]
+        assert (last.goes_on, last.may_go_on) == ((pid(4), pid(3)) if day < date(2026, 3, 10) else (pid(3), None))
 
 
 def test_a_rest_not_in_force_is_not_said():

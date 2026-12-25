@@ -480,7 +480,7 @@ def test_local_corpus_parted_exceptions_are_carried_by_the_rule_before_them():
             continue
         limits = pages.setdefault(d.doc_id, Limits(d.paragraphs))
         if limits.rules.number(at) is not None:
-            continue  # the next rule is never added, whatever its first word
+            continue  # a next rule is no part of the rule before it, whatever its first word
         rule = [i for i, p in enumerate(d.paragraphs[:at]) if p.end > before.start and p.kind != "heading"]
         if not any(limits.rules.reach(i).last >= at for i in rule):
             not_reached.append(passage.chunk_id)

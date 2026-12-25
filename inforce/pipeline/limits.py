@@ -20,10 +20,12 @@ the conditions above": then it limits the whole rule before it, as if it named t
 
 **By number.** "Paragraphs 5 to 9 shall not apply ...", "Nothing in paragraph 5 shall apply ...",
 "Notwithstanding paragraph 5, ..." and "These Directions except paragraph 5 shall apply ..." limit
-rules that may stand far away. The number has
-to lead to exactly one rule of the page; those that do not are kept in ``unclear``. What limits an
-exception in this way comes along with it. An exception in another document, or one that names no
-number, is not found.
+rules that may stand far away. The number has to lead to exactly one rule of the page; those that do
+not are kept in ``unclear``. What limits an exception in this way comes along with it. An exception
+in another document, or one that names no number, is not found.
+
+**On a date** only what is in force is shown. Where the page has other words than those of the date,
+an exception may have stood there too, so its paragraphs are named (``limits_not_held``).
 """
 
 from __future__ import annotations
@@ -32,11 +34,12 @@ import re
 from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import date
+from itertools import groupby
 from typing import TYPE_CHECKING
 
 from inforce.graph.outline import _bare, _read
 from inforce.models import Paragraph
-from inforce.pipeline.in_force import Note, lines_in_force
+from inforce.pipeline.in_force import UNSURE, Note, lines_in_force
 from inforce.pipeline.whole_rule import Number, Reach, Rules, parse_number
 
 if TYPE_CHECKING:
@@ -179,15 +182,26 @@ class Limits:
         return _outermost(found)
 
     def goes_on(self, at: int, shown: Collection[int],
-                holds: Callable[[int], bool]) -> tuple[int | None, int | None]:
-        """Where the rule of the line ``at`` goes on behind it: the next of its lines that ``holds``
-        (is in force) and is not ``shown``, and the first line that may be its too (``Reach.doubt``)."""
+                why_not: Callable[[int], str | None]) -> tuple[int | None, int | None]:
+        """Where the rule of the line ``at`` goes on behind it, past the lines ``shown``: the next of
+        its lines that is in force, and the first line up to there that may be one, because other
+        words may have stood there on the date (``UNSURE``) or it may not be a line of this rule
+        (``Reach.doubt``). ``why_not`` tells why a line is not in force, or None."""
         reach = self.rules.reach(at)
-        behind = (i for i in range(at + 1, reach.last + 1) if i not in shown and holds(i))
-        maybe = reach.doubt
-        if maybe is not None and (maybe in shown or not holds(maybe)):
-            maybe = None
-        return next(behind, None), maybe
+        rest = maybe = None
+        for i in range(at + 1, reach.last + 1):
+            if i in shown:
+                continue
+            why = why_not(i)
+            if why is None:
+                rest = i
+                break
+            if maybe is None and why in UNSURE:
+                maybe = i
+        if maybe is None and reach.doubt is not None and reach.doubt not in shown:
+            why = why_not(reach.doubt)
+            maybe = reach.doubt if why is None or why in UNSURE else None
+        return rest, maybe
 
     def _within(self, reach: Reach) -> None:
         """Notes for each line of a rule what limits it there."""
@@ -364,14 +378,26 @@ class RuleLimit:
 
 
 @dataclass(frozen=True)
+class NotHeld:
+    """Lines of an exception that the page has in other words than those of the date, or whose
+    status nothing tells: ``reason`` is one of ``UNSURE``. Something may have limited the rule there,
+    so they are named, but their text is not shown."""
+
+    para_ids: list[str]
+    reason: str
+
+
+@dataclass(frozen=True)
 class QuotedRule:
-    """What a reader has to see with a quoted paragraph: what limits it, and where its rule goes on in
-    the source behind what is shown, or may go on, each by the id of the first paragraph there."""
+    """What a reader has to see with a quoted paragraph: what limits it, what may have limited it in
+    words that are not held, and where its rule goes on in the source behind what is shown, or may
+    go on, each by the id of the first paragraph there."""
 
     para_id: str
     limits: list[RuleLimit]
     goes_on: str | None
     may_go_on: str | None
+    not_held: list[NotHeld] = field(default_factory=list)
 
 
 def limits_in_force(limits: Limits, quoted: Collection[int], graph: Graph, doc_id: str, as_of: date,
@@ -396,6 +422,23 @@ def limits_in_force(limits: Limits, quoted: Collection[int], graph: Graph, doc_i
     return out
 
 
+def limits_not_held(limits: Limits, quoted: Collection[int], graph: Graph, doc_id: str, as_of: date,
+                    entity: str | None, shown: Collection[int] = ()) -> list[NotHeld]:
+    """What ``limits_in_force`` leaves out though it may have limited the lines ``quoted`` on
+    ``as_of``, each run of lines once. An exception goes with its first line here too."""
+    out = []
+    quoted = {*quoted, *shown}
+    for x in _outermost(x for at in quoted - {*shown} for x in limits.of(at)):
+        why = {i: lines_in_force(graph, doc_id, [i], as_of, entity).reason
+               for i in range(x.first, x.last + 1)}
+        if why[x.first] is not None:
+            why = dict.fromkeys(why, why[x.first])
+        lines = [(i, reason) for i, reason in why.items() if reason in UNSURE and i not in quoted]
+        for (reason, _), run in groupby(enumerate(lines), lambda at: (at[1][1], at[1][0] - at[0])):
+            out.append(NotHeld([limits.paragraphs[i].para_id for _, (i, _) in run], reason))
+    return out
+
+
 def rules_quoted(limits: Limits, quoted: list[int], graph: Graph, doc_id: str, as_of: date,
                  entity: str | None, given: Collection[int] | None = None) -> list[QuotedRule]:
     """What a reader has to see with each of the lines ``quoted``. ``given`` are the lines the
@@ -403,23 +446,24 @@ def rules_quoted(limits: Limits, quoted: list[int], graph: Graph, doc_id: str, a
     lines = limits.paragraphs
     place = {p.para_id: i for i, p in enumerate(lines)}
 
-    def holds(i: int) -> bool:
-        return lines_in_force(graph, doc_id, [i], as_of, entity).reason is None
+    def why_not(i: int) -> str | None:
+        return lines_in_force(graph, doc_id, [i], as_of, entity).reason
 
     found = []
     for at in quoted:
-        exceptions = limits_in_force(limits, [at], graph, doc_id, as_of, entity,
-                                     [i for i in quoted if i != at])
+        others = [i for i in quoted if i != at]
+        exceptions = limits_in_force(limits, [at], graph, doc_id, as_of, entity, others)
         if given is not None:
             exceptions = [replace(x, read=all(place[i] in given for i in x.para_ids))
                           for x in exceptions]
-        found.append((at, exceptions))
-    shown = {*quoted, *(place[i] for _, exceptions in found for x in exceptions
-                        for i in (*x.para_ids, *(opener for opener, _ in x.openers)))}
+        found.append((at, exceptions, limits_not_held(limits, [at], graph, doc_id, as_of, entity, others)))
+    shown = {*quoted, *(place[i] for _, exceptions, not_held in found for i in (
+        *(i for x in exceptions for i in (*x.para_ids, *(opener for opener, _ in x.openers))),
+        *(i for x in not_held for i in x.para_ids)))}
     out = []
-    for at, exceptions in found:
-        behind, maybe = limits.goes_on(at, shown, holds)
+    for at, exceptions, not_held in found:
+        behind, maybe = limits.goes_on(at, shown, why_not)
         out.append(QuotedRule(
             lines[at].para_id, exceptions, None if behind is None else lines[behind].para_id,
-            None if maybe is None else lines[maybe].para_id))
+            None if maybe is None else lines[maybe].para_id, not_held))
     return out

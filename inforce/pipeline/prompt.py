@@ -30,7 +30,7 @@ from inforce import llm as offline_llm
 from inforce.browser_config import PROMPT_TOKENS_MAX
 from inforce.models import Chunk
 from inforce.pipeline.in_force import lines_in_force, quote_in_force
-from inforce.pipeline.limits import Limits, RuleLimit, limits_in_force
+from inforce.pipeline.limits import Limits, RuleLimit, limits_in_force, limits_not_held
 from inforce.pipeline.prompt_tokens import tokens_at_most
 from inforce.pipeline.retrieve import Hit, Query
 
@@ -47,9 +47,9 @@ _STATUS = {"in_force": "in force", "not_yet_effective": "not yet effective"}
 @dataclass(frozen=True)
 class Reading:
     """What the model was given. A claim can quote the ``passages`` and the ``exceptions``, which are
-    held by their ids. ``left_out`` are the exceptions that did not fit, by the id of the first
-    paragraph, and ``lines`` the places of the lines given, by document. ``counts`` are for the
-    trace."""
+    held by their ids. ``left_out`` are the exceptions that did not fit, or whose words on the date
+    are not held, by the id of the first paragraph, and ``lines`` the places of the lines given, by
+    document. ``counts`` are for the trace."""
 
     prompt: str
     passages: dict[str, Chunk]
@@ -97,6 +97,8 @@ class _Sheet:
         self.exceptions: dict[str, Chunk] = {}
         self.wanted: list[_Exception] = []
         self.missing: set[int] = set()  # the places in ``wanted`` of those not yet added
+        # of each passage, the first lines of exceptions whose words on the date are not held
+        self.not_held: list[list[str]] = [[] for _ in hits]
         # the id under which each line stands in the prompt
         self.given = {(c.doc_id, i): name for name, c in self.passages.items()
                       for i, p in enumerate(self._lines(c)) if c.start <= p.start and p.end <= c.end}
@@ -120,25 +122,33 @@ class _Sheet:
             name = lines[next((i for i in own if i not in shown), own[0])].para_id
             self.missing.add(len(self.wanted))
             self.wanted.append(_Exception(at, doc, x, own, name))
+        not_held = limits_not_held(page, touched, self.graph, doc.doc_id, q.as_of, q.entity)
+        self.not_held[at] = [x.para_ids[0] for x in not_held]
         last = next((i for i in reversed(touched) if lines[i].kind != "heading"), None)
         if last is None:
             return
 
-        def holds(i: int) -> bool:
-            return lines_in_force(self.graph, doc.doc_id, [i], q.as_of, q.entity).reason is None
+        def why_not(i: int) -> str | None:
+            return lines_in_force(self.graph, doc.doc_id, [i], q.as_of, q.entity).reason
 
         shown |= {i for x in self.wanted if x.at == at for i in x.own}
-        rest, maybe = page.goes_on(last, shown, holds)
-        if lines[last].end > c.end and holds(last):  # the passage cuts its last line
+        shown |= {place[i] for x in not_held for i in x.para_ids}
+        rest, maybe = page.goes_on(last, shown, why_not)
+        if lines[last].end > c.end and why_not(last) is None:  # the passage cuts its last line
             rest = last
         for name, i in (("rest", rest), ("rest_maybe", maybe)):
             if i is not None:
                 self.items[at][name] = lines[i].para_id
 
+    def _without(self, at: int) -> list[str]:
+        """The exceptions of the passage ``at`` that the model does not get, by their names."""
+        return [*(x.name for n, x in enumerate(self.wanted) if x.at == at and n in self.missing),
+                *self.not_held[at]]
+
     def text(self) -> str:
         items = []
         for at, item in enumerate(self.items):
-            without = [x.name for n, x in enumerate(self.wanted) if x.at == at and n in self.missing]
+            without = self._without(at)
             items.append(item | ({"under": self.under[at]} if self.under[at] else {})
                          | ({"without": without} if without else {}))
         return _prompt(self.q, items) + self.suffix
@@ -173,11 +183,11 @@ class _Sheet:
                 self.given.update({(doc_id, i): piece.chunk_id for i in run})
         prompt = self.text()
         lines = {d: {i for e, i in self.given if e == d} for d, _ in self.given}
-        left_out = [self.wanted[n].name for n in sorted(self.missing)]
+        left_out = [name for at in range(len(self.items)) for name in self._without(at)]
         return Reading(
             prompt, self.passages, self.exceptions,
             list(dict.fromkeys(left_out)), lines,
-            {"passages": len(self.passages), "exceptions": len(self.wanted) - len(left_out),
+            {"passages": len(self.passages), "exceptions": len(self.wanted) - len(self.missing),
              "left_out": len(left_out), "tokens_at_most": tokens_at_most(prompt)})
 
 

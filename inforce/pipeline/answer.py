@@ -125,7 +125,7 @@ class Answer:
     passed it and were not in force, both over both tries. A reply that was not the JSON asked for
     holds no claim to count; ``bad_replies`` counts those. ``need_more`` is the last reply's.
     ``exceptions`` are those the model was given last, by id, and ``left_out`` the ids of those that
-    limit its passages and did not fit."""
+    limit its passages and did not fit, or whose words on the date are not held."""
 
     claims: list[VerifiedClaim]
     refused: bool

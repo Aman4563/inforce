@@ -22,6 +22,9 @@ NOT_IN_FORCE = frozenset({
     "replaced", "deleted", "withdrawn", "repealed", "not_yet_in_force", "added_later",
     "status_unknown",
 })
+# of these, the ones that leave open what stood there on the date: the page has later or earlier
+# words, or nothing tells the status
+UNSURE = frozenset({"added_later", "replaced", "status_unknown"})
 
 
 @dataclass(frozen=True)
