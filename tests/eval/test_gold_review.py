@@ -380,6 +380,45 @@ def test_agreed_items_first_then_disagreements_and_failures_hidden(tmp_path):
     assert "not found" in text  # and says why it failed
 
 
+OTHER = build("rbi:md:200", "Fees Directions",
+              [("text", "1", "1. Every covered entity shall pay a fee of two units.")], CHANGED)
+
+
+def on_rules(*drafts: tuple[str, Citation]) -> list[Candidate]:
+    return [cand(f"{name} on the reserve?", citations=[quote]) for name, quote in drafts]
+
+
+def accepted_in_order(files: Files, n: int) -> list[str]:
+    go(files, *["y"] * n, "q")
+    return [i.question.split()[0] for i in files.kept()]
+
+
+def test_drafts_on_one_rule_come_one_after_another(tmp_path):
+    files = Files(tmp_path, [
+        *on_rules(("A", RESERVE), ("B", FILING), ("C", ROW), ("D", RESERVE), ("E", FILING)),
+        unanswerable([{"doc_id": "rbi:md:100", "para_ids": ["rbi:md:100/0002"]}])])
+    assert accepted_in_order(files, 6) == ["A", "D", "B", "E", "C", "What"]
+
+
+def test_one_rule_is_one_however_it_is_rested_on(tmp_path):
+    traps = [cand(f"{name} on the reserve?", "trap", citations=[q])  # they share the old rule
+             for name, q in (("T", RESERVE), ("U", FILING))]
+    left = cand("V on the reserve?", citations=[ROW])  # ROW is in the rule that W leaves out
+    other = cand("W on the reserve?", citations=[Citation("rbi:md:200", "a fee of two units")])
+    other.provenance["beside"] = ["rbi:md:100/0004"]
+    between = unanswerable([{"doc_id": "rbi:md:100", "para_ids": ["rbi:md:100/0002"]}])
+    snap = Snapshot(docs=[NEW, OLD, OTHER], edges=[GONE])
+    files = Files(tmp_path, [traps[0], between, left, traps[1], other], snap=snap)
+    assert accepted_in_order(files, 5) == ["T", "U", "What", "V", "W"]
+
+
+def test_a_skipped_draft_is_not_brought_forward_by_one_on_its_rule(tmp_path):
+    files = Files(tmp_path, on_rules(("A", RESERVE), ("C", RESERVE), ("B", FILING)))
+    go(files, "s", "q")  # A, the first
+    assert accepted_in_order(files, 3) == ["C", "B", "A"]
+    assert "skipped" not in files.kept()[-1].provenance
+
+
 def test_two_drafts_of_one_question_are_asked_once(tmp_path):
     q = "How large a reserve must a covered entity keep?"
     files = Files(tmp_path, [cand(q), cand(q, cand_id="c-other")])
@@ -842,7 +881,8 @@ def test_a_skip_does_not_bring_back_the_old_text_of_another_draft(tmp_path):
     files = Files(tmp_path, [a, b])
     mended = dataclasses.replace(b, answer="Nine units, as mended elsewhere.")
     go(files, Keys("s", "q", at_prompt=when(1, lambda: write_candidates([a, mended], files.cands))))
-    assert read_candidates(files.cands) == [mended, a]
+    skipped = dataclasses.replace(a, provenance={**a.provenance, "skipped": True})
+    assert read_candidates(files.cands) == [mended, skipped]
 
 
 def test_an_edit_changes_its_own_draft_and_nothing_else(tmp_path, monkeypatch):
@@ -1933,10 +1973,10 @@ def test_a_whole_review_in_a_window_of_80_by_24(tmp_path, monkeypatch):
     first = on_a_terminal(
         command(files, "review"), BEGIN,
         ("quit > ", ready, b"y"),  # the reserve
+        ("quit > ", ready, b"n"), ("back > ", 0.1, b"1"),  # the trap, which is on the same rule
         ("quit > ", ready, b" "), ("quit > ", 0.1, b"\x1b[B"), ("quit > ", 0.1, b"b"),
         ("quit > ", 0.1, b"y"),  # the pages of the limit: on, on, back, and a yes that is too early
         ("quit > ", 0.1, b" "), ("quit > ", 0.1, b" "), ("quit > ", ready, b"y"),  # the limit
-        ("quit > ", ready, b"n"), ("back > ", 0.1, b"1"),  # the trap
         ("quit > ", ready, b"s"),  # the boats
         ("quit > ", ready, b"q"))
     assert [i.answer for i in files.kept()] == ["Nine units of capital.", "Seven units."]

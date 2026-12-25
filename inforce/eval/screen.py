@@ -19,6 +19,7 @@ import math
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Any
@@ -30,7 +31,15 @@ from rich.table import Table
 from rich.text import Text
 
 from inforce.eval.gold import Citation, GoldItem, _quote_para
-from inforce.eval.passages import lead_in, paragraph, rule_around, table_header, title_of, where
+from inforce.eval.passages import (
+    lead_in,
+    paragraph,
+    rule_around,
+    rule_start,
+    table_header,
+    title_of,
+    where,
+)
 from inforce.eval.readers import supported
 from inforce.graph.status import Graph
 from inforce.models import Doc, Paragraph
@@ -277,6 +286,15 @@ class Screen:
         return [*out, self._block(Text(""), self._line("Check", CHECKS.get(it.type, ""), "cyan"))]
 
     # -------------------------------------------------- the rules
+
+    def rule_ids(self, it) -> set[str]:
+        """The numbered rules that ``it`` shows, each by its first paragraph."""
+        cited = [*(it.citations or []), *([it.trap_source] if it.trap_source else [])]
+        places = [self._place(c) for c in cited]
+        for pid in (it.provenance or {}).get("beside") or []:
+            with suppress(KeyError):
+                places.append(paragraph(pid, self.docs))
+        return {rule_start(doc, p).para_id for doc, p in places if doc and p}
 
     def _rules(self, it) -> list[_Block]:
         """The rules that the answer rests on, each whole and once, with every quote marked."""

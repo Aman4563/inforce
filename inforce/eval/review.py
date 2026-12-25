@@ -2,7 +2,8 @@
 
 ``review`` shows one draft at a time with everything a decision needs (``inforce.eval.screen``) and
 how many questions the set still lacks. Drafts that pass the code check and that both readers
-support come first, then those that one of them doubts; a draft that fails the code check is hidden
+support come first, then those that one of them doubts; drafts on the same rule come one after
+another. A draft that fails the code check is hidden
 unless ``show_failed``. The code check is run again here, so a draft that no longer fits the
 snapshot is not shown as good.
 
@@ -406,6 +407,18 @@ def _tier(problems: list[str], read: Read) -> int:
     return 1 if all(v.get("supports") == "yes" for v in now) else 2
 
 
+def _together(drafts: list[Candidate], rules: Callable[[Candidate], set[str]]) -> list[Candidate]:
+    """``drafts`` in their order, but those that share a rule one after another, from where the
+    first of them stands. A skipped one is not brought forward: it keeps its place at the end."""
+    groups: list[tuple[set[str], list[int]]] = []
+    for i, c in enumerate(drafts):
+        own = set() if (c.provenance or {}).get("skipped") else rules(c)
+        tied = [g for g in groups if g[0] & own]
+        groups = [g for g in groups if not g[0] & own]
+        groups.append((own.union(*(g[0] for g in tied)), sorted([i, *(x for g in tied for x in g[1])])))
+    return [drafts[i] for _, group in sorted(groups, key=lambda g: g[1][0]) for i in group]
+
+
 def _reopened(c: Candidate) -> bool:
     return bool((c.provenance or {}).get("reopened"))
 
@@ -430,8 +443,8 @@ class _Review(_Sitting):
         shown = [c for c in new if show_failed or tiers[c.cand_id] < 3 or _reopened(c)]
         self.hidden = [c for c in new if c not in shown]
         # those taken back come first, the latest of them at the top: ``reopen`` puts it there
-        self.order = [c.cand_id for c in sorted(
-            shown, key=lambda c: -1 if _reopened(c) else tiers[c.cand_id])]
+        ordered = sorted(shown, key=lambda c: -1 if _reopened(c) else tiers[c.cand_id])
+        self.order = [c.cand_id for c in _together(ordered, self.screen.rule_ids)]
         self.skipped: set[str] = set()
         self.history: list[tuple[Candidate, str]] = []  # this session's answers, latest last
         self.seen: set[str] = set()
@@ -538,7 +551,8 @@ class _Review(_Sitting):
             items = [GoldItem.from_dict(r) for r in held]
             item = dataclasses.replace(
                 c.to_gold_item(), provenance={
-                    **(c.provenance or {}), "cand_id": c.cand_id, "checker": "owner",
+                    **{k: v for k, v in (c.provenance or {}).items() if k != "skipped"},
+                    "cand_id": c.cand_id, "checker": "owner",
                     "checked_on": self.today.isoformat(), "minutes": minutes})
             wrong = self.earlier(c, held, read_records(self.rejected_path))
             n, quota = sum(it.type == c.type for it in items), QUOTAS.get(c.type, math.inf)
@@ -580,8 +594,9 @@ class _Review(_Sitting):
     def skip(self, c: Candidate) -> bool:
         def last(held: list[Record]) -> list[Record] | None:
             mine = [r for r in held if r.get("cand_id") == c.cand_id]
-            mine = [{**r, "provenance": {k: v for k, v in (r.get("provenance") or {}).items()
-                                         if k != "reopened"}} for r in mine]  # or it would come first
+            mine = [{**r, "provenance": {  # skipped and no longer reopened, or it would come first
+                **{k: v for k, v in (r.get("provenance") or {}).items() if k != "reopened"},
+                "skipped": True}} for r in mine]
             return [r for r in held if r.get("cand_id") != c.cand_id] + mine if mine else None
 
         if not self.save(self.cands_path, last):

@@ -138,7 +138,8 @@ The first line says how many are accepted and how many are left to 60. One key a
   and under which ID. Keys pressed before a draft appears, or in its first second, do not count.
   Quitting loses nothing, and the same command goes on from there. Closing the window does the same
   as quitting.
-- Drafts that both readers accept come first. One that fails the check in code is shown only with
+- Drafts that both readers accept come first, and drafts that rest on the same numbered rule come
+  one after another. One that fails the check in code is shown only with
   `--show-failed`, and a type that has all its questions is not shown.
 - An edited draft goes through the check again. When an edit cannot be used, the text is kept for the
   next `e`. A question without an answer whose question, date or audience is edited loses the passages
