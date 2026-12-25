@@ -55,8 +55,8 @@ consolidated circular's own date when that is later than the consolidating Direc
    say when this one stopped applying. The edge with no date asks nothing before the first July 1
    after the node's issue (``asked_from``), when RBI collected its circulars anew. And it asks nothing
    if RBI itself dates the end: a REPEALS or SUPERSEDES edge that names the node by its title or its
-   notification number, or by its subject as a person read it, dated after ``on`` and no later than the
-   day on which the list was first seen;
+   notification number, or by its subject as a language model read it, dated after ``on`` and no later
+   than the day on which the list was first seen;
 4. else ``unknown`` if nothing shows that the node was in force on ``on``:
    - it is known only from a citation (a link, ref or unread page stub that RBI's listing of
      current Directions does not show), and no edge has a ``deemed_until`` after ``on``. A
@@ -129,9 +129,11 @@ from inforce.graph.clauses import same_title, wording_date
 from inforce.graph.endnotes import page_dates
 from inforce.graph.late_end import next_july, question_from
 from inforce.graph.later import (
+    Early,
     First,
     Later,
     Wait,
+    early_starts,
     first_days,
     later_days,
     longest_wait,
@@ -475,6 +477,11 @@ class Graph:
         return later_days(self.docs.values(), stubs=self.stubs.values())
 
     @cached_property
+    def early(self) -> dict[str, Early]:
+        """See inforce.graph.later: by held document, that a firm may begin with it before its first day."""
+        return early_starts(self.docs.values())
+
+    @cached_property
     def wait(self) -> Wait:
         """See inforce.graph.later: how long after their issue the held rules began."""
         return longest_wait(self.docs.values())
@@ -553,13 +560,35 @@ class Graph:
         days = [*map(edge_date, counted), *(self.asked_from(doc_id, e) for e in _undated(counted))]
         return min((day for day in days if day > after), default=date.max)
 
+    @cached_property
+    def last_amended(self) -> dict[str, date]:
+        """By document, the day on which the last amendment of it that is linked was issued: RBI had the
+        document in use on that day. A row of a repeal list that ends a part of a document doesn't show
+        it. Such lists may name what had ended before."""
+        out: dict[str, date] = {}
+        for e in self._by_id.values():
+            src, dst = self.resolve(e.src), self.resolve(e.dst)
+            if e.type != "AMENDS" or not _counts(e) or src is None or dst is None or self.part_ended(e) is not None:
+                continue
+            day, own = self.issue_day(self.doc_of(src)), self._ids(self.doc_of(dst))
+            for i in own if day is not None and self.doc_of(src) not in own else ():
+                out[i] = max(day, out.get(i, day))
+        return out
+
+    def in_use(self, doc_id: str) -> date | None:
+        """The last day on which RBI is known to have had a document in use, as it issued it or amended it."""
+        days = [day for day in (self.issue_day(doc_id), self.last_amended.get(doc_id)) if day is not None]
+        return max(days, default=None)
+
     def asked_from(self, doc_id: str, row: Edge) -> date:
         """The day from which ``row``, which says that a document ended and gives no day, leaves it open
-        whether the document still applied: the first July 1 after its issue. Any day, if the issue is not
-        known or if the row was seen before that July 1."""
-        issued = self.issue_day(doc_id)
-        july = next_july(issued) if issued is not None else date.max
-        return july if july <= row.observed else date.min
+        whether the document still applied: the first July 1 after it was last in use (``in_use``). If the
+        row was seen before that July 1, it is the day after its last amendment, and any day if there is
+        none, as if the issue is not known."""
+        used, amended = self.in_use(doc_id), self.last_amended.get(doc_id)
+        if used is not None and (july := next_july(used)) <= row.observed:
+            return july
+        return amended + timedelta(1) if amended is not None else date.min
 
     def amended_documents(self) -> dict[str, set[str]]:
         """By document, the others that it amends, by an edge that counts for everyone."""

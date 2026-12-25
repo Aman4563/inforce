@@ -137,6 +137,27 @@ test("the first look on a phone has the date, the line and most of the chart", a
   await expect(page.locator(".plot")).toBeInViewport({ ratio: 0.75 });
 });
 
+for (const [width, height] of [[390, 660], [360, 600], [320, 540]] as const) {
+  test(`how old the data are stands on the first screen of a phone, ${width} px wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, "small");
+    const asOf = page.locator("#as-of");
+    await expect(asOf).toHaveText("RBI's site as of 22 December 2026, not later.");
+    await expect(asOf).toBeInViewport({ ratio: 1 });
+    const [date, own] = [(await page.locator("#day").boundingBox())!, (await asOf.boundingBox())!];
+    expect(own.y - date.y - date.height).toBeLessThan(20);
+  });
+}
+
+test("a page made wider says in full how old its data are", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "small");
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(page.locator("#as-of")).toHaveText("As RBI's site had it on 22 December 2026. What RBI has published since is not in here.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator("#as-of")).toHaveText("RBI's site as of 22 December 2026, not later.");
+});
+
 test("on a phone the chart stays at the top while the rest scrolls under it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 500 });
   await open(page, "small");

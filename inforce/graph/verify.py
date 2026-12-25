@@ -81,9 +81,10 @@
      - "one of several", on a MAY_REPEAL edge only: ``dst`` holds the named text too, but RBI
        may mean another document. That is its reason, so it needs no exception and no later date.
      Such a clause counts from the day of the notification that it is printed in.
-     - "subject", on a REPEALS edge only: the quote names a subject, and a person has read that it
-       means ``dst``. That reading must have its line in inforce.graph.subjects, the quote must be the
-       whole clause that the line means, and the day that of ``src``.
+     - "subject", on a REPEALS edge only: the quote names a subject, and a language model has read
+       that it means ``dst``. That reading must have its line in inforce.graph.subjects, and all that
+       such a line needs must still be there. The quote must be the whole clause that the line means,
+       the day that of ``src``, and the audience that of the clause.
    A NEW_EDITION_OF edge always says "title": that is all that the two are matched by.
 
    ``Evidence.anchor`` is a pointer for the UI and is never read here.
@@ -136,7 +137,7 @@ from inforce.graph.repeal_lists import (
     superseded_lists,
 )
 from inforce.graph.stubs import MATCHED_BY, doc_ref_keys, ref_keys
-from inforce.graph.subjects import BY_SUBJECT, ends
+from inforce.graph.subjects import BY_SUBJECT, Ended, ends, listed_rules
 from inforce.graph.texts import (
     BY_NUMBER,
     BY_TITLE,
@@ -310,15 +311,16 @@ class Verifier:
                 and edge.type in (("MAY_REPEAL",) if how == ONE_OF_SEVERAL
                                   else ("REPEALS", "MAY_REPEAL", "SUPERSEDES")))
 
-    def _read_clause(self, edge: Edge) -> RepealClause | None:
-        """The clause that a person has read to end ``dst``, if ``edge`` can say that."""
+    def _read_clause(self, edge: Edge) -> Ended | None:
+        """The clause that was read to end ``dst``, if ``edge`` can say that."""
         if edge.type != "REPEALS" or edge.provenance != "explicit":
             return None
         return self._read_ends.get((edge.evidence.doc_id, self.node(edge.dst) or ""))
 
     @cached_property
-    def _read_ends(self) -> dict[tuple[str, str], RepealClause]:
-        return {(line.said_in, line.rule): clause for line, clause in ends(self.docs)}
+    def _read_ends(self) -> dict[tuple[str, str], Ended]:
+        found = ends(self.docs, self.stubs, listed_rules(self.lists.values()))
+        return {(x.line.said_in, x.line.rule): x for x in found}
 
     def _match(self, edge: Edge) -> list[str]:
         needed = self.match_method(edge)
@@ -395,10 +397,12 @@ class Verifier:
         reasons = self._deemed(edge, source)
         if self._of_text(edge):
             return reasons + self._text_support(edge, source, dst, found)
-        clause = self._read_clause(edge) if edge.evidence.matched_by == BY_SUBJECT else None
-        if clause is not None:
-            if normalize(edge.evidence.quote) != normalize(clause.quote):
+        read = self._read_clause(edge) if edge.evidence.matched_by == BY_SUBJECT else None
+        if read is not None:
+            if normalize(edge.evidence.quote) != normalize(read.clause.quote):
                 reasons.append(f"the quote is not the clause that was read to end dst {edge.dst}")
+            if edge.audience != read.audience:
+                reasons.append(f"audience {edge.audience!r} is not whom the clause ends dst for ({read.audience!r})")
             if edge.effective != in_effect(source):
                 reasons.append(f"effective {edge.effective} is not the day of {source.doc_id} ({in_effect(source)})")
             return reasons + self._limits(edge, source, dst, found)

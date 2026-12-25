@@ -11,8 +11,8 @@
    have been superseded by these Directions", CONSOLIDATES, REFERS_TO;
 3. for each clause of step 2 that names a text by its title or by a notification's number: a
    link to the document that issued the text, and MAY_REPEAL for every other one that holds
-   it (inforce.graph.texts); REPEALS for the few rules that a person has read a clause on
-   their subject to mean (inforce.graph.subjects); and AMENDS for each document of which a row
+   it (inforce.graph.texts); REPEALS for the few rules that a language model has read a clause
+   on their subject to mean (inforce.graph.subjects); and AMENDS for each document of which a row
    of a repeal list ends only a part;
 4. per list row: WITHDRAWN_BY (by notice 13170 or by the list; see inforce.graph.withdrawal),
    and SUPERSEDES from the Master Directions listing's "[superseded by ...]" rows;
@@ -1142,16 +1142,18 @@ def _end_text(out: _Out, c: _TextClause, type: EdgeType, node: str, on: date, ho
         out.add(edge)
 
 
-def _end_subjects(docs: dict[str, Doc], out: _Out) -> None:
-    """The end of each rule that a person has read a clause on its subject to mean, and a report of
-    each such reading whose clause is gone (inforce.graph.subjects)."""
-    for line, clause in ends(docs):
-        doc = docs[line.said_in]
-        out.add(make_edge("REPEALS", doc.doc_id, line.rule, effective=in_effect(doc), observed=doc.version_date,
-                          provenance="explicit", evidence=Evidence(doc.doc_id, clause.quote, matched_by=BY_SUBJECT),
-                          extractor="repeals_subject"))
+def _end_subjects(nodes: Nodes, listed: set[str], out: _Out) -> None:
+    """The end of each rule that a language model has read a clause on its subject to mean, and a
+    report of each such reading that no longer stands (inforce.graph.subjects). ``listed``: the rules
+    on RBI's lists of withdrawn circulars."""
+    for x in ends(nodes.docs, nodes.stubs, listed):
+        doc = nodes.docs[x.line.said_in]
+        out.add(make_edge(
+            "REPEALS", doc.doc_id, x.line.rule, effective=in_effect(doc), observed=doc.version_date, audience=x.audience,
+            provenance="explicit", evidence=Evidence(doc.doc_id, x.clause.quote, matched_by=BY_SUBJECT),
+            extractor="repeals_subject"))
     out.unresolved += [{"kind": "repeals_subject", "doc_id": x.said_in, "para_id": x.rule, "text": x.clue}
-                       for x in lost(docs)]
+                       for x in lost(nodes.docs, nodes.stubs, listed)]
 
 
 def _end_parts(docs: list[Doc], known: Texts, nodes: Nodes, out: _Out) -> None:
@@ -1274,7 +1276,7 @@ def extract(snap, rows: list[ListingRow],
         _DocPass(doc, nodes, out).run()
     known = Texts(nodes.docs, nodes.stubs.values())
     _end_texts(known, out)
-    _end_subjects(nodes.docs, out)
+    _end_subjects(nodes, {i for s in WITHDRAWN_SOURCES for i in ids.get(s, ())}, out)
     _end_parts(docs, known, nodes, out)
     _amend_new_text(out)
     _log_endnotes(docs, out)

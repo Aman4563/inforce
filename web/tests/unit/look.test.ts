@@ -35,7 +35,8 @@ test("a rule is lit only if it is in force and nothing about it is in doubt", (t
         const later = ((data.docs.get(id) ?? data.stubs.get(id))?.later ?? []).some((l) => l.from > on);
         const late = status.notes.some((n) => n.kind === "late_end");
         const begun = !graph.mayBeginLater(id, on);
-        const plain = status.status === "in_force" && !may && !unplaced && !changed && !later && !late && begun;
+        const some = status.notes.some((n) => n.kind === "audience");
+        const plain = status.status === "in_force" && !may && !unplaced && !changed && !later && !late && begun && !some;
         assert.equal(look === "on", plain, `${id} on ${on}: ${look}`);
         const ended = ["withdrawn", "repealed", "superseded"].includes(status.status);
         assert.equal(look === "off", ended, `${id} on ${on}: ${look}`);
@@ -112,7 +113,34 @@ test("a rule that RBI only withdrew years later is not lit once it is open if it
   const old = withMore((f) => (f.stubs.find((s) => s.id === known)!.date = "2021-01-01"));
   assert.deepEqual(looks(old, known, "2023-07-01"), ["on", "doubt"]);
   assert.deepEqual(looks(graph, known, "2026-01-01"), ["doubt", "off"]);
-  assert.equal(see(graph, known, "2023-07-01").label, "Not withdrawn yet, may have lapsed");
+  assert.equal(see(old, known, "2023-07-01").label, "Not withdrawn yet, may have lapsed");
+});
+
+test("as long as a rule may not have begun yet, that is its headline, also if it may have lapsed", () => {
+  const id = "rbi:nt:12407"; // of 1 November 2022, in question from the next 1 July on
+  const { graph } = small();
+  assert.equal(graph.stubs.get(id)!.question_from, "2023-07-01");
+  const head = (on: string) => { const s = see(graph, id, on); return [s.look, s.head]; };
+  for (const on of ["2022-11-01", "2023-06-30", "2023-07-01", "2023-10-31"]) {
+    assert.deepEqual(head(on), ["doubt", "Issued, may not have begun yet"], on);
+  }
+  assert.deepEqual(head("2023-11-01"), ["doubt", "Not withdrawn yet, may have lapsed"]);
+});
+
+test("a rule that ended for some firms only says so, and is not lit", () => {
+  const [day, own] = ["2026-12-01", { id: "f".repeat(16), type: "REPEALS" as const, src: "rbi:nt:13778", audience: "nbfc", effective: "2026-12-01" }];
+  // one in force, and one that a list names without a day
+  const graph = withMore((f) => {
+    const e = f.graph.edges.find((e) => e.type === "SUPERSEDES")!;
+    f.graph.edges.push({ ...e, ...own, dst: "rbi:md:12957" }, { ...e, ...own, id: "e".repeat(16), dst: "rbi:nt:12711" });
+  });
+  assert.deepEqual(looks(graph, "rbi:md:12957", day), ["on", "doubt"]);
+  assert.equal(see(graph, "rbi:md:12957", day).head, "In force, but no longer for NBFCs");
+  assert.deepEqual(looks(graph, "rbi:nt:12711", day), ["unknown", "unknown"]);
+  assert.equal(see(graph, "rbi:nt:12711", addDays(day, -1)).head, "Not known");
+  assert.equal(see(graph, "rbi:nt:12711", day).head, "Ended for NBFCs, not known for others");
+  const listed = graph.undatedEnd("rbi:nt:12711")!.by.observed;
+  assert.equal(see(graph, "rbi:nt:12711", listed).head, "No longer in force");
 });
 
 test("the headline of a rule in doubt says which kind of doubt it is", () => {

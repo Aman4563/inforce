@@ -10,7 +10,7 @@ export type Look =
   | "part"
   /** In force, but something that would change or replace it is not settled, or not for everyone; or
    * RBI withdrew it only years later, and it may have stopped applying before; or it may not have
-   * begun yet, as nothing here says when it did. */
+   * begun yet, as nothing here says when it did; or it has ended for some firms. */
   | "doubt"
   | "unknown"
   /** Not known either, and the reason is that the next edition of the same yearly text is out: RBI
@@ -29,10 +29,15 @@ export const LOOKS: Record<Look, string> = {
   off: "No longer in force",
 };
 
-/** What is said instead of a rule in doubt if only RBI's notice on thousands of circulars is known to
- * have ended it, and of one in which nothing is open but that a part of it, or a group, has to wait. */
+/** What is said instead of a rule in doubt in the first year after its issue if nothing here says when it
+ * began; if only RBI's notice on thousands of circulars is known to have ended it; and if nothing in it is
+ * open but that a part of it, or a group, has to wait. */
+const MAY_WAIT = "Issued, may not have begun yet";
 const LAPSED = "Not withdrawn yet, may have lapsed";
 const NOT_ALL = "In force, not yet for all or in full";
+
+/** Those whom a link is for, in words. */
+export const firmsText = (audience: string): string => (audience === "nbfc" ? "NBFCs" : audience);
 
 const ENDED: Partial<Record<Status, string>> = {
   withdrawn: "Withdrawn",
@@ -42,6 +47,8 @@ const ENDED: Partial<Record<Status, string>> = {
 
 export interface Seen {
   id: string;
+  /** The date asked about. */
+  on: string;
   look: Look;
   /** The look in words, as the headline of the rule on that date. */
   head: string;
@@ -78,12 +85,18 @@ export function laterOn(graph: Graph, id: string, on: string): Later[] {
  * known to have ended it? */
 export const isLate = (status: StatusResult): boolean => status.notes.some((n) => n.kind === "late_end");
 
+/** The firms for which a rule has ended, if it has only for some. */
+const endedFor = (status: StatusResult): string | null =>
+  status.notes.flatMap((n) => (n.kind === "audience" ? [firmsText(n.audience)] : []))[0] ?? null;
+
 /** The look of a rule in force, and its headline. */
 function lookInForce(graph: Graph, id: string, on: string, status: StatusResult): [Look, string] {
+  if (graph.mayBeginLater(id, on)) return ["doubt", MAY_WAIT];
   if (isLate(status)) return ["doubt", LAPSED];
+  const firms = endedFor(status);
+  if (firms !== null) return ["doubt", `In force, but no longer for ${firms}`];
   const changes = changesIn(graph, id).filter((c) => c.effective <= on);
   if (
-    graph.mayBeginLater(id, on) ||
     status.possible.some((e) => edgeDate(graph.edges.get(e)!) <= on) ||
     graph.documentAmendments(id, on).some((a) => a.in_effect) ||
     changes.some((c) => c.by_ended !== null && c.by_ended <= on)
@@ -99,7 +112,7 @@ export function see(graph: Graph, id: string, on: string): Seen {
   const status = graph.statusOn(id, on);
   if (status.status === "in_force") {
     const [look, head] = lookInForce(graph, id, on, status);
-    return { id, look, head, label: head, status };
+    return { id, on, look, head, label: head, status };
   }
   const ended = ENDED[status.status];
   const look: Look =
@@ -107,5 +120,7 @@ export function see(graph: Graph, id: string, on: string): Seen {
     : status.status === "not_yet_effective" ? "later"
     : status.notes.some((n) => n.kind === "edition") ? "edition"
     : "unknown";
-  return { id, look, head: LOOKS[look], label: ended ?? LOOKS[look], status };
+  const firms = look === "unknown" ? endedFor(status) : null;
+  const head = firms === null ? LOOKS[look] : `Ended for ${firms}, not known for others`;
+  return { id, on, look, head, label: ended ?? head, status };
 }

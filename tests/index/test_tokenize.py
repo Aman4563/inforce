@@ -1,5 +1,5 @@
 """The search tokenizer. tests/shared/tokenize_cases.json is the contract with the web app's
-copy; its expected tokens are written by hand, not taken from the code."""
+copy; its expected tokens are written out, not taken from the code."""
 
 from __future__ import annotations
 

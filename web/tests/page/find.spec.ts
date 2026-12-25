@@ -1,4 +1,4 @@
-// A rule is found while someone types, by its number, its date or words of its title.
+// A rule is found while someone types, by its number, its date, words of its title, or its subject.
 import type { Page } from "@playwright/test";
 import { expect, open, test } from "./shared.ts";
 
@@ -63,13 +63,71 @@ test("of those found by their titles, what is in force on the date comes first",
   expect(lit(after)).toEqual([...lit(after)].sort((a, b) => Number(b) - Number(a)));
 });
 
-test("nothing found is not the same as nothing in force", async ({ page }) => {
+test("above rules that all came after the date stands when RBI issued them, and what that means for the date", async ({ page }) => {
+  await open(page, "small", "#date=2023-09-15");
+  await page.getByRole("searchbox").fill("28 November 2025");
+  await expect(said(page)).toHaveText(
+    "4 rules found. RBI issued these only on 28 November 2025, so none of them applied on 15 September 2023. " +
+      "They show what came later on a subject, not what held then.");
+  for (const text of await found(page).allInnerTexts()) expect(text).toContain("Not yet in force");
+  await page.getByRole("button", { name: /withdrawn/ }).click(); // to that day
+  await expect(said(page)).toHaveText("4 rules found.");
+});
+
+test("it doesn't say so if a rule further down the list, not shown yet, was issued before the date", async ({ page }) => {
+  await open(page, "doubt", "#date=2014-01-01");
+  await page.getByRole("searchbox").fill("nbfc");
+  await expect(found(page)).toHaveCount(8);
+  for (const text of await found(page).allInnerTexts()) expect(text).toContain("Not yet in force");
+  await expect(said(page)).toHaveText("21 rules found. The first 8:");
+});
+
+const SCOPE = "By subject a search finds only rules that were in force on 22 December 2026 or issued since 2025: 3 of those held here.";
+
+test("by its subject, with the word that fits, and below those found by their title", async ({ page }) => {
+  await open(page, "small");
+  await page.getByRole("searchbox").fill("gold");
+  await expect(said(page)).toHaveText(`1 rule found by its subject. ${SCOPE}`);
+  await expect(found(page).first()).toContainText("Credit Facilities Directions, 2025");
+  await expect(found(page).first()).toContainText("Subject: lending against gold");
+  await page.getByRole("searchbox").fill("digital lending");
+  await expect(said(page)).toHaveText(`2 rules found, 1 of them by its subject. ${SCOPE}`);
+  await expect(found(page).first()).toContainText("Digital Lending Directions, 2025");
+  await expect(found(page).first()).not.toContainText("Subject:");
+  await expect(found(page).nth(1)).toContainText("Subject: digital lending");
+  await page.getByRole("searchbox").fill("credit facilities");
+  await expect(said(page)).toHaveText("1 rule found.");
+});
+
+test("by its subject on a date before it was issued", async ({ page }) => {
+  await open(page, "small", "#date=2023-09-15");
+  await page.getByRole("searchbox").fill("gold");
+  await expect(said(page)).toHaveText(
+    "1 rule found by its subject. RBI issued it only on 28 November 2025, so it did not apply on 15 September 2023. " +
+      `It shows what came later on a subject, not what held then. ${SCOPE}`);
+});
+
+test("a longer question finds a rule whose subject stands in it, and says that the rest does not fit", async ({ page }) => {
+  await open(page, "small");
+  await page.getByRole("searchbox").fill("silver collateral of a farmer");
+  await expect(said(page)).toHaveText(
+    `Nothing here has all of that. 1 rule has a part of it as its subject. ${SCOPE} Look through the 3 Directions of 28 November 2025 held here.`);
+  await expect(found(page).first()).toContainText("Subject: silver collateral");
+  await said(page).getByRole("button", { name: "the 3 Directions of 28 November 2025" }).click();
+  await expect(found(page)).toHaveCount(3);
+});
+
+test("nothing found is not the same as nothing in force, and the newest lists are offered", async ({ page }) => {
   await open(page, "small");
   await page.getByRole("searchbox").fill("RBI/1999-00/9999");
   await expect(said(page)).toHaveText(
-    "Nothing to show has that number, date or title. The circular may still exist. Circulars in force that are not Master " +
-      "Directions are not in here. Nor are RBI's rules for banks, and 2 withdrawn circulars are only counted in the chart.");
+    "Nothing to show has that number, date, title or subject. Look through the 3 Directions of 28 November 2025 held here. " +
+      "The circular may still exist. Circulars in force that are not Master Directions are not in here. Nor are RBI's rules " +
+      "for banks, and 2 withdrawn circulars are only counted in the chart.");
   await expect(found(page)).toHaveCount(0);
+  await said(page).getByRole("button", { name: "the 3 Directions of 28 November 2025" }).click();
+  await expect(page.getByRole("searchbox")).toHaveValue("28 November 2025");
+  await expect(found(page)).toHaveCount(3);
 });
 
 test("with the keys alone", async ({ page }) => {

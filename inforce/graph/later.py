@@ -6,10 +6,13 @@ Many of RBI's Directions begin on the day they are issued, and give small firms 
 a later day. Until the last of these days the rule must not look as if it bound everyone, in full.
 
 **The day** comes from RBI's clause. **Whom or what it is for** is said in a few plain words, which
-stand here and not on RBI's page. So no pattern decides it: each clause of the kind is read once
-and gets a line in ``READ``: the rule, the document that says it (the rule, or another one), a clue to
-find the clause by, the day, and the words. A line counts only while that document has a paragraph
-with the clue and the day.
+stand here and not on RBI's page. So no pattern decides it. A language model has read each clause of the
+kind once and written a line for it in ``READ``: the rule, the document that says it (the rule, or
+another one), a clue to find the clause by, the day, and the words. Nobody has confirmed the lines yet. A line
+counts only while that document has a paragraph with the clue and the day.
+
+**Earlier by choice.** A few Directions let a firm begin before their first day, if it so decides. Their
+status goes by the first day, from which they bind every firm (``Early``, ``early_starts``).
 
 ``unread_clauses`` finds clauses of the kind without a line, and lines without their clause.
 ``inforce graph build`` reports both, and shows nothing of either.
@@ -49,6 +52,7 @@ _CLAUSES = tuple(re.compile(rf"\b{p}", re.IGNORECASE) for p in (
     rf"timelines?\s+for\s+(?:implementation|compliance)\b[^.;]*?\bto\s+({DATE})",
 ))
 _ANY_DATE = re.compile(DATE, re.IGNORECASE)
+_CHOICE = re.compile(r"\b(?:an|any)\s+earlier\s+date\b|\bwhichever\s+is\s+earlier\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -73,6 +77,14 @@ class First:
 
 
 @dataclass(frozen=True)
+class Early:
+    """A firm may begin with a rule before its first day: if it so decides, or, if ``along`` is given, once it
+    begins with that rule."""
+
+    along: str | None = None
+
+
+@dataclass(frozen=True)
 class Wait:
     """How long after its issue a rule began: of the ``held`` ones ``later`` name a day after it, the
     last of them ``days`` after it. ``years`` whole ones cover them all, and are never fewer than one."""
@@ -86,7 +98,8 @@ class Wait:
 @dataclass(frozen=True)
 class Read:
     """One clause that has been read: whom or what ``rule`` reaches only from ``day`` on, or the day or
-    the ``event`` with which the ``whole`` of it begins. With nothing of all that it is about other
+    the ``event`` with which the ``whole`` of it begins, or that a firm may begin with it before that
+    ``day`` (``early``, and ``along`` with which rule). With nothing of all that it is about other
     Directions than ``rule``."""
 
     rule: str
@@ -97,6 +110,8 @@ class Read:
     part: str | None = None
     whole: bool = False
     event: str | None = None
+    early: bool = False
+    along: str | None = None
 
 
 READ = (
@@ -133,16 +148,25 @@ READ = (
     # issued three weeks after the day from which it applies
     Read("rbi:nt:632", "rbi:nt:632", "stand amended", date(2002, 3, 31), whole=True),
     Read("rbi:md:10598", "rbi:md:10598", "Official Gazette", event="a notice in the Official Gazette"),
+    # four amendments of January 2026. The second goes with the first, whose risk weights use its terms
+    Read("rbi:nt:13244", "rbi:nt:13244", "an earlier date", date(2026, 4, 1), early=True),
+    Read("rbi:nt:13245", "rbi:nt:13245", "whichever is earlier", date(2026, 4, 1), early=True, along="rbi:nt:13244"),
+    Read("rbi:nt:13255", "rbi:nt:13255", "an earlier date", date(2026, 4, 1), early=True),
+    Read("rbi:nt:13263", "rbi:nt:13263", "an earlier date", date(2026, 4, 1), early=True),
 )
 
 
 def _stands(line: Read, held: dict[str, Doc]) -> bool:
-    """True if the document of ``line`` still has a paragraph with its clue and its day."""
-    doc = held.get(line.said_in)
-    return doc is not None and any(
-        line.clue in p.text and (line.day is None or any(
-            parse_date(d) == line.day for d in _ANY_DATE.findall(p.text)))
-        for p in doc.paragraphs)
+    """True if the document of ``line`` still has a paragraph with its clue and its day, and with the title
+    of the rule that it goes ``along`` with."""
+    doc, other = held.get(line.said_in), held.get(line.along or line.said_in)
+    return doc is not None and other is not None and any(
+        line.clue in p.text and (line.along is None or other.title in p.text)
+        and (line.day is None or line.day in _days(p.text)) for p in doc.paragraphs)
+
+
+def _days(text: str) -> set[date | None]:
+    return {parse_date(d) for d in _ANY_DATE.findall(text)}
 
 
 def _begin(docs: Iterable[Doc], stubs: Iterable[Stub]) -> dict[str, date]:
@@ -177,6 +201,13 @@ def first_days(docs: Iterable[Doc], read: Sequence[Read] = READ, stubs: Iterable
             if (r.whole or r.event) and r.rule in begin and _stands(r, held)}
 
 
+def early_starts(docs: Iterable[Doc], read: Sequence[Read] = READ) -> dict[str, Early]:
+    """By held rule, that a firm may begin with it before its first day."""
+    held = {d.doc_id: d for d in docs}
+    return {r.rule: Early(r.along) for r in read if r.early and r.rule in held
+            and r.day == in_effect(held[r.rule]) and _stands(r, held)}
+
+
 def years_after(day: date, years: int) -> date:
     """The same day of a later year, and March 1 for a February 29 that the year does not have."""
     try:
@@ -205,9 +236,13 @@ def unread_clauses(docs: Iterable[Doc], read: Sequence[Read] = READ, stubs: Iter
     out = []
     for doc in held.values():
         for p in doc.paragraphs:
-            days = {parse_date(m[1]) for c in _CLAUSES for m in c.finditer(p.text)} \
-                if p.kind != "table_row" else set()
-            if any(day > in_effect(doc) and (doc.doc_id, day) not in known for day in days):
+            if p.kind == "table_row":
+                continue
+            first = in_effect(doc)
+            days = {day for c in _CLAUSES for m in c.finditer(p.text) if (day := parse_date(m[1])) > first}
+            if first > doc.issued and _CHOICE.search(p.text) and first in _days(p.text):
+                days.add(first)
+            if any((doc.doc_id, day) not in known for day in days):
                 out.append((doc.doc_id, p.para_id, p.text))
     numbered = {s.doc_id for s in stubs}
     out += [(r.rule, r.said_in, f"{r.clue}, {r.day.isoformat()}" if r.day is not None else r.clue)

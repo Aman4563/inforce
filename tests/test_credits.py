@@ -109,7 +109,11 @@ def test_shared_cases_credit_every_text_they_quote(name):
     def walk(x):
         if isinstance(x, dict):
             if isinstance(x.get("evidence"), dict):
-                quoted.add(x["evidence"]["doc_id"])
+                source, quote = x["evidence"]["doc_id"], x["evidence"]["quote"]
+                if source.startswith("rbi:wd:"):  # a row of a list has no page that could be quoted
+                    assert quote.startswith("constructed")
+                else:
+                    quoted.add(source)
             for v in x.values():
                 walk(v)
         elif isinstance(x, list):

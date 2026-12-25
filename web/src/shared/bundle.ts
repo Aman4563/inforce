@@ -11,7 +11,7 @@ import {
   type Stub,
 } from "./status.ts";
 
-export const SCHEMA = 6;
+export const SCHEMA = 7;
 const MANIFEST = "manifest.json";
 /** Every file there must be, and the one there may be. */
 const FILES: Record<string, "json" | "bin"> = {
@@ -31,7 +31,17 @@ export interface Wait {
   years: number;
 }
 
-/** `begins`, `later`, `updates` and `question_from` are only there where they say something. */
+/** Where to look for what took the place of a rule on `list`, if nothing else says how it ended: among
+ * the Directions of `day` and among those of the day on which RBI withdrew the most. `only` gives the one
+ * of the two days to which RBI's own text shows that a rule belongs (inforce/graph/signpost.py). */
+export interface Signpost {
+  list: string;
+  day: string;
+  only: Record<string, string>;
+}
+
+/** `begins`, `later`, `early`, `updates`, `question_from` and `search_words` are only there where they say
+ * something. */
 export interface DocRow extends Doc {
   kind: "md" | "nt";
   title: string;
@@ -42,6 +52,8 @@ export interface DocRow extends Doc {
   /** Days on which RBI changed its text, by RBI's own notes, and no link says how. Its last update
    * is `version_date`. */
   updates?: string[];
+  /** What somebody may type who looks for it by its subject: words of ours, not of RBI's. */
+  search_words?: string[];
 }
 
 export interface StubRow extends Stub {
@@ -83,6 +95,7 @@ export interface Files {
     added_later: Record<string, string>;
     last_endnote: Record<string, string>;
     wait: Wait;
+    signpost: Signpost | null;
     edges: EdgeRow[];
     paragraph_changes: ParagraphChange[];
     document_amendments: (DocumentAmendment & { doc_id: string })[];

@@ -6,7 +6,7 @@
 | File | What it holds |
 |---|---|
 | ``chunks.json`` | of each passage: its id, document, and first and last paragraph |
-| ``docs.json`` | of each held document: title, references, dates, kinds of firm, address |
+| ``docs.json`` | of each held document: title, references, dates, kinds of firm, address, search words |
 | ``stubs.json`` | the same, less the title, of documents we know of and do not hold |
 | ``refs.json`` | canonical reference to the ids of documents and stubs |
 | ``graph.json`` | paragraph numbers, links between rules, and what amendments change |
@@ -21,7 +21,8 @@ evidence quote is in any file.** The build stops if one has 8 words in a row fro
 
 **No file may say which words a passage has**, not even as counts: passages have been rebuilt from
 the counts of the local keyword index (docs/decisions/0005-web-files.md, which also says what is
-known of the vectors). So ``FILES`` is the whole list of what may be written.
+known of the vectors). So ``FILES`` is the whole list of what may be written. The search words of a
+document are 5 to 15 entries of our own on its subjects, and name no passage (inforce.index.search_words).
 
 **The graph must be that of these pages, this code and these listings.** An old one lacks links,
 and shows rules as in force that are not. The build stops unless the stamp of the snapshot fits
@@ -31,12 +32,13 @@ up for a test.
 **Without the text** some things have to be worked out here, because the code that does so reads
 the page: ``wording_date``, which paragraphs are rules, what each amendment does to a paragraph,
 the warnings for a whole document, which passage states an amendment, and which two ids are one
-page. So do when a rule begins if its page alone does not say it, whom it binds only later, and how
-long after its issue a rule may begin whose page is not held (inforce.graph.later); on which days
-RBI changed a text without a link that says how (inforce.graph.updates); and from which day it is
-open whether a document still applied (inforce.graph.late_end, which needs titles that no file
-holds). A document has ``begins``, ``later``, ``updates`` or ``question_from`` only if there is
-something to say. All else (a status on a date, what replaced a rule) the app works out for itself,
+page. So do when a rule begins if its page alone does not say it, whom it binds only later, whether a
+firm may choose an earlier day, and how long after its issue a rule may begin whose page is not held
+(inforce.graph.later); on which days RBI changed a text without a link that says how
+(inforce.graph.updates); from which day it is open whether a document still applied
+(inforce.graph.late_end); and where to look for what took the place of a rule (inforce.graph.signpost).
+The last two need titles that no file holds. A document has ``begins``, ``later``, ``early``, ``updates``
+or ``question_from`` only if there is something to say. All else (a status on a date, what replaced a rule) the app works out for itself,
 as inforce.graph.status does.
 ``read_bundle`` gives back an index and a graph that ``retrieve`` takes with ``web_retrieval_config``;
 the tests hold its results to those of the local index.
@@ -62,18 +64,20 @@ import json
 import shutil
 import tempfile
 import zlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import date
 from functools import cache
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from inforce import models_lock
 from inforce.graph import stamp
 from inforce.graph.amend_clauses import leading_number
 from inforce.graph.changes import ParagraphChange, is_rule
-from inforce.graph.later import First, Later, Wait
+from inforce.graph.later import Early, First, Later, Wait
+from inforce.graph.signpost import SUPERVISION_LIST, signpost
 from inforce.graph.status import DocumentAmendment, Graph, is_possible, qualifies
 from inforce.graph.updates import updates
 from inforce.graph.verify import Verifier
@@ -87,6 +91,7 @@ from inforce.index.bundle_check import (
     sha256,
 )
 from inforce.index.dense import MAX_TOKENS, Embedder, dense_bytes, read_dense
+from inforce.index.search_words import check_search_words
 from inforce.index.timeline import timeline
 from inforce.ingest.scope import MD_URL, NT_URL
 from inforce.models import Chunk, Doc, Edge, Evidence, Paragraph, Stub
@@ -97,8 +102,9 @@ if TYPE_CHECKING:
     from inforce.config import Sources
 
 # 1 had the keyword counts, 2 no dates from the endnotes, 3 no numbers over the years, 4 did not say
-# from when it is open if a rule still applied, 5 not that one known by number may have begun later
-SCHEMA = 6
+# from when it is open if a rule still applied, 5 not that one known by number may have begun later,
+# and 6 neither where to look for what took the place of a rule nor which subjects a rule has
+SCHEMA = 7
 CAP_BYTES = 6_000_000  # of all files, as a browser downloads them
 MANIFEST = "manifest.json"
 RAW_DIR = Path("data/raw")  # where the commands look for the raw pages, unless told
@@ -146,17 +152,20 @@ def _said(**fields: str | None) -> dict[str, str]:
 
 
 def _beginning(doc_id: str, graph: Graph) -> dict[str, Any]:
-    """What was read of when ``doc_id`` begins, as a whole, and for whom or in what part later."""
-    first, later = graph.firsts.get(doc_id), graph.later.get(doc_id)
+    """What was read of when ``doc_id`` begins, as a whole, and for whom or in what part later, or by
+    whose choice earlier."""
+    first, later, early = graph.firsts.get(doc_id), graph.later.get(doc_id), graph.early.get(doc_id)
     row: dict[str, Any] = {}
     if first is not None:
         row["begins"] = _said(from_=_iso(first.day), with_=first.event, by=first.said_in)
     if later:
         row["later"] = [_said(group=x.group, part=x.part, from_=_iso(x.day), by=x.said_in) for x in later]
+    if early is not None:
+        row["early"] = _said(along=early.along)
     return row
 
 
-def _doc_row(d: Doc, graph: Graph, links: bool, changed: Iterable[date] = ()) -> dict[str, Any]:
+def _doc_row(d: Doc, graph: Graph, links: bool, changed: Iterable[date], words: Sequence[str]) -> dict[str, Any]:
     url = _URL[d.kind].format(id=d.rbi_id)
     row = {
         "id": d.doc_id, "kind": d.kind, "title": d.title, "refs": list(d.refs),
@@ -164,9 +173,9 @@ def _doc_row(d: Doc, graph: Graph, links: bool, changed: Iterable[date] = ()) ->
         "version_date": _iso(d.version_date), "wording_date": _iso(graph.wording_date(d.doc_id)),
         "entity_types": list(d.entity_types), "listed_status": d.listed_status,
         "address": url.removeprefix("https://"), **_beginning(d.doc_id, graph),
-        "updates": [x.isoformat() for x in changed],
+        "updates": [x.isoformat() for x in changed], "search_words": list(words),
     }
-    row = {k: v for k, v in row.items() if v or k != "updates"}
+    row = {k: v for k, v in row.items() if v or k not in ("updates", "search_words")}
     return {**row, **_question(d.doc_id, graph), **({"url": url} if links else {})}
 
 
@@ -213,8 +222,8 @@ class _Facts:
         self.stubs = [s for i, s in sorted(graph.stubs.items()) if i in reached]
         # one that names another node is not left out: that node stands for it
         self.left_out = sum(graph.resolve(i) == i for i in graph.stubs) - len(self.stubs)
-        nodes = graph.docs.keys() | reached
-        self.edges = [e for e in edges if graph.doc_of(e.dst) in nodes]
+        self.nodes = graph.docs.keys() | reached
+        self.edges = [e for e in edges if graph.doc_of(e.dst) in self.nodes]
 
     def _evidence(self, e: Edge) -> dict[str, Any]:
         ev = e.evidence
@@ -240,6 +249,13 @@ class _Facts:
             return row
         return row | {"only_adds": self.graph.only_adds(e)} | _said(ends=self.graph.part_ended(e))
 
+    def _signpost(self) -> dict[str, Any] | None:
+        sign = signpost(self.graph)
+        if sign is None:
+            return None
+        return {"list": SUPERVISION_LIST, "day": _iso(sign.day),
+                "only": {i: _iso(day) for i, day in sorted(sign.only.items()) if i in self.nodes}}
+
     def graph_file(self) -> dict[str, Any]:
         g = self.graph
         return {
@@ -251,6 +267,7 @@ class _Facts:
             "added_later": {k: v.isoformat() for k, v in sorted(g.added_later.items())},
             "last_endnote": {k: v.isoformat() for k, v in sorted(g.last_endnote.items())},
             "wait": asdict(g.wait),
+            "signpost": self._signpost(),
             "edges": [self._edge_row(e) for e in self.edges],
             "paragraph_changes": [
                 {"para_id": c.para_id, "named": c.named, "effect": c.effect, "by": c.by,
@@ -345,13 +362,14 @@ def build_bundle(
     out: str | Path,
     *,
     quotes: Iterable[Quote] = (),
+    search_words: Mapping[str, Sequence[str]] = MappingProxyType({}),
     eval_json: str | Path | None = None,
 ) -> dict[str, Any]:
     """Write the files to ``out``, in place of an earlier bundle there, and return the manifest.
     ``graph`` must be of ``snap``. Raises BundleError, writing nothing, if the graph of ``snap`` is
     not up to date (``check_graph``), ``idx`` is of other pages, a file would hold RBI's text, a
-    quote breaks a limit, ``eval_json`` holds more than
-    the named figures, the files are over ``CAP_BYTES``, or ``out`` holds something else."""
+    quote or a search word breaks a limit, ``eval_json`` holds more than the named figures, the files
+    are over ``CAP_BYTES``, or ``out`` holds something else."""
     if not sources.rbi.redistribute:
         raise BundleError("the rbi source has redistribute: false in config/sources.json")
     if idx.variant != web_retrieval_config().variant:
@@ -360,11 +378,12 @@ def build_bundle(
     _check_index(snap, idx)
     quotes = sorted(quotes, key=lambda q: q.id)
     check_quotes(quotes, graph.docs)
+    check_search_words(search_words, graph.docs)
     facts = _Facts(snap, graph, idx)
     changed = updates(snap, graph)
     parts = {
         "chunks": [_chunk_row(c) for c in idx.chunks],
-        "docs": [_doc_row(d, graph, sources.rbi.deepLinks, changed.get(i, ()))
+        "docs": [_doc_row(d, graph, sources.rbi.deepLinks, changed.get(i, ()), search_words.get(i, ()))
                  for i, d in sorted(graph.docs.items())],
         "stubs": [_stub_row(s, graph) for s in facts.stubs],
         "refs": facts.refs,
@@ -460,7 +479,7 @@ class BundleGraph(Graph):
         self.added_later = {k: date.fromisoformat(v) for k, v in data["added_later"].items()}
         self.last_endnote = {k: date.fromisoformat(v) for k, v in data["last_endnote"].items()}
         self.wait = Wait(**data["wait"])
-        self.question_from, self.firsts, self.later = {}, {}, {}
+        self.question_from, self.firsts, self.later, self.early = {}, {}, {}, {}
         for x in rows:
             if "question_from" in x:
                 self.question_from[x["id"]] = date.fromisoformat(x["question_from"])
@@ -469,6 +488,8 @@ class BundleGraph(Graph):
             if "later" in x:
                 self.later[x["id"]] = [Later(date.fromisoformat(y["from"]), y.get("group"), y.get("part"),
                                              y.get("by")) for y in x["later"]]
+            if "early" in x:
+                self.early[x["id"]] = Early(x["early"].get("along"))
 
     def numbered_twice(self) -> list[tuple[str, str]]:
         return self._twin_ids

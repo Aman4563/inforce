@@ -17,9 +17,10 @@ web/tests/unit/python.test.ts works the same out from the data files and compare
 amendment changes or that came later than its page, with one of each page that never changed. On
 each day on which a link takes effect or was seen, or a held page or paragraph begins, is updated, or
 is in question for its late end; the day before and the day after; and ``OTHERS``. A document that is
-not held is compared on its own dates too, and on the day from which it is taken to have begun. A result is all of it: status, since when, by what, what is
-to come, what may be, the notes word for word, what replaced it, and for a document the amendments that
-are not placed, and whether it may only begin later.
+not held is compared on its own dates too, on the day from which it is taken to have begun, and on that
+from which a list without a day leaves its end open. A result is all of it: status, since when, by what,
+what is to come, what may be, the notes word for word, what replaced it, and for a document the
+amendments that are not placed, and whether it may only begin later.
 """
 
 from __future__ import annotations
@@ -60,6 +61,12 @@ def _around(days: set[date]) -> set[date]:
     return {d + n * DAY for d in days for n in (-1, 0, 1)}
 
 
+def _asked(graph: Graph, doc_id: str) -> set[date]:
+    """The days from which a list without a day may leave it open if a document still applied."""
+    used, amended = graph.in_use(doc_id), graph.last_amended.get(doc_id)
+    return ({next_july(used)} if used else set()) | ({amended + DAY} if amended else set())
+
+
 def _days(graph: Graph, files: dict[str, Any]) -> set[date]:
     said = {e[k] for e in files["graph"]["edges"] for k in ("effective", "observed", "deemed_until")}
     said |= {d[k] for d in files["docs"] for k in ("issued", "effective", "version_date", "wording_date")}
@@ -68,7 +75,7 @@ def _days(graph: Graph, files: dict[str, Any]) -> set[date]:
     days |= {*graph.added_later.values(), *graph.last_endnote.values()}
     days |= {graph.question_from[i] for i in graph.docs if i in graph.question_from}
     days |= {x.day or years_after(graph.issue_day(i), graph.wait.years) for i, x in graph.firsts.items()}
-    days |= {next_july(d.issued) for d in graph.docs.values()}
+    days |= {day for i in graph.docs for day in _asked(graph, i)}
     return _around(days) | set(OTHERS)
 
 
@@ -85,6 +92,7 @@ def _groups(graph: Graph, files: dict[str, Any]) -> list[tuple[list[str], list[d
         own = {date.fromisoformat(d) for s in stubs for d in (s["date"], s["listed_on"]) if d}
         own |= {turn for s in stubs if (day := graph.issue_day(s["id"]))
                 for turn in (years_after(day, graph.wait.years), next_july(day))}
+        own |= {day for s in stubs for day in _asked(graph, s["id"])}
         own |= {graph.question_from[s["id"]] for s in stubs if s["id"] in graph.question_from}
         out.append(([s["id"] for s in stubs], sorted(days | _around(own))))
     return out

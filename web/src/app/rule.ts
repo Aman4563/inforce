@@ -217,7 +217,7 @@ export class RuleCard {
     const seen = see(data.graph, this.#id, on);
     setField(this.#field, on);
     const open = doubts(data, seen, on);
-    const [step, read] = [stepLine(seen), readLine(data, seen, on)];
+    const [step, read] = [stepLine(data, seen), readLine(data, seen, on)];
     const said = [
       h("p", { class: "verdict" }, h("span", { class: "then" }, `On ${longDate(on)}:`), sign(seen.look), h("strong", {}, seen.head)),
       ...why(data, seen, this.#changes.updated(this.#id)).map((l) => h("p", {}, ...line(l, this.#open))),

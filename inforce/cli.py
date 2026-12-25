@@ -727,17 +727,21 @@ def bundle_build(
     out: str = typer.Option("web/public/bundle", "--out", help="Folder to write (gitignored)."),
     quotes: str = typer.Option(
         "config/quotes.json", "--quotes", help="The sentences of RBI's that may be quoted."),
+    search_words: str = typer.Option(
+        "config/search_words.json", "--search-words", help="Our words on the subjects of the rules."),
     evaluation: str | None = typer.Option(
         None, "--eval", help="Figures of an evaluation to include (JSON; named numbers only)."),
     cache_dir: str = typer.Option("data/cache/index", "--cache-dir", help="Index folder."),
 ) -> None:
-    """Write the web app's data files and print their sizes as JSON. They hold dates, statuses,
-    references, links between rules and vectors, and no RBI text but the quotes. Exit 1, writing
-    nothing, if the graph is not of these pages and this code, if a link does not verify, if a
-    file would hold 8 words in a row from a held page, if a quote breaks a limit, if the evaluation
-    file holds more than the named figures, if the files are too large, or if the folder holds
-    something else."""
+    """Write the web app's data files and print their sizes as JSON, and which rules in force or
+    issued since 2025 have no search words. The files hold dates, statuses, references, links between
+    rules, search words of ours and vectors, and no RBI text but the quotes. Exit 1, writing nothing, if
+    the graph is not of these pages and this code, if a link does not verify, if a file would hold 8
+    words in a row from a held page, if a quote breaks a limit, if a search word is not in the rule, if
+    the evaluation file holds more than the named figures, if the files are too large, or if the folder
+    holds something else."""
     import json
+    from datetime import date
 
     from inforce.config import load_sources
     from inforce.graph.status import Graph
@@ -745,20 +749,24 @@ def bundle_build(
     from inforce.index.bundle import build_bundle, check_graph
     from inforce.index.bundle_check import BundleError, read_quotes
     from inforce.index.passages import UnreviewedPage
+    from inforce.index.search_words import read_search_words, wanted
 
     snap = _snapshot_or_exit(snapshot)
     try:
-        chosen = read_quotes(quotes)
+        chosen, words = read_quotes(quotes), read_search_words(search_words)
         check_graph(snap)  # takes seconds, and an index can take minutes
         idx = build_index(snap, "breadcrumb", snapshot_dir=snapshot, cache_dir=cache_dir)
+        graph = Graph(snap)
         manifest = build_bundle(
-            snap, Graph(snap), idx, load_sources(), out, quotes=chosen,
-            eval_json=evaluation)
+            snap, graph, idx, load_sources(), out, quotes=chosen, search_words=words, eval_json=evaluation)
     except (BundleError, UnreviewedPage) as exc:
         typer.echo(f"stopped: {exc}", err=True)
         raise typer.Exit(1) from None
+    read_on = min((x.fetched_on for x in snap.lists if x.fetched_on), default=date.max)
     typer.echo(json.dumps({
         "out": out, "index_hash": manifest["index_hash"], "counts": manifest["counts"],
+        "search_words": {"rules": len(words), "entries": sum(map(len, words.values())),
+                         "rules_without": [i for i in wanted(graph, read_on) if i not in words]},
         "files": {k: {"path": f["path"], "bytes": f["bytes"], "raw_bytes": f["raw_bytes"]}
                   for k, f in manifest["files"].items()},
     }, indent=2))

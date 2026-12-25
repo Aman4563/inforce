@@ -6,7 +6,7 @@
 //
 // A date is a string, "2027-04-01", and strings of that form sort as the dates do. Nothing here
 // reads the clock.
-import { nextJuly, yearsAfter } from "./dates.ts";
+import { addDays, nextJuly, yearsAfter } from "./dates.ts";
 
 export type Status = "in_force" | "not_yet_effective" | "superseded" | "repealed" | "withdrawn" | "unknown";
 
@@ -66,6 +66,9 @@ export interface Later {
 
 /** A document whose page is held. */
 export interface Doc extends LateEnd, Beginning {
+  /** A firm may begin with it before its first day: if it so decides, or once it begins with the rule
+   * `along`. */
+  early?: { along?: string };
   id: string;
   refs: readonly string[];
   issued: string;
@@ -284,7 +287,7 @@ const ofSeveral = (e: Edge): boolean => e.type === "MAY_REPEAL" && e.evidence?.m
 export const onlyAsks = (e: Edge): boolean => e.type === "NEW_EDITION_OF" || ofSeveral(e);
 
 /** `end` says when the rule ended that `row`, a list's, gives without a day: it names this very
- * text, or its subject as a person read it, and the list came no earlier. */
+ * text, or its subject as a language model read it, and the list came no earlier. */
 const dates = (end: Edge, row: Edge): boolean =>
   (end.type === "REPEALS" || end.type === "SUPERSEDES") && end.effective !== null && end.effective <= row.observed &&
   ["title", "notification number", "subject"].includes(end.evidence?.matched_by ?? "");
@@ -322,6 +325,7 @@ export class Graph {
   readonly #twin = new Map<string, string>();
   readonly #into = new Map<string, Edge[]>();
   readonly #ends = new Map<string, string | null>();
+  readonly #amended = new Map<string, string>();
 
   /** `refKeys` gives the canonical numbers in a line; it is needed only where a stub may name a held
    * document. In the app's own files none does. */
@@ -354,6 +358,18 @@ export class Graph {
       push(this.#into, dst, e);
       if (twin !== undefined) push(this.#into, twin, e);
     }
+    for (const e of data.edges) this.#noteUse(e);
+  }
+
+  /** An amendment shows that RBI had its rule in use on the day on which it issued it. A row of a repeal
+   * list that ends a part of a rule doesn't show it: such lists may name what had ended before. */
+  #noteUse(e: Edge): void {
+    const [src, dst] = [this.resolve(e.src), this.resolve(e.dst)];
+    if (e.type !== "AMENDS" || !qualifies(e) || e.audience !== null || src === null || dst === null || e.ends !== undefined) return;
+    const day = this.#issueDay(this.#documentOf(src));
+    const own = this.#ids(this.#documentOf(dst));
+    if (day === null || own.includes(this.#documentOf(src))) return;
+    for (const id of own) if ((this.#amended.get(id) ?? "") < day) this.#amended.set(id, day);
   }
 
   // ---- nodes
@@ -460,13 +476,20 @@ export class Graph {
     return { start: null, shown: least([...updated, ...stubs.flatMap((s) => s.listed_on ?? [])]) };
   }
 
-  /** The day from which `row`, which says that a rule ended and gives no day, leaves it open whether
-   * the rule still applied: the first 1 July after its issue, on which RBI collected its circulars
-   * anew. Any day, if the issue is not known or if the row was seen before that 1 July. */
+  /** The day of its issue. Of a row that gives only that of an update, that one. */
+  #issueDay(doc: string): string | null {
+    return this.issuedOn(doc) ?? this.#issued(this.#rows(doc).stubs).shown;
+  }
+
+  /** The day from which `row`, which says that a rule ended and gives no day, leaves it open whether the
+   * rule still applied: the first 1 July after RBI last had it in use, by its issue or an amendment, as
+   * RBI collected its circulars anew on that day. If the row was seen before that 1 July, it is the day
+   * after the last amendment, and any day if there is none, as if the issue is not known. */
   #askedFrom(doc: string, row: Edge): string {
-    const day = this.issuedOn(doc) ?? this.#issued(this.#rows(doc).stubs).shown;
-    const july = day === null ? LAST_DAY : nextJuly(day);
-    return july <= row.observed ? july : "";
+    const [issued, amended] = [this.#issueDay(doc), this.#amended.get(doc) ?? null];
+    const used = [issued, amended].filter((d) => d !== null);
+    const july = used.length === 0 ? LAST_DAY : nextJuly(latest(used));
+    return july <= row.observed ? july : amended === null ? "" : addDays(amended, 1);
   }
 
   /** The link that says a rule ended and gives no day, and from which day that leaves it open whether
@@ -474,6 +497,11 @@ export class Graph {
   undatedEnd(doc: string): { by: Edge; from: string } | null {
     const by = undated(this.#deciding(doc, doc).map(([e]) => e).filter((e) => qualifies(e) && e.audience === null))[0];
     return by === undefined ? null : { by, from: this.#askedFrom(doc, by) };
+  }
+
+  /** The links that end a rule on or by a day, for everyone or for some firms only, the first one first. */
+  endsOf(doc: string): Edge[] {
+    return this.#deciding(doc, doc).filter(([e, status]) => qualifies(e) && status in RANK).map(([e]) => e).sort(byDate);
   }
 
   /** The last day on which RBI is known to have changed the text of a held document, or that of its issue. */

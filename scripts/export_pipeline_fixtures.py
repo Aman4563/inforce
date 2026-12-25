@@ -93,7 +93,7 @@ QUERIES: list[tuple[str, str, date, str | None, dict[str, Any], dict[str, float]
 
 EDGES = {"a passage with no rule left in force": ENDED, "the same passage the day before": ENDED}
 
-# name, rank lists, the order expected: written by hand
+# name, rank lists, the order expected: written out here, not taken from the code
 RRF: list[tuple[str, list[list[int]], list[int]]] = [
     ("in both lists beats first in one", [[4, 7, 2], [9, 7, 5]], [7, 4, 9, 2, 5]),
     ("equal scores go to the lower item", [[8, 3], [3, 8]], [3, 8]),

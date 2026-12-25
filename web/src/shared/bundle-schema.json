@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 6
+      "const": 7
     },
     "index_hash": {
       "$ref": "#/$defs/sha256"
@@ -475,8 +475,29 @@
               "$ref": "#/$defs/date"
             }
           },
+          "search_words": {
+            "description": "What somebody may type who looks for the rule by its subject: words of our own, written by a language model from the first part of a short rule or some headings and paragraphs of a long one, each of at most four words that stand together somewhere in the rule in some form. No status follows from them. Only for rules that are in force or were issued since 2025 (inforce/index/search_words.py).",
+            "type": "array",
+            "minItems": 5,
+            "maxItems": 15,
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
           "question_from": {
             "$ref": "#/$defs/question_from"
+          },
+          "early": {
+            "description": "A firm may begin with the rule before its first day: if it so decides, or, if along is given, once it begins with that rule. From its first day on the rule binds every firm. Only if the rule says so (inforce/graph/later.py).",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "along": {
+                "type": "string",
+                "pattern": "^rbi:(?:md|nt):\\d+$"
+              }
+            }
           }
         }
       }
@@ -587,6 +608,7 @@
         "added_later",
         "last_endnote",
         "wait",
+        "signpost",
         "edges",
         "paragraph_changes",
         "document_amendments"
@@ -677,6 +699,37 @@
               "minimum": 1
             }
           }
+        },
+        "signpost": {
+          "description": "Where to look for what took the place of a rule on list, if nothing else says how it ended (inforce/graph/signpost.py): among the Directions of day, which are those of the Department of Supervision, and among those of the day on which RBI withdrew the most circulars. only gives, by rule, the one of the two days to which RBI's own text shows that it belongs. Null if no such Directions are held.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "list",
+                "day",
+                "only"
+              ],
+              "properties": {
+                "list": {
+                  "type": "string"
+                },
+                "day": {
+                  "$ref": "#/$defs/date"
+                },
+                "only": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/$defs/date"
+                  }
+                }
+              }
+            }
+          ]
         },
         "edges": {
           "type": "array",
