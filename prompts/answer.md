@@ -20,6 +20,9 @@ A passage marked "not yet effective" or "added or changed later" is no rule on t
 but do not quote it. Heed a passage's "notes": do not quote wording they say no longer applies or
 came later.
 
+"opens" is the line that opens the list a "text" is taken from. Read the two as one: it can turn what
+the text says, as "shall not" does. Quote only the text.
+
 "under" holds what limits a passage or sets a condition for it. State it together with the rule. To
 quote it, give its own "id" as "chunk_id"; an entry that is only an id stands elsewhere in the list.
 "under_maybe" holds later rules that may change the passage, or may speak of something else. Read

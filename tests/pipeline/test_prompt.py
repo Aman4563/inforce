@@ -260,6 +260,30 @@ def test_the_line_that_opens_the_list_of_an_exception_is_given_too():
     assert item["under"] == [{"id": pid(3), "opens": d.paragraphs[1].text, "text": d.paragraphs[2].text}]
 
 
+@pytest.mark.parametrize("opens", [
+    "5. A lender shall not:", "5. No lender shall:", "5. A lender has these duties except to:",
+    "5. A small lender is exempted from the duty to:", "5. A lender is prohibited to:",
+    "5. These duties are those of a lender, other than:"])
+def test_a_passage_is_given_the_line_that_opens_its_list_if_that_turns_the_items(opens):
+    d = book_of(opens, "(1) lend a token;", "(2) keep a red book.", FEE)
+    whole, item = given(d, (1, 2), (3,))
+    assert item["opens"] == opens and "opens" not in whole
+    [item] = given(book_of("5. A lender shall:", "(1) lend a token;", "(2) keep a red book.", FEE), (3,))
+    assert item.keys() == {"id", "status", "text"}
+
+
+def test_an_opening_line_of_a_later_date_is_marked():
+    d = book_of("1[5. A lender shall not:]", "(1) lend a token;", "(2) keep a red book.", FEE,
+                "^1 Vide circular dated March 10, 2026.")
+    quote = said("(2) keep a red book.")
+    for day, later in ((date(2026, 3, 9), True), (date(2026, 3, 10), False)):
+        got, prompts = ask(d, [passage(d, 1, 3)], quote, quote, day=day)
+        [item] = items(prompts[0])
+        assert item["opens"] == d.paragraphs[0].text
+        assert any("not in force on the date asked" in n for n in item.get("notes", [])) == later
+        assert (got.claims == []) == later
+
+
 def test_the_notes_on_an_exception_are_given():
     d = book_of(KEEPS, SMALL, FEE)
     d = dataclasses.replace(d, version_date=date(2024, 1, 1))
@@ -363,6 +387,16 @@ def test_a_rest_added_or_changed_after_the_date_may_be_one():
         assert (items(prompt)[0].get("rest"), items(prompt)[0].get("rest_maybe")) == (rest, maybe)
         last = got.claims[0].rules[-1]
         assert (last.goes_on, last.may_go_on) == ((pid(4), pid(3)) if day < date(2026, 3, 10) else (pid(3), None))
+
+
+def test_a_later_line_of_the_rule_is_named_behind_one_that_was_there():
+    d = book_of("5. A lender keeps a book of:", "(1) blue tokens;", "(2) red tokens;", "1[(3) old tokens;]",
+                "1[(4) lost tokens.]", FEE, "^1 Vide circular dated March 10, 2026.")
+    for day, maybe in ((date(2026, 3, 9), pid(4)), (date(2026, 3, 10), None)):
+        got, [prompt] = ask(d, [passage(d, 1, 1, 2)], said("(1) blue tokens;"), day=day)
+        assert (items(prompt)[0]["rest"], items(prompt)[0].get("rest_maybe")) == (pid(3), maybe)
+        [rule] = got.claims[0].rules
+        assert (rule.goes_on, rule.may_go_on) == (pid(3), maybe)
 
 
 def test_a_rest_not_in_force_is_not_said():
@@ -487,6 +521,18 @@ def test_an_exception_with_a_line_not_in_force_is_given_in_two_parts():
 
 
 # ------------------------------------------------------------------ what the reader sees
+
+LOOKED_FOR = ("A program searched this document for provisos, notes, explanations and exceptions of this rule, for "
+              "rules that name it by number, for later rules that may change it, and for a heading that says "
+              "whom it does not concern; there may be other exceptions, here or in other documents.")
+
+
+@pytest.mark.parametrize("behind", [[], [SMALL], [NEED], [SMALL, NEED]])
+def test_every_claim_says_what_was_looked_for_and_that_other_exceptions_may_exist(behind):
+    d = book_of(KEEPS, *behind, "7. A fee is paid.")
+    for reply in (said("A lender keeps a book."), *(said(x, pid(2)) for x in behind[:1])):
+        [c] = ask(d, [passage(d, 1, 1)], reply)[0].claims
+        assert c.looked_for == dataclasses.asdict(c)["looked_for"] == LOOKED_FOR
 
 
 def test_the_reader_sees_the_exceptions_of_each_quoted_paragraph():

@@ -6,6 +6,10 @@
 another passage or under one, only that id is given. A claim may quote it as it may quote a passage.
 ``under_maybe`` holds later rules that only may change the passage, in the same form.
 
+**A passage that begins inside a list** lacks the line that opens it. If that line holds a word such
+as "not" or "except", it is given as the passage's own ``opens``: without it a ban reads as a
+permission.
+
 **The prompt never counts more than ``PROMPT_TOKENS_MAX`` tokens**, by a bound that never counts too
 few (inforce.pipeline.prompt_tokens). The passages come first; if they alone are too long, the last
 ones are left out. Then the exceptions are added in the order of the passages, and after all of them
@@ -22,6 +26,7 @@ mentioned.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
@@ -44,6 +49,9 @@ if TYPE_CHECKING:
 PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / "answer.md"
 EXCEPTION_TOKENS_MAX = 750
 FRAME_TOKENS = 17  # what the chat puts around the prompt: two messages and an empty thought
+# in a line that opens a list: words that turn what its items say
+_TURNS = re.compile(r"\b(?:not|no|nor|except|exempt\w*|exclud\w*|prohibit\w*|without|other\s+than)\b",
+                    re.IGNORECASE)
 _STATUS = {"in_force": "in force", "not_yet_effective": "not yet effective"}
 
 
@@ -234,9 +242,10 @@ def _passage(hit: Hit, chunk: Chunk, graph: Graph, q: Query) -> dict[str, Any]:
         "text": chunk.text}
     found = quote_in_force(graph, chunk, (0, len(chunk.text)), q.as_of, q.entity)
     rules = [p for p in found.paragraphs if p.kind != "heading"]
-    later = [p for p in rules if graph.added_after(p.para_id, q.as_of) is not None]
+    opens = [p for p in found.openers if _TURNS.search(p.text)]
+    later = [p for p in (*opens, *rules) if graph.added_after(p.para_id, q.as_of) is not None]
     notes = list(dict.fromkeys(n.text for n in found.notes))
-    if later and len(later) == len(rules):
+    if rules and all(p in later for p in rules):
         out["status"] = "added or changed later"
     elif later:
         notes += [f"added or changed later, not in force on the date asked: the part beginning "
@@ -245,6 +254,8 @@ def _passage(hit: Hit, chunk: Chunk, graph: Graph, q: Query) -> dict[str, Any]:
         notes.append("an amendment changes some of this passage or its document")
     if notes:
         out["notes"] = notes
+    if opens:
+        out["opens"] = "\n".join(p.text for p in opens)
     return out
 
 

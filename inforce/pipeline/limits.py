@@ -22,7 +22,8 @@ period in paragraph 5 stands changed ..." and "One that does not meet paragraph 
 that may stand far away. The number has to lead to exactly one rule of the page; those that do not
 are kept in ``unclear``. What limits an exception in this way comes along with it. A rule that begins
 with "However" or "Notwithstanding the conditions above" limits the one right before it in the same
-way.
+way. So does a heading that says whom its part does not concern, "(not applicable to ...)": it
+limits every line up to the next heading.
 
 **A guess** is a later rule that speaks like a limit but does not say of which rule: "The above shall
 not apply ...", "In exceptional cases ...", "Exceptions". It may change every rule before it, up to
@@ -126,6 +127,14 @@ _SPEAKS = re.compile(
     r"|\bexcluded\s+from\s+(?:this|these|the\s+(?:purview|scope))\b"
     r"|\bthis\s+\w+\s+(?:shall|will|is)\s+(?:be\s+)?(?:limited|restricted)\b", re.IGNORECASE)
 
+_NOT_FOR = re.compile(r"\bnot\s+applicable\s+to\b", re.IGNORECASE)  # in a heading
+
+# What stands under every quote, whether anything was found or not.
+LOOKED_FOR = ("A program searched this document for provisos, notes, explanations and exceptions of "
+              "this rule, for rules that name it by number, for later rules that may change it, and "
+              "for a heading that says whom it does not concern; there may be other exceptions, here "
+              "or in other documents.")
+
 # the depth of a line in the lists of its rule, and the lines that open them
 _Read = list[tuple[int | None, list[int]]]
 
@@ -193,6 +202,7 @@ class Limits:
         self._whole = list(range(len(paragraphs)))  # the last line of what each line begins
         for reach in dict.fromkeys(self.rules.reach(i) for i in range(len(paragraphs))):
             self._within(reach)
+        self._headings()
         self._by_number()
         self._later_rules()
 
@@ -211,20 +221,21 @@ class Limits:
     def goes_on(self, at: int, shown: Collection[int],
                 why_not: Callable[[int], str | None]) -> tuple[int | None, int | None]:
         """Where the rule of the line ``at`` goes on behind it, past the lines ``shown``: the next of
-        its lines that is in force, and the first line up to there that may be one, because other
-        words may have stood there on the date (``UNSURE``) or it may not be a line of this rule
-        (``Reach.doubt``). ``why_not`` tells why a line is not in force, or None."""
+        its lines that is in force, and the first that may be one, because other words may have stood
+        there on the date (``UNSURE``) or it may not be a line of this rule (``Reach.doubt``).
+        ``why_not`` tells why a line is not in force, or None."""
         reach = self.rules.reach(at)
         rest = maybe = None
         for i in range(at + 1, reach.last + 1):
             if i in shown:
                 continue
             why = why_not(i)
-            if why is None:
+            if why is None and rest is None:
                 rest = i
-                break
-            if maybe is None and why in UNSURE:
+            if why in UNSURE and maybe is None:
                 maybe = i
+            if rest is not None and maybe is not None:
+                break
         if maybe is None and reach.doubt is not None and reach.doubt not in shown:
             why = why_not(reach.doubt)
             maybe = reach.doubt if why is None or why in UNSURE else None
@@ -281,6 +292,15 @@ class Limits:
                 break
             end = n
         return end
+
+    def _headings(self) -> None:
+        """Notes the headings that say whom their part does not concern, for every line of it."""
+        limit = None
+        for at, p in enumerate(self.paragraphs):
+            if p.kind == "heading":
+                limit = Limit(at, at, far=True) if _NOT_FOR.search(p.text) else None
+            elif limit:
+                self._over[at].add(limit)
 
     def _by_number(self) -> None:
         """Notes the lines that limit a rule by its number, wherever they stand."""

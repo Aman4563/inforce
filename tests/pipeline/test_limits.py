@@ -288,6 +288,13 @@ def test_a_note_under_one_of_several_headings_stays_there():
     assert [limits(at, *texts) for at in (2, 5)] == [[3], []]
 
 
+def test_a_heading_that_says_whom_its_part_does_not_concern_limits_every_line_up_to_the_next():
+    texts = ["# A. Books (not applicable to a small lender)", "5. A lender keeps a book of:",
+             "(1) blue tokens.", "6. A fee is paid.", "# B. Fees", "7. The fee is not applicable to tokens.",
+             "# 8. Tokens (Not applicable to a new lender)", "A token is blue."]
+    assert [far(at, *texts) for at in range(8)] == [[], [0], [0], [0], [], [], [], [6]]
+
+
 # ------------------------------------------------------------------ elsewhere on the page
 
 

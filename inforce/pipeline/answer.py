@@ -37,8 +37,10 @@ may hold fewer exceptions. With still none, the answer is refused. ``passages`` 
 that were, or would have been, shown, including any with no text.
 
 **What a reader has to see** comes with each claim, made by the code whatever the model says:
-``rules`` has, for each quoted paragraph, everything that limits it on the date, whether the model
-was given it or not, and where its rule goes on in the source.
+``rules`` has, for each quoted paragraph, everything the code finds that limits it on the date, or
+may change it, whether the model was given it or not, and where its rule goes on in the source. What
+the code does not find it cannot say, so ``looked_for`` says under every claim, with the same words,
+what was looked for and that other exceptions may exist.
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ from typing import TYPE_CHECKING, Any
 
 from inforce import llm as offline_llm
 from inforce.pipeline.in_force import NOT_IN_FORCE, Note, quote_in_force
-from inforce.pipeline.limits import Limits, QuotedRule, rules_quoted
+from inforce.pipeline.limits import LOOKED_FOR, Limits, QuotedRule, rules_quoted
 from inforce.pipeline.prompt import compose
 from inforce.pipeline.prompt_tokens import tokens_at_most
 from inforce.pipeline.retrieve import Hit, Query, Result
@@ -94,7 +96,9 @@ class VerifiedClaim:
     paragraph (``Answer.exceptions``). The other offsets are into the document's ``Doc.text``:
     ``doc_span`` is the quote, and ``paragraph_span`` runs from the line that opens its list, if it
     is in one, else from the first paragraph it touches, to the end of the last, which may be beyond
-    the passage. ``para_ids`` are those it touches, and ``rules`` has one entry for each of them."""
+    the passage. ``para_ids`` are those it touches, and ``rules`` has one entry for each of them.
+    ``looked_for`` is the same for every claim, so that a quote with nothing under it does not read as
+    a rule without an exception."""
 
     text: str
     chunk_id: str
@@ -106,6 +110,7 @@ class VerifiedClaim:
     paragraph_span: tuple[int, int]
     notes: list[Note]
     rules: list[QuotedRule] = field(default_factory=list)
+    looked_for: str = field(default=LOOKED_FOR, init=False)
 
 
 @dataclass(frozen=True)
