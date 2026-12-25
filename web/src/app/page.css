@@ -186,7 +186,7 @@ figcaption, .board-head { display: flex; flex-wrap: wrap; justify-content: space
 
 .chart, .board, .board-head, .rule, .part { grid-template-columns: minmax(0, 1fr); }
 .chart { min-width: 0; display: grid; gap: 12px; align-content: start; }
-.plot { --room: 46px; position: relative; height: 372px; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.plot { --room: 48px; position: relative; height: 372px; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .plot svg { display: block; overflow: visible; }
 .grid { stroke: rgb(255 255 255 / 9%); }
 .split { stroke: rgb(255 255 255 / 16%); }
