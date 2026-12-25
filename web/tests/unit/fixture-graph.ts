@@ -74,7 +74,11 @@ function twinsOf(graph: Graph, ids: Iterable<string>, title: (id: string) => str
 
 export function graphFromFixture(fixture: Json, given: Json): Graph {
   const from: Record<string, string> = { ...fixture.question_from, ...given.question_from };
-  const asked = (id: string) => (id in from ? { question_from: from[id] } : {});
+  const begins = { ...fixture.begins, ...given.begins };
+  const asked = (id: string) => ({
+    ...(id in from ? { question_from: from[id] } : {}),
+    ...(id in begins ? { begins: begins[id] } : {}),
+  });
   const docs = fixture.docs.map((d: Json) => {
     d.para_ids.forEach((id: string, n: number) => {
       if (id !== `${d.doc_id}/${String(n + 1).padStart(4, "0")}`) throw new Error(`${id} is out of order`);

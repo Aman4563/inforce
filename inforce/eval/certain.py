@@ -18,7 +18,6 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from inforce.eval import gold
-from inforce.graph.later import later_days
 from inforce.graph.status import edge_date
 
 if TYPE_CHECKING:
@@ -34,7 +33,7 @@ class Doubts:
     """The open questions of the rules in one snapshot."""
 
     def __init__(self, snap: Snapshot, graph: Graph) -> None:
-        self._graph, self._later = graph, later_days(snap.docs)
+        self._graph = graph
         self._edges = {e.edge_id: e for e in snap.edges}
         self._text = {p.para_id: p.text for d in snap.docs for p in d.paragraphs}
 
@@ -50,7 +49,9 @@ class Doubts:
         day = self._graph.question_from.get(doc)
         if day is not None and day <= on:
             return f"RBI withdrew it only later, and from {day} on it may not have applied any more"
-        for x in self._later.get(doc, ()):  # nothing on record says which passages a part has
+        if self._graph.may_begin_later(doc, on):
+            return "it may have begun later"
+        for x in self._graph.later.get(doc, ()):  # nothing on record says which passages a part has
             if x.day > on:
                 return f"{x.group or x.part} only from {x.day}"
         if any(edge_date(self._edges[e]) <= on for e in found.possible):

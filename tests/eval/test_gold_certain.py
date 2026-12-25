@@ -73,6 +73,17 @@ def test_a_rule_that_some_have_to_follow_only_later_is_open_until_then():
     assert about(snap, "rbi:md:13751/0001", date(2028, 4, 1)) is None
 
 
+def test_a_rule_is_open_as_long_as_it_may_not_have_begun():
+    """It begins with a notice that is not held, and a held rule began within a year of its issue."""
+    waiting = doc("rbi:md:10598", ["1. These rules begin with a notice in the Official Gazette."],
+                  date(2017, 3, 9), "Bells on piers")
+    snap = snapshot(docs=[waiting])
+    assert about(snap, "rbi:md:10598/0001", date(2017, 3, 8)) is None
+    for on in (date(2017, 3, 9), date(2018, 3, 8)):
+        assert about(snap, "rbi:md:10598/0001", on) == "it may have begun later"
+    assert about(snap, "rbi:md:10598/0001", date(2018, 3, 9)) is None
+
+
 def test_a_rule_that_has_surely_ended_or_not_begun_leaves_nothing_open():
     snap = snapshot(link("SUPERSEDES", LAMPS.doc_id, NEXT.issued))
     for on in (date(2011, 2, 28), date(2012, 7, 2), WITHDRAWN):

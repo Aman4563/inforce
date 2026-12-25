@@ -1240,7 +1240,7 @@ def extract(snap, rows: list[ListingRow],
     _log_endnotes(docs, out)
     _date_added_rows(docs, out)
     out.unresolved += [{"kind": "begins_later", "doc_id": doc_id, "para_id": para, "text": text}
-                       for doc_id, para, text in unread_clauses(docs)]
+                       for doc_id, para, text in unread_clauses(docs, stubs=nodes.stubs.values())]
 
     # 3. list edges
     quote, stated = notice_sentence(nodes.docs.get(WITHDRAWAL_NOTICE))

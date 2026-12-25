@@ -36,6 +36,8 @@ def _dates_of(snap: Snapshot, graph: Graph, known: set[str]) -> dict[str, set[da
         say(i, d.issued, d.effective)
     for i, s in graph.stubs.items():
         say(i, s.date, s.listed_on)
+    for i, first in graph.firsts.items():
+        say(i, first.day)
     for e in snap.edges:
         say(graph.resolve(e.dst), e.effective, e.observed, e.deemed_until)
     return out

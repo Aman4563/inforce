@@ -31,11 +31,13 @@ up for a test.
 **Without the text** some things have to be worked out here, because the code that does so reads
 the page: ``wording_date``, which paragraphs are rules, what each amendment does to a paragraph,
 the warnings for a whole document, which passage states an amendment, and which two ids are one
-page. So do whom a rule binds only later (inforce.graph.later), on which days RBI changed a text
-without a link that says how (inforce.graph.updates), and from which day it is open whether a
-document still applied (inforce.graph.late_end, which needs titles that no file holds): a document
-has ``later``, ``updates`` or ``question_from`` only if there is something to say. All else (a
-status on a date, what replaced a rule) the app works out for itself, as inforce.graph.status does.
+page. So do when a rule begins if its page alone does not say it, whom it binds only later, and how
+long after its issue a rule may begin whose page is not held (inforce.graph.later); on which days
+RBI changed a text without a link that says how (inforce.graph.updates); and from which day it is
+open whether a document still applied (inforce.graph.late_end, which needs titles that no file
+holds). A document has ``begins``, ``later``, ``updates`` or ``question_from`` only if there is
+something to say. All else (a status on a date, what replaced a rule) the app works out for itself,
+as inforce.graph.status does.
 ``read_bundle`` gives back an index and a graph that ``retrieve`` takes with ``web_retrieval_config``;
 the tests hold its results to those of the local index.
 
@@ -61,6 +63,7 @@ import shutil
 import tempfile
 import zlib
 from collections.abc import Iterable
+from dataclasses import asdict
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -70,7 +73,7 @@ from inforce import models_lock
 from inforce.graph import stamp
 from inforce.graph.amend_clauses import leading_number
 from inforce.graph.changes import ParagraphChange, is_rule
-from inforce.graph.later import Later, later_days
+from inforce.graph.later import First, Later, Wait
 from inforce.graph.status import DocumentAmendment, Graph, is_possible, qualifies
 from inforce.graph.updates import updates
 from inforce.graph.verify import Verifier
@@ -94,8 +97,8 @@ if TYPE_CHECKING:
     from inforce.config import Sources
 
 # 1 had the keyword counts, 2 no dates from the endnotes, 3 no numbers over the years, 4 did not say
-# from when it is open if a rule still applied
-SCHEMA = 5
+# from when it is open if a rule still applied, 5 not that one known by number may have begun later
+SCHEMA = 6
 CAP_BYTES = 6_000_000  # of all files, as a browser downloads them
 MANIFEST = "manifest.json"
 RAW_DIR = Path("data/raw")  # where the commands look for the raw pages, unless told
@@ -137,23 +140,33 @@ def _chunk_row(c: Chunk) -> dict[str, Any]:
     return {"id": c.chunk_id, "doc": c.doc_id, "first": first, "last": last}
 
 
-def _later_row(x: Later) -> dict[str, str]:
-    whom = {"group": x.group} if x.group is not None else {"part": x.part or ""}
-    return {**whom, "from": x.day.isoformat()}
+def _said(**fields: str | None) -> dict[str, str]:
+    """The ``fields`` that say something. ``from_`` is ``from``."""
+    return {k.rstrip("_"): v for k, v in fields.items() if v is not None}
 
 
-def _doc_row(d: Doc, graph: Graph, links: bool, later: Iterable[Later] = (),
-             changed: Iterable[date] = ()) -> dict[str, Any]:
+def _beginning(doc_id: str, graph: Graph) -> dict[str, Any]:
+    """What was read of when ``doc_id`` begins, as a whole, and for whom or in what part later."""
+    first, later = graph.firsts.get(doc_id), graph.later.get(doc_id)
+    row: dict[str, Any] = {}
+    if first is not None:
+        row["begins"] = _said(from_=_iso(first.day), with_=first.event, by=first.said_in)
+    if later:
+        row["later"] = [_said(group=x.group, part=x.part, from_=_iso(x.day), by=x.said_in) for x in later]
+    return row
+
+
+def _doc_row(d: Doc, graph: Graph, links: bool, changed: Iterable[date] = ()) -> dict[str, Any]:
     url = _URL[d.kind].format(id=d.rbi_id)
     row = {
         "id": d.doc_id, "kind": d.kind, "title": d.title, "refs": list(d.refs),
         "issued": _iso(d.issued), "effective": _iso(d.effective),
         "version_date": _iso(d.version_date), "wording_date": _iso(graph.wording_date(d.doc_id)),
         "entity_types": list(d.entity_types), "listed_status": d.listed_status,
-        "address": url.removeprefix("https://"),
-        "later": [_later_row(x) for x in later], "updates": [x.isoformat() for x in changed],
+        "address": url.removeprefix("https://"), **_beginning(d.doc_id, graph),
+        "updates": [x.isoformat() for x in changed],
     }
-    row = {k: v for k, v in row.items() if v or k not in ("later", "updates")}
+    row = {k: v for k, v in row.items() if v or k != "updates"}
     return {**row, **_question(d.doc_id, graph), **({"url": url} if links else {})}
 
 
@@ -161,7 +174,7 @@ def _stub_row(s: Stub, graph: Graph) -> dict[str, Any]:
     return {
         "id": s.doc_id, "source": s.source, "ref": s.ref, "date": _iso(s.date),
         "updated": s.updated, "dates_differ": s.dates_differ, "listed_on": _iso(s.listed_on),
-        "page_state": s.page_state, **_question(s.doc_id, graph),
+        "page_state": s.page_state, **_beginning(s.doc_id, graph), **_question(s.doc_id, graph),
     }
 
 
@@ -235,6 +248,7 @@ class _Facts:
             "twins": [list(t) for t in self.twins],
             "added_later": {k: v.isoformat() for k, v in sorted(g.added_later.items())},
             "last_endnote": {k: v.isoformat() for k, v in sorted(g.last_endnote.items())},
+            "wait": asdict(g.wait),
             "edges": [self._edge_row(e) for e in self.edges],
             "paragraph_changes": [
                 {"para_id": c.para_id, "named": c.named, "effect": c.effect, "by": c.by,
@@ -345,10 +359,10 @@ def build_bundle(
     quotes = sorted(quotes, key=lambda q: q.id)
     check_quotes(quotes, graph.docs)
     facts = _Facts(snap, graph, idx)
-    later, changed = later_days(snap.docs), updates(snap, graph)
+    changed = updates(snap, graph)
     parts = {
         "chunks": [_chunk_row(c) for c in idx.chunks],
-        "docs": [_doc_row(d, graph, sources.rbi.deepLinks, later.get(i, ()), changed.get(i, ()))
+        "docs": [_doc_row(d, graph, sources.rbi.deepLinks, changed.get(i, ()))
                  for i, d in sorted(graph.docs.items())],
         "stubs": [_stub_row(s, graph) for s in facts.stubs],
         "refs": facts.refs,
@@ -424,7 +438,7 @@ class BundleGraph(Graph):
     """A graph from the files, with what the pages' text settles taken from them."""
 
     def __init__(self, snap: Snapshot, data: dict[str, Any], wording: dict[str, date],
-                 questions: dict[str, date]) -> None:
+                 rows: Iterable[dict[str, Any]]) -> None:
         self._twin_ids = [(md, nt) for md, nt in data["twins"]]
         self._wording = wording
         self.adds = {e["id"]: e.get("only_adds", False) for e in data["edges"]}
@@ -442,7 +456,16 @@ class BundleGraph(Graph):
         self.paragraph_changes = changes
         self.added_later = {k: date.fromisoformat(v) for k, v in data["added_later"].items()}
         self.last_endnote = {k: date.fromisoformat(v) for k, v in data["last_endnote"].items()}
-        self.question_from = questions
+        self.wait = Wait(**data["wait"])
+        self.question_from, self.firsts, self.later = {}, {}, {}
+        for x in rows:
+            if "question_from" in x:
+                self.question_from[x["id"]] = date.fromisoformat(x["question_from"])
+            if (b := x.get("begins")) is not None:
+                self.firsts[x["id"]] = First(_day(b.get("from")), b.get("with"), b.get("by"))
+            if "later" in x:
+                self.later[x["id"]] = [Later(date.fromisoformat(y["from"]), y.get("group"), y.get("part"),
+                                             y.get("by")) for y in x["later"]]
 
     def numbered_twice(self) -> list[tuple[str, str]]:
         return self._twin_ids
@@ -583,9 +606,8 @@ def read_bundle(
                       e["evidence"]["matched_by"]),
              "", True, e["review"], _day(e["deemed_until"]))
         for e in g["edges"]]
-    questions = {d["id"]: date.fromisoformat(d["question_from"])
-                 for d in (*data["docs"], *data["stubs"]) if "question_from" in d}
-    graph = BundleGraph(Snapshot(docs=docs, stubs=stubs, edges=edges), g, wording, questions)
+    graph = BundleGraph(Snapshot(docs=docs, stubs=stubs, edges=edges), g, wording,
+                        [*data["docs"], *data["stubs"]])
 
     chunks = [Chunk(c["id"], c["doc"], int(c["id"].rsplit("#", 1)[1]),
                     [f"{c['doc']}/{n:04d}" for n in range(c["first"], c["last"] + 1)],

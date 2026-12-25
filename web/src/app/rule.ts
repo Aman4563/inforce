@@ -79,7 +79,7 @@ export class RuleCard {
       h(
         "p", { class: "numbers" },
         ...numbers.filter((n) => n !== nameOf(data, id)).map((n) => h("span", { class: "num" }, n)),
-        issued === null ? null : h("span", {}, `Issued ${longDate(issued)}`),
+        issued === null ? null : h("span", {}, `${own?.updated ? "Updated" : "Issued"} ${longDate(issued)}`),
       ),
       this.#ask,
       this.#said,

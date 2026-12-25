@@ -18,6 +18,7 @@ function line(graph: Graph, node: string, on: string): string {
           in_effect: a.in_effect, names: a.names, note: amendmentNote(a), why: a.why,
         })),
     by: s.by,
+    may_begin_later: placed ? undefined : graph.mayBeginLater(node, on),
     node,
     notes: s.notes.map(noteText),
     pending: s.pending,
@@ -76,6 +77,9 @@ test("the comparison sees each part of the files that is left out", async () => 
     ["when RBI listed it", (d) => d.stubs.forEach((s) => (s.listed_on = null))],
     ["the date of the wording", (d) => d.docs.forEach((x) => (x.version_date = x.issued))],
     ["from when it is open if a rule still applied", (d) => d.stubs.forEach((s) => delete s.question_from)],
+    ["how a held rule begins", (d) => d.docs.forEach((x) => delete x.begins)],
+    ["how a rule known by its number begins", (d) => d.stubs.forEach((s) => delete s.begins)],
+    ["how long after its issue a rule may begin", (d) => (d.graph.wait.years = 2)],
   ];
   const unseen = without.filter(([, change]) =>
     sets.every(({ files, groups }) => {

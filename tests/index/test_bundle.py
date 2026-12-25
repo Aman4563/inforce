@@ -29,7 +29,6 @@ from inforce import browser_config
 from inforce.cli import app
 from inforce.config import load_sources
 from inforce.graph.clauses import sentences
-from inforce.graph.later import later_days
 from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
 from inforce.graph.updates import updates
@@ -132,6 +131,7 @@ def test_the_numbers_over_the_years_are_those_of_every_day(source, built):
 
     said = {d for e in snap.edges for d in (e.effective, e.observed, e.deemed_until) if d}
     said |= {d for x in snap.docs for d in (x.issued, x.effective, x.version_date) if d}
+    said |= {x.day for x in graph.firsts.values() if x.day}
     if source.name != "corpus":  # there it would take minutes, and every date on a link is enough
         said |= {d for x in snap.stubs for d in (x.date, x.listed_on) if d}
     asked = sorted({min(days), *days[1::len(days) // 5 + 1], *(
@@ -183,22 +183,46 @@ def test_the_files_say_from_which_day_they_are(source, built):
         assert timeline(dataclasses.replace(snap, lists=lists), FIXTURE.graph())["as_of"] == expected
 
 
-def test_the_files_say_what_begins_later_and_what_rbi_changed(source, built):
+def test_the_files_say_what_begins_later_and_what_rbi_changed(source, built, read):
     """The page can't read either of them in the graph. A rule without them has no such field."""
     snap, graph = source.snap(), source.graph()
-    rows = {d["id"]: d for d in json.loads(raw_files(built)["docs.json"])}
-    later, changed = later_days(snap.docs), updates(snap, graph)
+    raw = raw_files(built)
+    rows = {d["id"]: d for name in ("docs.json", "stubs.json") for d in json.loads(raw[name])}
+    later, changed = {i: x for i, x in graph.later.items() if i in rows}, updates(snap, graph)
     assert {i for i, d in rows.items() if "later" in d} == set(later)
     assert {i for i, d in rows.items() if "updates" in d} == set(changed)
     for i, found in later.items():
         assert rows[i]["later"] == [
-            {k: v for k, v in (("group", x.group), ("part", x.part)) if v} | {"from": x.day.isoformat()}
-            for x in found]
+            {k: v for k, v in (("group", x.group), ("part", x.part), ("by", x.said_in)) if v}
+            | {"from": x.day.isoformat()} for x in found]
     for i, days in changed.items():
         assert rows[i]["updates"] == [d.isoformat() for d in days]
+    assert read[1].later == later
     if source.name == "corpus":
         assert rows["rbi:md:13751"]["later"] == [{"group": "small operators", "from": "2028-04-01"}]
+        assert rows["rbi:nt:12888"]["later"] == [{
+            "group": "firms that chose no earlier day", "from": "2026-01-01", "by": "rbi:md:12952"}]
         assert {"rbi:md:12939", "rbi:md:12156"} <= set(changed)
+
+
+def test_the_files_say_how_a_rule_begins_if_its_page_alone_does_not(source, built, read):
+    """And how long after its issue one may begin whose page nobody here has read."""
+    graph, raw = source.graph(), raw_files(built)
+    rows = {d["id"]: d for name in ("docs.json", "stubs.json") for d in json.loads(raw[name])}
+    firsts = {i: x for i, x in graph.firsts.items() if i in rows}
+    assert {i for i, d in rows.items() if "begins" in d} == set(firsts)
+    for i, x in firsts.items():
+        day = x.day.isoformat() if x.day else None
+        assert rows[i]["begins"] == {
+            k: v for k, v in (("from", day), ("with", x.event), ("by", x.said_in)) if v}
+    assert read[1].firsts == firsts
+    assert json.loads(raw["graph.json"])["wait"] == dataclasses.asdict(graph.wait)
+    assert read[1].wait == graph.wait
+    if source.name == "amended":
+        assert len(firsts) == 3 and set(graph.later) <= set(rows)
+    for i in rows:
+        for on in DATES:
+            assert read[1].may_begin_later(i, on) == graph.may_begin_later(i, on), (i, on)
 
 
 def test_the_files_say_from_when_it_is_open_if_a_rule_still_applied(source, built, read):
@@ -360,8 +384,8 @@ def test_a_manifest_that_is_missing_or_cut_is_refused(small, tmp_path):
     for n in (0, 1, len(data) // 2, len(data) - 3):
         path.write_bytes(data[:n])
         refused(tmp_path, "damaged")
-    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 5, "files": []}',
-                  b'{"schema": 5, "files": {"chunks": 1}}'):
+    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 6, "files": []}',
+                  b'{"schema": 6, "files": {"chunks": 1}}'):
         path.write_bytes(other)
         refused(tmp_path, "manifest")
     path.unlink()
@@ -456,18 +480,19 @@ def test_a_part_that_is_not_a_table_is_refused(small, tmp_path, part, value):
     refused(tmp_path, f"has no {part}", read_bundle, embedder=FIXTURE.index().embedder)
 
 
-@pytest.mark.parametrize("schema", [1, 2, 3, 4])
+@pytest.mark.parametrize("schema", [1, 2, 3, 4, 5])
 def test_a_bundle_of_an_older_schema_is_refused_by_its_number(tmp_path, schema):
     """Schema 2 had no dates from the endnotes: without them a later rule reads as in force. Schema 4
-    did not say of a late end that the rule may not have applied up to it."""
+    did not say of a late end that the rule may not have applied up to it, nor schema 5 of a rule
+    known by number that it may have begun only after its issue."""
     (tmp_path / "manifest.json").write_text(json.dumps({"schema": schema}))
-    refused(tmp_path, f"the bundle has schema {schema}, not 5")
+    refused(tmp_path, f"the bundle has schema {schema}, not 6")
 
 
 def test_a_bundle_of_another_kind_is_refused(small, tmp_path):
     embedder = FIXTURE.index().embedder
-    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=4))
-    refused(tmp_path / "a", "schema 4, not 5")
+    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=5))
+    refused(tmp_path / "a", "schema 5, not 6")
     sign(copy(small, tmp_path / "b"), lambda m: m["models"]["embedder"].update(revision="0" * 40))
     refused(tmp_path / "b", "another embedder", read_bundle, embedder=embedder)
     sign(copy(small, tmp_path / "c"), lambda m: m["retrieval"].update(variant="text"))

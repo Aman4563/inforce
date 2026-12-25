@@ -1,8 +1,7 @@
 // How a rule may look on a date. A rule that is in force and one that may be, or that has changed
 // in part, never look the same: to take the second for the first is the mistake this page must not
 // cause. Every look has words of its own and, in the page, a sign of its own.
-import type { DocRow, Later } from "./bundle.ts";
-import { type Graph, type ParagraphChange, type Status, type StatusResult, edgeDate } from "./status.ts";
+import { type Graph, type Later, type ParagraphChange, type Status, type StatusResult, edgeDate } from "./status.ts";
 
 export type Look =
   /** In force, and nothing about it is in doubt. */
@@ -10,7 +9,8 @@ export type Look =
   /** In force, but some of its paragraphs have been changed since the wording that is known. */
   | "part"
   /** In force, but something that would change or replace it is not settled, or not for everyone; or
-   * RBI withdrew it only years later, and it may have stopped applying before. */
+   * RBI withdrew it only years later, and it may have stopped applying before; or it may not have
+   * begun yet, as nothing here says when it did. */
   | "doubt"
   | "unknown"
   | "later"
@@ -59,8 +59,8 @@ export function changesIn(graph: Graph, doc: string): readonly ParagraphChange[]
 
 /** What of a rule begins only after the day, or for whom. The soonest comes first. */
 export function laterOn(graph: Graph, id: string, on: string): Later[] {
-  const doc = graph.docs.get(id) as DocRow | undefined; // the graph is made of the rows of the files
-  return (doc?.later ?? []).filter((l) => l.from > on).sort((a, b) => (a.from < b.from ? -1 : 1));
+  const row = graph.docs.get(id) ?? graph.stubs.get(id);
+  return (row?.later ?? []).filter((l) => l.from > on).sort((a, b) => (a.from < b.from ? -1 : 1));
 }
 
 /** Is it open whether a rule still applied, as nothing but RBI's notice on thousands of circulars is
@@ -71,6 +71,7 @@ function lookInForce(graph: Graph, id: string, on: string, status: StatusResult)
   const changes = changesIn(graph, id).filter((c) => c.effective <= on);
   if (
     isLate(status) ||
+    graph.mayBeginLater(id, on) ||
     laterOn(graph, id, on).length > 0 ||
     status.possible.some((e) => edgeDate(graph.edges.get(e)!) <= on) ||
     graph.documentAmendments(id, on).some((a) => a.in_effect) ||

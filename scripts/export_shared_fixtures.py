@@ -52,6 +52,7 @@ from inforce.graph.amend_clauses import only_adds
 from inforce.graph.changes import edge_effects
 from inforce.graph.edges import edge_id
 from inforce.graph.endnotes import page_dates
+from inforce.graph.later import First
 from inforce.graph.status import Graph
 from inforce.graph.stubs import wd_stub_id
 from inforce.models import Doc, Edge, Evidence, Paragraph, Stub
@@ -78,14 +79,17 @@ GRAPH_DESCRIPTION = (
     "'last_endnote', by document, the latest change that its page shows "
     "(inforce/graph/endnotes.py). 'question_from' gives, by document, the day from which it is open "
     "whether it still applied, because only RBI's notice that withdrew thousands at once is known to "
-    "have ended it (inforce/graph/late_end.py). Dates are ISO YYYY-MM-DD. Lists are sorted by id."
+    "have ended it (inforce/graph/late_end.py). 'begins' gives, by document, a first day that its page "
+    "alone does not give: 'from' that day, or 'with' an event of which the day is not known, and 'by' "
+    "the document that says it, if it is another one (inforce/graph/later.py). Dates are ISO "
+    "YYYY-MM-DD. Lists are sorted by id."
 )
 
 CASES_DESCRIPTION = (
     "Shared contract for the in-force calculator: inforce/graph/status.py and any later port "
     "must pass every case. Load graph_fixture.json; add the case's 'extra_stubs' to its "
     "stubs, its 'extra_edges' to its edges (an extra edge replaces the edge with its "
-    "edge_id) and its 'last_endnote' and 'question_from', if it has them, to the graph's; then "
+    "edge_id) and its 'last_endnote', 'question_from' and 'begins', if it has them, to the graph's; then "
     "status_on(node, on, audience) must equal 'expected' without "
     "'successors' and 'amendments', successors(node, on) must equal 'expected.successors', and "
     "document_amendments(<the node's document>, on) must equal 'expected.amendments'. "
@@ -118,7 +122,8 @@ CASES_DESCRIPTION = (
     "the note '<kind> date not stated; on RBI's list by <observed>' when it decides or makes "
     "the status unknown (kind: withdrawal, supersession, consolidation, repeal, rescission, "
     "amendment). "
-    "START: a document's effective date, else its issue date; a stub's date. The start is "
+    "START: the day 'from' that 'begins' gives, else a document's effective date, else its issue "
+    "date; a stub's date. An event 'with' which it begins changes nothing. If 'begins' gives no day, the start is "
     "unknown for a stub with no date and for one whose 'updated' is true (its date is an "
     "updated version's), unless its other id has a date no later than that. A node whose "
     "start is unknown has a first day shown: the earliest of the dates of its 'updated' "
@@ -173,7 +178,7 @@ CASES_DESCRIPTION = (
     "ENDED, as above>, with thousands of others, and says that some of them had become obsolete before; "
     "it may not have applied any more on this date'. The status stays: RBI had not withdrawn it yet. "
     "THE WORDING NOTE: a held document was last updated on its version_date, or on the date that "
-    "'last_endnote' gives it, if that is later. If 'on' is before that day "
+    "'last_endnote' gives it, if that is later. If that day is after its issue, 'on' is before it "
     "and the status is not 'not_yet_effective', add the note 'wording as updated on <that day>; "
     "we don't have the text that applied on <on>; it may differ'. Notes keep this order: "
     "audience notes, date notes, the endnote's, that of a late end, those of changes in part, the "
@@ -224,6 +229,11 @@ def fixture_snapshot() -> Snapshot:
     return snap
 
 
+def begins_json(firsts: dict[str, First]) -> dict[str, dict[str, str]]:
+    return {i: {k: v for k, v in (("from", x.day.isoformat() if x.day else None), ("with", x.event),
+                                  ("by", x.said_in)) if v} for i, x in sorted(firsts.items())}
+
+
 def graph_json(snap: Snapshot) -> dict[str, Any]:
     later, changed = page_dates({d.doc_id: d for d in snap.docs})
     docs = []
@@ -242,6 +252,7 @@ def graph_json(snap: Snapshot) -> dict[str, Any]:
         "added_later": {k: v.isoformat() for k, v in later.items()},
         "last_endnote": {k: v.isoformat() for k, v in changed.items()},
         "question_from": {k: v.isoformat() for k, v in Graph(snap).question_from.items()},
+        "begins": begins_json(Graph(snap).firsts),
     }
 
 
@@ -277,6 +288,8 @@ def graph_from_fixture(graph: dict[str, Any], case: dict[str, Any]) -> Graph:
     g.last_endnote = {k: date.fromisoformat(v) for k, v in last.items()}
     asked = graph["question_from"] | case.get("question_from", {})
     g.question_from = {k: date.fromisoformat(v) for k, v in asked.items()}
+    g.firsts = {k: First(date.fromisoformat(v["from"]) if "from" in v else None, v.get("with"), v.get("by"))
+                for k, v in (graph["begins"] | case.get("begins", {})).items()}
     return g
 
 
@@ -300,8 +313,9 @@ def _expected(status: str, since: date | None = None, by=(), pending=(), possibl
 def _case(name: str, node: str, on: date, expected: dict[str, Any], audience: str | None = None,
           extra_edges=(), extra_stubs=(), constructed: bool = False,
           last_endnote: dict[str, str] | None = None,
-          question_from: dict[str, str] | None = None) -> dict[str, Any]:
-    dates = {"last_endnote": last_endnote, "question_from": question_from}
+          question_from: dict[str, str] | None = None,
+          begins: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
+    dates = {"last_endnote": last_endnote, "question_from": question_from, "begins": begins}
     return {k: v for k, v in dates.items() if v} | {
         "name": name,
         "node": node,
@@ -545,6 +559,22 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
               constructed=True, last_endnote={"rbi:md:12951": "2026-09-01"}),
         _case("dates: before its issue date", "rbi:md:12957", d(2025, 11, 27),
               _expected("not_yet_effective")),
+        # a first day that was read, on its own page or in another document
+        _case("first day: the eve of the one that another document gives", "rbi:nt:12407",
+              d(2022, 11, 30), _expected("not_yet_effective", pending=[wd_at]), constructed=True,
+              begins={"rbi:nt:12407": {"from": "2022-12-01", "by": "rbi:md:12957"}}),
+        _case("first day: the one that another document gives", "rbi:nt:12407", d(2022, 12, 1),
+              _expected("in_force", d(2022, 12, 1), pending=[wd_at]), constructed=True,
+              begins={"rbi:nt:12407": {"from": "2022-12-01", "by": "rbi:md:12957"}}),
+        _case("first day: before the issue, and the text is no other for it", "rbi:nt:13778",
+              d(2026, 11, 20), _expected("in_force", d(2026, 11, 20)), constructed=True,
+              begins={"rbi:nt:13778": {"from": "2026-11-20"}}),
+        _case("first day: the eve of one before the issue", "rbi:nt:13778", d(2026, 11, 19),
+              _expected("not_yet_effective"), constructed=True,
+              begins={"rbi:nt:13778": {"from": "2026-11-20"}}),
+        _case("first day: with an event of unknown day, it goes by the issue", "rbi:nt:13778",
+              d(2026, 12, 4), _expected("in_force", d(2026, 12, 4)), constructed=True,
+              begins={"rbi:nt:13778": {"with": "a notice that is not held"}}),
         _case("dates: undated withdrawal, before the list was seen", rra, d(2026, 12, 21),
               _expected("unknown", by=[wd_rra], notes=[listed])),
         _case("dates: undated withdrawal, once the list was seen", rra, LISTED_ON,

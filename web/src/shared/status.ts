@@ -5,7 +5,8 @@
 // compares them on whole sets of rules.
 //
 // A date is a string, "2027-04-01", and strings of that form sort as the dates do. Nothing here
-// reads the clock or makes a Date.
+// reads the clock.
+import { yearsAfter } from "./dates.ts";
 
 export type Status = "in_force" | "not_yet_effective" | "superseded" | "repealed" | "withdrawn" | "unknown";
 
@@ -44,8 +45,25 @@ interface LateEnd {
   question_from?: string;
 }
 
+/** What was read of when a rule begins, where its page alone does not say it, or is not held
+ * (inforce/graph/later.py). `by` is the document that says so, if it is another one. */
+interface Beginning {
+  /** The first day of all of it, or the event it begins with, of which the day is not known. */
+  begins?: { from?: string; with?: string; by?: string };
+  /** Whom it binds, or in what part it applies, only from a day after its first. */
+  later?: Later[];
+}
+
+/** Whom, or what part of it, a rule binds only from a day after its first: one of the two. */
+export interface Later {
+  group?: string;
+  part?: string;
+  from: string;
+  by?: string;
+}
+
 /** A document whose page is held. */
-export interface Doc extends LateEnd {
+export interface Doc extends LateEnd, Beginning {
   id: string;
   refs: readonly string[];
   issued: string;
@@ -55,7 +73,7 @@ export interface Doc extends LateEnd {
 }
 
 /** A document that is known, and not held. */
-export interface Stub extends LateEnd {
+export interface Stub extends LateEnd, Beginning {
   id: string;
   source: string;
   ref: string | null;
@@ -98,6 +116,8 @@ export interface GraphData {
   twins: readonly (readonly [string, string])[];
   added_later: Readonly<Record<string, string>>;
   last_endnote: Readonly<Record<string, string>>;
+  /** For so many years after its issue it is open whether a rule has begun of which nothing says it. */
+  wait?: { years: number };
   /** By paragraph, by date and then link. */
   changes?: ReadonlyMap<string, readonly ParagraphChange[]>;
   /** By document, by date and then link. */
@@ -390,12 +410,44 @@ export class Graph {
     return twin === undefined ? [doc] : [doc, twin];
   }
 
-  /** When a document starts; if that is not known, the first day RBI is known to have shown it. */
-  startOf(doc: string): { start: string | null; shown: string | null } {
+  /** The one or two rows of a page that is held, or else of one that is known by number. */
+  #rows(doc: string): { held: Doc[]; stubs: Stub[] } {
     const ids = this.#ids(doc);
     const held = ids.flatMap((i) => this.docs.get(i) ?? []);
-    if (held.length > 0) return { start: least(held.map((d) => d.effective ?? d.issued)), shown: null };
-    const stubs = ids.map((i) => this.stubs.get(i)!);
+    return { held, stubs: held.length > 0 ? [] : ids.map((i) => this.stubs.get(i)!) };
+  }
+
+  /** When a document starts; if that is not known, the first day RBI is known to have shown it. */
+  startOf(doc: string): { start: string | null; shown: string | null } {
+    const { held, stubs } = this.#rows(doc);
+    if (held.length > 0) return { start: least(held.map((d) => d.begins?.from ?? d.effective ?? d.issued)), shown: null };
+    const read = least(stubs.flatMap((s) => s.begins?.from ?? []));
+    return read === null ? this.#issued(stubs) : { start: read, shown: null };
+  }
+
+  /** The day of its issue, or null if we know only that of an update. */
+  issuedOn(doc: string): string | null {
+    const { held, stubs } = this.#rows(doc);
+    return held.length > 0 ? least(held.map((d) => d.issued)) : this.#issued(stubs).start;
+  }
+
+  /** Whether a rule may still have to begin on a day after its issue, as nothing here says when it
+   * did: it is open for as long as a rule that we have read took to begin. */
+  mayBeginLater(doc: string, on: string): boolean {
+    const { held, stubs } = this.#rows(doc);
+    const open = held.length > 0
+      ? held.some((d) => d.begins?.with !== undefined)
+      : !stubs.some((s) => s.begins !== undefined || s.later !== undefined);
+    const issued = this.issuedOn(doc);
+    return open && issued !== null && issued <= on && on < this.begunBy(issued);
+  }
+
+  /** The day from which a rule of that day of issue is taken to have begun. */
+  begunBy(issued: string): string {
+    return yearsAfter(issued, this.#data.wait?.years ?? 0);
+  }
+
+  #issued(stubs: readonly Stub[]): { start: string | null; shown: string | null } {
     const start = least(stubs.flatMap((s) => (s.date !== null && !s.updated ? [s.date] : [])));
     const updated = stubs.flatMap((s) => (s.date !== null && s.updated ? [s.date] : []));
     if (start !== null && updated.every((d) => start <= d)) return { start, shown: null };
@@ -569,7 +621,7 @@ export class Graph {
     const held = this.docs.get(doc);
     if (held !== undefined && status !== "not_yet_effective") {
       const updated = latest([held.version_date, this.#data.last_endnote[doc] ?? held.version_date]);
-      if (on < updated) notes.push({ kind: "wording", updated, on });
+      if (on < updated && updated > held.issued) notes.push({ kind: "wording", updated, on });
     }
     const seen = new Set<string>();
     return {

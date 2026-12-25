@@ -245,6 +245,40 @@ export function nothingLine(data: Known, seen: Seen, edition: string | null): Li
   return ["Nothing, as far as we know."];
 }
 
+/** The page of a rule known by its number, or of its other address, was not read by us. */
+const isUnread = (data: Known, id: string): boolean =>
+  !data.docs.has(id) && !data.docs.has(data.graph.twinOf(id) ?? "");
+
+/** When a rule began, as far as we know, and what leaves that open. `first`: nothing stands before it. */
+function beganLines(data: Known, seen: Seen, first: boolean): Line[] {
+  const { graph } = data;
+  const { look, status, id } = seen;
+  const { start, shown } = graph.startOf(id);
+  const issued = graph.issuedOn(id);
+  const row = data.docs.get(id) ?? data.docs.get(graph.twinOf(id) ?? "") ?? data.stubs.get(id)!;
+  const ahead = look === "later";
+  const may = `it may ${ahead ? "begin" : "have begun"} later`;
+  const holds = look !== "off" && look !== "unknown";
+  const since = ahead ? "Begins on" : !holds || isLate(status) ? "It began on" : "In force since";
+  const from = issued === null ? "" : `${first ? "Issued" : "It was issued"} on ${longDate(issued)}.`;
+  if (row.begins?.with !== undefined) {
+    return [[`${from} It begins with ${row.begins.with} that is not in here, so ${may}.`]];
+  }
+  if (!isUnread(data, id)) {
+    if (!holds) return [];
+    const late = issued !== null && start! < issued ? ` It ${ahead ? "is" : "was"} issued only on ${longDate(issued)}.` : "";
+    return [[`${since} ${longDate(start!)}.${late}`]];
+  }
+  const unread = "We haven't read its own page.";
+  if (issued === null) return holds ? [noteLine(data, { kind: "no_start", shown }), [unread]] : [];
+  if (row.begins?.by !== undefined) {
+    return [[`${since} ${longDate(start!)}, as `, source(data, row.begins.by), " says."], [`${from} ${unread}`]];
+  }
+  if (row.later !== undefined) return [[`${from} ${unread}`]];
+  if (status.notes.some((n) => n.kind === "two_dates")) return [];
+  return [[`${from} We haven't read its page, so ${may}.`]];
+}
+
 /** When RBI updated the text, if what it said on the date may differ, or if nothing here says what
  * changed. `updates` are the days of which that is so, in order. */
 function textLines(data: Known, seen: Seen, updates: readonly string[]): Line[] {
@@ -268,24 +302,11 @@ export function why(data: Known, seen: Seen, updates: readonly string[] = []): L
   const { status, look } = seen;
   const notes = (...kinds: Note["kind"][]) =>
     status.notes.filter((n) => kinds.includes(n.kind)).map((n) => noteLine(data, n));
-  const { start, shown } = graph.startOf(seen.id);
-  let lines: Line[];
-  if (look === "later") {
-    lines = [[`Begins on ${longDate(start!)}.`]];
-  } else if (look === "off") {
-    lines = endLines(data, seen, graph.edges.get(status.by[0]!)!);
-  } else if (look === "unknown") {
-    lines = openLines(data, seen);
-  } else {
-    const since = isLate(status) ? "It began on" : "In force since";
-    lines = [
-      start !== null ? [`${since} ${longDate(start)}.`] : noteLine(data, { kind: "no_start", shown }),
-      ...(data.docs.has(seen.id)
-        ? []
-        : [["The date is the one that RBI's documents give for it. We have not read its own page."]]),
-      ...notes("deemed"),
-    ];
-  }
+  const main =
+    look === "off" ? endLines(data, seen, graph.edges.get(status.by[0]!)!)
+    : look === "unknown" ? openLines(data, seen)
+    : [];
+  const lines = [...main, ...beganLines(data, seen, main.length === 0), ...(main.length === 0 ? notes("deemed") : [])];
   return [...lines, ...(look === "off" ? [] : aheadLines(data, seen)), ...notes("audience"), ...textLines(data, seen, updates)];
 }
 
@@ -346,10 +367,15 @@ export function doubts(data: Data | (Known & Pick<Data, "files">), seen: Seen, o
   const out: Line[] = seen.status.notes.flatMap((n) =>
     n.kind === "late_end" ? [lateEndLine(n.day, source(data, graph.edges.get(graph.statusOn(seen.id, n.day).by[0]!)!.src))] : [],
   );
-  for (const { group, part, from } of laterOn(graph, seen.id, on)) {
+  if (graph.mayBeginLater(seen.id, on)) {
     out.push([
-      group !== undefined ? `Not for everyone yet: ${group} from ${longDate(from)}.` : `Not all of it yet: ${part} from ${longDate(from)}.`,
+      `It may not have begun yet: rules that we have read began up to ${many(data.files.graph.wait.days, "day")} after their issue. ` +
+        `From ${longDate(graph.begunBy(graph.issuedOn(seen.id)!))} on we take it as begun.`,
     ]);
+  }
+  for (const { group, part, from, by } of laterOn(graph, seen.id, on)) {
+    const what = group !== undefined ? `Not for everyone yet: ${group}` : `Not all of it yet: ${part}`;
+    out.push([`${what} from ${longDate(from)}`, ...(by === undefined ? ["."] : [", as ", source(data, by), " says."])]);
   }
   /** The amendments of which some paragraphs are known, and others are not. */
   const inPart = new Set<string>();

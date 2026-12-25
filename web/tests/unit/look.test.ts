@@ -32,9 +32,10 @@ test("a rule is lit only if it is in force and nothing about it is in doubt", (t
         const may = status.possible.some((e) => edgeDate(graph.edges.get(e)!) <= on);
         const unplaced = graph.documentAmendments(id, on).some((a) => a.in_effect);
         const changed = (doc.get(id) ?? []).some((c) => c.effective <= on);
-        const later = (data.docs.get(id)?.later ?? []).some((l) => l.from > on);
+        const later = ((data.docs.get(id) ?? data.stubs.get(id))?.later ?? []).some((l) => l.from > on);
         const late = status.notes.some((n) => n.kind === "late_end");
-        const plain = status.status === "in_force" && !may && !unplaced && !changed && !later && !late;
+        const begun = !graph.mayBeginLater(id, on);
+        const plain = status.status === "in_force" && !may && !unplaced && !changed && !later && !late && begun;
         assert.equal(look === "on", plain, `${id} on ${on}: ${look}`);
         const ended = ["withdrawn", "repealed", "superseded"].includes(status.status);
         assert.equal(look === "off", ended, `${id} on ${on}: ${look}`);
@@ -105,10 +106,50 @@ test("a rule that RBI only withdrew years later is not lit once it is open if it
   assert.deepEqual(looks(from(), held, day), ["on", "on"]);
   assert.deepEqual(looks(graph, held, day), ["on", "doubt"]);
   assert.deepEqual(looks(graph, held, "2025-11-28"), ["doubt", "off"]);
-  // so it is for one that is known by its number only
-  assert.deepEqual(looks(graph, known, "2023-07-01"), ["on", "doubt"]);
+  // so it is for one that is known by its number only, which has another doubt in its first year
+  const old = withMore((f) => (f.stubs.find((s) => s.id === known)!.date = "2021-01-01"));
+  assert.deepEqual(looks(old, known, "2023-07-01"), ["on", "doubt"]);
   assert.deepEqual(looks(graph, known, "2026-01-01"), ["doubt", "off"]);
   assert.equal(see(graph, known, "2023-07-01").label, "In force, with an open question");
+});
+
+test("a rule known by its number only is not lit for as long as the ones we read took to begin", () => {
+  const known = "rbi:nt:12407"; // of 1 November 2022
+  const withWait = (years: number, change: (row: Data["files"]["stubs"][number], files: Data["files"]) => void = () => {}) =>
+    withMore((f) => {
+      f.graph.wait = { held: 9, later: 1, days: 300, years };
+      const row = f.stubs.find((s) => s.id === known)!;
+      delete row.question_from; // which is another reason for a doubt
+      change(row, f);
+    });
+  const graph = withWait(1);
+  assert.deepEqual(looks(graph, known, "2022-11-01"), ["later", "doubt"]);
+  assert.deepEqual(looks(graph, known, "2023-11-01"), ["doubt", "on"]);
+  assert.deepEqual(looks(withWait(2), known, "2024-11-01"), ["doubt", "on"]);
+  const leap = withWait(1, (row) => (row.date = "2024-02-29"));
+  assert.deepEqual(looks(leap, known, "2025-03-01"), ["doubt", "on"]);
+  // what another document says of its beginning settles it: of all of it, or of a part
+  const by = "rbi:md:12957";
+  const whole = withWait(1, (row) => (row.begins = { from: "2023-01-01", by }));
+  assert.deepEqual(looks(whole, known, "2023-01-01"), ["later", "on"]);
+  const inPart = withWait(1, (row) => (row.later = [{ group: "small operators", from: "2023-01-01", by }]));
+  assert.deepEqual(looks(inPart, known, "2022-11-01"), ["later", "doubt"]);
+  assert.deepEqual(looks(inPart, known, "2023-01-01"), ["doubt", "on"]);
+  // the day of an update is no issue: RBI had the rule in use by then
+  assert.deepEqual(looks(withWait(1, (row) => (row.updated = true)), known, "2022-11-01"), ["unknown", "on"]);
+  // and a page that is held under its other address has been read
+  const read = withWait(1, (row, f) => {
+    f.docs.push({ ...f.docs.find((d) => d.id === by)!, id: "rbi:md:12407", issued: row.date! });
+    f.graph.paragraphs["rbi:md:12407"] = f.graph.paragraphs[by]!;
+    f.graph.twins.push(["rbi:md:12407", known]);
+  });
+  assert.deepEqual(looks(read, known, "2022-11-01"), ["later", "on"]);
+});
+
+test("a held rule that begins with a notice we don't hold is not lit for as long either", () => {
+  const graph = withMore((f) => (f.docs.find((d) => d.id === "rbi:md:12957")!.begins = { with: "a notice" }));
+  assert.deepEqual(looks(graph, "rbi:md:12957", "2025-11-28"), ["later", "doubt"]);
+  assert.deepEqual(looks(graph, "rbi:md:12957", "2026-11-28"), ["doubt", "on"]);
 });
 
 test("an amendment that is not placed puts a rule in doubt from its day, also after it has ended", () => {

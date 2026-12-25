@@ -17,9 +17,9 @@ web/tests/unit/python.test.ts works the same out from the data files and compare
 amendment changes or that came later than its page, with one of each page that never changed. On
 each day on which a link takes effect or was seen, or a held page or paragraph begins, is updated, or
 is in question for its late end; the day before and the day after; and ``OTHERS``. A document that is
-not held is compared on its own dates too. A result is all of it: status, since when, by what, what is
+not held is compared on its own dates too, and on the day from which it is taken to have begun. A result is all of it: status, since when, by what, what is
 to come, what may be, the notes word for word, what replaced it, and for a document the amendments that
-are not placed.
+are not placed, and whether it may only begin later.
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT / "tests" / "index"))
 
 from bundle_sources import CORPUS, FIXTURE, SOURCES, Source, plain_index
 
+from inforce.graph.later import years_after
 from inforce.graph.status import Graph
 from inforce.index.bundle import read_files
 from inforce.index.chunker import embedder_role
@@ -65,6 +66,7 @@ def _days(graph: Graph, files: dict[str, Any]) -> set[date]:
     days = {date.fromisoformat(d) for d in said if d is not None}
     days |= {*graph.added_later.values(), *graph.last_endnote.values()}
     days |= {graph.question_from[i] for i in graph.docs if i in graph.question_from}
+    days |= {x.day or years_after(graph.issue_day(i), graph.wait.years) for i, x in graph.firsts.items()}
     return _around(days) | set(OTHERS)
 
 
@@ -79,6 +81,7 @@ def _groups(graph: Graph, files: dict[str, Any]) -> list[tuple[list[str], list[d
         out.append(([doc_id, *turned, *([same] if same else [])], sorted(days)))
     for stubs in batched(sorted(files["stubs"], key=lambda s: s["id"]), 50):
         own = {date.fromisoformat(d) for s in stubs for d in (s["date"], s["listed_on"]) if d}
+        own |= {years_after(day, graph.wait.years) for s in stubs if (day := graph.issue_day(s["id"]))}
         own |= {graph.question_from[s["id"]] for s in stubs if s["id"] in graph.question_from}
         out.append(([s["id"] for s in stubs], sorted(days | _around(own))))
     return out
@@ -89,6 +92,7 @@ def result(graph: Graph, node: str, on: date) -> dict[str, Any]:
            "successors": graph.successors(node, on)}
     if graph.doc_of(node) == node:
         out["amendments"] = [a.to_dict() for a in graph.document_amendments(node, on)]
+        out["may_begin_later"] = graph.may_begin_later(node, on)
     return out
 
 

@@ -112,6 +112,14 @@ test("what the page means by its words stands where they are first used", async 
   await expect(page.locator("label[for=query]")).toContainText("known only by their number or date, because other documents name them");
 });
 
+test("near the end it says how long it is open when a rule began that is known by its number only", async ({ page }) => {
+  await open(page, "small");
+  await expect(page.locator("#about section", { hasText: "circulars known by number" })).toContainText(
+    "Only a rule's own page says when it begins. Of the 8 pages held here 2 name a first day after their issue, the last of them 129 days " +
+      "after it. So a circular known by number has the sign of an open question for the first year after its issue. " +
+      "Some firms, or a part of a rule, get more time, here up to 177 days. So its card says for good that it may have begun later.");
+});
+
 test("near the end it says how it was checked, and what is still open", async ({ page }) => {
   await open(page, "small");
   const own = page.locator("#checked");

@@ -148,7 +148,16 @@ test("every status is explained, by its date and by what set it", () => {
             assert.ok(all.includes(labelOf(data, data.graph.resolve(src) === null ? src : data.graph.docOf(src))), `${id} on ${on}: ${all}`);
           }
         }
-        if (["on", "part", "doubt"].includes(seen.look) && !data.docs.has(id)) assert.match(all, /not read/, `${id}: ${all}`);
+        const stub = data.docs.has(data.graph.twinOf(id) ?? "") ? undefined : data.stubs.get(id);
+        if (["on", "part", "doubt"].includes(seen.look) && stub) assert.match(all, /haven't read its/, `${id}: ${all}`);
+        // whatever the day, one that is known by its number says when it was issued, and what that leaves open
+        const issued = data.graph.issuedOn(id);
+        const two = stub?.dates_differ === true && on >= issued!;
+        if (stub && issued !== null && !two && !stub.begins && !stub.later) {
+          assert.ok(all.toLowerCase().includes(`issued on ${longDate(issued)}. We haven't read its page, so it may ${on < issued ? "begin" : "have begun"} later.`.toLowerCase()), `${id} on ${on}: ${all}`);
+        } else {
+          assert.doesNotMatch(all, /ssued on .* haven't read its page, so/, `${id} on ${on}: ${all}`);
+        }
         if (seen.look === "doubt" || seen.look === "part") {
           assert.ok(doubts(data, seen, on).length > 0, `${id} on ${on} looks ${seen.look} and nothing says why`);
         }
@@ -163,7 +172,7 @@ test("every status is explained, by its date and by what set it", () => {
           const known = early ? " at the latest" : "";
           const ahead = new RegExp(`ends on (${longDate(end)}${known}|the same day)[,:]`);
           // one of which it is open whether it still applied says so in a sentence of its own, with the day
-          if (late(seen)) assert.match(all, new RegExp(`^(It began on|We don't know when it began\\.) .* ?RBI withdrew it only on ${longDate(end)}, by `), `${id} on ${on}: ${all}`);
+          if (late(seen)) assert.match(all, new RegExp(`^(It began on|Issued on|We don't know when it began\\.) .* ?RBI withdrew it only on ${longDate(end)}, by `), `${id} on ${on}: ${all}`);
           if (e.effective !== null) assert.equal(ahead.test(all), !late(seen), `${id} on ${on}: ${all}`);
         }
         if (seen.status.notes.some((n) => n.kind === "wording")) assert.match(all, /may differ/);
@@ -230,11 +239,67 @@ test("a rule that RBI only withdrew with thousands of others says from when it m
   }
   assert.equal(line(held, "2025-11-28"), "Withdrawn from 28 November 2025 at the latest, by RBI/2025-26/100.");
   assert.equal(line(known, "2025-12-31"),
-    "It began on 1 November 2022. The date is the one that RBI's documents give for it. We have not read its own page. " +
+    "Issued on 1 November 2022. We haven't read its page, so it may have begun later. " +
       "RBI withdrew it only on 1 January 2026, by RBI/2025-26/100 with thousands of others, and says that some of them " +
       "had become obsolete before. So it may not have applied any more on this date.");
   assert.equal(lifeText(data.graph, held), "8 May 2025 – by 28 Nov 2025");
   assert.equal(text(dayLines(new Changes(data).on("2025-07-01"))), "Of the rules held here, 1 becomes uncertain.");
+});
+
+test("a rule known by its number only says that it may have begun after its issue, and for how long that is open", () => {
+  const id = "rbi:nt:12407"; // of 1 November 2022, and withdrawn on 1 January 2026
+  const line = (on: string, change: (row: Data["files"]["stubs"][number]) => void = () => {}) => {
+    const data = changed((files) => {
+      files.graph.wait = { held: 8, later: 2, days: 129, years: 1 };
+      const row = files.stubs.find((s) => s.id === id)!;
+      delete row.question_from; // which is another reason for a doubt
+      change(row);
+    });
+    return text(said(data, see(data.graph, id, on), on));
+  };
+  const issued = "Issued on 1 November 2022. We haven't read its page, so it may have begun later.";
+  const end = " It ends on 1 January 2026, withdrawn by RBI/2025-26/100.";
+  assert.equal(line("2022-10-31"), issued.replace("have begun", "begin") + end);
+  for (const on of ["2022-11-01", "2023-10-31"]) {
+    assert.equal(line(on), `${issued}${end} It may not have begun yet: rules that we have read began up to 129 days after their issue. ` +
+      "From 1 November 2023 on we take it as begun.");
+  }
+  assert.equal(line("2023-11-01"), issued + end);
+  assert.equal(line("2026-01-01"), `Withdrawn from 1 January 2026 by RBI/2025-26/100. ${issued.replace("I", "It was i")}`);
+  // RBI's own text says more of some
+  const by = "rbi:md:12957";
+  const later = (row: Data["files"]["stubs"][number]) => (row.later = [{ group: "firms that chose no earlier day", from: "2023-01-01", by }]);
+  assert.equal(line("2022-11-01", later), `Issued on 1 November 2022. We haven't read its own page.${end} ` +
+    "Not for everyone yet: firms that chose no earlier day from 1 January 2023, as RBI/DOR/2025-26/347 says.");
+  const whole = (row: Data["files"]["stubs"][number]) => (row.begins = { from: "2022-12-15", by });
+  assert.equal(line("2022-12-14", whole),
+    `Begins on 15 December 2022, as RBI/DOR/2025-26/347 says. Issued on 1 November 2022. We haven't read its own page.${end}`);
+  assert.equal(line("2022-12-15", whole),
+    `In force since 15 December 2022, as RBI/DOR/2025-26/347 says. Issued on 1 November 2022. We haven't read its own page.${end}`);
+  assert.equal(line("2026-01-01", whole), "Withdrawn from 1 January 2026 by RBI/2025-26/100. " +
+    "It began on 15 December 2022, as RBI/DOR/2025-26/347 says. It was issued on 1 November 2022. We haven't read its own page.");
+  // the day of an update is not that of its issue
+  assert.equal(line("2022-11-01", (row) => (row.updated = true)),
+    `We don't know when it began. RBI showed it by 1 November 2022. We haven't read its own page.${end}`);
+});
+
+test("a rule that did not begin with its issue says so", () => {
+  const id = "rbi:md:12957"; // of 28 November 2025
+  const line = (on: string, begins: { from?: string; with?: string }) => {
+    const data = changed((files) => {
+      files.docs.find((d) => d.id === id)!.begins = begins;
+      files.graph.wait = { held: 8, later: 2, days: 129, years: 1 };
+    });
+    return text(said(data, see(data.graph, id, on), on)).replace(/ RBI last updated .*? differ\./, "");
+  };
+  assert.equal(line("2025-11-10", { from: "2025-11-03" }), "In force since 3 November 2025. It was issued only on 28 November 2025.");
+  assert.equal(line("2025-11-02", { from: "2025-11-03" }), "Begins on 3 November 2025. It is issued only on 28 November 2025.");
+  const notice = { with: "a notice in the Token Gazette" };
+  assert.equal(line("2025-11-28", notice),
+    "Issued on 28 November 2025. It begins with a notice in the Token Gazette that is not in here, so it may have begun later. " +
+      "It may not have begun yet: rules that we have read began up to 129 days after their issue. From 28 November 2026 on we take it as begun.");
+  assert.equal(line("2026-12-25", notice),
+    "Issued on 28 November 2025. It begins with a notice in the Token Gazette that is not in here, so it may have begun later.");
 });
 
 test("the doubt about a late end comes before the others, and does not hide them", () => {
@@ -272,9 +337,11 @@ test("a circular dated on the very day of its withdrawal says that one of the da
   });
   const line = (on: string) => text(why(data, see(data.graph, id, on)));
   assert.equal(line(addDays(day, -1)),
-    "Begins on 28 November 2025. It ends on the same day, withdrawn by RBI/2025-26/100, so one of the two dates may be wrong.");
+    "Issued on 28 November 2025. We haven't read its page, so it may begin later. " +
+      "It ends on the same day, withdrawn by RBI/2025-26/100, so one of the two dates may be wrong.");
   assert.equal(line(day),
-    "Withdrawn from 28 November 2025 by RBI/2025-26/100. It is dated that day itself, so one of the two dates may be wrong.");
+    "Withdrawn from 28 November 2025 by RBI/2025-26/100. It is dated that day itself, so one of the two dates may be wrong. " +
+      "It was issued on 28 November 2025. We haven't read its page, so it may have begun later.");
 });
 
 test("a rule that ended on a day that RBI does not give says so once", () => {
@@ -393,7 +460,8 @@ test("a rule that may have ended before its last day says so on every date", () 
 test("the words of an end that may have been earlier", () => {
   const cited = "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21";
   const line = (data: Data, id: string, on: string) => text(why(data, see(data.graph, id, on)));
-  assert.equal(line(small(), cited, "2025-04-01"), "Replaced from 1 April 2025 at the latest, by RBI/FIDD/2024-25/128.");
+  const issued = "It was issued on 4 September 2020. We haven't read its page, so it may have begun later.";
+  assert.equal(line(small(), cited, "2025-04-01"), `Replaced from 1 April 2025 at the latest, by RBI/FIDD/2024-25/128. ${issued}`);
   assert.equal(line(small(), "rbi:nt:12848", "2025-11-28"), "Withdrawn from 28 November 2025 by RBI/2025-26/100.");
   // on one of RBI's lists with a day, of a circular that other documents only name
   const data = changed(({ graph }) => {
@@ -401,7 +469,7 @@ test("the words of an end that may have been earlier", () => {
     graph.edges = [...graph.edges.filter((e) => e.dst !== cited && e !== listed), { ...listed, effective: "2026-01-31", dst: cited }];
   });
   assert.equal(line(data, cited, "2026-01-31"),
-    "Withdrawn from 31 January 2026 at the latest: it is on RBI's list of circulars withdrawn by its Department of Supervision.");
+    `Withdrawn from 31 January 2026 at the latest: it is on RBI's list of circulars withdrawn by its Department of Supervision. ${issued}`);
 });
 
 test("a document issued after the day of an end is said to print the text that ended the other", () => {
@@ -409,7 +477,8 @@ test("a document issued after the day of an end is said to print the text that e
   const print = (effective: string) => changed(({ graph }) => {
     for (const e of graph.edges) if (e.dst === cited) Object.assign(e, { effective });
   });
-  const said = (data: Data, on: string) => text(why(data, see(data.graph, cited, on)));
+  const said = (data: Data, on: string) => text(why(data, see(data.graph, cited, on)))
+    .replace(" It was issued on 4 September 2020. We haven't read its page, so it may have begun later.", "");
   const [data, issued] = [print("2025-03-01"), "24 March 2025"];
   assert.equal(said(data, "2026-12-25"),
     `Replaced from 1 March 2025 at the latest, by a text that is printed in RBI/FIDD/2024-25/128, issued on ${issued}.`);

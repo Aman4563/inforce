@@ -1,13 +1,16 @@
 // What the page knows and what it doesn't, and how it was checked, with the numbers of its data.
 import type { Data } from "../shared/bundle.ts";
 import type { Changes } from "../shared/changes.ts";
-import { longDate } from "../shared/dates.ts";
+import { daysBetween, longDate } from "../shared/dates.ts";
 import { biggestDay } from "../shared/timeline.ts";
 import { type Line, count, many, missingLine } from "../shared/words.ts";
 import { h, line } from "./dom.ts";
 
 export function about(root: HTMLElement, data: Data, changes: Changes, open: (id: string) => void): void {
   const { counts, timeline } = data;
+  const { wait } = data.files.graph;
+  // the longest time that some firms, or a part of a rule held here, got after its issue
+  const more = Math.max(0, ...[...data.docs.values()].flatMap(({ issued, later = [] }) => later.map((l) => daysBetween(issued, l.from))));
   const read = timeline.as_of === null ? "" : ` on ${longDate(timeline.as_of)}`;
   const left = counts.stubs_left_out ?? 0;
   const bare = [...data.stubs.values()].filter((s) => s.ref === null).length;
@@ -47,7 +50,12 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
     part(
       `${many(data.stubs.size, "circular")} known by number`,
       "These pages or RBI's lists name them, and we have not read their own pages. Of each you see its number, its " +
-        "date and whether it still holds." +
+        "date and whether it still holds. " +
+        `Only a rule's own page says when it begins. Of the ${many(wait.held, "page")} held here ${count(wait.later)} name a first day ` +
+        `after their issue, the last of them ${many(wait.days, "day")} after it. So a circular known by number has the sign of an open ` +
+        `question for the first ${wait.years === 1 ? "year" : `${count(wait.years)} years`} after its issue. ` +
+        (more > 0 ? `Some firms, or a part of a rule, get more time, here up to ${many(more, "day")}. ` : "") +
+        "So its card says for good that it may have begun later." +
         (bare > 0 ? ` ${count(bare)} of them ${bare === 1 ? "has" : "have"} no number there, only a date.` : "") +
         (left > 0 ? ` Another ${count(left)} from RBI's lists of withdrawn circulars are only counted in the chart.` : ""),
     ),

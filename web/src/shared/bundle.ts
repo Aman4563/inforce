@@ -11,7 +11,7 @@ import {
   type Stub,
 } from "./status.ts";
 
-export const SCHEMA = 5;
+export const SCHEMA = 6;
 const MANIFEST = "manifest.json";
 /** Every file there must be, and the one there may be. */
 const FILES: Record<string, "json" | "bin"> = {
@@ -22,14 +22,16 @@ const MAY_BE = "eval";
 /** What the page needs. The others are for searching by a question. */
 const NEEDED = ["docs", "stubs", "refs", "graph", "timeline"] as const;
 
-/** Whom, or what part of it, a rule binds only from a day after its first: one of the two. */
-export interface Later {
-  group?: string;
-  part?: string;
-  from: string;
+/** How long after its issue a rule began: of the `held` ones `later` name a day after it, the last of
+ * them `days` after it. `years` whole ones cover them all. */
+export interface Wait {
+  held: number;
+  later: number;
+  days: number;
+  years: number;
 }
 
-/** `later`, `updates` and `question_from` are only there where they say something. */
+/** `begins`, `later`, `updates` and `question_from` are only there where they say something. */
 export interface DocRow extends Doc {
   kind: "md" | "nt";
   title: string;
@@ -37,8 +39,6 @@ export interface DocRow extends Doc {
   listed_status: string;
   /** RBI's page, as text: "www.rbi.org.in/…". */
   address: string;
-  /** Set if it does not bind everyone from its first day, or not all of it does. */
-  later?: Later[];
   /** Days on which RBI changed its text, by RBI's own notes, and no link says how. Its last update
    * is `version_date`. */
   updates?: string[];
@@ -82,6 +82,7 @@ export interface Files {
     twins: [string, string][];
     added_later: Record<string, string>;
     last_endnote: Record<string, string>;
+    wait: Wait;
     edges: EdgeRow[];
     paragraph_changes: ParagraphChange[];
     document_amendments: (DocumentAmendment & { doc_id: string })[];
@@ -266,6 +267,7 @@ export function graphOf(files: Pick<Files, "docs" | "stubs" | "graph">): Graph {
     twins: g.twins,
     added_later: g.added_later,
     last_endnote: g.last_endnote,
+    wait: g.wait,
     changes: grouped(g.paragraph_changes, "para_id"),
     warnings: grouped(g.document_amendments, "doc_id"),
   });

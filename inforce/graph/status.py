@@ -41,7 +41,8 @@ consolidated circular's own date when that is later than the consolidating Direc
 **status_on(node, on, audience)**, in order:
 
 1. ``on`` before the node's start (a document's effective date, else its issue date; a
-   stub's date, unless that is an updated version's): ``not_yet_effective``; else, if RBI's
+   stub's date, unless that is an updated version's; or the first day that inforce.graph.later has
+   for it): ``not_yet_effective``; else, if RBI's
    documents give the node's number two dates, it may be two circulars: ``unknown``;
 2. else the earliest qualifying edge dated on or before ``on`` decides; on the same date
    REPEALS (and RESCINDS_FOR) outranks WITHDRAWN_BY, which outranks SUPERSEDES,
@@ -68,6 +69,9 @@ consolidated circular's own date when that is later than the consolidating Direc
    applied any more: "RBI withdrew it only from <day>, with thousands of others, ...". RBI had not
    withdrawn it yet, so the status stays.
 
+**Of a stub** only the day of its issue is known, unless another document says when it began. So
+soon after it the rule may not have begun, and the status does not say so: ``may_begin_later`` does.
+
 A paragraph that would be in force or unknown is ``not_yet_effective`` on a date before the one
 the page's own endnotes, or a later document that the paragraph names, give its wording
 (inforce.graph.endnotes, ``page_dates``): it was added or changed later.
@@ -85,7 +89,8 @@ paragraph goes with it.
 point), the note "wording as updated on <day>; we don't have the text that applied on <on>; it may
 differ" says that the text shown is not the text of that day. The day is the version's date, or
 the latest that an endnote, a "dated ..." in the text or a named later document shows: RBI may
-update a page without saying so at its top.
+update a page without saying so at its top. A text that has not changed since its issue is that of
+an earlier day too, on which the rule applied already.
 
 **StatusResult.** ``since`` is the date the status holds from: the deciding edge's date, the
 start for ``in_force`` (None for a stub with no date), and None for ``not_yet_effective`` and
@@ -121,6 +126,15 @@ from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_change
 from inforce.graph.clauses import same_title, wording_date
 from inforce.graph.endnotes import page_dates
 from inforce.graph.late_end import question_from
+from inforce.graph.later import (
+    First,
+    Later,
+    Wait,
+    first_days,
+    later_days,
+    longest_wait,
+    years_after,
+)
 from inforce.graph.stubs import CITED
 from inforce.graph.texts import BY_NUMBER, BY_TITLE, ONE_OF_SEVERAL
 from inforce.models import Doc, Edge, Stub
@@ -436,13 +450,35 @@ class Graph:
     def _ids(self, doc_id: str) -> list[str]:
         return [i for i in (doc_id, self._twin.get(doc_id)) if i is not None]
 
+    @cached_property
+    def firsts(self) -> dict[str, First]:
+        """See inforce.graph.later: by document, a first day that it takes a reader to find."""
+        return first_days(self.docs.values(), stubs=self.stubs.values())
+
+    @cached_property
+    def later(self) -> dict[str, list[Later]]:
+        """See inforce.graph.later: by document, whom or what it reaches only after it began."""
+        return later_days(self.docs.values(), stubs=self.stubs.values())
+
+    @cached_property
+    def wait(self) -> Wait:
+        """See inforce.graph.later: how long after their issue the held rules began."""
+        return longest_wait(self.docs.values())
+
     def _start(self, doc_id: str) -> tuple[date | None, date | None]:
         """When ``doc_id`` starts, and, if that is not known, the first day RBI is known to
         have shown it: the date of an updated version, or the listing of current Directions."""
         ids = self._ids(doc_id)
+        read = {i: self.firsts[i].day for i in ids if i in self.firsts}
         held = [self.docs[i] for i in ids if i in self.docs]
         if held:
-            return min(d.effective or d.issued for d in held), None
+            return min(read.get(d.doc_id) or d.effective or d.issued for d in held), None
+        days = [day for day in read.values() if day is not None]
+        return (min(days), None) if days else self._issued(ids)
+
+    def _issued(self, ids: list[str]) -> tuple[date | None, date | None]:
+        """The day of issue of a stub with the ``ids``, and, if that is not known, the first day RBI
+        is known to have shown it."""
         stubs = [self.stubs[i] for i in ids]
         start = min((s.date for s in stubs if s.date and not s.updated), default=None)
         updated = [s.date for s in stubs if s.date and s.updated]
@@ -452,9 +488,22 @@ class Graph:
 
     def issue_day(self, doc_id: str) -> date | None:
         """The day of a document's issue. Of a row that gives only that of an update, that one."""
-        held = [self.docs[i].issued for i in self._ids(doc_id) if i in self.docs]
-        start, shown = self._start(doc_id)
-        return min(held) if held else start or shown
+        ids = self._ids(doc_id)
+        held = [self.docs[i].issued for i in ids if i in self.docs]
+        if held:
+            return min(held)
+        issued, shown = self._issued(ids)
+        return issued or shown
+
+    def may_begin_later(self, doc_id: str, on: date) -> bool:
+        """True if ``on`` is not before the day of issue of ``doc_id``, nothing here says when it
+        began, and that is still open: a held rule took as long to begin (inforce.graph.later)."""
+        ids = self._ids(doc_id)
+        held = [i for i in ids if i in self.docs]
+        issued = self.issue_day(doc_id) if held else self._issued(ids)[0]
+        is_open = (any(i in self.firsts and self.firsts[i].event for i in held) if held
+                   else not any(i in self.firsts or i in self.later for i in ids))
+        return is_open and issued is not None and issued <= on < years_after(issued, self.wait.years)
 
     def _two_dates(self, doc_id: str) -> bool:
         return any(i in self.stubs and self.stubs[i].dates_differ for i in self._ids(doc_id))
@@ -657,7 +706,7 @@ class Graph:
         doc = self.docs.get(doc_id)
         if doc is not None and status != "not_yet_effective":
             updated = max(doc.version_date, self.last_endnote.get(doc_id, doc.version_date))
-            if on < updated:
+            if on < updated and updated > doc.issued:
                 notes.append(_WORDING_NOTE.format(updated.isoformat(), on.isoformat()))
         return StatusResult(status=status, since=since, by=by, pending=pending,
                             possible=sorted(possible), notes=list(dict.fromkeys(notes)))

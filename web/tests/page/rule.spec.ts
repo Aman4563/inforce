@@ -85,6 +85,13 @@ test("a circular without a number is not said to be known by it", async ({ page 
   expect(await page.locator(".rule").innerText()).not.toMatch(/by its number/);
 });
 
+test("the day of an update is not called that of the issue", async ({ page }) => {
+  await open(page, "small", "#rule=rbi:nt:12550");
+  await expect(page.locator(".numbers")).toContainText("Updated 5 May 2025");
+  await open(page, "small", "#rule=rbi:nt:12407");
+  await expect(page.locator(".numbers")).toContainText("Issued 1 November 2022");
+});
+
 test("the sign of the status stands beside its words, on the smallest phone too", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   for (const site of ["small", "doubt"] as const) {

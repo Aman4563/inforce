@@ -21,6 +21,7 @@ from excerpts import excerpts
 
 from inforce.config import load_sources
 from inforce.graph import build_graph
+from inforce.graph.later import First, Later
 from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
 from inforce.index import bundle
@@ -91,9 +92,12 @@ class Amended(Source):
             stub("rbi:ref:RBI/2010-11/902", ref="RBI/2010-11/902", date=date(2010, 7, 2)),
             stub("rbi:ref:RBI/2010-11/904", ref="RBI/2010-11/904", date=date(2010, 7, 4)),
             stub("rbi:nt:99903", source="wd_dor", date=date(2010, 7, 3)),
+            stub("rbi:nt:99905", source="wd_dor", date=date(2010, 7, 5)),
+            stub("rbi:ref:RBI/2010-11/906", source="wd_dor", ref="RBI/2010-11/906", date=date(2010, 7, 6)),
         ]
         snap.edges += [
             px.constructed_edge("REFERS_TO", "rbi:md:12939", "rbi:md:99901", None),
+            px.constructed_edge("REFERS_TO", "rbi:md:12939", "rbi:nt:99905", None),
             dataclasses.replace(
                 px.constructed_edge("REPEALS", "rbi:md:12939", "rbi:ref:RBI/2010-11/902",
                                     date(2026, 6, 1)), deemed_until=date(2026, 6, 1)),
@@ -116,6 +120,22 @@ class Amended(Source):
               for n in (1173, 13379, 13493, 13494, 13567, 13575)),
         ]
         return snap
+
+    @cache  # noqa: B019
+    def graph(self):
+        """Also with made-up beginnings, which in truth stand in the code and are of RBI's pages."""
+        graph, by = Graph(self.snap()), "rbi:md:12939"
+        graph.firsts = {
+            "rbi:nt:709": First(date(2002, 5, 1)),
+            "rbi:md:12944": First(event="a notice that is not held"),
+            "rbi:nt:99905": First(date(2010, 10, 1), said_in=by),
+        }
+        graph.later = {
+            "rbi:md:12942": [Later(date(2026, 1, 1), part="one part"), Later(date(2026, 4, 1), group="some")],
+            "rbi:nt:99905": [Later(date(2010, 11, 1), group="others", said_in=by)],
+            "rbi:ref:RBI/2010-11/906": [Later(date(2010, 12, 1), part="one part", said_in=by)],
+        }
+        return graph
 
     @cache  # noqa: B019
     def index(self):

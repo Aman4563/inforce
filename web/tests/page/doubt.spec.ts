@@ -41,18 +41,21 @@ test("a number that RBI's documents give two dates", async ({ page }) => {
 test("a circular that RBI withdrew only years later, with thousands of others", async ({ page }) => {
   await open(page, "small", "#date=2023-06-30&rule=rbi:nt:12407");
   const state = page.locator(".rule-state");
-  await expect(state).toHaveAttribute("data-look", LIT);
+  const began = "It may not have begun yet: rules that we have read began up to 129 days after their issue. From 1 November 2023 on we take it as begun.";
+  await expect(state).toHaveAttribute("data-look", "doubt");
+  await expect(state).toContainText("Issued on 1 November 2022. We haven't read its page, so it may have begun later.");
   await expect(state).toContainText("It ends on 1 January 2026 at the latest, withdrawn by RBI/2025-26/100. " +
     "From 1 July 2023 on it is not sure that it still applied.");
+  await expect(state.locator(".doubts li")).toHaveText([began]);
   await slider(page).press("ArrowRight");
   await expect(state).toHaveAttribute("data-look", "doubt");
   await expect(state.locator("strong")).toHaveText("In force, with an open question");
-  await expect(state).toContainText("It began on 1 November 2022.");
-  await expect(state.locator(".doubts li")).toHaveText([
-    "RBI withdrew it only on 1 January 2026, by RBI/2025-26/100 with thousands of others, and says that some of them had " +
-      "become obsolete before. So it may not have applied any more on this date.",
-  ]);
+  const late = "RBI withdrew it only on 1 January 2026, by RBI/2025-26/100 with thousands of others, and says that some of them had " +
+    "become obsolete before. So it may not have applied any more on this date.";
+  await expect(state.locator(".doubts li")).toHaveText([late, began]);
   await expect(state).not.toContainText("It ends on");
+  await page.evaluate(() => (location.hash = "#date=2023-11-01&rule=rbi:nt:12407"));
+  await expect(state.locator(".doubts li")).toHaveText([late]);
   // in the search too, though the circular is known by its number only
   await page.getByRole("searchbox").fill(await page.locator("#rule-name").innerText());
   await expect(page.locator(".found button").first()).toContainText("In force, with an open question");
