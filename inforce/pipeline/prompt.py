@@ -2,9 +2,11 @@
 
 **Under each passage** stands what limits its lines on the date asked about (inforce.pipeline.limits):
 ``under`` holds the exceptions, each under the id of its first paragraph, with its notes and, as
-``opens``, the lines that open the list it stands in. An exception is given once; where it stands in
-another passage or under one, only that id is given. A claim may quote it as it may quote a passage.
-``under_maybe`` holds later rules that only may change the passage, in the same form.
+``opens``, the lines that open the list it stands in. A claim may quote one as it may quote a passage.
+``under_maybe`` holds in the same form what only may change the passage. An exception is given once.
+Where it stands in another passage, or under one, it is only named, by that id and, as ``begins``, its
+first words: a passage can hold both what limits a rule and what only may change it. The id alone
+means all that stands there.
 
 **A passage that begins inside a list** lacks the line that opens it. If that line holds a word such
 as "not" or "except", it is given as the passage's own ``opens``: without it a ban reads as a
@@ -13,10 +15,10 @@ permission.
 **The prompt counts at most ``PROMPT_TOKENS_MAX`` tokens**, by a bound that is not below the true
 count (inforce.pipeline.prompt_tokens). The passages come first; if they alone are too long, the last
 ones are left out. Then the exceptions are added in the order of the passages, and after all of them
-the rules that only may change one, up to ``EXCEPTION_TOKENS_MAX`` tokens of text for each passage.
+those that only may change one, up to ``EXCEPTION_TOKENS_MAX`` tokens of text for each passage.
 One that does not fit is left out whole.
 
-**What is left out is said**, with the id of its first paragraph: an exception in ``without``, a rule
+**What is left out is said**, with the id of its first paragraph: an exception in ``without``, one
 that only may change the passage in ``without_maybe``, and in ``rest`` the paragraph where the rule
 goes on in the source behind the passage; ``rest_maybe`` if the page does not tell whether the text
 there still belongs to the rule. An exception that is not in force on the date is not given and not
@@ -27,7 +29,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from itertools import groupby
@@ -48,6 +50,7 @@ if TYPE_CHECKING:
 
 PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / "answer.md"
 EXCEPTION_TOKENS_MAX = 750
+FIRST_WORDS_MIN = 40  # characters of a paragraph that names itself by the words it begins with
 FRAME_TOKENS = 17  # what the chat puts around the prompt: two messages and an empty thought
 # in a line that opens a list: words that turn what its items say
 _TURNS = re.compile(r"\b(?:not|no|nor|except|exempt\w*|exclud\w*|prohibit\w*|without|other\s+than)\b",
@@ -57,11 +60,11 @@ _STATUS = {"in_force": "in force", "not_yet_effective": "not yet effective"}
 
 @dataclass(frozen=True)
 class Reading:
-    """What the model was given. A claim can quote the ``passages``, the ``exceptions`` and the later
-    rules that ``may_change`` a passage, which are held by their ids. ``left_out`` are the exceptions
-    that did not fit, or whose words on the date are not held, by the id of the first paragraph, and
-    ``may_change_left_out`` such later rules. ``lines`` are the places of the lines given, by
-    document, and ``counts`` are for the trace."""
+    """What the model was given. A claim can quote the ``passages``, the ``exceptions`` and what
+    ``may_change`` a passage, which are held by their ids. ``left_out`` are the exceptions that did
+    not fit, or whose words on the date are not held, by the id of the first paragraph, and
+    ``may_change_left_out`` the same of what may change one. ``lines`` are the places of the lines
+    given, by document, and ``counts`` are for the trace."""
 
     prompt: str
     passages: dict[str, Chunk]
@@ -131,7 +134,7 @@ class _Sheet:
         """Notes what limits the passage ``c``, and where its last rule goes on."""
         q, lines = self.q, doc.paragraphs
         place = {p.para_id: i for i, p in enumerate(lines)}
-        touched = [i for i, p in enumerate(lines) if p.start < c.end and c.start < p.end]
+        touched = _touched(c, doc)
         shown = {i for d, i in self.given if d == doc.doc_id}
         for x in limits_in_force(page, touched, self.graph, doc.doc_id, q.as_of, q.entity):
             own = [place[p] for p in x.para_ids]
@@ -172,6 +175,17 @@ class _Sheet:
             items.append(item | {name: entries for name, entries in more.items() if entries})
         return _prompt(self.q, items) + self.suffix
 
+    def _elsewhere(self, doc: Doc, places: list[int]) -> Iterator[dict[str, Any] | str]:
+        """Names the lines ``places``, which stand in the prompt already: each run of them by the id
+        that it stands under and the words that it begins with, or by the id alone if nothing else
+        stands there."""
+        held = self.passages | self.exceptions | self.may_change
+        for name, own in groupby(places, lambda i: self.given[doc.doc_id, i]):
+            lines = _touched(held[name], doc)
+            for run in _runs([*own]):
+                yield name if run == lines else {
+                    "id": name, "begins": _first_words(doc, run[0], lines)}
+
     def fits(self) -> bool:
         return tokens_at_most(self.text()) + FRAME_TOKENS <= PROMPT_TOKENS_MAX
 
@@ -181,15 +195,13 @@ class _Sheet:
         for n, x in sorted(enumerate(self.wanted), key=lambda wanted: wanted[1].limit.maybe):
             doc_id = x.doc.doc_id
             fresh = [i for i in x.own if (doc_id, i) not in self.given]
-            runs = [[i for _, i in run]
-                    for _, run in groupby(enumerate(fresh), lambda at: at[1] - at[0])]
+            runs = _runs(fresh)
             pieces = [_piece(x.doc, run) for run in runs]
             entries = [_entry(p, x.limit, first=p is pieces[0]) for p in pieces]
             size = tokens_at_most("\n".join(e[k] for e in entries for k in ("opens", "text") if k in e))
             if used[x.at] + size > EXCEPTION_TOKENS_MAX:
                 continue
-            # what of it stands elsewhere is only named
-            elsewhere = dict.fromkeys(self.given[doc_id, i] for i in x.own if i not in fresh)
+            elsewhere = self._elsewhere(x.doc, [i for i in x.own if i not in fresh])
             before = len(self.under[x.at])
             self.under[x.at] += [(x.limit.maybe, entry) for entry in (*entries, *elsewhere)]
             self.missing.discard(n)
@@ -213,6 +225,27 @@ class _Sheet:
             {"passages": len(self.passages), "exceptions": given.count(False),
              "left_out": len(left_out), "may_change": given.count(True),
              "may_change_left_out": len(may_change_left_out), "tokens_at_most": tokens_at_most(prompt)})
+
+
+def _touched(c: Chunk, doc: Doc) -> list[int]:
+    """The places of the lines that ``c`` holds, whole or in part."""
+    return [i for i, p in enumerate(doc.paragraphs) if p.start < c.end and c.start < p.end]
+
+
+def _runs(places: list[int]) -> list[list[int]]:
+    """``places``, cut into lines that follow each other."""
+    return [[i for _, i in run] for _, run in groupby(enumerate(places), lambda at: at[1] - at[0])]
+
+
+def _first_words(doc: Doc, at: int, lines: list[int]) -> str:
+    """The words that the line ``at`` begins with, as many as tell it from the other ``lines``."""
+    text = doc.paragraphs[at].text
+    others = [doc.paragraphs[i].text for i in lines if i != at]
+    for space in re.finditer(r"\s", text):
+        start = text[: space.start()]
+        if len(start) >= FIRST_WORDS_MIN and not any(o.startswith(start) for o in others):
+            return start
+    return text
 
 
 def _piece(doc: Doc, places: list[int]) -> Chunk:

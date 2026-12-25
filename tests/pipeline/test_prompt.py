@@ -17,7 +17,7 @@ from inforce.graph.status import Graph, StatusResult
 from inforce.models import Chunk, Doc
 from inforce.pipeline.answer import answer
 from inforce.pipeline.limits import Limits
-from inforce.pipeline.prompt import EXCEPTION_TOKENS_MAX, FRAME_TOKENS
+from inforce.pipeline.prompt import EXCEPTION_TOKENS_MAX, FRAME_TOKENS, PROMPT_PATH
 from inforce.pipeline.prompt_tokens import tokens_at_most
 from inforce.pipeline.retrieve import Hit, Query, Result
 from inforce.pipeline.trace import Trace
@@ -136,8 +136,76 @@ def test_a_proviso_behind_a_list_is_sure_for_the_last_item_and_a_guess_for_the_o
 def test_an_exception_in_another_passage_of_the_prompt_is_named_there():
     d = book_of(KEEPS, SMALL, FEE)
     first, second = given(d, (1,), (2, 3))
-    assert first["under"] == ["rbi:md:1#0002"]
+    assert first["under"] == [{"id": "rbi:md:1#0002", "begins": SMALL}]
     assert "under" not in second
+    first, second = given(d, (1,), (2,))
+    assert first["under"] == ["rbi:md:1#0002"]  # it is all that stands there
+
+
+def test_what_is_sure_and_what_is_a_guess_in_one_passage_can_be_told_apart():
+    d = book_of(KEEPS, "Note: A small lender may keep a list, and a new one a card.", "Explanation: A list:", "(a) is blue; and",
+                "(b) is thin.", NEED, "7. A clerk need not sign it.")
+    first, _ = given(d, (1,), (2, 7))
+    there = "rbi:md:1#0002"
+    assert first["under"] == [{"id": there, "begins": "Note: A small lender may keep a list, and"},
+                              {"id": there, "begins": "Explanation: A list:"}]
+    assert first["under_maybe"] == [{"id": there, "begins": NEED},
+                                    {"id": there, "begins": "7. A clerk need not sign it."}]
+
+
+def test_the_words_an_exception_begins_with_are_as_many_as_tell_it_from_the_rest_of_the_passage():
+    start = "Provided that a small lender that keeps a blue book"
+    d = book_of(KEEPS, f"{start} may keep a list.", f"{start} pays no fee.", f"{start} pays no fee.", start, FEE)
+    first, _ = given(d, (1,), (2, 6))
+    assert [x["begins"] for x in first["under"]] == [f"{start} may", *[f"{start} pays no fee."] * 2, start]
+
+
+def test_an_exception_that_stands_in_parts_elsewhere_is_named_by_each_part():
+    d = book_of(KEEPS, "This rule shall not apply to:", "(1) a small lender;", "(2) a new lender;", "(3) a lost book.",
+                FEE)
+    first, *_ = given(d, (1,), (2, 6), gone=pid(4))
+    assert first["under"] == [{"id": "rbi:md:1#0002", "begins": "This rule shall not apply to:"},
+                              {"id": "rbi:md:1#0002", "begins": "(3) a lost book."}]
+    first, *_ = given(d, (1,), (2, 3), (4, 6))
+    assert first["under"] == ["rbi:md:1#0002", {"id": "rbi:md:1#0003", "begins": "(2) a new lender;"}]
+
+
+def test_a_part_of_an_exception_that_stands_under_another_passage_is_named_too():
+    d = book_of(KEEPS, "Notes:", "(1) The book is blue.", "(2) Paragraph 6 shall not apply to a new lender.", FEE)
+    first, second = given(d, (1,), (5,))
+    assert first["under"] == [{"id": pid(2), "text": "\n".join(p.text for p in d.paragraphs[1:4])}]
+    assert second["under"] == [{"id": pid(2), "begins": "(2) Paragraph 6 shall not apply to a new"}]
+
+
+def test_a_passage_that_is_cut_in_a_line_holds_more_than_the_exception():
+    d = book_of(KEEPS, SMALL, FEE)
+    cut = passage(d, 2, 2, 3)
+    cut = dataclasses.replace(cut, text=cut.text[:-9], end=cut.end - 9)
+    _, [prompt] = ask(d, [passage(d, 1, 1), cut])
+    assert items(prompt)[0]["under"] == [{"id": "rbi:md:1#0002", "begins": SMALL}]
+
+
+def test_the_instructions_tell_what_every_field_of_a_passage_means():
+    texts = ["5. A lender shall not keep a book of:", "(1) blue tokens;", "1[Provided that it is new.]",
+             "Note: A small one may.", "It is thin.", "(2) red tokens.", "The end is open.", "# Fees",
+             "6. A fee is paid.", "7. The above shall not apply to a small lender.", "8. A clerk need not sign.",
+             words("9. A new lender need not sign", 800), "# Words", "A token is a TKN.",
+             "^1 Vide circular dated March 10, 2026."]
+    d, seen = book_of(*texts), set()
+
+    def look(x) -> None:
+        for name, value in x.items() if isinstance(x, dict) else ():
+            seen.add(name)
+            look(value)
+        for value in x if isinstance(x, list) else ():
+            look(value)
+
+    for lines in (((2,), (4, 5)), ((9,), (10, 11)), ((12,),)):
+        look(given(d, *lines, day=date(2026, 3, 9)))
+    assert seen == {"id", "status", "text", "notes", "opens", "under", "under_maybe", "begins", "without",
+                    "without_maybe", "rest", "rest_maybe"}
+    told = PROMPT_PATH.read_text(encoding="utf-8")
+    assert [name for name in sorted(seen - {"status"}) if f'"{name}"' not in told] == []
 
 
 def test_an_exception_that_stands_partly_in_the_passage():
@@ -172,6 +240,8 @@ def test_a_later_rule_that_may_change_the_passage_is_given_apart_from_what_limit
     first, second = given(d, (1, 2), (3, 4))
     assert first["under_maybe"] == ["rbi:md:1#0002"] and "under" not in first
     assert second.keys() == {"id", "status", "text"}
+    first, _ = given(d, (1,), (2, 4))
+    assert [first[k][0]["begins"] for k in ("under", "under_maybe")] == [SMALL, NEED]
 
 
 def test_a_later_rule_in_the_passage_itself_is_not_given_again():

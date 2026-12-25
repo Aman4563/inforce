@@ -79,12 +79,14 @@ def _sample_prompt() -> str:
             "opens": "5. A lender shall not:\n(1) keep:",
             "text": "5. A lender keeps a book:\n(1) one;\n(a) two.\n(b) three", "rest": "rbi:md:1/0002",
             "rest_maybe": "rbi:md:1/0003", "without": ["rbi:md:1/0004", "rbi:md:1/0005"],
-            "under_maybe": [{"id": "rbi:md:1/0010", "text": "6. (1) It is not needed."}, "rbi:md:1/0011"],
+            "under_maybe": [{"id": "rbi:md:1/0010", "text": "6. (1) It is not needed."}, "rbi:md:1/0011",
+                            {"id": "rbi:md:1#0002", "begins": "(2) A lender:"}],
             "without_maybe": ["rbi:md:1/0012"],
             "under": [
                 {"id": "rbi:md:1/0006", "opens": "Except:", "text": "(a) one, and\n(b) two."},
                 {"id": "rbi:md:1/0007", "notes": ["n."], "text": "Provided (that)."},
-                "rbi:md:1/0008"]}
+                "rbi:md:1/0008", {"id": "rbi:md:1#0003", "begins": "Note - The fee is"},
+                {"id": "rbi:md:1#0003", "begins": "Provided that:"}]}
     plain = {"id": "rbi:md:1#0002", "status": "in force", "text": "6. (A) fee."}
     last = {**plain, "under": [{"id": "rbi:md:1/0009", "text": "Note;"}]}
     asked = (ROOT / "prompts" / "answer.md").read_text(encoding="utf-8").strip() + (
