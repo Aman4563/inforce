@@ -106,7 +106,7 @@ test("a manifest that is damaged is refused", async () => {
   for (const n of [0, 1, whole.byteLength >> 1, whole.byteLength - 3]) {
     await refused("damaged", changed({ "manifest.json": whole.slice(0, n) }));
   }
-  for (const other of [[], 3, null, {}, { schema: 6 }, { schema: 6, files: [] }, { schema: 6, files: { docs: 1 } }]) {
+  for (const other of [[], 3, null, {}, { schema: 7 }, { schema: 7, files: [] }, { schema: 7, files: { docs: 1 } }]) {
     await refused("damaged", changed({ "manifest.json": bytes(other) }));
   }
   await refused("damaged", changed({ "manifest.json": bytes({ ...manifest, snapshot_hash: "0".repeat(64) }) }));

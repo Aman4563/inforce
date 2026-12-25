@@ -21,7 +21,7 @@ from excerpts import excerpts
 
 from inforce.config import load_sources
 from inforce.graph import build_graph
-from inforce.graph.later import First, Later
+from inforce.graph.later import Early, First, Later
 from inforce.graph.repeal_lists import ENDS_PART
 from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
@@ -44,7 +44,7 @@ class Source:
     @cache  # noqa: B019  (two of them, for the whole run)
     def snap(self):
         snap = read_snapshot(self.folder)
-        if self.name == "fixture":  # the committed one was cut by hand, not made by a graph build
+        if self.name == "fixture":  # the committed one was cut by a script, not made by a graph build
             snap.stamp, snap.parsed = stamp(snap), parsed(snap)
         return snap
 
@@ -97,6 +97,8 @@ class Amended(Source):
             stub("rbi:nt:99903", source="wd_dor", date=date(2010, 7, 3)),
             stub("rbi:nt:99905", source="wd_dor", date=date(2010, 7, 5)),
             stub("rbi:ref:RBI/2010-11/906", source="wd_dor", ref="RBI/2010-11/906", date=date(2010, 7, 6)),
+            stub("rbi:nt:99907", source="wd_dos", date=date(2010, 7, 7)),
+            stub("rbi:nt:99908", source="wd_dos", date=date(2010, 7, 8)),
         ]
         snap.edges += [
             px.constructed_edge("REFERS_TO", "rbi:md:12939", "rbi:md:99901", None),
@@ -104,7 +106,18 @@ class Amended(Source):
             dataclasses.replace(
                 px.constructed_edge("REPEALS", "rbi:md:12939", "rbi:ref:RBI/2010-11/902",
                                     date(2026, 6, 1)), deemed_until=date(2026, 6, 1)),
-            # one a person refused, and one still to be looked at
+            # on a list without a day, amended years after its issue, and with an end for some firms
+            px.constructed_edge("WITHDRAWN_BY", "rbi:list:wd_dos", "rbi:nt:99907", None),
+            px.constructed_edge("AMENDS", "rbi:nt:8663", "rbi:nt:99907", date(2014, 1, 1)),
+            dataclasses.replace(e := px.constructed_edge(
+                "REPEALS", "rbi:md:12939", "rbi:nt:99907", date(2025, 11, 28), audience="nbfc"),
+                evidence=dataclasses.replace(e.evidence, matched_by="subject")),
+            # and one of which only a part is known to have ended later
+            px.constructed_edge("WITHDRAWN_BY", "rbi:list:wd_dos", "rbi:nt:99908", None),
+            dataclasses.replace(e := px.constructed_edge(
+                "AMENDS", "rbi:nt:8663", "rbi:nt:99908", date(2014, 1, 1)), extractor=ENDS_PART,
+                evidence=dataclasses.replace(e.evidence, quote="Paragraph 3 of a text | 2010")),
+            # one that was refused, and one still to be looked at
             dataclasses.replace(px.constructed_edge(
                 "SUPERSEDES", "rbi:md:12939", "rbi:ref:RBI/2010-11/901", date(2025, 11, 28)),
                 edge_id=REFUSED, provenance="inferred", review="rejected"),
@@ -142,6 +155,7 @@ class Amended(Source):
             "rbi:nt:99905": [Later(date(2010, 11, 1), group="others", said_in=by)],
             "rbi:ref:RBI/2010-11/906": [Later(date(2010, 12, 1), part="one part", said_in=by)],
         }
+        graph.early = {"rbi:nt:13294": Early(), "rbi:nt:13379": Early(along="rbi:nt:13294")}
         return graph
 
     @cache  # noqa: B019

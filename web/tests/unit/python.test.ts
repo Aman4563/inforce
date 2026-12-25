@@ -71,6 +71,8 @@ test("the comparison sees each part of the files that is left out", async () => 
     ["amendments that are not placed", (d) => (d.graph.document_amendments = [])],
     ["how long a rule was in force by the words of another", (d) => d.graph.edges.forEach((e) => (e.deemed_until = null))],
     ["that nobody has confirmed a link", (d) => d.graph.edges.forEach((e) => (e.review = "confirmed"))],
+    ["for whom a rule ends", (d) => d.graph.edges.forEach((e) => (e.audience = null))],
+    ["that an amendment only ends a part", (d) => d.graph.edges.forEach((e) => delete e.ends)],
     ["how a link came about", (d) => d.graph.edges.forEach((e) => (e.provenance = "explicit"))],
     ["that a number has two dates", (d) => d.stubs.forEach((s) => (s.dates_differ = false))],
     ["that a date is of an update", (d) => d.stubs.forEach((s) => (s.updated = false))],

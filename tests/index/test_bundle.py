@@ -29,6 +29,7 @@ from inforce import browser_config
 from inforce.cli import app
 from inforce.config import load_sources
 from inforce.graph.clauses import sentences
+from inforce.graph.signpost import SUPERVISION_LIST, signpost
 from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
 from inforce.graph.updates import updates
@@ -224,6 +225,30 @@ def test_the_files_say_how_a_rule_begins_if_its_page_alone_does_not(source, buil
     for i in rows:
         for on in DATES:
             assert read[1].may_begin_later(i, on) == graph.may_begin_later(i, on), (i, on)
+
+
+def test_the_files_say_of_which_rules_a_firm_may_choose_an_earlier_day(source, built, read):
+    graph = source.graph()
+    rows = {d["id"]: d for d in json.loads(raw_files(built)["docs.json"])}
+    assert {i: d["early"] for i, d in rows.items() if "early" in d} == {
+        i: {"along": x.along} if x.along else {} for i, x in graph.early.items()}
+    assert read[1].early == graph.early
+    if source.name != "fixture":
+        assert max(d["early"].get("along", "") for d in rows.values() if "early" in d).startswith("rbi:nt:")
+
+
+def test_the_files_say_where_to_look_for_what_took_the_place_of_a_rule(source, built):
+    """That rests on titles too. Only of rules that the files have."""
+    raw, sign = raw_files(built), signpost(source.graph())
+    rows = {d["id"] for name in ("docs.json", "stubs.json") for d in json.loads(raw[name])}
+    said = json.loads(raw["graph.json"])["signpost"]
+    if sign is None:
+        assert said is None and source.name != "corpus"
+        return
+    assert said == {"list": SUPERVISION_LIST, "day": sign.day.isoformat(),
+                    "only": {i: day.isoformat() for i, day in sorted(sign.only.items()) if i in rows}}
+    if source.name == "corpus":
+        assert said["day"] == "2026-07-31" and len(set(said["only"].values())) == 2
 
 
 def test_the_files_say_from_when_it_is_open_if_a_rule_still_applied(source, built, read):
@@ -481,19 +506,20 @@ def test_a_part_that_is_not_a_table_is_refused(small, tmp_path, part, value):
     refused(tmp_path, f"has no {part}", read_bundle, embedder=FIXTURE.index().embedder)
 
 
-@pytest.mark.parametrize("schema", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("schema", [1, 2, 3, 4, 5, 6])
 def test_a_bundle_of_an_older_schema_is_refused_by_its_number(tmp_path, schema):
     """Schema 2 had no dates from the endnotes: without them a later rule reads as in force. Schema 4
     did not say of a late end that the rule may not have applied up to it, nor schema 5 of a rule
-    known by number that it may have begun only after its issue."""
+    known by number that it may have begun only after its issue, nor schema 6 that a rule ended for
+    some firms only."""
     (tmp_path / "manifest.json").write_text(json.dumps({"schema": schema}))
-    refused(tmp_path, f"the bundle has schema {schema}, not 6")
+    refused(tmp_path, f"the bundle has schema {schema}, not 7")
 
 
 def test_a_bundle_of_another_kind_is_refused(small, tmp_path):
     embedder = FIXTURE.index().embedder
-    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=5))
-    refused(tmp_path / "a", "schema 5, not 6")
+    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=6))
+    refused(tmp_path / "a", "schema 6, not 7")
     sign(copy(small, tmp_path / "b"), lambda m: m["models"]["embedder"].update(revision="0" * 40))
     refused(tmp_path / "b", "another embedder", read_bundle, embedder=embedder)
     sign(copy(small, tmp_path / "c"), lambda m: m["retrieval"].update(variant="text"))

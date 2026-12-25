@@ -31,12 +31,13 @@ up for a test.
 **Without the text** some things have to be worked out here, because the code that does so reads
 the page: ``wording_date``, which paragraphs are rules, what each amendment does to a paragraph,
 the warnings for a whole document, which passage states an amendment, and which two ids are one
-page. So do when a rule begins if its page alone does not say it, whom it binds only later, and how
-long after its issue a rule may begin whose page is not held (inforce.graph.later); on which days
-RBI changed a text without a link that says how (inforce.graph.updates); and from which day it is
-open whether a document still applied (inforce.graph.late_end, which needs titles that no file
-holds). A document has ``begins``, ``later``, ``updates`` or ``question_from`` only if there is
-something to say. All else (a status on a date, what replaced a rule) the app works out for itself,
+page. So do when a rule begins if its page alone does not say it, whom it binds only later, whether a
+firm may choose an earlier day, and how long after its issue a rule may begin whose page is not held
+(inforce.graph.later); on which days RBI changed a text without a link that says how
+(inforce.graph.updates); from which day it is open whether a document still applied
+(inforce.graph.late_end); and where to look for what took the place of a rule (inforce.graph.signpost).
+The last two need titles that no file holds. A document has ``begins``, ``later``, ``early``, ``updates``
+or ``question_from`` only if there is something to say. All else (a status on a date, what replaced a rule) the app works out for itself,
 as inforce.graph.status does.
 ``read_bundle`` gives back an index and a graph that ``retrieve`` takes with ``web_retrieval_config``;
 the tests hold its results to those of the local index.
@@ -73,7 +74,8 @@ from inforce import models_lock
 from inforce.graph import stamp
 from inforce.graph.amend_clauses import leading_number
 from inforce.graph.changes import ParagraphChange, is_rule
-from inforce.graph.later import First, Later, Wait
+from inforce.graph.later import Early, First, Later, Wait
+from inforce.graph.signpost import SUPERVISION_LIST, signpost
 from inforce.graph.status import DocumentAmendment, Graph, is_possible, qualifies
 from inforce.graph.updates import updates
 from inforce.graph.verify import Verifier
@@ -97,8 +99,9 @@ if TYPE_CHECKING:
     from inforce.config import Sources
 
 # 1 had the keyword counts, 2 no dates from the endnotes, 3 no numbers over the years, 4 did not say
-# from when it is open if a rule still applied, 5 not that one known by number may have begun later
-SCHEMA = 6
+# from when it is open if a rule still applied, 5 not that one known by number may have begun later,
+# and 6 not where to look for what took the place of a rule
+SCHEMA = 7
 CAP_BYTES = 6_000_000  # of all files, as a browser downloads them
 MANIFEST = "manifest.json"
 RAW_DIR = Path("data/raw")  # where the commands look for the raw pages, unless told
@@ -146,13 +149,16 @@ def _said(**fields: str | None) -> dict[str, str]:
 
 
 def _beginning(doc_id: str, graph: Graph) -> dict[str, Any]:
-    """What was read of when ``doc_id`` begins, as a whole, and for whom or in what part later."""
-    first, later = graph.firsts.get(doc_id), graph.later.get(doc_id)
+    """What was read of when ``doc_id`` begins, as a whole, and for whom or in what part later, or by
+    whose choice earlier."""
+    first, later, early = graph.firsts.get(doc_id), graph.later.get(doc_id), graph.early.get(doc_id)
     row: dict[str, Any] = {}
     if first is not None:
         row["begins"] = _said(from_=_iso(first.day), with_=first.event, by=first.said_in)
     if later:
         row["later"] = [_said(group=x.group, part=x.part, from_=_iso(x.day), by=x.said_in) for x in later]
+    if early is not None:
+        row["early"] = _said(along=early.along)
     return row
 
 
@@ -213,8 +219,8 @@ class _Facts:
         self.stubs = [s for i, s in sorted(graph.stubs.items()) if i in reached]
         # one that names another node is not left out: that node stands for it
         self.left_out = sum(graph.resolve(i) == i for i in graph.stubs) - len(self.stubs)
-        nodes = graph.docs.keys() | reached
-        self.edges = [e for e in edges if graph.doc_of(e.dst) in nodes]
+        self.nodes = graph.docs.keys() | reached
+        self.edges = [e for e in edges if graph.doc_of(e.dst) in self.nodes]
 
     def _evidence(self, e: Edge) -> dict[str, Any]:
         ev = e.evidence
@@ -240,6 +246,13 @@ class _Facts:
             return row
         return row | {"only_adds": self.graph.only_adds(e)} | _said(ends=self.graph.part_ended(e))
 
+    def _signpost(self) -> dict[str, Any] | None:
+        sign = signpost(self.graph)
+        if sign is None:
+            return None
+        return {"list": SUPERVISION_LIST, "day": _iso(sign.day),
+                "only": {i: _iso(day) for i, day in sorted(sign.only.items()) if i in self.nodes}}
+
     def graph_file(self) -> dict[str, Any]:
         g = self.graph
         return {
@@ -251,6 +264,7 @@ class _Facts:
             "added_later": {k: v.isoformat() for k, v in sorted(g.added_later.items())},
             "last_endnote": {k: v.isoformat() for k, v in sorted(g.last_endnote.items())},
             "wait": asdict(g.wait),
+            "signpost": self._signpost(),
             "edges": [self._edge_row(e) for e in self.edges],
             "paragraph_changes": [
                 {"para_id": c.para_id, "named": c.named, "effect": c.effect, "by": c.by,
@@ -460,7 +474,7 @@ class BundleGraph(Graph):
         self.added_later = {k: date.fromisoformat(v) for k, v in data["added_later"].items()}
         self.last_endnote = {k: date.fromisoformat(v) for k, v in data["last_endnote"].items()}
         self.wait = Wait(**data["wait"])
-        self.question_from, self.firsts, self.later = {}, {}, {}
+        self.question_from, self.firsts, self.later, self.early = {}, {}, {}, {}
         for x in rows:
             if "question_from" in x:
                 self.question_from[x["id"]] = date.fromisoformat(x["question_from"])
@@ -469,6 +483,8 @@ class BundleGraph(Graph):
             if "later" in x:
                 self.later[x["id"]] = [Later(date.fromisoformat(y["from"]), y.get("group"), y.get("part"),
                                              y.get("by")) for y in x["later"]]
+            if "early" in x:
+                self.early[x["id"]] = Early(x["early"].get("along"))
 
     def numbered_twice(self) -> list[tuple[str, str]]:
         return self._twin_ids

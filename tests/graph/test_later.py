@@ -14,10 +14,12 @@ from graph_fixtures import constructed_edge, invented
 from inforce.graph.extract import extract
 from inforce.graph.later import (
     READ,
+    Early,
     First,
     Later,
     Read,
     Wait,
+    early_starts,
     first_days,
     later_days,
     longest_wait,
@@ -181,6 +183,53 @@ def test_the_status_goes_by_the_first_day_and_the_issue_stays_what_it_is():
     assert unknown.status_on(RULE, date(2031, 1, 1)).since == date(2031, 1, 1)
 
 
+# ---- a rule that a firm may begin with earlier, by its own choice
+
+
+CHOICE = "4. These changes shall apply from May 1, 2032, or from an earlier date that a lender picks."
+CHANGE = invented(RULE, "1. A change.", CHOICE, title="Token Rules (Second Change), 2031", effective=MAY)
+PICKED = Read(RULE, RULE, "an earlier date", MAY, early=True)
+
+
+def test_a_firm_may_begin_earlier_with_a_rule_and_its_first_day_stays():
+    assert early_starts([CHANGE], [PICKED]) == {RULE: Early()}
+    assert later_days([CHANGE], [PICKED]) == first_days([CHANGE], [PICKED]) == {}
+    assert unread_clauses([CHANGE], [PICKED]) == []
+    graph = _graph(CHANGE)
+    assert [graph.status_on(RULE, on).status for on in (CHANGE.issued, MAY - timedelta(1), MAY)] == [
+        "not_yet_effective", "not_yet_effective", "in_force"]
+
+
+def test_it_may_begin_along_with_another_rule():
+    """The clause must name that one by its title."""
+    clause = "4. This applies when the lender begins with the Token Rules (Second Change), 2031 or from May 1, 2032, whichever is earlier."
+    rule = invented("rbi:md:902", "1. More of it.", clause, effective=MAY)
+    line = Read(rule.doc_id, rule.doc_id, "whichever is earlier", MAY, early=True, along=RULE)
+    assert early_starts([rule, CHANGE], [line]) == {rule.doc_id: Early(along=RULE)}
+    other = dataclasses.replace(CHANGE, title="Token Rules (Third Change), 2031")
+    lost = (rule.doc_id, rule.doc_id, "whichever is earlier, 2032-05-01")
+    for docs in ([rule, other], [rule]):
+        assert early_starts(docs, [line]) == {} and lost in unread_clauses(docs, [line])
+
+
+@pytest.mark.parametrize("clause", [
+    CHOICE, "4. This begins on May 1, 2032. A lender may take any earlier date.",
+    "4. This applies once a lender takes up the other change, or from May 1, 2032, whichever is earlier."])
+def test_such_a_clause_that_nobody_has_read_is_reported_and_shows_nothing(clause):
+    rule = invented(RULE, clause, effective=MAY)
+    assert early_starts([rule], []) == {}
+    assert unread_clauses([rule], []) == [(RULE, f"{RULE}/0001", clause)]
+
+
+def test_an_earlier_day_for_something_else_is_none():
+    for clause in ("4. A lender reports by May 1, 2032 or by an earlier date.",  # it began before
+                   "4. Loans end after six months or on demand, whichever is earlier."):
+        assert unread_clauses([invented(RULE, clause)], []) == []
+    late = invented(RULE, "4. A lender reports by June 1, 2032, or on any earlier date.", effective=MAY)
+    assert unread_clauses([late], []) == []
+    assert early_starts([late], [PICKED]) == {} and (RULE, RULE, "an earlier date, 2032-05-01") in unread_clauses([late], [PICKED])
+
+
 # ---- how long after its issue a rule may begin
 
 
@@ -240,7 +289,8 @@ def test_the_day_of_an_update_starts_no_wait_and_a_held_page_ends_it():
 
 def test_the_words_are_short_and_one_kind_each():
     for r in READ:
-        assert sum((r.group is not None, r.part is not None, r.event is not None, r.whole)) <= 1
+        assert sum((r.group is not None, r.part is not None, r.event is not None, r.whole, r.early)) <= 1
+        assert r.early or r.along is None
         assert (r.day is None) == (r.event is not None)
         said = r.group or r.part or r.event or ""
         assert len(said.split()) < 12 and said == said.strip() and not said.endswith(".")
@@ -261,6 +311,9 @@ def test_every_line_has_its_clause_in_the_held_pages():
     assert shown == {(r.rule, r.day) for r in READ if r.group or r.part}
     assert {(k, x.day, x.event) for k, x in first_days(docs, stubs=stubs).items()} == {
         (r.rule, r.day, r.event) for r in READ if r.whole or r.event}
+    assert early_starts(docs) == {
+        "rbi:nt:13244": Early(), "rbi:nt:13245": Early(along="rbi:nt:13244"), "rbi:nt:13255": Early(),
+        "rbi:nt:13263": Early()}
 
 
 @pytest.mark.raw

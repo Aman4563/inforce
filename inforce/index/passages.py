@@ -2,7 +2,7 @@
 
 ``index_chunks`` is the only way chunks get into an index. It chunks every document of a
 snapshot except the pages with no rule on them (``opening_only``), which are listed with their
-status and never quoted. Someone has to have read each such page (``REVIEWED_OPENING_ONLY``): if
+status and never quoted. Each such page has to have been read (``REVIEWED_OPENING_ONLY``): if
 the rule matches any other, ``index_chunks`` raises, since the page's text would otherwise go
 missing without a word. A page the parser read no text from is not a document at all
 (``Snapshot.unread``), so it gives no chunk either.
@@ -35,7 +35,8 @@ if TYPE_CHECKING:
 Variant = Literal["text", "breadcrumb", "breadcrumb_llm"]
 VARIANTS: tuple[Variant, ...] = get_args(Variant)
 
-# The pages read by a person and found to hold no rule. Read a page before adding it here.
+# The pages that were read and found to hold no rule, by a language model: nobody has confirmed it yet.
+# Read a page before adding it here.
 REVIEWED_OPENING_ONLY = frozenset({"rbi:nt:12030", "rbi:nt:12550"})
 
 # The paragraph that issues a Direction, whose text is to follow: "... hereby issues ... the

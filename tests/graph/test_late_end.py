@@ -12,6 +12,7 @@ import pytest
 from graph_fixtures import constructed_edge, constructed_list_stub, invented
 
 from inforce.graph.late_end import is_direction
+from inforce.graph.repeal_lists import ENDS_PART
 from inforce.graph.status import Graph
 from inforce.models import Edge, Evidence
 from inforce.store import Snapshot, read_snapshot
@@ -139,7 +140,6 @@ def test_another_end_that_is_known_leaves_no_question(type, by, day):
     dataclasses.replace(constructed_edge("MAY_REPEAL", OTHER, "rbi:nt:1", date(2016, 9, 29)),
                         evidence=Evidence(OTHER, "constructed; not RBI text", matched_by="one of several")),
     constructed_edge("NEW_EDITION_OF", OTHER, "rbi:nt:1", date(2016, 9, 29)),
-    constructed_edge("AMENDS", OTHER, "rbi:nt:1", date(2016, 9, 29)),
     dataclasses.replace(constructed_edge("REPEALS", OTHER, "rbi:nt:1", date(2016, 9, 29)), review="rejected"),
     constructed_edge("RESCINDS_FOR", OTHER, "rbi:nt:1", date(2016, 9, 29), audience="nbfc"),
 ])
@@ -156,6 +156,52 @@ def test_without_the_notice_there_is_no_question():
         g = graph(doc, edges=edges)
         assert g.question_from == {}
         assert g.status_on("rbi:nt:1", EVE).notes == []
+
+
+# ---- an amendment shows that RBI still had its rule in use
+
+
+def test_a_rule_is_not_in_question_before_the_last_of_its_amendments():
+    text, change, last = held(1, date(2012, 3, 5)), held(2, date(2013, 8, 5)), held(3, date(2016, 2, 18))
+    g = graph(text, change, last, edges=[*map(gone, (text, change, last)), amends(change, text), amends(last, text)])
+    assert opens(g, text) == date(2016, 7, 1)
+    # nor are the others, whose content it had
+    assert opens(g, change) == opens(g, last) == date(2016, 7, 1)
+    row = constructed_list_stub("ABCD.No.7/03.02/2011-12", date(2012, 3, 5), CIRCULAR, "wd_dor")
+    known = constructed_edge("AMENDS", last.doc_id, row.doc_id, last.issued)
+    assert opens(graph(row, last, edges=[gone(row), gone(last), known]), row) == date(2016, 7, 1)
+
+
+def test_the_day_on_which_rbi_issued_the_amendment_counts():
+    text, change = held(1, date(2012, 3, 5)), held(2, date(2013, 6, 5))
+    edge = dataclasses.replace(amends(change, text), effective=date(2013, 10, 1))
+    assert opens(graph(text, change, edges=[gone(text), edge]), text) == date(2013, 7, 1)
+
+
+@pytest.mark.parametrize("change", [
+    {"review": "rejected"}, {"verified": False}, {"provenance": "inferred", "review": "proposed"}, {"audience": "nbfc"},
+    # a row of a repeal list, which may name what had gone before
+    {"extractor": ENDS_PART, "evidence": Evidence("rbi:nt:3", "Paragraph 4 of the Token Directions")}])
+def test_an_amendment_that_does_not_count_shows_nothing(change):
+    text, last = held(1, date(2012, 3, 5)), held(3, date(2016, 2, 18))
+    edge = dataclasses.replace(amends(last, text), **change)
+    assert opens(graph(text, last, edges=[gone(text), edge]), text) == JULY
+    assert graph(text, last, edges=[listed(text), edge]).status_on("rbi:nt:1", JULY).status == "unknown"
+
+
+def test_a_list_without_a_day_asks_only_after_the_last_amendment():
+    text, last = held(1, date(2011, 12, 2)), held(3, date(2016, 4, 13))
+    g = graph(text, last, edges=[row := listed(text), amends(last, text)])
+    before, after = g.status_on("rbi:nt:1", date(2016, 6, 30)), g.status_on("rbi:nt:1", date(2016, 7, 1))
+    assert (before.status, before.since, before.notes) == ("in_force", text.issued, [])
+    assert (after.status, after.by, after.notes) == ("unknown", [row.edge_id], [NO_DAY])
+    assert g.next_turn("rbi:nt:1", text.issued) == date(2016, 7, 1)
+
+
+def test_a_list_that_was_read_before_the_next_july_asks_from_the_day_after_the_amendment():
+    text, last = held(1, date(2011, 12, 2)), held(3, date(2026, 8, 5))
+    g = graph(text, last, edges=[listed(text), amends(last, text)])
+    assert [g.status_on("rbi:nt:1", last.issued + timedelta(n)).status for n in (0, 1)] == ["in_force", "unknown"]
 
 
 # ---- a list that names a rule and gives no day
@@ -435,14 +481,29 @@ def pages() -> Graph:
 
 @pages_here
 def test_prints_name_amendments_that_have_no_link_to_what_they_change():
-    ends = {6125: date(2016, 7, 1), 6267: date(2015, 7, 1), 7462: date(2015, 3, 27), 8600: date(2016, 7, 1)}
+    ends = {6125: date(2016, 7, 1), 8600: date(2016, 7, 1)}
     assert {n: pages().question_from[f"rbi:nt:{n}"] for n in ends} == ends
 
 
 @pages_here
+def test_rules_that_rbi_amended_in_2016_are_certain_until_then():
+    """The Directions for factors of 2012, those for deposit-taking NBFCs of 2007 with an amendment of 2011 to them,
+    and, on a list without a day, those on microfinance NBFCs of 2011."""
+    g, july = pages(), date(2016, 7, 1)
+    last = {"rbi:nt:7462": date(2016, 2, 18), "rbi:wd:5f4ac6661406": date(2016, 5, 26), "rbi:nt:6857": date(2016, 4, 13)}
+    assert {n: g.last_amended[n] for n in last} == last
+    for n in ("rbi:nt:7462", "rbi:wd:5f4ac6661406", "rbi:nt:6267"):
+        assert g.question_from[n] == july
+        for on in (date(2012, 10, 15), july - timedelta(1)):
+            assert g.status_on(n, on).status == "in_force" and note() not in g.status_on(n, on).notes, (n, on)
+    assert [g.status_on("rbi:nt:6857", on).status for on in (date(2014, 6, 1), july - timedelta(1), july)] == [
+        "in_force", "in_force", "unknown"]
+
+
+@pages_here
 def test_which_rules_held_are_certain_on_the_eve_of_the_notice():
-    """The Directions since 2016 that RBI kept up to date, the amendments of those, and 12704, whose end on 31 July
-    2026 a person read."""
+    """The Directions since 2016 that RBI kept up to date, the amendments of those, and 12704, which RBI ended on
+    31 July 2026 in a clause on its subject."""
     g = pages()
     rules = {n: g.status_on(n, EVE) for n in g.docs}
     on = {n for n, st in rules.items() if st.status == "in_force"}
