@@ -38,6 +38,12 @@ export function yearsAfter(day: string, years: number): string {
   return fromDayNumber(Date.UTC(y + years, m - 1, d) / DAY);
 }
 
+/** The first 1 July after a day. */
+export function nextJuly(day: string): string {
+  const july = iso(parts(day)[0], 7, 1);
+  return day < july ? july : yearsAfter(july, 1);
+}
+
 /** The day it is in India, where RBI's rules begin and end. */
 export function todayInIndia(now: Date): string {
   const given = new Intl.DateTimeFormat("en", {

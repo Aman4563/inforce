@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { type Data, graphOf, readData } from "../../src/shared/bundle.ts";
 import { Changes, isQuiet } from "../../src/shared/changes.ts";
-import { addDays } from "../../src/shared/dates.ts";
+import { addDays, nextJuly } from "../../src/shared/dates.ts";
 import { see } from "../../src/shared/look.ts";
 import { folderReader, made } from "./shared.ts";
 
@@ -82,9 +82,10 @@ test("an update by RBI that no amendment explains is a change of its day", () =>
     assert.ok(!isQuiet(changes.on(day)), day);
   }
   assert.equal(changes.after("2026-07-01", 1)[0]!.day, "2026-07-15");
-  // of eight rules that RBI updated, six on a day that an amendment names
+  // of ten rules that RBI updated, six on a day that an amendment names
   const doubt = sets[1]!;
-  assert.deepEqual([...doubt.data.docs.keys()].filter((id) => doubt.changes.updated(id).length > 0), ["rbi:md:12939", "rbi:md:12961"]);
+  assert.deepEqual([...doubt.data.docs.keys()].filter((id) => doubt.changes.updated(id).length > 0),
+    ["rbi:md:12939", "rbi:md:12961", "rbi:nt:1113", "rbi:nt:421"]);
 });
 
 test("an update that is explained by an amendment issued that day is not said to be unknown", () => {
@@ -144,7 +145,7 @@ test("no rule changes its look on a day that is not listed", () => {
     const listed = new Map(changes.after("1900-01-01", 1e6).map((d) => [d.day, d]));
     const said = new Set<string>();
     for (const e of data.graph.edges.values()) for (const d of [e.effective, e.observed]) if (d) said.add(d);
-    for (const d of data.docs.values()) said.add(d.effective ?? d.issued).add(d.question_from ?? d.issued);
+    for (const d of data.docs.values()) said.add(d.effective ?? d.issued).add(d.question_from ?? d.issued).add(nextJuly(d.issued));
     for (const a of data.files.graph.document_amendments) said.add(a.effective);
     for (const day of said) {
       const eve = addDays(day, -1);
@@ -179,6 +180,16 @@ test("the day from which it is open if a rule still applied is a day of change",
   // on the day on which it begins it is only said to begin
   const [begun, first] = [from("2025-05-08"), "2025-05-08"];
   assert.deepEqual([begun.on(first).begin, begun.on(first).unsettled], [[id], []]);
+});
+
+test("so is the first July after which a list without a day leaves it open", () => {
+  const id = "rbi:nt:12848"; // of 8 May 2025
+  const files = structuredClone(small().data.files);
+  for (const e of files.graph.edges) if (e.dst === id) Object.assign(e, { effective: null, observed: "2026-12-22" });
+  delete files.docs.find((d) => d.id === id)!.later;
+  const data = { ...small().data, files, graph: graphOf(files), docs: new Map(files.docs.map((d) => [d.id, d])) };
+  assert.deepEqual(["2025-06-30", "2025-07-01"].map((on) => see(data.graph, id, on).look), ["on", "unknown"]);
+  assert.deepEqual(new Changes(data).on("2025-07-01").unsettled, [id]);
 });
 
 test("what comes next in all that is held", async (t) => {

@@ -6,7 +6,7 @@
 //
 // A date is a string, "2027-04-01", and strings of that form sort as the dates do. Nothing here
 // reads the clock.
-import { yearsAfter } from "./dates.ts";
+import { nextJuly, yearsAfter } from "./dates.ts";
 
 export type Status = "in_force" | "not_yet_effective" | "superseded" | "repealed" | "withdrawn" | "unknown";
 
@@ -282,10 +282,14 @@ const ofSeveral = (e: Edge): boolean => e.type === "MAY_REPEAL" && e.evidence?.m
 export const onlyAsks = (e: Edge): boolean => e.type === "NEW_EDITION_OF" || ofSeveral(e);
 
 /** `end` says when the rule ended that `row`, a list's, gives without a day: it names this very
- * text, and the list came no earlier. */
+ * text, or its subject as a person read it, and the list came no earlier. */
 const dates = (end: Edge, row: Edge): boolean =>
   (end.type === "REPEALS" || end.type === "SUPERSEDES") && end.effective !== null && end.effective <= row.observed &&
-  ["title", "notification number"].includes(end.evidence?.matched_by ?? "");
+  ["title", "notification number", "subject"].includes(end.evidence?.matched_by ?? "");
+
+/** Those of `edges`, all into one rule, that say it ended, give no day, and leave that open. */
+const undated = (edges: readonly Edge[]): Edge[] =>
+  edges.filter((e) => e.effective === null && !edges.some((x) => dates(x, e))).sort(byId);
 
 /** The day a link holds from, or the day it was first seen if none is stated. */
 export const edgeDate = (e: Edge): string => e.effective ?? e.observed;
@@ -454,6 +458,22 @@ export class Graph {
     return { start: null, shown: least([...updated, ...stubs.flatMap((s) => s.listed_on ?? [])]) };
   }
 
+  /** The day from which `row`, which says that a rule ended and gives no day, leaves it open whether
+   * the rule still applied: the first 1 July after its issue, on which RBI collected its circulars
+   * anew. Any day, if the issue is not known or if the row was seen before that 1 July. */
+  #askedFrom(doc: string, row: Edge): string {
+    const day = this.issuedOn(doc) ?? this.#issued(this.#rows(doc).stubs).shown;
+    const july = day === null ? LAST_DAY : nextJuly(day);
+    return july <= row.observed ? july : "";
+  }
+
+  /** The link that says a rule ended and gives no day, and from which day that leaves it open whether
+   * the rule still applied. Null if there is none, or if RBI gives the day elsewhere. */
+  undatedEnd(doc: string): { by: Edge; from: string } | null {
+    const by = undated(this.#deciding(doc, doc).map(([e]) => e).filter((e) => qualifies(e) && e.audience === null))[0];
+    return by === undefined ? null : { by, from: this.#askedFrom(doc, by) };
+  }
+
   /** The last day on which RBI is known to have changed the text of a held document, or that of its issue. */
   updatedOn(doc: string): string | null {
     const held = this.docs.get(doc);
@@ -571,8 +591,7 @@ export class Graph {
     } else {
       const dated = applied.filter(([e, st]) => st !== "unknown" && edgeDate(e) <= on);
       const doubts = applied.filter(([e, st]) => st === "unknown" && edgeDate(e) <= on).map(([e]) => e).sort(byId);
-      const undated = applied.map(([e]) => e)
-        .filter((e) => e.effective === null && e.observed > on && !applied.some(([x]) => dates(x, e))).sort(byId);
+      const rows = undated(applied.map(([e]) => e)).filter((e) => this.#askedFrom(doc, e) <= on && on < e.observed);
       if (dated.length > 0) {
         const [first, sets] = dated.reduce((a, b) =>
           (before(edgeDate(a[0]), edgeDate(b[0])) || RANK[a[1]]! - RANK[b[1]]! || byId(a[0], b[0])) <= 0 ? a : b,
@@ -590,9 +609,9 @@ export class Graph {
       } else if (gone.length > 0) {
         [status, by] = ["unknown", [...new Set(gone.map(([e]) => e.id))].sort()];
         notes.push({ kind: "ended", day: latest(gone.map(([, ended]) => ended)) });
-      } else if (undated.length > 0 || doubts.length > 0) {
-        [status, by] = ["unknown", [...new Set([...undated, ...doubts].map((e) => e.id))].sort()];
-        for (const e of undated) notes.push({ kind: "undated", type: e.type, observed: e.observed });
+      } else if (rows.length > 0 || doubts.length > 0) {
+        [status, by] = ["unknown", [...new Set([...rows, ...doubts].map((e) => e.id))].sort()];
+        for (const e of rows) notes.push({ kind: "undated", type: e.type, observed: e.observed });
         if (!doubts.every(onlyAsks)) notes.push({ kind: "exception" });
         if (doubts.some(ofSeveral)) notes.push({ kind: "several" });
         for (const e of doubts) if (e.type === "NEW_EDITION_OF") notes.push({ kind: "edition", by: this.docOf(e.src) });

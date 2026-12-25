@@ -357,6 +357,38 @@ test("a rule that ended on a day that RBI does not give says so once", () => {
   }
 });
 
+test("an end that RBI's text gives by its subject is called a reading", () => {
+  const id = "rbi:md:12765";
+  const said = (matched_by: string | null) => {
+    const data = changed((files) => {
+      const end = files.graph.edges.find((e) => e.dst === id && e.type === "REPEALS")!;
+      end.evidence.matched_by = matched_by;
+    });
+    return text(why(data, see(data.graph, id, "2026-12-25")));
+  };
+  const own = said(null);
+  assert.equal(said("title"), own);
+  assert.equal(said("subject").replace(" It names the subject and not this rule: that it means this one is our reading.", ""), own);
+  assert.match(said("subject"), /^Repealed from 4 December 2026 .*by \S+\. It names the subject /);
+});
+
+test("a card says from when a list without a day leaves it open if the rule applied", () => {
+  const id = "rbi:nt:12848"; // of 8 May 2025
+  const from = (src?: string) => changed((files) => {
+    for (const e of files.graph.edges) {
+      if (e.dst === id) Object.assign(e, { effective: null, observed: "2026-12-22" }, src && { src, type: "SUPERSEDES" });
+    }
+    delete files.docs.find((d) => d.id === id)!.later;
+  });
+  const said = (data: Data, on: string) => text(why(data, see(data.graph, id, on)));
+  const list = from("rbi:list:wd_dos");
+  assert.equal(said(list, "2025-06-30"), "In force since 8 May 2025. RBI's list of circulars withdrawn by its Department of Supervision " +
+    "names it and gives no day. So from 1 July 2025 on we don't know if it still applied.");
+  assert.match(said(list, "2025-07-01"), /^RBI's list .* names it and gives no day\. That was so by 22 December 2026, and may have been earlier\.$/);
+  assert.match(said(from("rbi:md:12957"), "2025-06-30"), / RBI\/DOR\/\S+ has replaced it and gives no day\. So from 1 July 2025 on /);
+  assert.doesNotMatch(said(small(), "2025-06-30"), /gives no day/);
+});
+
 test("the day on which RBI's site was read is not called the end of a rule", () => {
   const id = "rbi:nt:12848";
   const read = "2026-12-22";

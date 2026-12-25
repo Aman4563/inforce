@@ -52,9 +52,11 @@ consolidated circular's own date when that is later than the consolidating Direc
    only or not yet for all, or, if its ``matched_by`` is "one of several", RBI ended a text
    that this node holds and others hold too: ``unknown``. So it is if a NEW_EDITION_OF edge is
    dated on or before ``on``: a later edition of the same yearly text is out, and RBI does not
-   say when this one stopped applying. The edge with no date asks nothing if RBI itself dates the
-   end: a REPEALS or SUPERSEDES edge that names the node by its title or its notification number,
-   dated after ``on`` and no later than the day on which the list was first seen;
+   say when this one stopped applying. The edge with no date asks nothing before the first July 1
+   after the node's issue (``asked_from``), when RBI collected its circulars anew. And it asks nothing
+   if RBI itself dates the end: a REPEALS or SUPERSEDES edge that names the node by its title or its
+   notification number, or by its subject as a person read it, dated after ``on`` and no later than the
+   day on which the list was first seen;
 4. else ``unknown`` if nothing shows that the node was in force on ``on``:
    - it is known only from a citation (a link, ref or unread page stub that RBI's listing of
      current Directions does not show), and no edge has a ``deemed_until`` after ``on``. A
@@ -125,7 +127,7 @@ from inforce.graph.amendments import (
 from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_changes
 from inforce.graph.clauses import same_title, wording_date
 from inforce.graph.endnotes import page_dates
-from inforce.graph.late_end import question_from
+from inforce.graph.late_end import next_july, question_from
 from inforce.graph.later import (
     First,
     Later,
@@ -136,6 +138,7 @@ from inforce.graph.later import (
     years_after,
 )
 from inforce.graph.stubs import CITED
+from inforce.graph.subjects import BY_SUBJECT
 from inforce.graph.texts import BY_NUMBER, BY_TITLE, ONE_OF_SEVERAL
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
@@ -238,7 +241,13 @@ def _dates(end: Edge, row: Edge) -> bool:
     names this very text, and the list came no earlier. A repeal by a circular's number does not
     say it: those stand in long lists, which may name what had gone before."""
     return (end.type in ("REPEALS", "SUPERSEDES") and end.effective is not None
-            and end.evidence.matched_by in (BY_TITLE, BY_NUMBER) and end.effective <= row.observed)
+            and end.evidence.matched_by in (BY_TITLE, BY_NUMBER, BY_SUBJECT)
+            and end.effective <= row.observed)
+
+
+def _undated(edges: list[Edge]) -> list[Edge]:
+    """Those of ``edges``, all into one node, that say it ended, give no day, and leave that open."""
+    return [e for e in edges if e.effective is None and not any(_dates(x, e) for x in edges)]
 
 
 def edge_date(e: Edge) -> date:
@@ -535,8 +544,17 @@ class Graph:
 
     def next_turn(self, doc_id: str, after: date) -> date:
         """The next day on which an edge ends a document or asks whether it ended, or ``date.max``."""
-        return min((day for e, _ in self._edges(doc_id) if _counts(e) and (day := edge_date(e)) > after),
-                   default=date.max)
+        counted = [e for e, _ in self._edges(doc_id) if _counts(e)]
+        days = [*map(edge_date, counted), *(self.asked_from(doc_id, e) for e in _undated(counted))]
+        return min((day for day in days if day > after), default=date.max)
+
+    def asked_from(self, doc_id: str, row: Edge) -> date:
+        """The day from which ``row``, which says that a document ended and gives no day, leaves it open
+        whether the document still applied: the first July 1 after its issue. Any day, if the issue is not
+        known or if the row was seen before that July 1."""
+        issued = self.issue_day(doc_id)
+        july = next_july(issued) if issued is not None else date.max
+        return july if july <= row.observed else date.min
 
     def amended_documents(self) -> dict[str, set[str]]:
         """By document, the others that it amends, by an edge that counts for everyone."""
@@ -648,9 +666,8 @@ class Graph:
                      if edge_date(e) <= on and st != "unknown"]
             doubts = sorted((e for e, st in applied if st == "unknown" and edge_date(e) <= on),
                             key=lambda e: e.edge_id)
-            undated = sorted((e for e, _ in applied if e.effective is None and e.observed > on
-                              and not any(_dates(x, e) for x, _ in applied)),
-                             key=lambda e: e.edge_id)
+            undated = sorted((e for e in _undated([e for e, _ in applied])
+                              if self.asked_from(doc_id, e) <= on < e.observed), key=lambda e: e.edge_id)
             if dated:
                 since, _, _, first, status = min(dated, key=lambda x: x[:3])
                 by = [first.edge_id]

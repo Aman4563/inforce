@@ -39,7 +39,10 @@ def _dates_of(snap: Snapshot, graph: Graph, known: set[str]) -> dict[str, set[da
     for i, first in graph.firsts.items():
         say(i, first.day)
     for e in snap.edges:
-        say(graph.resolve(e.dst), e.effective, e.observed, e.deemed_until)
+        dst = graph.resolve(e.dst)
+        say(dst, e.effective, e.observed, e.deemed_until)
+        if e.effective is None and dst in known:
+            say(dst, graph.asked_from(dst, e))
     return out
 
 

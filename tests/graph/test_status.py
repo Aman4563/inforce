@@ -296,13 +296,15 @@ def _rra_stub() -> str:
 
 def test_undated_withdrawal_unknown():
     # An RRA row with no page: the list gives no withdrawal date, only that the circular was
-    # on it when the list was first fetched.
+    # on it when the list was first fetched. It is certain until the first July 1 after its issue.
     g = graph()
-    node, listed = _rra_stub(), _rra_row().date
+    node, issued = _rra_stub(), _rra_row().date
+    assert issued == date(2019, 12, 24)
     wd = eid("WITHDRAWN_BY", "rbi:list:wd_rra", node)
     note = f"withdrawal date not stated; on RBI's list by {LISTED_ON.isoformat()}"
-    assert g.status_on(node, listed - timedelta(days=1)) == result("not_yet_effective")
-    assert g.status_on(node, listed) == result("unknown", by=[wd], notes=[note])
+    assert g.status_on(node, issued - timedelta(days=1)) == result("not_yet_effective")
+    assert g.status_on(node, issued) == g.status_on(node, date(2020, 6, 30)) == result("in_force", issued)
+    assert g.status_on(node, date(2020, 7, 1)) == result("unknown", by=[wd], notes=[note])
     day_before = LISTED_ON - timedelta(days=1)
     assert g.status_on(node, day_before) == result("unknown", by=[wd], notes=[note])
     assert g.status_on(node, LISTED_ON) == result("withdrawn", LISTED_ON, by=[wd], notes=[note])

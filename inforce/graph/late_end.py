@@ -14,6 +14,9 @@ gives the day from which that is open:
   itself.
 
 A document that has another known end has none. An open question about its end is not one.
+A row of a list that names the document and gives no day is such an end: RBI had withdrawn the document
+by the day on which the list was read, and since when is not known. It leaves the same first July 1
+certain (``inforce.graph.status``, ``asked_from``), but from then on the status itself is "unknown".
 ``inforce.graph.status`` adds a note from that day on. The status stays "in force": RBI had not withdrawn
 the document yet.
 """
@@ -51,7 +54,8 @@ def _name(title: str) -> tuple[tuple[str, ...], int | None]:
     return tuple(w for w in re.findall(r"[a-z]+", title) if w not in _COMMON), int(year[0]) if year else None
 
 
-def _next_july(day: date) -> date:
+def next_july(day: date) -> date:
+    """The first July 1 after ``day``."""
     july = date(day.year, 7, 1)
     return july if day < july else date(day.year + 1, 7, 1)
 
@@ -85,7 +89,7 @@ class _Questions:
             return date.max
         if node in self.kept:
             return self.kept[node]
-        day, path = _next_july(issued), path | {node}
+        day, path = next_july(issued), path | {node}
         texts = self.amended.get(node, set()) - path
         while (until := max((self.certain_until(t, day, path) for t in texts), default=day)) > day:
             day = until

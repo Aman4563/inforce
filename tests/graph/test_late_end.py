@@ -157,6 +157,79 @@ def test_without_the_notice_there_is_no_question():
         assert g.status_on("rbi:nt:1", EVE).notes == []
 
 
+# ---- a list that names a rule and gives no day
+
+
+SEEN = date(2026, 12, 22)
+NO_DAY = "withdrawal date not stated; on RBI's list by 2026-12-22"
+
+
+def listed(doc, seen: date = SEEN) -> Edge:
+    return constructed_edge("WITHDRAWN_BY", "rbi:list:wd_rra", getattr(doc, "doc_id", doc), None, observed=seen)
+
+
+@pytest.mark.parametrize("issued, day", [
+    (date(2012, 6, 30), JULY), (JULY, date(2013, 7, 1)), (date(2012, 7, 2), date(2013, 7, 1))])
+def test_a_list_without_a_day_asks_from_the_first_july_after_the_issue(issued, day):
+    """RBI had withdrawn it by the day on which the list was read, and nothing says since when. So from
+    then on it is not known, where the notice, which gives its day, only leaves a question."""
+    doc = held(1, issued)
+    g = graph(doc, edges=[row := listed(doc)])
+    for on in (issued, day - timedelta(1)):
+        got = g.status_on("rbi:nt:1/0001", on)
+        assert (got.status, got.since, got.by, got.notes) == ("in_force", issued, [], [])
+    for on in (day, SEEN - timedelta(1)):
+        got = g.status_on("rbi:nt:1", on)
+        assert (got.status, got.since, got.by, got.notes) == ("unknown", None, [row.edge_id], [NO_DAY])
+    assert g.status_on("rbi:nt:1", SEEN).status == "withdrawn"
+    assert g.question_from == {}
+
+
+def test_so_it_is_for_a_rule_known_by_number_and_for_the_day_of_an_update():
+    row = constructed_list_stub("ABCD.No.7/03.02/2011-12", date(2012, 3, 5), CIRCULAR, "wd_dos")
+    for stub, before in ((row, "not_yet_effective"), (dataclasses.replace(row, updated=True), "unknown")):
+        g = graph(stub, edges=[listed(stub)])
+        assert [g.status_on(row.doc_id, d).status for d in (
+            date(2012, 3, 4), date(2012, 3, 5), JULY - timedelta(1), JULY)] == [before, "in_force", "in_force", "unknown"]
+
+
+def test_a_list_that_was_read_before_that_july_asks_from_the_issue_on():
+    """The rule did not live to see it."""
+    doc = held(1, date(2026, 8, 5))
+    assert graph(doc, edges=[listed(doc)]).status_on("rbi:nt:1", doc.issued).status == "unknown"
+    doc = held(1, date(2026, 3, 5))
+    assert graph(doc, edges=[listed(doc, date(2026, 7, 1))]).status_on("rbi:nt:1", doc.issued).status == "in_force"
+
+
+def test_a_row_whose_rule_has_no_known_issue_asks_on_every_day():
+    stub = dataclasses.replace(
+        constructed_list_stub("ABCD.No.7/03.02/2011-12", date(2012, 3, 5), CIRCULAR, "wd_dos"), date=None)
+    assert graph(stub, edges=[listed(stub)]).status_on(stub.doc_id, date(1990, 1, 1)).notes == [NO_DAY]
+
+
+def test_an_end_that_rbi_dates_answers_for_such_a_list():
+    doc = held(1, date(2012, 3, 5))
+    end = constructed_edge("REPEALS", OTHER, "rbi:nt:1", date(2016, 8, 25))
+    for how, status in (("title", "in_force"), ("subject", "in_force"), (None, "unknown")):
+        named = dataclasses.replace(end, evidence=Evidence(OTHER, "constructed; not RBI text", matched_by=how))
+        g = graph(doc, edges=[listed(doc), named])
+        assert g.status_on("rbi:nt:1", date(2016, 8, 24)).status == status
+        assert g.status_on("rbi:nt:1", date(2016, 8, 25)).status == "repealed"
+
+
+def test_an_amendment_is_in_question_once_such_a_list_asks_for_the_text_that_it_amends():
+    text, change = held(1, date(2010, 8, 5)), held(2, date(2010, 9, 5))
+    late = held(3, date(2010, 10, 5))
+    g = graph(text, change, late, edges=[listed(text), gone(change), gone(late), amends(change, text), amends(late, change)])
+    assert opens(g, change) == opens(g, late) == date(2011, 7, 1)
+    # the text is still certain on the first July of a change that is older than it
+    early = held(4, date(2010, 1, 5))
+    young = held(5, date(2010, 6, 5))
+    asks = listed(young, date(2026, 12, 22))
+    g = graph(young, early, edges=[asks, gone(early), amends(early, young)])
+    assert g.next_turn(young.doc_id, young.issued) == JULY.replace(year=2010) == opens(g, early)
+
+
 # ---- Directions, which RBI kept up to date
 
 
@@ -169,6 +242,8 @@ def test_directions_are_not_in_question(title):
     assert is_direction(title)
     doc = held(1, date(2018, 3, 5), title)
     assert opens(graph(doc, edges=[gone(doc)]), doc) is None
+    since = held(1, date(2016, 1, 1), title)  # the year of the first ones
+    assert opens(graph(since, edges=[gone(since)]), since) is None
     early = held(1, date(2015, 12, 31), title)
     assert opens(graph(early, edges=[gone(early)]), early) == date(2016, 7, 1)
 

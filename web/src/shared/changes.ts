@@ -120,6 +120,8 @@ export class Changes {
     for (const { id, issued, version_date, updates = [], later = [], question_from } of data.docs.values()) {
       for (const { from } of later) put(this.#wider, from, id);
       if (question_from !== undefined) put(this.#asked, question_from, id);
+      const row = graph.undatedEnd(id);
+      if (row !== null && row.from > issued) put(this.#asked, row.from, id);
       const own = [...new Set([version_date, ...updates])].filter((d) => d > issued && !explained.get(id)?.has(d)).sort();
       this.#updated.set(id, own);
       for (const day of own) put(this.#updates, day, id);
@@ -199,7 +201,8 @@ export class Changes {
     }
     for (const id of this.#asked.get(day) ?? []) {
       const [was, is] = [see(graph, id, eve).look, see(graph, id, day).look];
-      if (was !== is && is === "doubt" && !out.begin.includes(id) && !out.unsettled.includes(id)) out.unsettled.push(id);
+      const open = is === "doubt" || is === "unknown";
+      if (was !== is && open && !out.begin.includes(id) && !out.unsettled.includes(id)) out.unsettled.push(id);
     }
     const named = out.past.length + out.pastOthers.length;
     // most of them are only counted, and until this day they are "not known"

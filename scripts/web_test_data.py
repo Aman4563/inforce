@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT / "tests" / "index"))
 
 from bundle_sources import CORPUS, FIXTURE, SOURCES, Source, plain_index
 
+from inforce.graph.late_end import next_july
 from inforce.graph.later import years_after
 from inforce.graph.status import Graph
 from inforce.index.bundle import read_files
@@ -67,6 +68,7 @@ def _days(graph: Graph, files: dict[str, Any]) -> set[date]:
     days |= {*graph.added_later.values(), *graph.last_endnote.values()}
     days |= {graph.question_from[i] for i in graph.docs if i in graph.question_from}
     days |= {x.day or years_after(graph.issue_day(i), graph.wait.years) for i, x in graph.firsts.items()}
+    days |= {next_july(d.issued) for d in graph.docs.values()}
     return _around(days) | set(OTHERS)
 
 
@@ -81,7 +83,8 @@ def _groups(graph: Graph, files: dict[str, Any]) -> list[tuple[list[str], list[d
         out.append(([doc_id, *turned, *([same] if same else [])], sorted(days)))
     for stubs in batched(sorted(files["stubs"], key=lambda s: s["id"]), 50):
         own = {date.fromisoformat(d) for s in stubs for d in (s["date"], s["listed_on"]) if d}
-        own |= {years_after(day, graph.wait.years) for s in stubs if (day := graph.issue_day(s["id"]))}
+        own |= {turn for s in stubs if (day := graph.issue_day(s["id"]))
+                for turn in (years_after(day, graph.wait.years), next_july(day))}
         own |= {graph.question_from[s["id"]] for s in stubs if s["id"] in graph.question_from}
         out.append(([s["id"] for s in stubs], sorted(days | _around(own))))
     return out

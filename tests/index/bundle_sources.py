@@ -75,7 +75,9 @@ class Amended(Source):
         for d in excerpts().values():  # numbered on from 1, as a whole page is
             paras = [dataclasses.replace(p, ordinal=n, para_id=f"{d.doc_id}/{n:04d}")
                      for n, p in enumerate(d.paragraphs, 1)]
-            docs.append(dataclasses.replace(d, paragraphs=paras))
+            # one page as if RBI had given the day of its update in the title alone
+            told = {"version_date": date(2001, 12, 1)} if d.doc_id == "rbi:nt:421" else {}
+            docs.append(dataclasses.replace(d, paragraphs=paras, **told))
         snap = Snapshot(docs=docs)
         snap.edges = build_graph(snap, [], previous=[]).edges
         md = snap.doc("rbi:md:12942")

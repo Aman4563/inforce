@@ -54,6 +54,7 @@ from rich.text import Text
 from inforce.graph.infer import EXTRACTOR, read_proposals
 from inforce.graph.owner import append_log, judged, last_judged, read_log, rejection_is_stale
 from inforce.graph.status import Graph
+from inforce.graph.subjects import BY_SUBJECT
 from inforce.graph.texts import METHODS, ONE_OF_SEVERAL
 from inforce.graph.verify import Verifier
 from inforce.models import Doc, Edge
@@ -227,6 +228,8 @@ def matched(how: str) -> str:
         return "the quote names a text that several documents hold"
     if how in METHODS:
         return f"by {how}, as the quote names it"
+    if how == BY_SUBJECT:
+        return "by its subject, as a person read the quote"
     return f"by {how}; the list row gives no number"
 
 

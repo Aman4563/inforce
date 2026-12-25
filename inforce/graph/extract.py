@@ -11,7 +11,8 @@
    have been superseded by these Directions", CONSOLIDATES, REFERS_TO;
 3. for each clause of step 2 that names a text by its title or by a notification's number: a
    link to the document that issued the text, and MAY_REPEAL for every other one that holds
-   it (inforce.graph.texts);
+   it (inforce.graph.texts); and REPEALS for the few rules that a person has read a clause on
+   their subject to mean (inforce.graph.subjects);
 4. per list row: WITHDRAWN_BY (by notice 13170 or by the list; see inforce.graph.withdrawal),
    and SUPERSEDES from the Master Directions listing's "[superseded by ...]" rows;
 5. for each edition of a yearly text that another follows: NEW_EDITION_OF from the next one
@@ -44,7 +45,7 @@ held amendment dates the row, the row is reported and no date is asserted for it
 
 ``inforce.graph.clauses.repeal_clauses(snap)`` finds the "existing Directions ... relating to
 <subject> ... stand repealed" clauses that name no document. They are kept for owner review
-and never become edges here.
+and become no edges here, but for those with a line in ``inforce.graph.subjects``.
 """
 
 from __future__ import annotations
@@ -127,6 +128,7 @@ from inforce.graph.repeal_lists import (
     superseded_lists,
 )
 from inforce.graph.stubs import MATCHED_BY, Mentions, Nodes, doc_ref_keys, row_node_id
+from inforce.graph.subjects import BY_SUBJECT, ends, lost
 from inforce.graph.texts import (
     BY_NUMBER,
     BY_TITLE,
@@ -1135,6 +1137,18 @@ def _end_text(out: _Out, c: _TextClause, type: EdgeType, node: str, on: date, ho
         out.add(edge)
 
 
+def _end_subjects(docs: dict[str, Doc], out: _Out) -> None:
+    """The end of each rule that a person has read a clause on its subject to mean, and a report of
+    each such reading whose clause is gone (inforce.graph.subjects)."""
+    for line, clause in ends(docs):
+        doc = docs[line.said_in]
+        out.add(make_edge("REPEALS", doc.doc_id, line.rule, effective=in_effect(doc), observed=doc.version_date,
+                          provenance="explicit", evidence=Evidence(doc.doc_id, clause.quote, matched_by=BY_SUBJECT),
+                          extractor="repeals_subject"))
+    out.unresolved += [{"kind": "repeals_subject", "doc_id": x.said_in, "para_id": x.rule, "text": x.clue}
+                       for x in lost(docs)]
+
+
 def _follow_editions(known: Texts, lists: dict[str, ListSnapshot], ids: dict[str, list[str]],
                      out: _Out) -> None:
     """A NEW_EDITION_OF edge from each edition of a yearly text to the one before it
@@ -1236,6 +1250,7 @@ def extract(snap, rows: list[ListingRow],
         _DocPass(doc, nodes, out).run()
     known = Texts(nodes.docs, nodes.stubs.values())
     _end_texts(known, out)
+    _end_subjects(nodes.docs, out)
     _amend_new_text(out)
     _log_endnotes(docs, out)
     _date_added_rows(docs, out)

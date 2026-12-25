@@ -309,6 +309,7 @@ def test_the_reviewer_reads_how_a_link_was_matched():
     assert matched("title") == "by title, as the quote names it"
     assert matched("notification number") == "by notification number, as the quote names it"
     assert matched("one of several") == "the quote names a text that several documents hold"
+    assert matched("subject") == "by its subject, as a person read the quote"
 
 
 # ------------------------------------------------------------------ precision

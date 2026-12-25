@@ -132,6 +132,7 @@ def test_the_numbers_over_the_years_are_those_of_every_day(source, built):
     said = {d for e in snap.edges for d in (e.effective, e.observed, e.deemed_until) if d}
     said |= {d for x in snap.docs for d in (x.issued, x.effective, x.version_date) if d}
     said |= {x.day for x in graph.firsts.values() if x.day}
+    said |= {date(year, 7, 1) for year in range(days[0].year, days[-1].year + 1)}
     if source.name != "corpus":  # there it would take minutes, and every date on a link is enough
         said |= {d for x in snap.stubs for d in (x.date, x.listed_on) if d}
     asked = sorted({min(days), *days[1::len(days) // 5 + 1], *(

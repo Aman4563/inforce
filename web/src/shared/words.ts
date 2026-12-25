@@ -117,11 +117,9 @@ export function noteLine(data: Known, note: Note): Line {
 }
 
 /** "…names it and gives no day", for a link without a date. */
-function undatedLine(data: Known, e: Edge): Line {
+function undatedLine(data: Known, e: Edge, rest = `That was so by ${longDate(e.observed)}, and may have been earlier.`): Line {
   const says = isList(e.src) ? "names it" : `has ${VERB[e.type]} it`;
-  return startLine([
-    source(data, e.src), ` ${says} and gives no day. That was so by ${longDate(e.observed)}, and may have been earlier.`,
-  ]);
+  return startLine([source(data, e.src), ` ${says} and gives no day. ${rest}`]);
 }
 
 /** "by RBI/2025-26/353.", for what ended a rule. */
@@ -146,10 +144,9 @@ function endLines(data: Known, seen: Seen, e: Edge): Line[] {
   if (e.effective !== null && e.effective === data.graph.startOf(seen.id).start) {
     out.push(["It is dated that day itself, so one of the two dates may be wrong."]);
   }
-  const row = e as Edge & { evidence?: { matched_by: string | null } };
-  if (row.evidence?.matched_by === "date and subject") {
-    out.push(["RBI's list was matched to it by date and subject, not by its number."]);
-  }
+  const how = e.evidence?.matched_by;
+  if (how === "date and subject") out.push(["RBI's list was matched to it by date and subject, not by its number."]);
+  if (how === "subject") out.push(["It names the subject and not this rule: that it means this one is our reading."]);
   return out;
 }
 
@@ -195,7 +192,7 @@ export function lifeText(graph: Graph, id: string): string {
 }
 
 /** What is known already to end the rule on a later day, and from when before that it is not sure
- * that the rule still applied. Once it isn't, `doubts` says so, with the end. */
+ * that the rule still applied. Once it isn't, `doubts` says so, with the end, or `openLines`. */
 function aheadLines(data: Known, seen: Seen): Line[] {
   const { graph } = data;
   const own = [seen.id, graph.twinOf(seen.id)];
@@ -223,6 +220,8 @@ function aheadLines(data: Known, seen: Seen): Line[] {
       ? [`It ends on ${day}: it is on `, source(data, end.src), rest]
       : [`It ends on ${day}, ${VERB[end.type]} `, ...byLine(data, end, rest)]);
   }
+  const row = seen.status.status === "in_force" ? graph.undatedEnd(seen.id) : null;
+  if (row !== null) out.push(undatedLine(data, row.by, `So from ${longDate(row.from)} on we don't know if it still applied.`));
   return out;
 }
 
