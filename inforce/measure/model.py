@@ -2,7 +2,7 @@
 
 ``config/measure.json`` names it with its digest and settings. A backend that is not in
 ``inforce.llm.LOCAL`` is refused, and so is a server on another machine: nothing here can reach a
-hosted model.
+hosted model. No call goes through a proxy that the environment names, which could be anywhere.
 
 ``LocalModel.ask`` raises ``Stopped`` when the measurement cannot go on: the server fails, a prompt
 leaves no room for the longest reply, the model and this program take more than ``BYTES_MAX`` together,
@@ -126,7 +126,7 @@ class LocalModel:
         if s.think is not None:
             body["think"] = s.think
         try:
-            r = httpx.post(f"{self.url}/api/generate", json=body, timeout=llm.TIMEOUT_S)
+            r = httpx.post(f"{self.url}/api/generate", json=body, timeout=llm.TIMEOUT_S, trust_env=False)
             got = r.json()
             if r.status_code != 200:
                 raise Stopped(f"the model server answered {r.status_code}: {str(got.get('error'))[:200]}")
@@ -147,12 +147,12 @@ class LocalModel:
     def unload(self) -> None:
         """Take the model out of memory."""
         with suppress(httpx.HTTPError):
-            httpx.post(f"{self.url}/api/generate", timeout=60,
+            httpx.post(f"{self.url}/api/generate", timeout=60, trust_env=False,
                        json={"model": self.settings.model, "keep_alive": 0})
 
     def _get(self, what: str) -> dict[str, Any]:
         try:
-            return httpx.get(f"{self.url}/api/{what}", timeout=30).json()
+            return httpx.get(f"{self.url}/api/{what}", timeout=30, trust_env=False).json()
         except (httpx.HTTPError, ValueError) as exc:
             raise Stopped(f"the model server failed ({type(exc).__name__})") from None
 

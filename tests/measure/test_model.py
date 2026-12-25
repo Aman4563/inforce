@@ -124,6 +124,44 @@ def test_the_other_candidate_is_asked_in_the_same_way():
         (b, pinned[b]["model"], pinned[b]["digest"], pinned[b].get("think")) for b in llm.LOCAL}
 
 
+PROXIES = ("http_proxy", "https_proxy", "all_proxy", "no_proxy")
+
+
+@pytest.mark.parametrize("name", [n for low in PROXIES[:3] for n in (low, low.upper())])
+def test_no_prompt_goes_to_a_proxy_that_the_environment_names(server, tmp_path, monkeypatch, name):
+    """A prompt holds RBI's text, and a proxy can be anywhere. Both modules that ask the server are tried."""
+    seen = []
+
+    class Proxy(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append(self.path)
+            self.send_response(502)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        do_POST = do_GET
+
+        def log_message(self, *a) -> None:
+            pass
+
+    proxy = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    for low in PROXIES:
+        monkeypatch.delenv(low, raising=False)
+        monkeypatch.delenv(low.upper(), raising=False)
+    monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.server_address[1]}")
+    try:
+        m = M.LocalModel(M.load(config(tmp_path)), {})
+        m.ask("from the measurement")
+        m.unload()
+        llm.default_runner("ollama", "maker:3b", "from the project", settings={})
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+    assert seen == []
+    assert [p["prompt"] for p in server.posts if "prompt" in p] == ["from the measurement", "from the project"]
+
+
 # ------------------------------------------------------------------ what it is asked, and what comes back
 
 

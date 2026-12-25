@@ -223,7 +223,7 @@ def check_local_model(model: str, digest: str, pinned_in: str = "config/llm.json
     """Refuse a local model other than the pinned one, and say so when no server answers."""
     url = ollama_url()
     try:
-        r = httpx.get(f"{url}/api/tags", timeout=30)
+        r = httpx.get(f"{url}/api/tags", timeout=30, trust_env=False)
         r.raise_for_status()
         models = r.json().get("models") or []
         held = {m.get("name"): m.get("digest") or "" for m in models}
@@ -248,7 +248,8 @@ def _call_ollama(model: str, prompt: str, settings: dict, schema: dict | None) -
         body["options"] = settings["options"]
     if settings.get("think") is not None:
         body["think"] = settings["think"]
-    r = httpx.post(f"{ollama_url()}/api/generate", json=body, timeout=TIMEOUT_S)
+    # past any proxy that the environment names: a prompt holds text that stays on this machine
+    r = httpx.post(f"{ollama_url()}/api/generate", json=body, timeout=TIMEOUT_S, trust_env=False)
     if r.status_code != 200:
         raise RuntimeError(f"the model server answered {r.status_code}: {r.text.strip()[:300]}")
     return r.text
