@@ -101,6 +101,14 @@ def test_a_change_to_a_rule_that_the_notice_ended_belongs_to_the_day_of_the_noti
     assert signs(text, both, edges=[listed(both), amends, ended]).only == {}
 
 
+def test_a_change_to_two_rules_belongs_to_the_day_of_the_notice_only_if_it_ended_both():
+    texts, change = [rule("Fees", 4), rule("Prices", 6)], rule("Fees and prices - a change", 5, date(2019, 3, 5))
+    links = [listed(change), *(constructed_edge("AMENDS", change.doc_id, x.doc_id, change.issued) for x in texts)]
+    one, two = (constructed_edge("WITHDRAWN_BY", NOTICE, x.doc_id, WITHDRAWN) for x in texts)
+    assert signs(*texts, change, edges=[*links, one]).only == {}
+    assert signs(*texts, change, edges=[*links, one, two]).only == {"rbi:nt:5": WITHDRAWN}
+
+
 @pytest.mark.parametrize("end", [
     constructed_edge("WITHDRAWN_BY", NOTICE, "rbi:nt:5", WITHDRAWN), constructed_edge("REPEALS", "rbi:md:1", "rbi:nt:5", SUPERVISED)])
 def test_only_a_rule_of_which_nothing_but_that_list_says_the_end_needs_a_sign(end):
