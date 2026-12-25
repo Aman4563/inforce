@@ -7,7 +7,7 @@ import dataclasses
 from datetime import date
 
 import pytest
-from graph_fixtures import dor_list, invented
+from graph_fixtures import constructed_edge, dor_list, invented
 
 from inforce.graph.extract import extract
 from inforce.graph.status import Graph
@@ -424,6 +424,46 @@ def test_the_checker_finds_the_second_one_for_itself():
 
 
 # ---- the status
+
+
+def listed_too(clause: str, *, first_seen: date = date(2036, 1, 1)) -> Graph:
+    """The issued text, with a row of a list that withdrew it and gives no day, seen on
+    ``first_seen``, and new rules of April 2035 with ``clause``."""
+    snap = linked(ISSUED, newer(clause))[2]
+    snap.edges.append(dataclasses.replace(
+        constructed_edge("WITHDRAWN_BY", "rbi:list:wd_dos", "rbi:nt:1", None), observed=first_seen))
+    return Graph(snap)
+
+
+def test_a_list_without_a_day_asks_nothing_until_the_end_that_rbi_dates():
+    graph = listed_too(REPEALED)
+    before, on = (graph.status_on("rbi:nt:1", d) for d in (date(2035, 3, 31), NEW))
+    assert (before.status, before.notes) == ("in_force", [])
+    assert (on.status, on.since) == ("repealed", NEW)
+    assert graph.status_on("rbi:nt:1", date(2040, 1, 1)).since == NEW, "the row says nothing new"
+
+
+def test_a_list_seen_before_the_dated_end_shows_an_earlier_one():
+    graph = listed_too(REPEALED, first_seen=date(2035, 3, 31))
+    assert graph.status_on("rbi:nt:1", date(2035, 3, 30)).status == "unknown"
+    assert graph.status_on("rbi:nt:1", date(2035, 3, 31)).status == "withdrawn"
+    # on the day itself, both can be of one act
+    same = listed_too(REPEALED, first_seen=NEW)
+    assert same.status_on("rbi:nt:1", date(2035, 3, 31)).status == "in_force"
+
+
+def test_an_end_with_an_exception_explains_no_list():
+    graph = listed_too(f"9. The {TITLE} shall stand repealed except for those who asked before.")
+    assert graph.status_on("rbi:nt:1", date(2035, 3, 31)).status == "unknown"
+
+
+def test_an_end_by_the_number_of_a_circular_explains_no_list():
+    """A list of circulars repealed is long, and may name one that had gone before."""
+    old = dataclasses.replace(ISSUED, refs=["RBI/2030-31/5"])
+    snap = linked(old, newer("9. The circular RBI/2030-31/5 dated March 6, 2031 stands repealed."))[2]
+    snap.edges.append(dataclasses.replace(
+        constructed_edge("WITHDRAWN_BY", "rbi:list:wd_dos", "rbi:nt:1", None), observed=date(2036, 1, 1)))
+    assert Graph(snap).status_on("rbi:nt:1", date(2035, 3, 31)).status == "unknown"
 
 
 def test_the_one_ends_and_its_prints_are_not_known_from_that_day():

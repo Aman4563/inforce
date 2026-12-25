@@ -51,7 +51,9 @@ consolidated circular's own date when that is later than the consolidating Direc
    only or not yet for all, or, if its ``matched_by`` is "one of several", RBI ended a text
    that this node holds and others hold too: ``unknown``. So it is if a NEW_EDITION_OF edge is
    dated on or before ``on``: a later edition of the same yearly text is out, and RBI does not
-   say when this one stopped applying;
+   say when this one stopped applying. The edge with no date asks nothing if RBI itself dates the
+   end: a REPEALS or SUPERSEDES edge that names the node by its title or its notification number,
+   dated after ``on`` and no later than the day on which the list was first seen;
 4. else ``unknown`` if nothing shows that the node was in force on ``on``:
    - it is known only from a citation (a link, ref or unread page stub that RBI's listing of
      current Directions does not show), and no edge has a ``deemed_until`` after ``on``. A
@@ -116,7 +118,7 @@ from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_change
 from inforce.graph.clauses import same_title, wording_date
 from inforce.graph.endnotes import page_dates
 from inforce.graph.stubs import CITED
-from inforce.graph.texts import ONE_OF_SEVERAL
+from inforce.graph.texts import BY_NUMBER, BY_TITLE, ONE_OF_SEVERAL
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
 from inforce.store import Snapshot
@@ -209,6 +211,14 @@ def only_asks(e: Edge) -> bool:
 
 def _of_several(e: Edge) -> bool:
     return e.type == "MAY_REPEAL" and e.evidence.matched_by == ONE_OF_SEVERAL
+
+
+def _dates(end: Edge, row: Edge) -> bool:
+    """True if ``end`` says when the node ended that ``row``, a list's, gives without a day: it
+    names this very text, and the list came no earlier. A repeal by a circular's number does not
+    say it: those stand in long lists, which may name what had gone before."""
+    return (end.type in ("REPEALS", "SUPERSEDES") and end.effective is not None
+            and end.evidence.matched_by in (BY_TITLE, BY_NUMBER) and end.effective <= row.observed)
 
 
 def edge_date(e: Edge) -> date:
@@ -542,7 +552,8 @@ class Graph:
                      if edge_date(e) <= on and st != "unknown"]
             doubts = sorted((e for e, st in applied if st == "unknown" and edge_date(e) <= on),
                             key=lambda e: e.edge_id)
-            undated = sorted((e for e, _ in applied if e.effective is None and e.observed > on),
+            undated = sorted((e for e, _ in applied if e.effective is None and e.observed > on
+                              and not any(_dates(x, e) for x, _ in applied)),
                              key=lambda e: e.edge_id)
             if dated:
                 since, _, _, first, status = min(dated, key=lambda x: x[:3])

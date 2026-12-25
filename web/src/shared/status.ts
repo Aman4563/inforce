@@ -249,6 +249,12 @@ const ofSeveral = (e: Edge): boolean => e.type === "MAY_REPEAL" && e.evidence?.m
 /** A link that opens a question on its day: nothing says that it ends this very rule. */
 export const onlyAsks = (e: Edge): boolean => e.type === "NEW_EDITION_OF" || ofSeveral(e);
 
+/** `end` says when the rule ended that `row`, a list's, gives without a day: it names this very
+ * text, and the list came no earlier. */
+const dates = (end: Edge, row: Edge): boolean =>
+  (end.type === "REPEALS" || end.type === "SUPERSEDES") && end.effective !== null && end.effective <= row.observed &&
+  ["title", "notification number"].includes(end.evidence?.matched_by ?? "");
+
 /** The day a link holds from, or the day it was first seen if none is stated. */
 export const edgeDate = (e: Edge): string => e.effective ?? e.observed;
 
@@ -495,7 +501,8 @@ export class Graph {
     } else {
       const dated = applied.filter(([e, st]) => st !== "unknown" && edgeDate(e) <= on);
       const doubts = applied.filter(([e, st]) => st === "unknown" && edgeDate(e) <= on).map(([e]) => e).sort(byId);
-      const undated = applied.map(([e]) => e).filter((e) => e.effective === null && e.observed > on).sort(byId);
+      const undated = applied.map(([e]) => e)
+        .filter((e) => e.effective === null && e.observed > on && !applied.some(([x]) => dates(x, e))).sort(byId);
       if (dated.length > 0) {
         const [first, sets] = dated.reduce((a, b) =>
           (before(edgeDate(a[0]), edgeDate(b[0])) || RANK[a[1]]! - RANK[b[1]]! || byId(a[0], b[0])) <= 0 ? a : b,

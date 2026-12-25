@@ -127,7 +127,9 @@ CASES_DESCRIPTION = (
     "earliest qualifying edge dated on or before 'on' decides; on the same date REPEALS and "
     "RESCINDS_FOR outrank WITHDRAWN_BY, which outranks SUPERSEDES, CONSOLIDATES and AMENDS, "
     "then the lower edge_id wins. (3) Else 'unknown' if a qualifying edge with null "
-    "effective has observed after 'on', or a MAY_REPEAL or NEW_EDITION_OF edge is dated on or "
+    "effective has observed after 'on' (unless a qualifying REPEALS or SUPERSEDES edge into the "
+    "node, whose evidence's 'matched_by' is 'title' or 'notification number', has effective no "
+    "later than that observed: RBI itself says when the node ended), or a MAY_REPEAL or NEW_EDITION_OF edge is dated on or "
     "before 'on' (they decide nothing in step 2, and add notes in this order: for a MAY_REPEAL "
     "edge 'a repeal is stated with an exception or a later date; read the passage', or, if its "
     "evidence's 'matched_by' is 'one of several', 'a repeal names a text that several documents "
@@ -357,6 +359,13 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         evidence=Evidence(notice, "constructed; not RBI text", matched_by="one of several"))
     editions = [constructed_edge("NEW_EDITION_OF", src, "rbi:md:12938", date(2026, 12, 4))
                 for src in ("rbi:md:12951", "rbi:nt:13778")]
+    dated_end = dataclasses.replace(
+        constructed_edge("SUPERSEDES", "rbi:nt:13778", "rbi:md:12938", date(2026, 12, 4)),
+        evidence=Evidence("rbi:nt:13778", "constructed; not RBI text", matched_by="title"))
+    by_number = constructed_edge("REPEALS", "rbi:nt:13778", "rbi:md:12938", date(2026, 12, 4))
+    row_after, row_before = (
+        constructed_edge("WITHDRAWN_BY", "rbi:list:wd_dos", "rbi:md:12938", None, observed=seen)
+        for seen in (date(2026, 12, 4), date(2026, 12, 3)))
     number = Stub(
         doc_id="rbi:ref:DPSS.CO.OSD.NO.1381/06.08.001/2010-11", source="ref",
         ref="DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
@@ -606,6 +615,25 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
               _expected("withdrawn", d(2025, 11, 28), by=[wd_dl]),
               extra_edges=[constructed_edge("NEW_EDITION_OF", "rbi:nt:13778", DL, d(2025, 11, 1))],
               constructed=True),
+        # a row of a list without a day, and an end that RBI dates
+        _case("dates: the end that RBI dates answers for a row seen later", "rbi:md:12938",
+              d(2026, 12, 3), _expected("in_force", sec_start, pending=[dated_end.edge_id]),
+              extra_edges=[dated_end, row_after], constructed=True),
+        _case("dates: the end that RBI dates, on its day", "rbi:md:12938", d(2026, 12, 4),
+              _expected("withdrawn", d(2026, 12, 4), by=[row_after.edge_id], notes=[
+                  "withdrawal date not stated; on RBI's list by 2026-12-04"],
+                  successors=["rbi:nt:13778"]),
+              extra_edges=[dated_end, row_after], constructed=True),
+        _case("dates: a row seen before the end that RBI dates shows an earlier one", "rbi:md:12938",
+              d(2026, 12, 2), _expected(
+                  "unknown", by=[row_before.edge_id], pending=[dated_end.edge_id],
+                  notes=["withdrawal date not stated; on RBI's list by 2026-12-03"]),
+              extra_edges=[dated_end, row_before], constructed=True),
+        _case("dates: an end by a circular's number does not answer for a row", "rbi:md:12938",
+              d(2026, 12, 3), _expected(
+                  "unknown", by=[row_after.edge_id], pending=[by_number.edge_id],
+                  notes=["withdrawal date not stated; on RBI's list by 2026-12-04"]),
+              extra_edges=[by_number, row_after], constructed=True),
         _case("unknown: known only from a citation", cited.doc_id, d(2026, 12, 21),
               _expected("unknown", notes=[not_held]),
               extra_stubs=[cited], constructed=True),
