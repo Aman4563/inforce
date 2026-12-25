@@ -4,13 +4,14 @@ on the invented set, whose files are made by the same code as the owner's."""
 from __future__ import annotations
 
 import dataclasses
+from datetime import date
 
 import pytest
 
 from inforce.eval import public
 from inforce.eval.files import read_records, write_records
 from inforce.eval.gold import GoldItem
-from inforce.measure import invented
+from inforce.measure import invented, material
 from inforce.measure.questions import Unconfirmed, confirmed
 from inforce.store import Snapshot
 
@@ -138,3 +139,22 @@ def test_a_page_that_has_changed_since(paths):
         docs.append(d)
     with pytest.raises(Unconfirmed):
         read(paths, Snapshot(docs=docs, edges=snap.edges))
+
+
+@pytest.mark.parametrize("day, stops", [
+    (date(2025, 11, 27), False), (date(2025, 11, 28), True), (date(2026, 6, 1), True), (date(2026, 12, 21), True),
+    (date(2026, 12, 22), False)])
+def test_no_question_on_rbis_pages_asks_about_a_day_on_which_too_much_is_not_known(monkeypatch, day, stops):
+    """The invented ones may: their pages have no such gap."""
+    class GoesOn(Exception):
+        pass
+
+    def check_graph(snap):
+        raise GoesOn("on to the graph")
+
+    asked = [dataclasses.replace(it, as_of=on) for it, on in
+             zip(invented.questions(each=1), [day] + [date(2019, 5, 3)] * 9, strict=False)]
+    monkeypatch.setattr(material, "confirmed", lambda *_: asked)
+    monkeypatch.setattr("inforce.index.bundle.check_graph", check_graph)
+    with pytest.raises(Unconfirmed if stops else GoesOn, match=asked[0].id if stops else "on to the graph"):
+        material.confirmed_material("", "", "", invented.snapshot(), invented.graph())

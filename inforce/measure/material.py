@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from inforce.measure import invented
-from inforce.measure.questions import confirmed
+from inforce.measure.questions import check_days, confirmed
 
 if TYPE_CHECKING:
     from inforce.eval.gold import GoldItem
@@ -38,6 +38,7 @@ def confirmed_material(items: str | Path, accepted: str | Path, rejected: str | 
     from inforce.index.bundle import check_graph
 
     asked = confirmed(items, accepted, rejected, snap, graph)
+    check_days(asked)
     check_graph(snap)
     return Material("rbi", asked, snap, graph, build_index(snap))
 

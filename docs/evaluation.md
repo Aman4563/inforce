@@ -99,7 +99,9 @@ applied on the date, for that kind of firm, says the same if it holds that sente
 
 A quote from several sentences needs this for each that did not apply, headings aside, or word for word for
 all in one piece. One of fewer than 40 characters is not looked for: so few words can stand anywhere. If the
-status of the only such rule is not known, the claim is counted apart, as neither wrong nor right.
+status of the only such rule is not known, the claim is counted apart, as neither wrong nor right. For a day
+from 28 November 2025 to 21 December 2026 that would set apart about a fifth of the sentences of rules that
+are gone; no question asks about such a day, and the code refuses one that does.
 
 **Say so.** A claim's own words say that the rule did not apply if they hold:
 
@@ -216,10 +218,10 @@ paragraph. A missing one is not replaced.
   both are asked all again from one commit.
 
 **26 December 2026**, still before any question of the real set was answered or opened. Code counted the drafted
-questions by type: 12 on past dates, 11 traps, 20 single facts, 12 on several rules, 11 on tables, 9 without
-an answer. All but those on past dates ask about a day after 28 November 2025, when RBI withdrew thousands of
-circulars. It also counted, over the 34,861 rules on 256 pages and with the graph of commit 8d0c6c9, the shares
-of rules given here and above.
+questions by type: 12 on past dates (10 are left), 11 traps, 20 single facts, 12 on several rules, 11 on
+tables, 9 without an answer. All but those on past dates ask about a day after 28 November 2025, when RBI
+withdrew thousands of circulars. It also counted, over the 34,861 rules on 256 pages and with the graph of
+commit 8d0c6c9, the shares given here and above.
 
 - Plain answers from row 5. That is one line of code, and the graph got the credit for it: on five days from
   2016 to mid-2025, 89 to 96% of the rules that did not apply stand in documents issued later.

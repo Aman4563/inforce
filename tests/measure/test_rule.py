@@ -3,6 +3,7 @@ out from them has to be right."""
 
 from __future__ import annotations
 
+from datetime import date
 from inspect import signature
 from math import comb
 from pathlib import Path
@@ -13,6 +14,7 @@ from inforce.browser_config import PROMPT_TOKENS_MAX
 from inforce.eval.metrics import ratio_ci
 from inforce.measure import count, model
 from inforce.measure.compare import P_BELOW, exact_test, least_to_show, share
+from inforce.measure.questions import NOT_KNOWN
 from inforce.measure.run import RANKED
 from inforce.measure.search import ROWS, SIDE_ROW
 from inforce.pipeline.answer import MAX_CHUNKS
@@ -29,6 +31,7 @@ def at_least(k: int, n: int, p: float) -> float:
     ("at most six passages", MAX_CHUNKS == 6),
     ("at most 3,696 tokens", PROMPT_TOKENS_MAX == 3696),
     ("fewer than 40 characters", count.SENTENCE_MIN == 40),
+    ("For a day from 28 November 2025 to 21 December 2026", NOT_KNOWN == (date(2025, 11, 28), date(2026, 12, 21))),
     ("among the first 5, and among the first 10", RANKED == 10),
     ("gives p below 0.05, two-sided", P_BELOW == 0.05),
     (("1. keywords; 2. vectors instead; 3. both, joined by rank; 4. the reranker reads the first 30; 5. only "
