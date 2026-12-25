@@ -105,19 +105,21 @@ _NAMES = [re.compile(p, re.IGNORECASE) for p in (
     (rf"\b(?:{_PARA}\s*(?P<a>{_LIST})|section\s+(?P<b>{_LIST})(?=\s+{_HERE})){_PLACE}"
      rf"(?:(?:shall|will|would|is|are|do|does)\b(?:,?\s*however,?)?\s*{_NOT}|{_ONLY}"
      r"|it\s+(?:shall|will|would)\s+(?:suffice|be\s+sufficient)\b)"),
-    # or "nothing in ... shall apply",
+    # or "nothing in ... shall apply" or "shall prevent",
     (rf"\bnothing\s+(?:\w+\s+)?in\s+(?:the\s+)?{_PARA}\s*(?P<a>{_LIST}){_PLACE}"
-     r"(?:shall|will|would)\s+(?:be\s+)?appl(?:y|icable)\b"),
+     r"(?:shall|will|would)\s+(?:(?:be\s+)?appl(?:y|icable)|prevent|preclude|restrict|prohibit)\b"),
     # what stands behind "notwithstanding",
     (r"\b(?:notwithstanding|as\s+an\s+exception\s+to|in\s+relaxation\s+of)(?:\s+\w+){0,6}?\s+"
      rf"{_PARA}\s*(?P<a>{_LIST})(?!\s*\w*\s*of\s+(?!(?:these|this)\b))"),
     # and what is left out of "these Directions except ... shall apply to"
     (rf"(?<!\d\d\d\d )\bexcept\b(?:\s+(?!shall\b)\w+){{0,5}}?\s+(?:{_PARA}\s*)?(?P<a>{_LIST})"
      r"\s*,?\s*shall\s+(?:be\s+)?appl(?:y|icable)\b"),
-    # what becomes of a figure or a duty under it, and how long it holds,
-    (rf"\b(?:in|under|of|at|per|by)\s+{_PARA}\s*(?P<a>{_LIST}){_PLACE}(?:[^,.;]*,\s*)?"
-     r"(?:stands?\s+(?:changed|modified|relaxed|reduced|extended)"
-     r"|(?:is|are|(?:may|can|shall|will)\s+be)\s+(?:relaxed|waived|extended|reversed|written\s+back)"
+    # a figure in it that is changed ("Paragraph 5 stands changed" is an amendment of another page),
+    (rf"\b(?:in|under|of|at|per)\s+{_PARA}\s*(?P<a>{_LIST}){_PLACE}"
+     r"stands?\s+(?:changed|modified|relaxed|reduced|extended)\b"),
+    # what becomes of a duty under it, and how long it holds,
+    (rf"\b{_PARA}\s*(?P<a>{_LIST}){_PLACE}(?:[^,.;]*,\s*)?"
+     r"(?:(?:is|are|(?:may|can|shall|will)\s+be)\s+(?:relaxed|waived|extended|reversed|written\s+back)"
      r"|(?:shall|will)\s+(?:lapse|cease|(?:be|remain)\s+(?:valid|in\s+force)\b[^.;]*?\s(?:un)?till?))\b"),
     # what does not fall under it, who does not meet it, and who need not
     (rf"\bnot\s+(?:be\s+)?(?:attract|included|fall)\b(?:\s+\w+){{0,5}}?\s+{_PARA}\s*"

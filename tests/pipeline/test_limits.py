@@ -320,6 +320,7 @@ def test_a_heading_that_says_whom_its_part_does_not_concern_limits_every_line_up
     ("A. Books (large and middle lenders only)", True),
     ("A. Books applicable to a lender", False),
     ("A. Books (where they are applicable to a lender)", False),
+    ("A. Books (they may only be blue)", False),
     ("A. Only books (of any kind)", False)])
 def test_a_heading_says_in_brackets_whom_its_part_concerns(heading, limits_it):
     texts = [f"# {heading}", "5. A lender keeps a book.", "# B. Fees", "6. A fee is paid."]
@@ -352,6 +353,7 @@ def book(said: str) -> list[str]:
     ("(1) These Directions except paragraph 6 shall be applicable to a lender:", "6"),
     ("(1) Nothing contained in paragraphs 5 to 6 of these Directions shall apply to a lender:", "56"),
     ("(1) Nothing in paragraph 7 shall be applicable to a lender:", "7"),
+    ("(1) Nothing contained in paragraph 5 shall prevent a lender from closing a book:", "5"),
     ("(1) Nothing contained in paragraphs 5 to 3[6A] shall apply to a lender:", "56A"),
     ("(1) The week in paragraph 7 stands changed to a day for a lender:", "7"),
     ("(1) The fees under paragraph 5 and paragraph 7 above stand reduced for a lender:", "57"),
@@ -377,6 +379,7 @@ def book(said: str) -> list[str]:
     ("(1) In relaxation of paragraph 7, no fee is paid by a lender:", "7"),
     ("(1) A lender shall not be subject to paragraphs 5 to 6A if it is:", "56A"),
     ("(1) The fee under paragraph 7 is waived for a lender:", "7"),
+    ("(1) Paragraphs 5 and 6 are relaxed for a lender:", "56"),
     ("(1) The duty stated in paragraph 5 shall cease for a lender:", "5"),
     ("(1) The list as per paragraph 6 will be valid until the end of 2031 for a lender:", "6"),
     ("(1) One that is unable to keep the book in paragraph 5 may be a lender:", "5"),
@@ -413,6 +416,7 @@ def test_an_exception_elsewhere_that_names_the_rule_by_its_number(said, rules):
     "(1) The fee under paragraph 6 shall be paid by a lender until the end of 2031:",
     "(1) The duties in paragraph 6 shall remain in force for a lender:",
     "(1) A lender, as in paragraph 6, holds tokens that may be reversed:",
+    "(1) Paragraph 6 stands changed as follows:",
     "(1) A lender is not exempt from the duties in paragraph 6:",
     "(1) A lender is exempt from these Directions except paragraph 6:",
     "(1) A lender that is not required to keep tokens listed in paragraph 6 pays a fee:",
