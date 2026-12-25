@@ -32,12 +32,15 @@ export function nameOf(data: Known, id: string): string {
   if (!stub) return id;
   if (stub.ref !== null) return stub.ref;
   return stub.date === null
-    ? "A circular without a number or date"
-    : `A circular of ${longDate(stub.date)} without a number`;
+    ? "A circular, number and date not known"
+    : `A circular of ${longDate(stub.date)}, number not known`;
 }
 
-/** What to call whatever ended or changed a rule: its number, its name, or which of RBI's lists. */
+/** What to call whatever ended or changed a rule: its number, its name, which of RBI's lists, or
+ * the number of a page that we know of and have not read. */
 export function labelOf(data: Known, id: string): string {
   if (id in LISTS) return `RBI's list of circulars withdrawn by ${LISTS[id]}`;
-  return numberOf(data, id) ?? nameOf(data, id);
+  if (data.docs.has(id) || data.stubs.has(id)) return numberOf(data, id) ?? nameOf(data, id);
+  const page = /^rbi:(?:md|nt):(\d+)$/.exec(id);
+  return page ? `RBI's page ${page[1]}` : "a document that we don't know";
 }

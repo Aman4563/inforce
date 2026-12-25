@@ -1,0 +1,166 @@
+// The sentences of the page. None may lose a date or a doubt, or show a name that only the code uses.
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { type Data, graphOf, readData } from "../../src/shared/bundle.ts";
+import { Changes } from "../../src/shared/changes.ts";
+import { addDays, longDate } from "../../src/shared/dates.ts";
+import { type Seen, see } from "../../src/shared/look.ts";
+import { labelOf } from "../../src/shared/names.ts";
+import { type Note, noteText } from "../../src/shared/status.ts";
+import {
+  type Line, amendingText, dayLines, doubts, inDays, noteLine, paragraphsText, plain, why,
+} from "../../src/shared/words.ts";
+import { folderReader, made } from "./shared.ts";
+
+const sets: { name: string; data: Data; days: string[] }[] = [];
+before(async () => {
+  for (const name of ["small", "doubt", "corpus"] as const) {
+    const given = made(name);
+    if (!given) continue;
+    const data = await readData(folderReader(given.bundle), given.python.index_hash);
+    sets.push({ name, data, days: [...new Set(given.python.groups[0]!.days)].sort() });
+  }
+});
+const small = () => sets[0]!.data;
+const text = (lines: Line[]) => lines.map(plain).join(" ");
+
+/** What must not be in a sentence for a visitor. */
+function readable(line: Line, where: string) {
+  const s = plain(line);
+  assert.doesNotMatch(s, /undefined|null|NaN|\[object|rbi:(md|nt|wd|ref|list):|\d{4}-\d{2}-\d{2}\b|_|  /, `${where}: ${s}`);
+  assert.match(s, /^[A-Z0-9“].*[.]$/s, `${where}: ${s}`);
+}
+
+test("paragraphs, as one would say them", () => {
+  assert.equal(paragraphsText(["26"]), "paragraph 26");
+  assert.equal(paragraphsText(["26", "27"]), "paragraphs 26 and 27");
+  assert.equal(paragraphsText(["5", "6", "7", "98", "99", "101"]), "paragraphs 5 to 7, 98, 99 and 101");
+  assert.equal(paragraphsText(["9A", "10"]), "paragraphs 9A and 10");
+  assert.equal(paragraphsText([null]), "a passage without a number");
+  assert.equal(paragraphsText(["4", null, null]), "paragraph 4 and 2 passages without a number");
+});
+
+test("how far off a day is", () => {
+  assert.equal(inDays("2026-12-25", "2026-12-26"), "in 1 day");
+  assert.equal(inDays("2026-12-25", "2027-01-01"), "in 7 days");
+  assert.equal(inDays("2025-01-01", "2028-04-01"), "in 1,186 days");
+});
+
+test("what an amendment does", () => {
+  const { data } = sets[0]!;
+  const day = new Changes(data).on("2027-04-01");
+  const by = day.changed.find((c) => c.doc === "rbi:md:12951")!.by[0]!;
+  assert.match(amendingText(by), /^replaces paragraphs 26 and 27/);
+  assert.equal(amendingText({ by: "x", named: [], adds: true, unplaced: null }), "adds new text");
+  const named = [["3", "deleted"], ["4", "amended"], ["5", "amended"]] as const;
+  assert.equal(
+    amendingText({ by: "x", adds: true, unplaced: null, named: named.map(([number, effect]) => ({ para: number, number, effect })) }),
+    "changes paragraphs 4 and 5, deletes paragraph 3 and adds new text",
+  );
+});
+
+test("each note of the status has words, with every date and number that it has", () => {
+  const data = small();
+  const [day, other] = ["2026-07-15", "2025-11-28"];
+  const notes: Note[] = [
+    { kind: "audience", type: "RESCINDS_FOR", audience: "NBFCs" },
+    { kind: "undated", type: "WITHDRAWN_BY", observed: day },
+    { kind: "two_dates" },
+    { kind: "ended", day },
+    { kind: "exception" },
+    { kind: "cited" },
+    { kind: "no_start", shown: day },
+    { kind: "no_start", shown: null },
+    { kind: "deemed", until: day },
+    { kind: "later", day },
+    { kind: "in_part", by: "rbi:nt:13755", from: day },
+    { kind: "wording", updated: day, on: other },
+  ];
+  for (const note of notes) {
+    const line = noteLine(data, note);
+    readable(line, note.kind);
+    for (const iso of noteText(note).match(/\d{4}-\d{2}-\d{2}/g) ?? []) {
+      assert.ok(plain(line).includes(longDate(iso)), `${note.kind}: ${iso}`);
+    }
+    if (note.kind === "in_part") assert.ok(plain(line).includes(labelOf(data, note.by)));
+    if (note.kind === "audience") assert.ok(plain(line).includes(note.audience));
+  }
+});
+
+/** Everything that the page says of a rule. */
+const said = (data: Data, seen: Seen, on: string) => [...why(data, seen), ...doubts(data, seen, on)];
+
+test("every status is explained, by its date and by what set it", () => {
+  for (const { name, data, days } of sets) {
+    const some = days.filter((_, i) => i % (name === "corpus" ? 9 : 1) === 0);
+    for (const id of [...data.docs.keys(), ...data.stubs.keys()]) {
+      for (const on of data.docs.has(id) ? some : some.filter((_, i) => i % 11 === 0)) {
+        const seen = see(data.graph, id, on);
+        const lines = said(data, seen, on);
+        const all = text(lines);
+        assert.ok(why(data, seen).length > 0, `${id} on ${on}`);
+        for (const line of lines) readable(line, `${id} on ${on}`);
+        if (seen.look === "off") {
+          const edge = data.graph.edges.get(seen.status.by[0]!)!;
+          assert.ok(all.includes(longDate(seen.status.since!)), `${id} on ${on}: ${all}`);
+          assert.ok(all.includes(labelOf(data, data.graph.docs.has(edge.src) ? edge.src : edge.src.replace(/\/\d+$/, ""))), all);
+        }
+        if (seen.look === "unknown") {
+          // whatever leaves it open is named, if something does
+          for (const by of seen.status.by) {
+            const src = data.graph.edges.get(by)!.src;
+            assert.ok(all.includes(labelOf(data, data.graph.resolve(src) === null ? src : data.graph.docOf(src))), `${id} on ${on}: ${all}`);
+          }
+        }
+        if (["on", "part", "doubt"].includes(seen.look) && !data.docs.has(id)) assert.match(all, /not read/, `${id}: ${all}`);
+        if (seen.look === "doubt" || seen.look === "part") {
+          assert.ok(doubts(data, seen, on).length > 0, `${id} on ${on} looks ${seen.look} and nothing says why`);
+        }
+        if (seen.look === "on") assert.equal(doubts(data, seen, on).length, 0, `${id} on ${on}: ${all}`);
+        if (seen.status.notes.some((n) => n.kind === "wording")) assert.match(all, /may differ/);
+      }
+    }
+  }
+});
+
+test("a rule changed in part says which paragraphs, from when and by what", () => {
+  const on = "2027-04-01";
+  const line = text(doubts(small(), see(small().graph, "rbi:md:12951", on), on));
+  for (const part of ["1 April 2027", "RBI/2026-27/306", "paragraphs 26 and 27"]) assert.ok(line.includes(part), line);
+});
+
+test("a rule that RBI withdrew without naming another says so", () => {
+  const on = "2025-11-28";
+  const line = text(why(small(), see(small().graph, "rbi:nt:12848", on)));
+  assert.match(line, /Withdrawn from 28 November 2025 by RBI\/2025-26\/100\./);
+});
+
+test("a link that nobody has confirmed is called that", () => {
+  const files = structuredClone(small().files);
+  files.graph.edges.push({
+    ...files.graph.edges.find((e) => e.type === "SUPERSEDES")!,
+    id: "f".repeat(16), src: "rbi:nt:13778", dst: "rbi:md:12957", effective: "2026-12-10",
+    provenance: "inferred", review: "none",
+  });
+  const data = { ...small(), files, graph: graphOf(files) };
+  const seen = see(data.graph, "rbi:md:12957", "2026-12-10");
+  assert.match(text(doubts(data, seen, "2026-12-10")), /may have .*Nobody has confirmed/);
+});
+
+test("the line for a day says what changes, and says so if nothing does", () => {
+  const { data } = sets[0]!;
+  const changes = new Changes(data);
+  const big = plain(dayLines(changes.on("2025-11-28"))[0]!);
+  assert.ok(big.includes(String(data.timeline.withdrawn[0]!.circulars)), big);
+  assert.match(text(dayLines(changes.on("2027-03-30"))), /^Nothing/);
+  for (const set of sets) {
+    const all = new Changes(set.data);
+    for (const day of all.after("1900-01-01", 1e6)) {
+      const lines = dayLines(day);
+      assert.ok(lines.length > 0 && !/^Nothing/.test(text(lines)), day.day);
+      for (const line of lines) readable(line, day.day);
+      assert.ok(plain(lines[0]!).length < 260, plain(lines[0]!));
+    }
+    readable(dayLines(all.on(addDays("2031-01-01", 3)))[0]!, "quiet");
+  }
+});
