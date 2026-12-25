@@ -232,3 +232,8 @@ If there is none of a kind, that is said, and nothing else takes its place.
   intervals do not tell, the two commands, where a run stops for memory, what the count of earlier test
   runs rests on, and which model is pinned until the choice is finished. No figure and no rule changed
   by that.
+- 25 December 2026, after part of the answers for the choice of the model were counted, before any real
+  question: the choice does not go on with the other 20 answers of `qwen3.5:4b`. Both models are asked
+  all 34 again from one commit. Some of the invented questions had been reworded after the first answers,
+  and answers of another state are not mixed in here any more than elsewhere. The three steps stay as
+  they were, and the new count decides whatever the first one was.
