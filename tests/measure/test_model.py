@@ -115,6 +115,15 @@ def test_the_file_in_the_repository_names_a_local_model_with_its_digest():
     assert (s.model, s.digest) in {(pinned[b]["model"], pinned[b]["digest"]) for b in llm.LOCAL}
 
 
+def test_the_other_candidate_is_asked_in_the_same_way():
+    """Until the choice is made, and with nothing different but the model and that it is not to think first."""
+    one, other = M.load(), M.load(M.CONFIG_PATH.with_name("measure-other.json"))
+    assert one.options == other.options and one.digest != other.digest
+    pinned = llm.load_config()
+    assert {(s.backend, s.model, s.digest, s.think) for s in (one, other)} == {
+        (b, pinned[b]["model"], pinned[b]["digest"], pinned[b].get("think")) for b in llm.LOCAL}
+
+
 # ------------------------------------------------------------------ what it is asked, and what comes back
 
 

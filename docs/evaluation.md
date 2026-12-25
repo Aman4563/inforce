@@ -184,10 +184,11 @@ program that asks it take more than 4 GB together, or if the machine is short of
 
 **Pinned for now: `granite4.1:3b`.** Both have the Apache-2.0 licence, and with the context the server
 reports 2.7 GB for `granite4.1:3b` and 3.2 GB for `qwen3.5:4b`. The third step is not finished. It asks
-for 34 answers, two to each of 17 questions. `granite4.1:3b` has a claim that stands in 30 of them.
-`qwen3.5:4b` has one in 13 of its first 14, where `granite4.1:3b` has one in 11, and then the machine
-had no memory left for it. With 18 or more of the other 20 it takes the place, with fewer it does not.
-That is settled before any question of the real set is answered.
+for 34 answers, two to each of 17 questions. `granite4.1:3b` had a claim that stands in 30 of them.
+`qwen3.5:4b` had one in 13 of its first 14, where `granite4.1:3b` had one in 11, and then the machine
+had no memory left for it. So both are asked all of them once more, from one commit, and that count
+decides, before any question of the real set is answered. The settings of `qwen3.5:4b` for this are in
+`config/measure-other.json`: `inforce measure run --invented --config config/measure-other.json`.
 
 ## What a result is made from
 
