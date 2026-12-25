@@ -16,13 +16,13 @@ model was given it. Behind that it says where the rule goes on in the source, or
 paragraph id. None of this depends on what the model says or on what fitted into its prompt.
 
 **A guess is shown as one.** Some rules say whose limit they are. They name a rule by its number and
-say that it does not apply, applies only to some, is changed, ends or is not met. Or they begin with
-"However" or "Notwithstanding the conditions above" and so speak of the rule before them. These limit
-it (`limits`), and so does a heading that says whom its part does not concern, such as "(not
-applicable to ...)", "(other than ...)" or "(... only)". Others only speak like a limit: "The above
-shall not apply ...", "In exceptional cases ...". They may change each rule before them up to the last
-heading, or speak of something else, so they stand apart (`may_change`). So does an exception for a
-number that two rules of the page have, and whatever is found by way of a guess.
+say that it does not apply, applies only to some, starts later, is changed, ends or is not met. Or
+they begin with "However" or "Notwithstanding the conditions above" and so speak of the rule before
+them. These limit it (`limits`), and so does a heading that says whom its part does not concern, such
+as "(not applicable to ...)", "(other than ...)" or "(... only)". Others only speak like a limit:
+"The above shall not apply ...", "In exceptional cases ...". They may change each rule before them up
+to the last heading, or speak of something else, so they stand apart (`may_change`). So does an
+exception for a number that two rules of the page have, and whatever is found by way of a guess.
 On the pages in force 97 later rules are guesses. 44 of them speak of a repeal and can only mean the
 rule on it. The other 53 were read: 40 do change a rule before them, 13 do not.
 
@@ -64,9 +64,9 @@ the alphabet. A word that the pages only write with a capital letter could be a 
 is left out; places, months, offices and the like were read and put back by hand.
 
 It counts too many: over the texts of the 1,766 passages in force 0.9% in all, at most 24.6% for one
-of them. The list was made from these pages. With a list from half of the documents, the passages of the other
-half were counted 8.6% too high, so the list should be made again when the collection grows. The
-counts are those of the main browser model; another model needs its own list.
+of them. The list was made from these pages. With a list from half of the documents, the passages of
+the other half were counted 8.6% too high, so the list should be made again when the collection
+grows. The counts are those of the main browser model; another model needs its own list.
 
 17 tokens are kept for what the chat puts around the prompt. That holds if the instructions are sent
 as the system message. If all of it is sent as one user message, the model's template adds a system

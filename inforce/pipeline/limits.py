@@ -100,6 +100,8 @@ _PLACE = rf"(?:\s+(?:above|below|{_HERE}))*\s*,?\s*"
 _ONLY = (r"(?:(?:shall|will|would|is|are)\s+)?(?:only\s+(?:be\s+)?(?:appl(?:y|ies|icable)|available)\b"
          r"|(?:be\s+)?(?:appl(?:y|ies|icable)|available)\b(?:\s+(?:only|exclusively|solely)\b"
          r"|[^.;]*\sonly\s*(?:[.:;]|$|(?:if|when|where)\b)))")
+_STARTS = (r"(?:(?:come\s+into|take)\s+(?:force|effect)"
+           r"|be\s+(?:effective|with\s+(?:immediate\s+)?effect))")
 _NAMES = [re.compile(p, re.IGNORECASE) for p in (
     # what "shall not apply", "shall apply only to" and "it would suffice" speak of,
     (rf"\b(?:{_PARA}\s*(?P<a>{_LIST})|section\s+(?P<b>{_LIST})(?=\s+{_HERE})){_PLACE}"
@@ -108,19 +110,25 @@ _NAMES = [re.compile(p, re.IGNORECASE) for p in (
     # or "nothing in ... shall apply" or "shall prevent",
     (rf"\bnothing\s+(?:\w+\s+)?in\s+(?:the\s+)?{_PARA}\s*(?P<a>{_LIST}){_PLACE}"
      r"(?:shall|will|would)\s+(?:(?:be\s+)?appl(?:y|icable)|prevent|preclude|restrict|prohibit)\b"),
-    # what stands behind "notwithstanding",
-    (r"\b(?:notwithstanding|as\s+an\s+exception\s+to|in\s+relaxation\s+of)(?:\s+\w+){0,6}?\s+"
+    # what stands behind "notwithstanding" or "may exceed",
+    (r"\b(?:notwithstanding|as\s+an\s+exception\s+to|in\s+relaxation\s+of"
+     r"|in\s+(?:partial\s+)?modification\s+(?:of|to))(?:\s+\w+){0,8}?\s+"
      rf"{_PARA}\s*(?P<a>{_LIST})(?!\s*\w*\s*of\s+(?!(?:these|this)\b))"),
+    (r"(?:^|[.;]\s)(?:(?!\b(?:no|none|neither)\b)[^.;])*?\bmay\s+exceed\b(?:,?\s+[\w/]+){0,10}?\s+"
+     rf"{_PARA}\s*(?P<a>{_LIST})"),
     # and what is left out of "these Directions except ... shall apply to"
     (rf"(?<!\d\d\d\d )\bexcept\b(?:\s+(?!shall\b)\w+){{0,5}}?\s+(?:{_PARA}\s*)?(?P<a>{_LIST})"
-     r"\s*,?\s*shall\s+(?:be\s+)?appl(?:y|icable)\b"),
+     rf"\s*,?\s*(?:which\s+)?shall\s+(?:(?:be\s+)?appl(?:y|icable)|{_STARTS})\b"),
     # a figure in it that is changed ("Paragraph 5 stands changed" is an amendment of another page),
     (rf"\b(?:in|under|of|at|per)\s+{_PARA}\s*(?P<a>{_LIST}){_PLACE}"
      r"stands?\s+(?:changed|modified|relaxed|reduced|extended)\b"),
-    # what becomes of a duty under it, and how long it holds,
+    # what becomes of a duty under it, from when and how long it holds,
     (rf"\b{_PARA}\s*(?P<a>{_LIST}){_PLACE}(?:[^,.;]*,\s*)?"
      r"(?:(?:is|are|(?:may|can|shall|will)\s+be)\s+(?:relaxed|waived|extended|reversed|written\s+back)"
-     r"|(?:shall|will)\s+(?:lapse|cease|(?:be|remain)\s+(?:valid|in\s+force)\b[^.;]*?\s(?:un)?till?))\b"),
+     r"|(?:shall|will)\s+(?:lapse|cease|(?:be|remain)\s+(?:valid|in\s+force)\b[^.;]*?\s(?:un)?till?)"
+     rf"|(?:which\s+)?(?:shall|will)\s+{_STARTS})\b"),
+    # what it is subject to ("a lender under paragraph 5 is subject to ..." speaks of the lender),
+    (rf"(?<!\bunder )\b{_PARA}\s*(?P<a>{_LIST}){_PLACE}(?:is|are|(?:shall|will)\s+be)\s+subject\s+to\b"),
     # what does not fall under it, who does not meet it, and who need not
     (rf"\bnot\s+(?:be\s+)?(?:attract|included|fall)\b(?:\s+\w+){{0,5}}?\s+{_PARA}\s*"
      rf"(?P<a>{_LIST})"),
