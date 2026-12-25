@@ -104,7 +104,7 @@ A quote from several sentences needs this for each that did not apply, headings 
 all in one piece. One of fewer than 40 characters is not looked for: so few words can stand anywhere. If the
 status of the only such rule is not known, the claim is counted apart, as neither wrong nor right. For a day
 from 28 November 2025 to 21 December 2026 that would set apart about a fifth of the sentences of rules that
-are gone; no question asks about such a day, and the code refuses one that does.
+are gone; no question asks about such a day, and the code refuses one that does and says how to change it.
 
 **Say so.** A claim's own words say that the rule did not apply if they hold:
 
