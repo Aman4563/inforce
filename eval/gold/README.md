@@ -1,6 +1,7 @@
 # Gold question set
 
-Questions about RBI regulation with the owner's answers, used to measure retrieval and answering.
+Questions about RBI regulation with answers that a language model wrote and the owner accepts one
+by one, used to measure retrieval and answering.
 Each item names the passages that answer it and, for a trap, the passage that looks like an answer
 but no longer applies. 60 questions are planned, about 20 for development and 40 for the test:
 
@@ -37,10 +38,11 @@ or damaged, not when the disk is.
 Everything before the owner's review was done by language models. "The builder" below is one of
 them, and also writes the code of this tool.
 
-1. **Passages.** The builder read RBI's pages and chose 80 passages, amended and replaced rules
+1. **Passages.** The builder read RBI's pages and chose 104 passages, amended and replaced rules
    first. `config/gold_sources.json` lists them with a topic for each. It chose them while it was
    working on the tool, so they are not a random sample of RBI's rules, and nobody outside the
-   project had a say in them.
+   project had a say in them. 80 of them went to the drafter: of each type the ones that the list
+   names first, 20 for single facts and 12 for every other. The rest are spare.
 2. **Drafts.** One hosted model wrote all the questions and answers. It is the same model as the
    builder, but started afresh: it saw the passages and `prompts/gold_draft.md`, and nothing of the
    tool. It skipped 2 passages and drafted 78 items. The first 12 were a trial. Some of their answers
