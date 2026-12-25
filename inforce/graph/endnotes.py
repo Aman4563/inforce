@@ -30,6 +30,13 @@ notes of its own: a mark that they explain is not the page's.
   ..."), the line's own number does: RBI gives a letter ("2A.", "(1A)") to what it puts in between
   two others.
 - A note that names the rules it is on ("Paras 15A and 15B inserted vide ..."): each of them.
+
+**Without a note.** RBI also changes a page and says so nowhere. ``page_dates`` reads two more
+signs from the text itself:
+
+- A date behind "dated", anywhere on the page: the page was changed then, or later.
+- A paragraph that links a held document by its title, where that document was issued after the
+  page's last change: its wording cannot be older than the document it names.
 """
 
 from __future__ import annotations
@@ -56,6 +63,8 @@ _RULES = re.compile(r"\b[Pp]ara(?:graph)?s?\s+(\d+[A-Z]*(?:(?:,\s*(?:and\s+)?|\s
 _IBID = re.compile(r"\s*Ibid\b", re.IGNORECASE)
 _FROM = re.compile(rf"\b(?:with\s+effect\s+from|w\.\s?e\.\s?f\.?)\s+({DATE})", re.IGNORECASE)
 _DATED = re.compile(rf"(?:\bdated(?:\s+the)?|\d(?:dated)?)\s+({DATE})", re.IGNORECASE)
+_SAID = re.compile(rf"(?:\b|(?<=\d))dated(?:\s+the)?\s+({DATE})", re.IGNORECASE)
+_UPDATED = re.compile(r"\(updated as on [^)]*\)", re.IGNORECASE)
 _UNMARKED = re.compile(rf"(?<=\s)(\d{{1,3}})\.\s*(?={_VERB})")
 
 
@@ -179,9 +188,11 @@ def _last(body: list[Paragraph], at: int, mark: FootnoteMark, new: bool | None,
 
 
 def last_endnote(doc: Doc) -> date | None:
-    """The latest date that a note on a change gives, whichever wording it is on: the page was
-    updated then, or later."""
-    return max((note.day for _, note in _every(doc.paragraphs) if note), default=None)
+    """The latest date that a note on a change gives, whichever wording it is on, or that the
+    text gives behind "dated": the page was updated then, or later."""
+    noted = [note.day for _, note in _every(doc.paragraphs) if note]
+    said = [day for p in doc.paragraphs if (day := _latest(_SAID, p.text))]
+    return max(noted + said, default=None)
 
 
 def added_later(doc: Doc) -> dict[str, date]:
@@ -209,3 +220,28 @@ def added_later(doc: Doc) -> dict[str, date]:
         for p in body[first : last + 1]:
             out[p.para_id] = max(day, out.get(p.para_id, day))
     return out
+
+
+def _words(text: str) -> str:
+    return f" {' '.join(re.findall(r'[a-z0-9]+', _UPDATED.sub('', text).lower()))} "
+
+
+def page_dates(docs: dict[str, Doc]) -> tuple[dict[str, date], dict[str, date]]:
+    """Of the held ``docs``: ``{para_id: date}``, the paragraphs whose wording dates from no
+    earlier than ``date``, by the page's endnotes or by a document the paragraph names; and
+    ``{doc_id: date}``, the latest day on which a page is known to have been changed."""
+    later: dict[str, date] = {}
+    changed: dict[str, date] = {}
+    for doc_id, doc in docs.items():
+        later |= added_later(doc)
+        last = last_endnote(doc)
+        since = max(doc.version_date, last or doc.version_date)
+        for p in doc.paragraphs:
+            for link in p.links:
+                named = docs.get(link.target)
+                if named and named.issued > since and _words(named.title) in _words(link.text):
+                    later[p.para_id] = max(named.issued, later.get(p.para_id, named.issued))
+                    last = max(named.issued, last or named.issued)
+        if last is not None:
+            changed[doc_id] = last
+    return later, changed

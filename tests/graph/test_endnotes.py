@@ -11,7 +11,7 @@ import pytest
 from inforce.graph.endnotes import added_later
 from inforce.graph.status import Graph
 from inforce.index.bundle import BundleGraph
-from inforce.models import Doc, FootnoteMark, Paragraph
+from inforce.models import Doc, FootnoteMark, Link, Paragraph
 from inforce.store import Snapshot
 
 
@@ -237,3 +237,52 @@ def test_the_note_on_the_wording_runs_to_the_last_endnote(files):
     for node in ("rbi:md:1", "rbi:md:1/0001", "rbi:md:1/0002"):
         assert graph.status_on(node, date(2026, 4, 9)).notes == [note]
         assert graph.status_on(node, date(2026, 4, 10)).notes == []
+
+
+def test_a_date_after_dated_anywhere_on_the_page_is_a_change_of_the_page():
+    """RBI has changed pages without a new date at the top and without an endnote: then only a
+    letter or circular that the text names shows it."""
+    doc = dataclasses.replace(page("A token rule.", "A token letter dated April 10, 2026."),
+                              version_date=date(2024, 1, 1))
+    graph = Graph(Snapshot(docs=[doc]))
+    note = ("wording as updated on 2026-04-10; we don't have the text that applied on 2026-04-09; "
+            "it may differ")
+    assert graph.status_on("rbi:md:1/0001", date(2026, 4, 9)).notes == [note]
+    assert graph.status_on("rbi:md:1/0001", date(2026, 4, 10)).notes == []
+
+
+TITLE = "Reserve Bank of India (Token Files) Directions, 2026"
+
+
+def naming(words: str, issued: date = date(2026, 7, 31)) -> Graph:
+    """A page of 2024 whose first line links, with ``words``, a held document of ``issued``."""
+    doc = dataclasses.replace(page(f"A lender shall follow the {words}.", "Other rule."),
+                              version_date=date(2024, 1, 1))
+    link = Link("rbi:md:2", words, 25, 25 + len(words))
+    doc = dataclasses.replace(
+        doc, paragraphs=[dataclasses.replace(doc.paragraphs[0], links=[link]), doc.paragraphs[1]])
+    named = dataclasses.replace(page("A file is kept."), doc_id="rbi:md:2", rbi_id=2, title=TITLE,
+                                issued=issued, effective=issued, version_date=issued, paragraphs=[])
+    return Graph(Snapshot(docs=[doc, named]))
+
+
+@pytest.mark.parametrize("words", [TITLE, TITLE + " (as amended from time to time)"])
+def test_a_line_that_names_a_later_document_by_its_title_dates_from_it(words):
+    graph = naming(words)
+    before = graph.status_on("rbi:md:1/0001", date(2026, 7, 30))
+    assert before.status == "not_yet_effective"
+    assert before.notes == ["added or changed later: by the page's endnotes or a document it "
+                            "names, not in force before 2026-07-31"]
+    assert graph.status_on("rbi:md:1/0001", date(2026, 7, 31)).status == "in_force"
+    other = graph.status_on("rbi:md:1/0002", date(2026, 7, 30))
+    assert other.status == "in_force"
+    assert other.notes[0].startswith("wording as updated on 2026-07-31;")
+
+
+@pytest.mark.parametrize("words, issued", [
+    ("Directions on token files", date(2026, 7, 31)),  # the link could point anywhere since
+    (TITLE, date(2023, 7, 31)),  # not later than the page
+])
+def test_a_link_dates_nothing_unless_the_words_name_a_later_document(words, issued):
+    graph = naming(words, issued)
+    assert graph.added_after("rbi:md:1/0001", date(2024, 6, 1)) is None
