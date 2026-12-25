@@ -311,6 +311,17 @@ def test_effective_is_the_first_commencement_clause():
                            "They shall come into force from July 1, 2026."]) == date(2026, 7, 1)
 
 
+def test_a_rule_a_firm_may_adopt_sooner_begins_on_the_day_it_binds_everyone():
+    either = "The {} Directions shall be {} when a lender takes up the Sample Norms or from May 1, 2031, whichever is {}."
+    assert effective_date([either.format("Sample", "applicable", "earlier")]) == date(2031, 5, 1)
+    assert effective_date([either.format("Sample", "effective", "earlier")]) == date(2031, 5, 1)
+    # the later of the two depends on the firm, so the clause gives no day
+    assert effective_date([either.format("Sample", "applicable", "later")]) is None
+    # a day in another sentence is not the end of this one
+    other = "The Directions shall be applicable when a lender takes them up. Forms may be sent now or from {}."
+    assert effective_date([other.format("May 1, 2031, whichever is earlier")]) is None
+
+
 def test_table_caption_is_kept():
     # md12799's appendix table carries no <caption>; give it the heading text as one
     html = read("md12799").replace(
