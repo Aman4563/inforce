@@ -271,8 +271,8 @@ def test_a_line_that_names_a_later_document_by_its_title_dates_from_it(words):
     graph = naming(words)
     before = graph.status_on("rbi:md:1/0001", date(2026, 7, 30))
     assert before.status == "not_yet_effective"
-    assert before.notes == ["added or changed later: by the page's endnotes or a document it "
-                            "names, not in force before 2026-07-31"]
+    assert before.notes == [("added or changed later: by the page's endnotes or a document it "
+                            "names, not in force before 2026-07-31")]
     assert graph.status_on("rbi:md:1/0001", date(2026, 7, 31)).status == "in_force"
     other = graph.status_on("rbi:md:1/0002", date(2026, 7, 30))
     assert other.status == "in_force"
@@ -302,7 +302,7 @@ def test_a_note_at_the_foot_is_no_older_than_the_change_it_tells_of():
 
 def test_a_rule_number_that_stands_twice_on_the_page_dates_neither():
     """An endnote that names "paragraph 15A" does not say which of two such rules it means."""
-    once = ("15A. A file is kept.", "16. A book.", ("^ Paragraph 15A inserted vide X dated "
-                                                     "March 10, 2026.", "1"))
+    once = ("15A. A file is kept.", "16. A book.", (("^ Paragraph 15A inserted vide X dated "
+                                                     "March 10, 2026."), "1"))
     assert ids(page(*once)) == {1: date(2026, 3, 10)}
     assert ids(page("15A. A file is kept.", "15A. A file is closed.", *once[1:])) == {}
