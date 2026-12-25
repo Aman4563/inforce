@@ -67,8 +67,15 @@
      clause and includes the clause's subject and its verb, and its ``effective`` is that
      document's effective date, else its issue date.
 
-   ``Evidence.matched_by`` must be set exactly when a document's edge ends at a list row that
-   shows no number.
+   ``Evidence.matched_by`` says how the quote means ``dst`` when it does not name it by a ref or
+   a link, and is None when it does:
+     - "date and subject": exactly when a document's edge ends at a list row with no number;
+     - "title", "notification number": the quote names a text, and ``dst`` is the one document
+       that issued it (inforce.graph.texts). Which one is worked out again from the quote, so the
+       link falls once a second document fits, and ``dst``'s own number or title must be there;
+     - "one of several", on a MAY_REPEAL edge only: ``dst`` holds the named text too, but RBI
+       may mean another document. That is its reason, so it needs no exception and no later date.
+     Such a clause counts from the day of the notification that it is printed in.
 
    ``Evidence.anchor`` is a pointer for the UI and is never read here.
 """
@@ -78,6 +85,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from functools import cached_property
 
 from inforce.graph.amend_clauses import leading_number, named_parts
 from inforce.graph.amendments import (
@@ -96,7 +104,6 @@ from inforce.graph.amendments import (
 )
 from inforce.graph.clauses import (
     PARTLY,
-    SUPERSEDE,
     SUPERSEDED_BY_THIS,
     RepealClause,
     amendments_of,
@@ -108,6 +115,7 @@ from inforce.graph.clauses import (
     repeal_object,
     row_refs,
     sentences,
+    superseded_span,
 )
 from inforce.graph.repeal_lists import (
     RepealList,
@@ -118,6 +126,18 @@ from inforce.graph.repeal_lists import (
     superseded_lists,
 )
 from inforce.graph.stubs import MATCHED_BY, doc_ref_keys, ref_keys
+from inforce.graph.texts import (
+    BY_NUMBER,
+    BY_TITLE,
+    METHODS,
+    ONE_OF_SEVERAL,
+    Holder,
+    Texts,
+    named_texts,
+    row_texts,
+    with_numbers,
+    words,
+)
 from inforce.graph.withdrawal import (
     DEFERRED_MARK,
     DOR_LIST,
@@ -184,6 +204,10 @@ class Verifier:
         self._clauses: dict[str, list[RepealClause]] = {}
         self._directions: Directions | None = None
 
+    @cached_property
+    def texts(self) -> Texts:
+        return Texts(self.docs, self.stubs.values())
+
     # ---- nodes
 
     def node(self, node_id: str) -> str | None:
@@ -248,13 +272,23 @@ class Verifier:
     def match_method(self, edge: Edge) -> str | None:
         """What the ``matched_by`` of ``edge``'s evidence must be. A document names circulars
         by number, so if ``dst`` is a list row with none that has a number for an alias, the
-        match was made by date and subject; any other edge needs None."""
+        match was made by date and subject. A text named by title or by a notification's number
+        has methods of its own, which ``_text_named`` checks. Any other edge needs None."""
+        if edge.evidence.matched_by in METHODS and self._of_text(edge):
+            return edge.evidence.matched_by
         stub = self.stubs.get(self.node(edge.dst) or "")
         if (edge.provenance == "explicit" and edge.evidence.doc_id in self.docs
                 and stub is not None and stub.source.startswith("wd_") and stub.ref is None
                 and stub.page_id is None and stub.aliases):
             return MATCHED_BY
         return None
+
+    def _of_text(self, edge: Edge) -> bool:
+        """True if ``edge`` can end a text that a held document names by title or number."""
+        how = edge.evidence.matched_by
+        return (how in METHODS and edge.provenance == "explicit" and edge.evidence.doc_id in self.docs
+                and edge.type in (("MAY_REPEAL",) if how == ONE_OF_SEVERAL
+                                  else ("REPEALS", "MAY_REPEAL", "SUPERSEDES")))
 
     def _match(self, edge: Edge) -> list[str]:
         needed = self.match_method(edge)
@@ -327,9 +361,12 @@ class Verifier:
 
         source = self.docs[edge.evidence.doc_id]
         reasons = self._deemed(edge, source)
-        if edge.effective is not None and edge.effective < in_effect(source):
+        if self._of_text(edge):
+            return reasons + self._text_support(edge, source, dst, found)
+        said = min(self.texts.said_on(source, p) for p, _ in found)
+        if edge.effective is not None and edge.effective < said:
             reasons.append(f"effective {edge.effective} is before {source.doc_id} is in effect "
-                           f"({in_effect(source)})")
+                           f"({said})")
         related = [self._relation(edge.type, p, sp) for p, sp in found]
         if not any(related):
             reasons.append(_UNRELATED.get(edge.type, "the quote does not say how src and dst "
@@ -343,8 +380,17 @@ class Verifier:
                 reasons.append(f"dst {edge.dst} is consolidated only in part, so it stays in "
                                "force for the rest")
             return reasons
-        limits = [self._repeal_limit(edge.type, p, sp, dst) for p, sp in found]
-        later = self._binds_later(src)
+        return reasons + self._limits(edge, source, dst, found)
+
+    def _limits(self, edge: Edge, source: Doc, dst: str, found: list[tuple[Paragraph, Span]]
+                ) -> list[str]:
+        """A repeal or supersession must be of the whole document, and for everyone from its
+        day; MAY_REPEAL is for one that is not."""
+        reasons = []
+        # which of the notifications on a page a number means is _text_named's to say
+        page = None if edge.evidence.matched_by in METHODS else dst
+        limits = [self._repeal_limit(edge.type, p, sp, page) for p, sp in found]
+        later = self._binds_later(source.doc_id)
         added = [self._added(p, dst) for p, _ in found]
         stated_by = None if None in added else min(added, default=None)
         if edge.type == "MAY_REPEAL":
@@ -360,12 +406,61 @@ class Verifier:
                 reasons.append(limits[0][1])
             if (edge.type == "REPEALS" and later is not None and edge.effective is not None
                     and edge.effective < later):
-                reasons.append(f"{self.doc_of(src)} is not in effect for everyone before {later}")
+                reasons.append(f"{source.doc_id} is not in effect for everyone before {later}")
             if (edge.type == "REPEALS" and stated_by is not None and edge.effective is not None
                     and edge.effective < stated_by):
                 reasons.append(f"the repeal was added on {stated_by} or cannot be shown to be "
                                "older")
         return reasons
+
+    def _text_support(self, edge: Edge, source: Doc, dst: str,
+                      found: list[tuple[Paragraph, Span]]) -> list[str]:
+        """For a text that the quote names by title or by a notification's number."""
+        several = edge.evidence.matched_by == ONE_OF_SEVERAL
+        # an open question can come from "in supersession of" as well as from a repeal
+        types = ("REPEALS", "SUPERSEDES") if several else (edge.type,)
+        stated = [(t, p, sp) for t in types for p, sp in found if self._relation(t, p, sp)]
+        if not stated:
+            return [_UNRELATED[edge.type]]
+        reasons = self._text_named(edge, source, dst, stated)
+        said = min(self.texts.said_on(source, p) for _, p, _ in stated)
+        if edge.effective is None or edge.effective < said:
+            reasons.append(f"effective {edge.effective} is before the clause was made ({said})")
+        if several:
+            parts = [self._repeal_limit(t, p, sp, None) for t, p, sp in stated]
+            return reasons + ([parts[0][1]] if all(part for part, _ in parts) else [])
+        if all(self.texts.printed(source, p) is not None for _, p, _ in stated):
+            limits = [self._repeal_limit(edge.type, p, sp, None)[1] for _, p, sp in stated]
+            return reasons + ([limits[0]] if all(limits) else [])
+        return reasons + self._limits(edge, source, dst, [(p, sp) for _, p, sp in stated])
+
+    def _text_named(self, edge: Edge, source: Doc, dst: str,
+                    stated: list[tuple[str, Paragraph, Span]]) -> list[str]:
+        """What the quote names must lead to ``dst`` in the way that ``matched_by`` says, and
+        the number or title of ``dst``, or of a print with the same title, must stand in it."""
+        how, meant, shown = edge.evidence.matched_by, set(), False
+        holder = self.texts.holder(dst)
+        bundle = holder is not None and holder.several
+        alike = [] if holder is None else [holder, *(
+            h for h in self.texts.prints if any(h.titles[0].same_title(t) for t in holder.titles))]
+        for type, p, span in stated:
+            for part in self._related(type, p, span):
+                if dst in self._named(p, part) and not (bundle and how == ONE_OF_SEVERAL):
+                    return [f"the quote names dst {edge.dst} by a ref or a link, not by {how}"]
+                said = p.text[part[0]:part[1]]
+                own = row_texts(p) if p.kind == "table_row" else named_texts(said)
+                for written, name in zip(own, with_numbers(source, own), strict=True):
+                    one, others = self.texts.find(
+                        name, self.texts.said_on(source, p), source.doc_id)
+                    if dst == one:
+                        meant.add(BY_NUMBER if written.number else BY_TITLE)
+                    elif dst in others:
+                        meant.add(ONE_OF_SEVERAL)
+                shown = shown or any(_shows(said, h) for h in alike)
+        if how not in meant or (how == ONE_OF_SEVERAL and len(meant) > 1):
+            return [f"the quote does not mean dst {edge.dst} by {how}"
+                    + (f", but by {' and '.join(sorted(meant - {how}))}" if meant - {how} else "")]
+        return [] if shown else [f"neither the number nor the title of dst {edge.dst} is in the quote"]
 
     def _deemed(self, edge: Edge, source: Doc) -> list[str]:
         """``deemed_until`` is the day ``source`` took effect, and needs its sentence."""
@@ -525,20 +620,23 @@ class Verifier:
         return any(PARTLY.search(p.text, a, b) for a, b in sentences(p.text)
                    if a < span[1] and span[0] < b)
 
-    def _repeal_limit(self, type: str, p: Paragraph, span: Span, dst: str
+    def _repeal_limit(self, type: str, p: Paragraph, span: Span, dst: str | None
                       ) -> tuple[bool, str | None]:
         """Whether the passage around a repeal's quote repeals only part of a document, and
         why it does not repeal a whole one for everyone, or None. It reads the whole row (with
         its list's sentence) or the whole sentences the quote touches, so a quote cannot leave
-        the limit out."""
+        the limit out. ``dst`` is None if which notification of a page a row means is not asked."""
         items = self._superseded_rows if type == "SUPERSEDES" else self._listed_items
         rl = items(p.doc_id).get(p.para_id)
         if rl is not None:
             sentence = rl.sentence
-            scope = rl.scope(p) or bundle_scope(p.text, self.docs.get(dst))
+            scope = rl.scope(p) or (
+                bundle_scope(p.text, self.docs.get(dst)) if dst is not None else None)
         else:
-            sentence = " ".join(p.text[a:b] for a, b in sentences(p.text)
-                                if a < span[1] and span[0] < b)
+            touched = [(a, b) for a, b in sentences(p.text) if a < span[1] and span[0] < b]
+            if type == "SUPERSEDES":  # around it stand the powers used and the new text
+                touched = [superseded_span(p.text, a, b) or (a, b) for a, b in touched]
+            sentence = " ".join(p.text[a:b] for a, b in touched)
             scope = partial_scope(_VERB_ENDS.split(sentence)[0])
         if scope is not None:
             return True, f"the passage repeals only part of a document ({scope}), not all of it"
@@ -783,7 +881,6 @@ _WITHDRAW = re.compile(r"\bwithdraw", re.IGNORECASE)
 _REPEAL = re.compile(r"\brepeal", re.IGNORECASE)
 _CONSOLIDATE = re.compile(r"\bconsolidat", re.IGNORECASE)
 _AMEND = re.compile(r"\b(?:amend|substitut|insert|delet|omit|modif|replac|renam|added\b|included\b)", re.IGNORECASE)
-_SUPERSESSION = re.compile(r"\bin\s+supersession\s+of\b", re.IGNORECASE)
 # where a repeal or withdrawal sentence stops naming what it acts on
 _VERB_ENDS = re.compile(
     r"\bstands?\s+(?:hereby\s+)?(?:repealed|withdrawn)\b", re.IGNORECASE
@@ -810,14 +907,31 @@ def _supersession(text: str) -> list[Span]:
     supersession of", or before "is superseded by these ..."."""
     out: list[Span] = []
     for a, b in sentences(text) or [(0, len(text))]:
-        m = SUPERSEDE.search(text, a, b) or _SUPERSESSION.search(text, a, b)
-        if m is not None:
-            out.append((m.end(), b))
+        span = superseded_span(text, a, b)
+        if span is not None:
+            out.append(span)
             continue
         m = SUPERSEDED_BY_THIS.search(text, a, b)
         if m is not None:
             out.append((a, m.start()))
     return out
+
+
+def _shows(quote: str, holder: Holder) -> bool:
+    """True if ``quote`` has a number of ``holder``, letter by letter and with its year, or every
+    word of a title of it. This does not read the quote as the extractor does."""
+    letters = _squash(quote)
+    years = set(re.findall(r"(?<!\d)\d\d(?!\d)|(?<!\d)(?:19|20)\d\d(?!\d)", quote))
+    for n in holder.numbers:
+        if (re.search(rf"{_squash(n.number or '')}(?:P?CGM|GM|DG|ED)", letters)
+                and years & {str(n.year), str(n.year)[2:]}):
+            return True
+    said = set(words(quote))
+    return any(set(t.title) <= said and str(t.year) in years for t in holder.titles)
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"PD|COC|NO(?=\d)|(?<=[A-Z])0+(?=\d)", "", re.sub(r"[^A-Z0-9]", "", text.upper()))
 
 
 def _on_word_bounds(text: str, start: int, end: int) -> bool:

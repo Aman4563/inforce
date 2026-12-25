@@ -104,6 +104,10 @@ class Amended(Source):
             dataclasses.replace(px.constructed_edge(
                 "SUPERSEDES", "rbi:md:12939", "rbi:ref:RBI/2010-11/904", date(2025, 11, 28)),
                 edge_id=WAITING, provenance="inferred", review="none"),
+            # the end of a text that several documents hold
+            dataclasses.replace(e := px.constructed_edge(
+                "MAY_REPEAL", "rbi:md:12939", "rbi:nt:99903", date(2026, 6, 1)),
+                evidence=dataclasses.replace(e.evidence, matched_by="one of several")),
             # amendments that end after they have taken effect
             *(px.constructed_edge("REPEALS", "rbi:md:12939", f"rbi:nt:{n}", date(2027, 3, 1))
               for n in (1173, 13379, 13493, 13494, 13567, 13575)),

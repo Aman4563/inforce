@@ -31,6 +31,7 @@ const edgeOf = (e: Json): Edge => ({
   review: e.review,
   deemed_until: e.deemed_until ?? null,
   verified: e.verified,
+  evidence: { matched_by: e.evidence.matched_by ?? null },
 });
 
 const stubOf = (s: Json): Stub & { title: string } => ({

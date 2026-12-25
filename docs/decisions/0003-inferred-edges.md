@@ -126,7 +126,7 @@ Four cases are reported for review and never become REPEALS edges:
 
 - a row that names no circular, such as a press release or a clarification sent to IBA;
 - a row that repeals only part of a document: "Paragraph 60 and Annex XVII of the Master Direction ... Scale Based Regulation) Directions, 2023" (12620) and "Para 5 and 6 of Prepaid Payment Instruments ..." (13761, row 15). The document itself stays in force. These are the only two such rows in the corpus;
-- a row that repeals one notification of a page holding several. Page 224 is "Notification Nos. 134-140", and 10563 repeals No. 134. The graph has one node per page, so an edge would repeal all seven. Only a page we hold can be checked, so a row that names a notification on a page we do not hold is reported too, unless it gives a full reference. There are eleven such rows (10563 rows 3, 5, 7 and 14, 10564 row 2, 10690 rows 1, 3, 5, 7, 8 and 9);
+- a row that repeals one notification of a page holding several. Page 224 is "Notification Nos. 134-140", and 10563 repeals No. 134. The graph has one node per page, so an edge would repeal all seven. Only a page we hold can be checked, so a row that names a notification on a page we do not hold is reported too, unless it gives a full reference. There are eleven such rows (10563 rows 3, 5, 7 and 14, 10564 row 2, 10690 rows 1, 3, 5, 7, 8 and 9). If a page we hold has the notification, the page becomes an open question from that day (see "Texts named by title or by notification number");
 - a list whose sentence makes an exception ("are hereby repealed except for an existing PA - CB ..."). It is reported, and its rows become MAY_REPEAL edges (below).
 
 | Direction | Rows that became REPEALS | Reported | Fixture |
@@ -179,6 +179,34 @@ RBI's page for an updated Direction shows its repeal list as it now stands. Two 
 - if the page marks its repeal section as amended and no amendment we hold dates the row, the row is reported and no date is asserted.
 
 Only 12300 carries such a mark. A row added to another updated page with no mark cannot be told from an original one.
+
+## Texts named by title or by notification number
+
+RBI's older Directions were issued as notifications with numbers of their own, such as "DNBS.193/DG(VL)-2007". Later Directions end them by that number or by their title, in two forms: they "shall stand repealed", or the new text is given "in supersession of" them. Neither was read at first, so on past dates such Directions still looked in force years after RBI had replaced them. Now `inforce/graph/texts.py` reads both.
+
+- **Who holds a text.** The page or list entry that issued it, and every print of it: until 2015 RBI put most of these notifications out again each July. A print says so in its title, or is dated more than a month after its notification. Which number a title belongs to is taken from RBI's own pages, if they agree.
+- **What becomes a link.** The one document that issued the text, or the only one known to hold it, gets a REPEALS or SUPERSEDES edge. `matched_by` says how the clause names it: "title" or "notification number".
+- **What stays open.** RBI ended the text and did not say what that meant for its prints. So each other document that holds it gets a MAY_REPEAL edge with `matched_by` "one of several", and reads "unknown" from that day. So do all of them if two may have issued the text, and a page of several notifications if one of them ends (224 and 6196). Nothing says that such an edge ends this very document, so it is not announced as something to come.
+- **From when.** A print repeats the clauses of its notification. A clause in it, and a link that RBI put into that clause, counts from the day of the notification, not of the print, and only the oldest print speaks.
+- **What the verifier asks.** It works out again from the quote which documents may be meant, so a link falls once a second one fits. The number or title of the document must stand in the quote, `matched_by` must be right, and a clause about a part of a text ends nothing.
+
+| Clause in | Ends | From | Left open |
+|---|---|---|---|
+| 1113 | 231 | 1998-01-31 | |
+| 3618 | 230 | 1998-01-31 | |
+| 3620, 4271 | 1113 | 2007-02-22 | 4 prints |
+| 4494 | the list entry of DFC.117 | 2008-09-18 | 6 prints |
+| 9773, 9774, 9820 | the list entry of DNBS.193, and 9082 by a link | 2015-03-27 | 7 more prints |
+| 9934 | 8899 | 2015-07-09 | |
+| 10563 | 230, replaced since 1998 | 2016-08-25 | 15 prints of DFC.118; 224 |
+| 10564 | | 2016-08-25 | 6196 |
+| 10568 | | 2016-08-25 | 15 prints of DFC.55; 224 |
+| 10621 | 4494 | 2016-09-29 | 7 prints |
+| 10690 | 9871, 9876 and 9884, by links | 2016-11-10 | 11 more prints |
+| 12550 | 10585 and 10586, by links | 2023-10-19 | |
+| 13585 | 10621 | 2026-07-31 | |
+
+What a clause names and nothing known holds is in the build report (`unresolved`), with the reason. So is a clause that names only a subject, as most of those of November 2025 do.
 
 ## What "in force" needs
 

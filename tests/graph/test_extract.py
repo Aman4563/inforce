@@ -641,6 +641,7 @@ def test_supersede_naming_nothing_is_reported():
         "kind": "supersedes", "doc_id": "rbi:md:12616", "para_id": para4.para_id,
         "text": "4. These Directions shall be applicable from April 01, 2024 and shall "
                 "supersede the regulations cited in para 1.",
+        "reason": "it names no document in a way that is read",
     } in result.unresolved
 
 
@@ -653,6 +654,7 @@ def test_repeal_naming_nothing_is_reported():
     assert repeals == [{
         "kind": "repeals", "doc_id": "rbi:md:12951", "para_id": extra.para_id,
         "text": "The circulars listed in the Annex stand repealed.",
+        "reason": "it names no document in a way that is read",
     }]  # md12965 para 69 and md12957 para 112 are repeal clauses, not reported
 
 

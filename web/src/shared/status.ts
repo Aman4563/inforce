@@ -34,6 +34,8 @@ export interface Edge {
   deemed_until: string | null;
   /** The app's files hold only links that were checked, so they don't say it. */
   verified?: boolean;
+  /** Of how the link was made, only how its source names `dst`. */
+  evidence?: { matched_by: string | null };
 }
 
 /** A document whose page is held. */
@@ -103,6 +105,7 @@ export type Note =
   | { kind: "two_dates" }
   | { kind: "ended"; day: string }
   | { kind: "exception" }
+  | { kind: "several" }
   | { kind: "cited" }
   | { kind: "no_start"; shown: string | null }
   | { kind: "deemed"; until: string }
@@ -168,6 +171,11 @@ export function noteText(note: Note): string {
       );
     case "exception":
       return "a repeal is stated with an exception or a later date; read the passage";
+    case "several":
+      return (
+        "a repeal names a text that several documents hold, this one among them; it is not known if " +
+        "this one still applies"
+      );
     case "cited":
       return "known only from a citation; RBI's page or list entry for it is not held";
     case "no_start":
@@ -228,6 +236,10 @@ export function qualifies(e: Edge): boolean {
 /** An inferred link that nobody has confirmed or refused yet. */
 export const isPossible = (e: Edge): boolean =>
   e.verified !== false && e.provenance === "inferred" && e.review !== "confirmed" && e.review !== "rejected";
+
+/** A link that opens a question on its day: nothing says that it ends this very rule. */
+export const onlyAsks = (e: Edge): boolean =>
+  e.type === "MAY_REPEAL" && e.evidence?.matched_by === "one of several";
 
 /** The day a link holds from, or the day it was first seen if none is stated. */
 export const edgeDate = (e: Edge): string => e.effective ?? e.observed;
@@ -458,7 +470,7 @@ export class Graph {
 
     const everyPart = this.#inPart(node);
     const pending = [...applied.map(([e]) => e), ...everyPart.map(([e]) => e)]
-      .filter((e) => e.effective !== null && e.effective > on)
+      .filter((e) => e.effective !== null && e.effective > on && !onlyAsks(e))
       .sort(byDate)
       .map((e) => e.id);
     const part = everyPart.filter(([e]) => edgeDate(e) <= on);
@@ -496,7 +508,8 @@ export class Graph {
       } else if (undated.length > 0 || doubts.length > 0) {
         [status, by] = ["unknown", [...new Set([...undated, ...doubts].map((e) => e.id))].sort()];
         for (const e of undated) notes.push({ kind: "undated", type: e.type, observed: e.observed });
-        if (doubts.length > 0) notes.push({ kind: "exception" });
+        if (!doubts.every(onlyAsks)) notes.push({ kind: "exception" });
+        if (doubts.some(onlyAsks)) notes.push({ kind: "several" });
       } else {
         const cited = this.#citedOnly(doc);
         const deemed = applied.flatMap(([e]) =>

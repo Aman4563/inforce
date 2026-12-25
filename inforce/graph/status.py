@@ -47,7 +47,8 @@ consolidated circular's own date when that is later than the consolidating Direc
    CONSOLIDATES and AMENDS; then the lower edge id;
 3. else, if a qualifying edge with no date was first seen after ``on``, the node may already
    have gone, and if a MAY_REPEAL edge is dated on or before ``on``, it is repealed for some
-   only or not yet for all: ``unknown``;
+   only or not yet for all, or, if its ``matched_by`` is "one of several", RBI ended a text
+   that this node holds and others hold too: ``unknown``;
 4. else ``unknown`` if nothing shows that the node was in force on ``on``:
    - it is known only from a citation (a link, ref or unread page stub that RBI's listing of
      current Directions does not show), and no edge has a ``deemed_until`` after ``on``. A
@@ -81,7 +82,9 @@ update a page without saying so at its top.
 **StatusResult.** ``since`` is the date the status holds from: the deciding edge's date, the
 start for ``in_force`` (None for a stub with no date), and None for ``not_yet_effective`` and
 ``unknown``. ``by`` is the deciding edge, or for ``unknown`` the undated and MAY_REPEAL edges
-that make it unknown (none in steps 1 and 4). ``pending`` lists the qualifying edges dated after ``on``, earliest first.
+that make it unknown (none in steps 1 and 4). ``pending`` lists the qualifying edges dated after
+``on``, earliest first, without those that only open a question ("one of several"): they are not
+known to end this node on any day.
 ``possible`` lists the unconfirmed inferred edges. All three hold edge ids.
 
 **successors(node, on)** are the documents that replaced the node: the sources of its
@@ -110,6 +113,7 @@ from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_change
 from inforce.graph.clauses import same_title, wording_date
 from inforce.graph.endnotes import page_dates
 from inforce.graph.stubs import CITED
+from inforce.graph.texts import ONE_OF_SEVERAL
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
 from inforce.store import Snapshot
@@ -147,6 +151,8 @@ _WORDING_NOTE = ("wording as updated on {}; we don't have the text that applied 
                  "differ")
 _PART_NOTE = "changed in part by {} from {}; the rest may still hold"
 _DOUBT_NOTE = "a repeal is stated with an exception or a later date; read the passage"
+_SEVERAL_NOTE = ("a repeal names a text that several documents hold, this one among them; it is not "
+                 "known if this one still applies")
 _CITED_NOTE = "known only from a citation; RBI's page or list entry for it is not held"
 _START_NOTE = "its start is not known"
 _TWO_DATES_NOTE = "RBI's documents give this number two dates; it may be two circulars"
@@ -189,6 +195,11 @@ def _counts(e: Edge) -> bool:
 def is_possible(e: Edge) -> bool:
     """True if ``e`` is a verified inferred edge still awaiting the owner's review."""
     return e.verified and e.provenance == "inferred" and e.review not in ("confirmed", "rejected")
+
+
+def only_asks(e: Edge) -> bool:
+    """True if ``e`` opens a question on its day, and nothing says that it ends this very node."""
+    return e.type == "MAY_REPEAL" and e.evidence.matched_by == ONE_OF_SEVERAL
 
 
 def edge_date(e: Edge) -> date:
@@ -507,7 +518,7 @@ class Graph:
         part = self._in_part(nid)
         pending = [e.edge_id for e in sorted([e for e, _ in applied] + [e for e, _ in part],
                                              key=lambda e: (edge_date(e), e.edge_id))
-                   if e.effective is not None and e.effective > on]
+                   if e.effective is not None and e.effective > on and not only_asks(e)]
         part = [(e, ended) for e, ended in part if edge_date(e) <= on]
         gone = {e.edge_id: ended for e, ended in part if ended is not None and ended <= on}
         by: list[str] = []
@@ -543,8 +554,10 @@ class Graph:
                 status = "unknown"
                 by = sorted({e.edge_id for e in (*undated, *doubts)})
                 notes.extend(_undated_note(e) for e in undated)
-                if doubts:
+                if not all(only_asks(e) for e in doubts):
                     notes.append(_DOUBT_NOTE)
+                if any(only_asks(e) for e in doubts):
+                    notes.append(_SEVERAL_NOTE)
             else:
                 cited = self._cited_only(doc_id)
                 deemed = max((e.deemed_until for e, _ in applied

@@ -166,12 +166,14 @@ def test_exception_before_or_after_the_verb(sentence, excepted):
 
 
 def test_one_notification_of_a_page_does_not_repeal_the_page():
-    # page 224 holds Notifications 134 to 140; the list repeals No. 134
+    # page 224 holds Notifications 134 to 140; the list repeals No. 134, so it is an open question
+    # what is left of the page
     snap = Snapshot(docs=[parse("md10563"), parse("n224")])
     x = extract(snap, [])
     snap.edges = x.edges
     assert partials(x)[0]["text"].startswith("7 | Notification No. DNBS.134/CGM(VSNM)-2000 |")
-    assert Graph(snap).status_on("rbi:nt:224", date(2026, 12, 22)).status == "in_force"
+    assert [Graph(snap).status_on("rbi:nt:224", on).status
+            for on in (date(2016, 8, 24), date(2016, 8, 25))] == ["in_force", "unknown"]
     # the circular in row 6 is one page, and is repealed
     assert "rbi:nt:227" in {e.dst for e in by(x.edges, type="REPEALS")}
     # nor by hand

@@ -15,7 +15,7 @@ from typer.testing import CliRunner
 
 from inforce.cli import app
 from inforce.graph.clauses import repeal_clauses
-from inforce.graph.review import precision_report, review_session
+from inforce.graph.review import matched, precision_report, review_session
 from inforce.models import Edge
 from inforce.store import Snapshot, write_graph, write_snapshot
 
@@ -302,6 +302,13 @@ def test_review_sample_of_explicit_edges(tmp_path):
     # the sample changes no edge
     assert {k: v["review"] for k, v in explicit.items()} == {
         k: edges_of(ws)[k]["review"] for k in explicit}
+
+
+def test_the_reviewer_reads_how_a_link_was_matched():
+    assert matched("date and subject") == "by date and subject; the list row gives no number"
+    assert matched("title") == "by title, as the quote names it"
+    assert matched("notification number") == "by notification number, as the quote names it"
+    assert matched("one of several") == "the quote names a text that several documents hold"
 
 
 # ------------------------------------------------------------------ precision

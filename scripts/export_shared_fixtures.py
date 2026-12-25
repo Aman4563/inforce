@@ -129,7 +129,9 @@ CASES_DESCRIPTION = (
     "then the lower edge_id wins. (3) Else 'unknown' if a qualifying edge with null "
     "effective has observed after 'on', or a MAY_REPEAL edge is dated on or before 'on' (it "
     "decides nothing in step 2, and adds the note 'a repeal is stated with an exception or a "
-    "later date; read the passage'). (4) Else 'unknown' for a node known only from a citation "
+    "later date; read the passage', or, if the evidence's 'matched_by' is 'one of several', the "
+    "note 'a repeal names a text that several documents hold, this one among them; it is not known "
+    "if this one still applies', in this order). (4) Else 'unknown' for a node known only from a citation "
     "(a stub whose source is link, ref or page and whose 'listed_on' is null, and its other "
     "id too if it has one), with the note 'known only from a citation; RBI's page or list "
     "entry for it is not held'. A REFERS_TO edge does not help it, and neither does a later "
@@ -169,7 +171,7 @@ CASES_DESCRIPTION = (
     "with no date), null for 'not_yet_effective' and 'unknown'. 'by' is the deciding edge, "
     "or for 'unknown' the undated edges after 'on' and the MAY_REPEAL edges, by edge_id. 'pending' is the qualifying "
     "edges that count for the query's audience and have effective after 'on', by date then "
-    "edge_id. 'possible' is sorted by edge_id. Each note appears once. "
+    "edge_id, without the MAY_REPEAL edges of 'one of several'. 'possible' is sorted by edge_id. Each note appears once. "
     "SUCCESSORS: the document ids (a paragraph src stands for its document), sorted and "
     "unique, of qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges into the node (for a "
     "paragraph also the AMENDS edges that supersede it or change a part of it), with no audience, dated on or "
@@ -347,6 +349,9 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
                                 observed=date(2026, 12, 4))
     psl_gone = constructed_edge("WITHDRAWN_BY", notice, "rbi:md:12799", date(2026, 1, 1))
     may = constructed_edge("MAY_REPEAL", "rbi:nt:13778", "rbi:md:12938", date(2026, 12, 4))
+    several = dataclasses.replace(
+        constructed_edge("MAY_REPEAL", "rbi:nt:13170", "rbi:md:12938", date(2026, 12, 4)),
+        evidence=Evidence(notice, "constructed; not RBI text", matched_by="one of several"))
     number = Stub(
         doc_id="rbi:ref:DPSS.CO.OSD.NO.1381/06.08.001/2010-11", source="ref",
         ref="DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
@@ -384,6 +389,9 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
                 "it may differ")
 
     sec_note = wording("2026-07-01", "2026-01-15")
+    excepted = "a repeal is stated with an exception or a later date; read the passage"
+    shared_text = ("a repeal names a text that several documents hold, this one among them; it is not "
+                   "known if this one still applies")
 
     sec_start, dl_start = date(2025, 11, 28), date(2025, 5, 8)
     not_held = "known only from a citation; RBI's page or list entry for it is not held"
@@ -565,6 +573,16 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         _case("unknown: the day before a repeal with an exception", "rbi:md:12938",
               d(2026, 12, 3), _expected("in_force", sec_start, pending=[may.edge_id]),
               extra_edges=[may], constructed=True),
+        _case("unknown: a repeal names a text that several documents hold", "rbi:md:12938",
+              d(2026, 12, 4), _expected("unknown", by=[several.edge_id], notes=[shared_text]),
+              extra_edges=[several], constructed=True),
+        _case("unknown: such a repeal is not announced as one of this document", "rbi:md:12938",
+              d(2026, 12, 3), _expected("in_force", sec_start),
+              extra_edges=[several], constructed=True),
+        _case("unknown: a repeal with an exception and one of several texts", "rbi:md:12938",
+              d(2026, 12, 4), _expected("unknown", by=sorted([may.edge_id, several.edge_id]),
+                                        notes=[excepted, shared_text]),
+              extra_edges=[may, several], constructed=True),
         _case("unknown: known only from a citation", cited.doc_id, d(2026, 12, 21),
               _expected("unknown", notes=[not_held]),
               extra_stubs=[cited], constructed=True),
