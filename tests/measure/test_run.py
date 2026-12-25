@@ -96,7 +96,8 @@ def test_a_run_asks_the_questions_of_its_part_only(everything, tmp_path):
     got, _ = go(everything, system, tmp_path, part="dev")
     dev = {it.id for it in everything.items if it.split == "dev"}
     assert {i for i, _ in system.asked} == dev == set(got["counts"])
-    assert got["part"] == "dev" and got["main"] is None  # it is made on the test questions
+    assert got["part"] == "dev"
+    assert got["main"] is None and got["examples"] is None  # both are of the test questions
 
 
 def test_both_sides_answer_every_question_once(everything, tmp_path):

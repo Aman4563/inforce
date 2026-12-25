@@ -179,7 +179,8 @@ on invented pages, and this decides, in this order:
    quote check, both sides together. If they are equal, the smaller model.
 
 How often a model states a rule that did not apply is not looked at for this. Its name, digest, settings
-and the form of its reply are pinned in `config/measure.json`.
+and the form of its reply are pinned in `config/measure.json`. A run stops by itself if the model and the
+program that asks it take more than 4 GB together, or if the machine is short of memory for a minute.
 
 ## What a result is made from
 
@@ -188,7 +189,8 @@ the questions, both prompts and the model with its settings. A run that was stop
 was. Answers that were made from another state are refused, not mixed in.
 
 RBI's text and the answers in words stay on the machine that made them. A result file holds ids, counts
-and figures only.
+and figures only. How often test questions had been answered before is counted from the answers that are
+kept in the same checkout. So those are not deleted, and the test is run from one checkout.
 
 `inforce measure run` lets both sides answer the development questions, with `--part test` those of the
 test, and with `--invented` the invented ones, to rehearse. `inforce measure report` prints a result.
@@ -216,5 +218,8 @@ If there is none of a kind, that is said, and nothing else takes its place.
   0. No rule changed by that.
 - 25 December 2026, after reading answers to invented development questions, before any real one: the
   report also shows how often a claim states a rule that did not apply and is let off for its words. In
-  the first answers a claim was let off for a word about another rule. The main figure and the list of
-  words stay as they were.
+  the first answers a claim was let off for a word about another rule, and the paragraph on "says so"
+  now gives that case. The main figure and the list of words stay as they were.
+- 25 December 2026, the same day, before any real question: what was missing in the description. What the
+  intervals do not tell, the two commands, where a run stops for memory, and what the count of earlier
+  test runs rests on. No figure and no rule changed by that.

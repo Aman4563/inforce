@@ -165,15 +165,28 @@ def test_a_prompt_that_leaves_no_room_for_the_longest_reply_stops_the_run(server
 # ------------------------------------------------------------------ memory
 
 
-def test_a_model_that_takes_too_much_memory_is_unloaded(server, tmp_path):
+def test_the_model_and_this_program_together_may_take_so_much_and_no_more(server, tmp_path, monkeypatch):
     m = M.LocalModel(M.load(config(tmp_path)), {})
     m.ask("What?")
     assert m.memory == 2_700_000_000
-    server.loaded = [{"name": "maker:3b", "size": M.MODEL_BYTES_MAX}]
-    m = M.LocalModel(M.load(config(tmp_path)), {})
+    monkeypatch.setattr(M, "own_bytes", lambda: M.BYTES_MAX - 2_700_000_000)
+    M.LocalModel(M.load(config(tmp_path)), {}).ask("What?")
+    monkeypatch.setattr(M, "own_bytes", lambda: M.BYTES_MAX - 2_700_000_000 + 1)
     with pytest.raises(M.Stopped, match="GB"):
-        m.ask("What?")
+        M.LocalModel(M.load(config(tmp_path)), {}).ask("What?")
     assert server.posts[-1]["keep_alive"] == 0  # and it is no longer in memory
+
+
+def test_what_this_program_takes_is_looked_at_again_later(server, tmp_path, monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(M, "clock", lambda: now[0])
+    m = M.LocalModel(M.load(config(tmp_path)), {})
+    m.ask("one")
+    monkeypatch.setattr(M, "own_bytes", lambda: 1_400_000_000)
+    now[0] = 61
+    with pytest.raises(M.Stopped, match="GB"):
+        m.ask("two")
+    assert [p["prompt"] for p in server.posts if "prompt" in p] == ["one"]
 
 
 def test_the_run_stops_when_memory_is_short_twice_in_a_row(server, tmp_path, monkeypatch):
@@ -193,12 +206,6 @@ def test_the_run_stops_when_memory_is_short_twice_in_a_row(server, tmp_path, mon
         m.ask("five")
     assert [p["prompt"] for p in server.posts if "prompt" in p] == ["one", "two", "three", "four"]
     assert server.posts[-1]["keep_alive"] == 0
-
-
-def test_the_run_stops_when_it_takes_too_much_itself(server, tmp_path, monkeypatch):
-    monkeypatch.setattr(M, "own_bytes", lambda: M.OWN_BYTES_MAX + 1)
-    with pytest.raises(M.Stopped, match="this program"):
-        M.LocalModel(M.load(config(tmp_path)), {}).ask("What?")
 
 
 def test_what_the_machine_says_of_itself_is_read():

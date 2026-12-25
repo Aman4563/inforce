@@ -263,7 +263,7 @@ def result(m: Material, part: str, items: Sequence[GoldItem], kept: Kept, state:
         "about": m.about, "part": part, "state": dict(state), "memory": kept.memory,
         "test_runs_before": kept.test_runs_before(),
         "main": main_comparison(items, rows) if part == "test" else None,
-        "examples": examples(items, rows),
+        "examples": examples(items, rows) if part == "test" else None,
         "tables": {name: {"questions": len(own), "search": _search_table(own, found),
                           "answers": _answer_table(own, rows),
                           "sums": {side: {k: sum(rows[side][it.id][k] for it in own) for k in SUMS}

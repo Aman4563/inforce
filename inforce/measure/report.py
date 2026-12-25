@@ -80,7 +80,10 @@ def render(got: Mapping[str, Any]) -> str:
         lines += _search(name, got["tables"][name])
     lines += [("\\* All these questions have the same value. A draw shows no spread there, so the exact "
               "interval stands instead."), "", "## Examples", ""]
-    lines += [f"- {PICKED[k]}: {f'`{i}`' if i else 'there is none'}" for k, i in got["examples"].items()]
+    if got["examples"] is None:
+        lines += ["They are picked from the test questions only."]
+    else:
+        lines += [f"- {PICKED[k]}: {f'`{i}`' if i else 'there is none'}" for k, i in got["examples"].items()]
     lines += ["", "## What it took", "", *_cost(got), "", "## What it was made from", ""]
     lines += [f"- {k.replace('_', ' ')}: `{v}`" for k, v in got["state"].items()]
     lines += [f"- test questions had been answered in {got['test_runs_before']} earlier states"]
