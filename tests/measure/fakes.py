@@ -11,8 +11,8 @@ from inforce.index.bm25 import build_bm25
 from inforce.index.build import IndexBundle
 from inforce.measure import invented
 from inforce.measure.given import Call
+from inforce.measure.material import Material
 from inforce.measure.model import Settings
-from inforce.measure.run import Material
 from inforce.measure.search import ROWS
 from inforce.models import Chunk
 

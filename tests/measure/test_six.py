@@ -56,7 +56,7 @@ from small import (
 
 from inforce.measure import run as R
 from inforce.measure.given import Call
-from inforce.measure.run import Material
+from inforce.measure.material import Material
 from inforce.measure.search import ROWS
 
 MD_LISTS, MD_FEE, MD_JACKETS, MD_PROVISO, MD_TAXI, MD_ANSWERED = (f"rbi:md:10#{n:04d}" for n in range(1, 7))

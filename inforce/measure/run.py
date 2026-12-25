@@ -22,7 +22,6 @@ import statistics
 import subprocess
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -37,6 +36,7 @@ from inforce.llm import canonical_json
 from inforce.measure.compare import MAIN_TYPES, difference, main_comparison, share
 from inforce.measure.count import Counter, count
 from inforce.measure.given import SIDES, WHY, Call, Given, given
+from inforce.measure.material import Material
 from inforce.measure.model import Stopped
 from inforce.measure.plain import PROMPT_PATH as PLAIN_PROMPT
 from inforce.measure.plain import answer_plain
@@ -46,11 +46,8 @@ from inforce.pipeline.prompt import PROMPT_PATH as OUR_PROMPT
 
 if TYPE_CHECKING:
     from inforce.eval.gold import GoldItem
-    from inforce.graph.status import Graph
-    from inforce.index.build import IndexBundle
     from inforce.measure.model import Settings
     from inforce.pipeline.retrieve import Result
-    from inforce.store import Snapshot
 
 ROOT = Path(__file__).resolve().parents[2]
 KEPT_DIR = Path("data/cache/measure")
@@ -76,17 +73,6 @@ class Model(Protocol):
     memory: int
 
     def ask(self, prompt: str) -> tuple[str, Call]: ...
-
-
-@dataclass(frozen=True)
-class Material:
-    """``about`` is "invented" or "rbi". ``items`` are the questions of both parts, by id."""
-
-    about: str
-    items: list[GoldItem]
-    snap: Snapshot
-    graph: Graph
-    idx: IndexBundle
 
 
 # ------------------------------------------------------------------ the state

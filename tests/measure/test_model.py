@@ -35,7 +35,7 @@ def server(monkeypatch, nothing_else_runs):
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["content-length"])))
             srv.posts.append(body)
-            self._send(srv.code, srv.reply)
+            self._send(srv.code, srv.reply(body) if callable(srv.reply) else srv.reply)
 
         def log_message(self, *a) -> None:
             pass

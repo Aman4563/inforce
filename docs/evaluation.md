@@ -129,7 +129,8 @@ difference is claimed.
 1 and 2 count by the same graph. So for ours both are 0 by construction, and the comparison says how
 often the *plain* system goes wrong, *if the graph is right*. Where the graph is wrong, neither side's
 mistake is seen. Figure 3 and figure 4 rest on what the owner confirmed and not on the graph alone.
-Row 5 of the search is near 0 for the same reason.
+In the same way row 5 of the search has no passage in which none of the rules applied. It can still
+have one in which a single paragraph was replaced.
 
 ## Intervals
 
@@ -167,8 +168,8 @@ on invented pages, and this decides, in this order:
 1. its licence allows this use for free;
 2. with the context that the longest prompt and the longest reply need, the server reports less than
    4 GB for it;
-3. on how many of the invented questions that have an answer at least one claim passes the quote check,
-   both sides together. If they are equal, the smaller model.
+3. on how many of the invented development questions that have an answer at least one claim passes the
+   quote check, both sides together. If they are equal, the smaller model.
 
 How often a model states a rule that did not apply is not looked at for this. Its name, digest, settings
 and the form of its reply are pinned in `config/measure.json`.
@@ -199,3 +200,7 @@ If there is none of a kind, that is said, and nothing else takes its place.
 - 25 December 2026, before any answer was counted: the plain system is also told to say so if it states
   a rule that did not apply. Otherwise it could be right about that and have no reason to write it.
   In the words that count as saying so, "must be replaced" no longer does.
+- 25 December 2026, before a model was tried: the model is chosen on the development questions of the
+  invented set that have an answer. The settings, the largest prompt and the largest reply are those of
+  the real run. What is said above about row 5 of the search was "near 0"; now it says what exactly is
+  0. No rule changed by that.

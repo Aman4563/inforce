@@ -30,7 +30,9 @@ import httpx
 from inforce import llm
 from inforce.measure.given import Call
 
-CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "measure.json"
+ROOT = Path(__file__).resolve().parents[2]
+CONFIG_PATH = ROOT / "config" / "measure.json"
+REPLY_PATH = ROOT / "tests" / "shared" / "claims_schema.json"  # the form that a reply is held to
 MODEL_BYTES_MAX = 4 * 10**9  # what the server says that the model takes, with its context
 OWN_BYTES_MAX = 2 * 10**9  # this program, with the index and the models that search
 LOOK_EVERY_S = 60

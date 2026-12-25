@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from inforce.eval import public
-from inforce.eval.files import read_records
+from inforce.eval.files import Record, read_records
 from inforce.eval.gold import GoldItem, check_set
 
 if TYPE_CHECKING:
@@ -27,16 +27,23 @@ class Unconfirmed(ValueError):
         return "; ".join(map(str, self.args[:3])) + more
 
 
-def confirmed(items: str | Path, accepted: str | Path, rejected: str | Path, snap: Snapshot,
-              graph: Graph) -> list[GoldItem]:
-    """The questions of the public file ``items`` with their quotes, by id. ``Unconfirmed`` unless
-    the owner's file ``accepted`` has all of them, and no other, as they stand."""
+def published(items: str | Path, accepted: str | Path) -> list[Record]:
+    """The records of the public file ``items``. ``Unconfirmed`` if it has none, or if the owner's file
+    ``accepted`` is not there to hold them against. This needs no page."""
     records = read_records(items)
     if not records:
         raise Unconfirmed(f"there is no confirmed question in {items}")
     if not Path(accepted).exists():
         raise Unconfirmed(f"the owner's answers are not here ({accepted}), so nobody can tell whether "
                           "these questions are confirmed")
+    return records
+
+
+def confirmed(items: str | Path, accepted: str | Path, rejected: str | Path, snap: Snapshot,
+              graph: Graph) -> list[GoldItem]:
+    """The questions of the public file ``items`` with their quotes, by id. ``Unconfirmed`` unless
+    the owner's file ``accepted`` has all of them, and no other, as they stand."""
+    records = published(items, accepted)
     _stop(public.check_public(records))
     own = [GoldItem.from_dict(r) for r in read_records(accepted)]
     _stop([*check_set(own, read_records(rejected)),
@@ -59,4 +66,4 @@ def _stop(reasons: list[str]) -> None:
         raise Unconfirmed(*reasons)
 
 
-__all__ = ["Unconfirmed", "confirmed"]
+__all__ = ["Unconfirmed", "confirmed", "published"]
