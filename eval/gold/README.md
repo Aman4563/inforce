@@ -166,7 +166,7 @@ since, that item is named and nothing is written. Each line is one item:
 - `question`, `answer` — in our own words. Neither has 8 words in a row from any page or list we
   hold, the footnote numbers inside RBI's sentences left out.
 - `type` — one of the six above; `as_of` — the date the question is asked about.
-- `entity` — who it concerns: `nbfc`, `payments`, or null for anyone.
+- `entity` — whose rules are searched: `nbfc`, `payments`, or null for anyone's.
 - `split` — `dev` or `test`; `group` — the first ID of the questions that share a rule with this one,
   itself included, or null. Both come from the draw described above.
 - `citations` — `{doc_id, para_id, start, end, sha256}` for each quote: the characters `start` to
