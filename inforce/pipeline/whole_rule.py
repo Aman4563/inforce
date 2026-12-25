@@ -145,6 +145,7 @@ class Rules:
         self._items = [_item(p) for p in paragraphs]
         self._heading = [p.kind == "heading" and n is None
                          for p, n in zip(paragraphs, self._numbers)]
+        self._labels = [_label(p) if h else [] for p, h in zip(paragraphs, self._heading)]
         body = max((i for i, (h, n) in enumerate(zip(self._heading, self._numbers)) if h or n),
                    default=-1)
         foot = next((i for i, p in enumerate(paragraphs) if i > body and p.kind == "text"
@@ -208,7 +209,7 @@ class Rules:
             if self._heading[i]:
                 if _PART.match(_bare(self.paragraphs[i])):
                     break
-                above.insert(0, _label(self.paragraphs[i]))
+                above.insert(0, self._labels[i])
         inside: list[list[Marker]] = []
         for i in range(first + 1, stop):
             if not self._heading[i] or self._quoted(i):
@@ -216,7 +217,7 @@ class Rules:
             p = self.paragraphs[i]
             if _PART.match(_bare(p)):
                 return i
-            label = _label(p)
+            label = self._labels[i]
             if not label:
                 continue
             if not self._after(label, inside) and self._after(label, above):

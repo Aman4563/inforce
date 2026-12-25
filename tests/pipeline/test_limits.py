@@ -20,12 +20,19 @@ from inforce.store import SNAPSHOT_DIR, Snapshot, read_snapshot
 
 def limits(at: int, *texts: str) -> list[int]:
     """The places of the lines that limit the line ``at`` of a page and stand in its own rule."""
-    return [i for x in Limits(page(*texts)).of(at) if not x.far for i in range(x.first, x.last + 1)]
+    return [i for x in Limits(page(*texts)).of(at) if not x.far and not x.maybe
+            for i in range(x.first, x.last + 1)]
 
 
 def far(at: int, *texts: str) -> list[int]:
-    """The same for lines elsewhere on the page that name the rule by its number."""
-    return [i for x in Limits(page(*texts)).of(at) if x.far for i in range(x.first, x.last + 1)]
+    """The same for lines elsewhere on the page that say so by the rule's number."""
+    return [i for x in Limits(page(*texts)).of(at) if x.far and not x.maybe
+            for i in range(x.first, x.last + 1)]
+
+
+def may_change(at: int, *texts: str) -> list[int]:
+    """The same for lines that only may change it."""
+    return [i for x in Limits(page(*texts)).of(at) if x.maybe for i in range(x.first, x.last + 1)]
 
 
 # ------------------------------------------------------------------ whose exception it is
@@ -170,12 +177,50 @@ def test_an_exception_takes_along_what_limits_it():
     assert limits(5, *texts) == [8]
 
 
-def test_the_next_rule_is_never_shown():
-    for second in ("# 6. Provided that the fee is paid", "# 6. However, a small lender keeps a list",
-                   "6. The above shall not apply to a small lender.", "6. Except for a small lender:",
-                   "6. Notwithstanding the above, a small lender may keep a list.",
-                   "6. Unless it is a small lender, a lender may keep a list."):
-        assert Limits(page("5. A lender keeps a book.", second, "Provided that it is blue.")).of(0) == []
+@pytest.mark.parametrize("said", [
+    "The above shall not apply to a small lender.", "Except for a small lender:",
+    "Notwithstanding the above, a small lender may keep a list.",
+    "Unless it is a small lender, a lender may keep a list.", "Exceptions",
+    "A small lender need not keep one.", "In a week of rain no list need be kept.",
+    "A small lender may, however, keep a list.", "In case, however, it is lost, a list will do.",
+    "A list will do under exceptional circumstances.", "In exceptional cases a list will do.",
+    "The colour stands changed to red.", "A lender exempted from the fee keeps a list.",
+    "Lost tokens are excluded from the purview of this part.", "Lost tokens will be excluded from this book.",
+    "This relief shall be limited to blue tokens."])
+def test_a_later_rule_that_speaks_like_a_limit_may_change_the_rules_before_it(said):
+    texts = ["# A. Fees", "4. A fee is paid.", "# B. Books", "5. A lender keeps a book of:",
+             "(1) blue tokens.", "6. It is closed at night.", f"7. {said}", "Provided that it is blue.",
+             "8. The fee is small."]
+    assert [may_change(at, *texts) for at in range(9)] == [[], [], [], [6, 7], [6, 7], [6, 7], [], [], []]
+    assert [limits(at, *texts) + far(at, *texts) for at in range(6)] == [[]] * 6
+
+
+@pytest.mark.parametrize("said", [
+    "The book of exceptions is blue.", "The book is blue; however, a red one will do.",
+    "The list is limited to tokens.", "Paragraph 4 shall not apply to a small lender."])
+def test_a_later_rule_that_says_no_limit_or_says_of_which_rule_is_no_guess(said):
+    assert may_change(1, "4. A fee is paid.", "5. A lender keeps a book.", f"6. {said}") == []
+
+
+def test_what_is_reached_through_a_guess_is_a_guess():
+    texts = ["5. A lender keeps a book.", "6. The above shall not apply to a small lender.", "# B. Others",
+             "9. Paragraph 6 shall not apply to a new lender."]
+    assert may_change(0, *texts) == [1, 3] and far(0, *texts) == []
+    assert far(1, *texts) == [3] and may_change(1, *texts) == []
+
+
+def test_what_limits_a_rule_for_sure_is_not_said_again_as_a_guess():
+    texts = ["4. A fee is paid.", "5. A lender keeps a book.",
+             "6. The above shall not apply to a small lender. Paragraph 5 shall not apply to a new lender."]
+    assert (far(1, *texts), may_change(1, *texts)) == ([2], [])
+    assert (far(0, *texts), may_change(0, *texts)) == ([], [2])
+
+
+def test_a_guess_does_not_hide_the_part_of_it_that_is_sure():
+    texts = ["5. A lender keeps a book.", "6. These lenders are exempt:", "(1) a small one;",
+             "(2) one to which paragraph 5 is not applicable.", "7. A fee is paid."]
+    assert far(0, *texts) == [3]
+    assert may_change(0, *texts) == [1, 2, 3]
 
 
 @pytest.mark.parametrize("said", [
@@ -270,6 +315,12 @@ def book(said: str) -> list[str]:
     ("(1) Nothing contained in paragraphs 5 to 6 of these Directions shall apply to a lender:", "56"),
     ("(1) Nothing in paragraph 7 shall be applicable to a lender:", "7"),
     ("(1) Nothing contained in paragraphs 5 to 3[6A] shall apply to a lender:", "56A"),
+    ("(1) The week in paragraph 7 stands changed to a day for a lender:", "7"),
+    ("(1) The fees under paragraph 5 and paragraph 7 above stand reduced for a lender:", "57"),
+    ("(1) The week in paragraph 7 stands changed to that of paragraph 7 of the Token Directions:", "7"),
+    ("(1) These tokens shall not be included in the book under paragraph 5 for a lender:", "5"),
+    ("(1) Lost tokens do not attract the fee as per paragraph 7 for a lender:", "7"),
+    ("(1) One that does not meet the duties set out in paragraphs 5 to 6 may be a lender:", "56"),
 ])
 def test_an_exception_elsewhere_that_names_the_rule_by_its_number(said, rules):
     texts = book(said)

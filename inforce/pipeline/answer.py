@@ -125,7 +125,8 @@ class Answer:
     passed it and were not in force, both over both tries. A reply that was not the JSON asked for
     holds no claim to count; ``bad_replies`` counts those. ``need_more`` is the last reply's.
     ``exceptions`` are those the model was given last, by id, and ``left_out`` the ids of those that
-    limit its passages and did not fit, or whose words on the date are not held."""
+    limit its passages and did not fit, or whose words on the date are not held. ``may_change`` and
+    ``may_change_left_out`` are the same for later rules that only may change its passages."""
 
     claims: list[VerifiedClaim]
     refused: bool
@@ -138,6 +139,8 @@ class Answer:
     bad_replies: int = 0
     exceptions: dict[str, Chunk] = field(default_factory=dict)
     left_out: list[str] = field(default_factory=list)
+    may_change: dict[str, Chunk] = field(default_factory=dict)
+    may_change_left_out: list[str] = field(default_factory=list)
 
 
 # ------------------------------------------------------------------ the quote check
@@ -355,8 +358,8 @@ def answer(
             span.counts.update(reading.counts)
             raw = llm(reading.prompt)
         with trace.span("verify") as span:
-            check = check_claims(raw, {**reading.passages, **reading.exceptions}, graph, q.as_of,
-                                 q.entity, pages, reading.lines)
+            quotable = {**reading.passages, **reading.exceptions, **reading.may_change}
+            check = check_claims(raw, quotable, graph, q.as_of, q.entity, pages, reading.lines)
             bad_reply = _reply(raw) is None
             stale = sum(d["reason"] in NOT_IN_FORCE for d in check.dropped)
             failed = 0 if bad_reply else len(check.dropped) - stale
@@ -369,8 +372,9 @@ def answer(
             break
         suffix = _again(check, bad_reply)
     claims = [] if check.refuse else check.kept
+    given = reading and (reading.exceptions, reading.left_out, reading.may_change,
+                         reading.may_change_left_out)
     shown = reading.passages if reading else {}
     return Answer(
         claims, not claims, [h for h in hits if h.chunk_id is None or h.chunk_id in shown], dropped,
-        retries, trace, check.need_more, not_in_force, bad_replies,
-        reading.exceptions if reading else {}, reading.left_out if reading else [])
+        retries, trace, check.need_more, not_in_force, bad_replies, *(given or ()))

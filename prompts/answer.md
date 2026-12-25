@@ -22,5 +22,8 @@ came later.
 
 "under" holds what limits a passage or sets a condition for it. State it together with the rule. To
 quote it, give its own "id" as "chunk_id"; an entry that is only an id stands elsewhere in the list.
-"without" names exceptions left out, "rest" the paragraph where the rule goes on in the source, and
-"rest_maybe" where it may: if you use such a passage, say in "text" that this is not shown.
+"under_maybe" holds later rules that may change the passage, or may speak of something else. Read
+them, and state one that does change it together with the rule.
+"without" names exceptions left out, "without_maybe" such later rules left out, "rest" the paragraph
+where the rule goes on in the source, and "rest_maybe" where it may: if you use such a passage, say
+in "text" that this is not shown.

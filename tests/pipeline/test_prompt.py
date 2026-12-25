@@ -148,10 +148,37 @@ def test_a_number_that_could_mean_two_rules_leads_to_neither():
     assert ["under" in item for item in given(d, (1,), (4,))] == [False, False]
 
 
-@pytest.mark.parametrize("second", ["6. A small lender need not pay it.", "# 6. Provided that the fee is paid"])
-def test_the_next_rule_is_never_given(second):
-    [item] = given(book_of(KEEPS, second, "It is one rupee.", "7. A token is blue."), (1,))
+NEED = "6. A small lender need not keep one."  # it may speak of rule 5, or of something else
+
+
+def test_a_later_rule_that_may_change_the_passage_is_given_apart_from_what_limits_it():
+    d = book_of(KEEPS, SMALL, NEED, "It is blue.", "7. A token is blue.")
+    [item] = given(d, (1,))
+    assert item["under"] == [{"id": pid(2), "text": SMALL}]
+    assert item["under_maybe"] == [{"id": pid(3), "text": f"{NEED}\nIt is blue."}]
+    assert "without" not in item and "without_maybe" not in item
+    first, second = given(d, (1, 2), (3, 4))
+    assert first["under_maybe"] == ["rbi:md:1#0002"] and "under" not in first
+    assert second.keys() == {"id", "status", "text"}
+
+
+def test_a_later_rule_in_the_passage_itself_is_not_given_again():
+    [item] = given(book_of(KEEPS, NEED, "7. A token is blue."), (1, 2))
     assert item.keys() == {"id", "status", "text"}
+
+
+def test_one_that_is_not_in_force_on_the_date_or_in_other_words_then():
+    d = book_of(KEEPS, "1[6. A small lender need not keep one.]", "7. A token is blue.",
+                "^1 Vide circular dated March 10, 2026.")
+    for day, gone, how, named, reason in (
+            (date(2026, 3, 9), None, "", [pid(2)], "added_later"),
+            (DAY, pid(2), "SUPERSEDES", [pid(2)], "replaced"), (DAY, pid(2), "WITHDRAWN_BY", [], "")):
+        got, [prompt] = ask(d, [passage(d, 1, 1)], said("A lender keeps a book."), day=day, gone=gone, how=how)
+        [item], [rule] = items(prompt), got.claims[0].rules
+        assert item.get("without_maybe", []) == got.may_change_left_out == named
+        assert "under_maybe" not in item and "without" not in item and rule.may_change == []
+        assert [(x.para_ids, x.reason) for x in rule.may_change_not_held] == [([i], reason) for i in named]
+        assert got.left_out == rule.not_held == []
 
 
 def test_a_next_rule_that_begins_with_however_is_given():
@@ -278,6 +305,31 @@ def test_the_cap_is_for_each_passage():
     assert under(first) == [long[0]] and under(second) == [long[1]]
 
 
+def test_what_is_sure_comes_before_what_may_change_a_rule():
+    sure, maybe = (words(start, 700) for start in ("Provided that it is blue", "6. A small lender need not keep one"))
+    d = book_of(KEEPS, sure, maybe, "7. A token is blue.")
+    got, [prompt] = ask(d, [passage(d, 1, 1)])
+    [item] = items(prompt)
+    assert under(item) == [sure] and item["without_maybe"] == [pid(3)]  # the two share the cap
+    assert "under_maybe" not in item and "without" not in item
+    assert (got.left_out, got.may_change_left_out) == ([], [pid(3)])
+
+
+def test_a_sure_one_of_the_last_passage_comes_before_a_guess_of_the_first():
+    rules = [line for n in range(1, 13, 2) for line in (
+        f"# {n}", words(f"{n}. A lender keeps the book {n}", 260), words("Provided that it is blue", 120),
+        words(f"{n + 1}. A small lender need not keep one", 150))]
+    d = book_of(*rules)
+    got, [prompt] = ask(d, [passage(d, k, 4 * k - 2) for k in range(1, 7)])
+    passages = items(prompt)
+    assert [len(under(p)) for p in passages] == [1] * 6 and got.left_out == []
+    given_too = [len(p.get("under_maybe", [])) for p in passages]
+    assert given_too == sorted(given_too, reverse=True) and 0 < sum(given_too) < 6
+    assert [p.get("without_maybe") for p in passages] == [
+        None if n else [pid(4 * k)] for k, n in enumerate(given_too, 1)]
+    assert got.may_change_left_out == [pid(4 * k) for k, n in enumerate(given_too, 1) if not n]
+
+
 def test_where_the_rule_goes_on_is_said():
     d = book_of("5. A lender keeps a book of:", "(1) blue tokens;", "(2) red tokens;", SMALL, "(3) old tokens.", FEE)
     [item] = given(d, (1, 2))
@@ -384,7 +436,11 @@ def test_the_trace_says_how_much_was_given():
     got, [prompt] = ask(d, chunks)
     [span] = [s for s in got.trace.spans if s.name == "generate"]
     assert span.counts == {"passages": 6, "exceptions": 6 - len(got.left_out), "left_out": len(got.left_out),
-                           "tokens_at_most": tokens_at_most(prompt)}
+                           "may_change": 0, "may_change_left_out": 0, "tokens_at_most": tokens_at_most(prompt)}
+    d = book_of(KEEPS, NEED, words("7. A small lender need not pay a fee", 800), "8. A token is blue.")
+    got, _ = ask(d, [passage(d, 1, 1)])
+    [span] = [s for s in got.trace.spans if s.name == "generate"]
+    assert (span.counts["may_change"], span.counts["may_change_left_out"], span.counts["exceptions"]) == (1, 1, 0)
 
 
 # ------------------------------------------------------------------ a claim that quotes an exception
@@ -404,6 +460,14 @@ def test_a_quote_from_an_exception_goes_through_the_same_checks():
     replies = [said("a small lender may keep a book.", pid(2)), said("A lender keeps a book.", pid(2))]
     got, _ = ask(d, [passage(d, 1, 1)], *replies)
     assert got.claims == [] and got.dropped == 2
+
+
+def test_a_later_rule_that_may_change_the_passage_can_be_quoted_too():
+    d = book_of(KEEPS, NEED, "7. A token is blue.")
+    got, _ = ask(d, [passage(d, 1, 1)], said("A small lender need not keep one.", pid(2)))
+    [c] = got.claims
+    assert (c.chunk_id, c.para_ids) == (pid(2), [pid(2)])
+    assert got.exceptions == {} and got.may_change[c.chunk_id].text[slice(*c.span)] == c.quote
 
 
 def test_an_exception_that_was_left_out_cannot_be_quoted():
@@ -435,6 +499,19 @@ def test_the_reader_sees_the_exceptions_of_each_quoted_paragraph():
     assert [(x.para_ids, x.text, x.far, x.read) for x in one.limits] == [
         ([pid(5)], SMALL, False, True), ([pid(6)], d.paragraphs[5].text, True, True)]
     assert [x.para_ids for x in two.limits] == [[pid(5)], [pid(6)]]
+
+
+def test_the_reader_sees_what_may_change_a_rule_apart_from_what_limits_it():
+    d = book_of(KEEPS, SMALL, "6. The above shall not apply:", "(1) to a new lender;",
+                "(2) where paragraph 5 does not apply.", "7. A small lender need not keep one.", "8. A token is blue.")
+    got, _ = ask(d, [passage(d, 1, 1)], said("A lender keeps a book."))
+    [rule] = got.claims[0].rules
+    assert [(x.para_ids, x.far, x.read) for x in rule.limits] == [([pid(2)], False, True), ([pid(5)], True, True)]
+    # what limits the rule for sure is not said again
+    assert [(x.para_ids, x.far, x.read) for x in rule.may_change] == [
+        ([pid(3), pid(4)], True, True), ([pid(6)], True, True)]
+    assert [x.text for x in rule.may_change] == ["\n".join(p.text for p in d.paragraphs[2:4]), d.paragraphs[5].text]
+    assert rule.goes_on is None
 
 
 def test_the_reader_sees_an_exception_that_the_model_was_not_given():

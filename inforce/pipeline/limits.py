@@ -1,5 +1,5 @@
 """Which lines limit a quoted one: the provisos, notes, explanations and exceptions of its rule, and
-exceptions elsewhere on the page that name the rule by its number.
+rules elsewhere on the page that name it by its number. And which later rules only may change it.
 
 A line limits others by its words. It begins as a proviso, note, explanation or exception does, or
 it says that something does not apply, is not required or applies only to some. An item that begins
@@ -15,14 +15,23 @@ not apply, unless the sentence points back ("the above provisions").
 - A note in a table belongs to the table and the item that holds it.
 
 A line that opens a list, and the first line of a rule, also have what limits the lines under them.
-The next rule is no exception, whatever it says, unless it begins with "However" or "Notwithstanding
-the conditions above": then it limits the whole rule before it, as if it named that by number.
 
 **By number.** "Paragraphs 5 to 9 shall not apply ...", "Nothing in paragraph 5 shall apply ...",
-"Notwithstanding paragraph 5, ..." and "These Directions except paragraph 5 shall apply ..." limit
-rules that may stand far away. The number has to lead to exactly one rule of the page; those that do
-not are kept in ``unclear``. What limits an exception in this way comes along with it. An exception
-in another document, or one that names no number, is not found.
+"Notwithstanding paragraph 5, ...", "These Directions except paragraph 5 shall apply ...", "The
+period in paragraph 5 stands changed ..." and "One that does not meet paragraph 5 ..." limit rules
+that may stand far away. The number has to lead to exactly one rule of the page; those that do not
+are kept in ``unclear``. What limits an exception in this way comes along with it. A rule that begins
+with "However" or "Notwithstanding the conditions above" limits the one right before it in the same
+way.
+
+**A guess** is a later rule that speaks like a limit but does not say of which rule: "The above shall
+not apply ...", "In exceptional cases ...", "Exceptions". It may change every rule before it, up to
+the last heading, or it speaks of something else. So the line between what is sure and what is a
+guess is whether the words say whose limit it is. A guess is marked (``maybe``), and so is all that
+is found by way of one, and it is shown apart.
+
+An exception in another document is not found, nor a later rule that speaks like a limit only in its
+second sentence.
 
 **On a date** only what is in force is shown. Where the page has other words than those of the date,
 an exception may have stood there too, so its paragraphs are named (``limits_not_held``).
@@ -60,7 +69,7 @@ _BEGINS = re.compile(
 _NOT = (r"\bnot\s+(?:be\s+)?"
         r"(?:appl(?:y|icable|ied)|required|mandatory|necessary|compulsory|insisted)\b")
 _SAYS = re.compile(
-    rf"{_NOT}|\bneed\s+not\b|\bno\s+need\b"
+    rf"{_NOT}|\bneed\s+not\b|\bno\s+(?:\w+\s+){{0,3}}need\b"
     r"|\bappl(?:y|ies|icable)\s+only\b|\bonly\s+(?:be\s+)?appl(?:y|icable)\b"
     r"|\b(?:is|are|be|been|remains?|stands?|shall)\s+(?:\w+\s+){0,2}exempt(?:ed)?\b"
     r"|\bexceptions?\s+to\s+(?:the\s+)?(?:above|aforesaid|said|this|these)\b", re.IGNORECASE)
@@ -94,14 +103,28 @@ _NAMES = [re.compile(p, re.IGNORECASE) for p in (
      rf"(?P<a>{_LIST})(?!\s*\w*\s*of\s+(?!(?:these|this)\b))"),
     # and what is left out of "these Directions except ... shall apply to"
     (rf"(?<!\d\d\d\d )\bexcept\b(?:\s+(?!shall\b)\w+){{0,5}}?\s+(?:{_PARA}\s*)?(?P<a>{_LIST})"
-     r"\s*,?\s*shall\s+(?:be\s+)?appl(?:y|icable)\b"))]
+     r"\s*,?\s*shall\s+(?:be\s+)?appl(?:y|icable)\b"),
+    # a figure of another rule that is changed,
+    (rf"\b(?:in|under|of|at|per)\s+{_PARA}\s*(?P<a>{_LIST})(?:\s+(?:above|below|{_HERE}))*"
+     r"\s+stands?\s+(?:changed|modified|relaxed|reduced|extended)\b"),
+    # what does not fall under it, and who does not meet it
+    (rf"\bnot\s+(?:be\s+)?(?:attract|included|fall)\b(?:\s+\w+){{0,5}}?\s+{_PARA}\s*"
+     rf"(?P<a>{_LIST})"),
+    (rf"\b(?:do(?:es)?|did)\s+not\s+(?:meet|satisfy|fulfil)\b(?:\s+\w+){{0,8}}?\s+{_PARA}\s*"
+     rf"(?P<a>{_LIST})"))]
+_MAY_NAME = re.compile(r"para|section|except", re.IGNORECASE)  # one of these is in each of them
 _MARKED = re.compile(r"\b\d*\[(\d+[A-Z]*)\]")  # a number put in later: "5 to 3[9A]"
 _ELSEWHERE = re.compile(rf"\b{_PARA}\s*({_LIST})\s+of\s+(?!(?:these|this)\b)", re.IGNORECASE)
 
-# A numbered rule that begins so limits the one before it. Read on every rule of the collection that
-# begins with a word of exception: the others, such as "Notwithstanding the above", often do not.
-_NEXT = re.compile(r"[\W_]*(?:\d+\[)?[\W_]*\d+[A-Z]*(?:\s?\.\s?\d+[A-Z]*)*[\W_]*"
-                   r"(?:however|notwithstanding\s+the\s+\w+\s+above)\b", re.IGNORECASE)
+_NUMBER = re.compile(r"[\W_]*(?:\d+\[)?[\W_]*\d+[A-Z]*(?:\s?\.\s?\d+[A-Z]*)*[\W_]*")
+# A numbered rule that begins so turns on the one right before it.
+_NEXT = re.compile(r"(?:however|notwithstanding\s+the\s+\w+\s+above)\b", re.IGNORECASE)
+# One whose first sentence says this, or begins as an exception does, may change those before it.
+_SPEAKS = re.compile(
+    rf"{_SAYS.pattern}|^[^;]*\bhowever\b|\bstands?\s+changed\b|\bexempted\s+from\b"
+    r"|\b(?:in|under)\s+exceptional\s+(?:cases|circumstances)\b"
+    r"|\bexcluded\s+from\s+(?:this|these|the\s+(?:purview|scope))\b"
+    r"|\bthis\s+\w+\s+(?:shall|will|is)\s+(?:be\s+)?(?:limited|restricted)\b", re.IGNORECASE)
 
 # the depth of a line in the lists of its rule, and the lines that open them
 _Read = list[tuple[int | None, list[int]]]
@@ -110,11 +133,13 @@ _Read = list[tuple[int | None, list[int]]]
 @dataclass(frozen=True)
 class Limit:
     """The lines ``first`` to ``last`` of a page, which limit another one. ``far``: they stand
-    outside its rule and name it by number."""
+    outside its rule. ``maybe``: they speak like a limit but do not say of which rule, so they only
+    may change it."""
 
     first: int
     last: int
     far: bool = False
+    maybe: bool = False
 
 
 def _limits(p: Paragraph, item: bool) -> bool:
@@ -169,14 +194,16 @@ class Limits:
         for reach in dict.fromkeys(self.rules.reach(i) for i in range(len(paragraphs))):
             self._within(reach)
         self._by_number()
-        self._next_rules()
+        self._later_rules()
 
     def of(self, at: int) -> list[Limit]:
         """What limits the line ``at``: first the lines of its own rule, in the page's order, then
-        those elsewhere, with what limits them from elsewhere."""
+        those elsewhere, with what limits them from elsewhere; and last, in the same order, what
+        only may change it. What is found by way of a guess is one."""
         found = new = self._over[at]
         while new:
-            new = {y for x in new for i in range(x.first, x.last + 1) for y in self._over[i]
+            new = {y if y.maybe or not x.maybe else replace(y, maybe=True)
+                   for x in new for i in range(x.first, x.last + 1) for y in self._over[i]
                    if y.far and not y.first <= at <= y.last} - found
             found = found | new
         return _outermost(found)
@@ -262,18 +289,19 @@ class Limits:
             if (number := self.rules.number(i)) is not None:
                 starts.setdefault(number, []).append(i)
         for at, p in enumerate(self.paragraphs):
-            if p.kind == "table_row":
+            if p.kind == "table_row" or not _MAY_NAME.search(p.text):
                 continue
             text = _MARKED.sub(r"\1", _bare(p))
-            named = [x for names in _NAMES for m in names.finditer(text)
+            named = [(m.end(), *x) for names in _NAMES for m in names.finditer(text)
                      for x in _numbers_in(m["a"] or m["b"])]
             if not named:
                 continue
-            own = self.rules.reach(at)
-            foreign = [(low, high) for q in self.paragraphs[own.first : own.last + 1]
-                       for m in _ELSEWHERE.finditer(_bare(q)) for _, low, high in _numbers_in(m[1])]
-            for said, low, high in named:
-                if any(a <= high and low <= b for a, b in foreign):
+            # the numbers that the rule takes from another document, and where in this line
+            foreign = [(m.start(), *x) for m in _ELSEWHERE.finditer(text) for x in _numbers_in(m[1])]
+            foreign += [(-1, *x) for q in self.paragraphs[self.rules.reach(at).first : at]
+                        for m in _ELSEWHERE.finditer(_bare(q)) for x in _numbers_in(m[1])]
+            for end, said, low, high in named:
+                if any(there < end and a <= high and low <= b for there, _, a, b in foreign):
                     continue
                 rules = {n: starts.get(n, []) for n in (low, high)}
                 if any(len(places) != 1 for places in rules.values()):
@@ -289,31 +317,43 @@ class Limits:
                         if not limit.first <= i <= limit.last:
                             self._over[i].add(limit)
 
-
-    def _next_rules(self) -> None:
-        """Notes the rules that limit the one before them, by the words they begin with."""
+    def _later_rules(self) -> None:
+        """Notes the numbered rules that say by the word they begin with that they limit the one
+        before them, and those that speak like a limit but do not say of what: they may change every
+        rule before them, up to the last heading."""
         starts = [i for i in range(len(self.paragraphs))
                   if self.rules.number(i) is not None and self.rules.reach(i).first == i]
+        heads = [i for i, p in enumerate(self.paragraphs) if p.kind == "heading"]
         for n, at in enumerate(starts):
             p, number = self.paragraphs[at], self.rules.number(at)
-            if p.kind != "text" or not _NEXT.match(_bare(p)):
+            if p.kind != "text":
                 continue
-            before = next((i for i in reversed(starts[:n])
-                           if len(self.rules.number(i)) <= len(number)), None)
-            if before is not None and self.rules.number(before) < number:
-                limit = Limit(at, self._whole[at], far=True)
+            words = _bare(p)[_NUMBER.match(_bare(p)).end():]
+            first = _SENTENCE.split(words)[0]
+            if turns := _NEXT.match(words) is not None:
+                rules = [i for i in starts[:n] if len(self.rules.number(i)) <= len(number)][-1:]
+                rules = [i for i in rules if self.rules.number(i) < number]
+            elif (_BEGINS.match(words) or _SPEAKS.search(first)) and not any(
+                    names.search(first) for names in _NAMES):
+                part = max((i for i in heads if i < at), default=-1)
+                rules = [i for i in starts[:n] if i > part]
+            else:
+                continue
+            limit = Limit(at, self._whole[at], far=True, maybe=not turns)
+            for before in rules:
                 for i in range(before, min(self.rules.reach(before).last + 1, at)):
                     self._over[i].add(limit)
 
 
 def _outermost(found: Iterable[Limit]) -> list[Limit]:
     """``found`` without those that stand inside another: first those of the rule itself, in the
-    page's order, then those elsewhere."""
+    page's order, then those elsewhere, and last the guesses. No guess takes the place of one that
+    is sure."""
     out: list[Limit] = []
-    for x in sorted(found, key=lambda x: (x.first - x.last, x.far)):  # the longest first
+    for x in sorted(found, key=lambda x: (x.maybe, x.first - x.last, x.far)):  # the longest first
         if not any(y.first <= x.first and x.last <= y.last for y in out):
             out.append(x)
-    return sorted(out, key=lambda x: (x.far, x.first))
+    return sorted(out, key=lambda x: (x.maybe, x.far, x.first))
 
 
 def _region(k: int, end: int, lines: list[Paragraph], read: _Read) -> tuple[int, int]:
@@ -363,11 +403,11 @@ def _region(k: int, end: int, lines: list[Paragraph], read: _Read) -> tuple[int,
 @dataclass(frozen=True)
 class RuleLimit:
     """What limits a quoted paragraph on a date: the paragraphs of one exception that are in force
-    then, and their text. ``far``: it stands outside the rule and names it by number, or begins as
-    a next rule does that limits the one before it. ``notes`` are about its own paragraphs; those
-    about the document are the quote's. ``openers`` are the lines that open the list it stands in,
-    each with its id: "(b) rural branches" alone can mean the opposite. ``read``: the answering
-    model was given all of it; None where nobody asked a model."""
+    then, and their text. ``far``: it stands outside the rule. ``notes`` are about its own
+    paragraphs; those about the document are the quote's. ``openers`` are the lines that open the list
+    it stands in, each with its id: "(b) rural branches" alone can mean the opposite. ``read``: the
+    answering model was given all of it; None where nobody asked a model. ``maybe``: it only may
+    change the paragraph."""
 
     para_ids: list[str]
     text: str
@@ -375,50 +415,68 @@ class RuleLimit:
     notes: list[Note]
     openers: list[tuple[str, str]] = field(default_factory=list)
     read: bool | None = None
+    maybe: bool = False
 
 
 @dataclass(frozen=True)
 class NotHeld:
     """Lines of an exception that the page has in other words than those of the date, or whose
     status nothing tells: ``reason`` is one of ``UNSURE``. Something may have limited the rule there,
-    so they are named, but their text is not shown."""
+    so they are named, but their text is not shown. ``maybe`` as in ``RuleLimit``."""
 
     para_ids: list[str]
     reason: str
+    maybe: bool = False
 
 
 @dataclass(frozen=True)
 class QuotedRule:
     """What a reader has to see with a quoted paragraph: what limits it, what may have limited it in
     words that are not held, and where its rule goes on in the source behind what is shown, or may
-    go on, each by the id of the first paragraph there."""
+    go on, each by the id of the first paragraph there. ``may_change`` and ``may_change_not_held``
+    are the same for later rules that speak like a limit but do not say of which rule: a guess, to be
+    shown as one and apart from what is sure."""
 
     para_id: str
     limits: list[RuleLimit]
     goes_on: str | None
     may_go_on: str | None
     not_held: list[NotHeld] = field(default_factory=list)
+    may_change: list[RuleLimit] = field(default_factory=list)
+    may_change_not_held: list[NotHeld] = field(default_factory=list)
+
+
+def _wanted(limits: Limits, quoted: Collection[int],
+            shown: Collection[int]) -> Iterator[tuple[Limit, set[int]]]:
+    """What limits the lines ``quoted``, in the order of ``Limits.of``, each once and with the lines
+    that it need not repeat: those quoted or ``shown`` in another way and, for a guess, those that
+    limit them for sure."""
+    found = _outermost(x for at in {*quoted} - {*shown} for x in limits.of(at))
+    known = {*quoted, *shown}
+    sure = {i for x in found if not x.maybe for i in range(x.first, x.last + 1)}
+    for x in found:
+        yield x, known | sure if x.maybe else known
 
 
 def limits_in_force(limits: Limits, quoted: Collection[int], graph: Graph, doc_id: str, as_of: date,
                     entity: str | None, shown: Collection[int] = ()) -> list[RuleLimit]:
-    """What limits the lines ``quoted`` of the document on ``as_of`` for ``entity``, in the order of
-    ``Limits.of``, each once. A line that is quoted itself, or ``shown`` in another way, is not
+    """What limits the lines ``quoted`` of the document on ``as_of`` for ``entity``, and behind it
+    what only may change them. A line that is quoted itself, or ``shown`` in another way, is not
     repeated. An exception goes with its first line, and any line with those that open its list."""
     out = []
-    quoted = {*quoted, *shown}
-    for x in _outermost(x for at in quoted - {*shown} for x in limits.of(at)):
-        places = [i for i in range(x.first, x.last + 1) if i not in quoted]
+    for x, known in _wanted(limits, quoted, shown):
+        places = [i for i in range(x.first, x.last + 1) if i not in known]
         held = {i: lines_in_force(graph, doc_id, [i], as_of, entity) for i in {x.first, *places}}
         lines = [limits.paragraphs[i] for i in places if held[i].reason is None]
         if held[x.first].reason is not None or not lines:
             continue
         ids = [p.para_id for p in lines]
         notes = dict.fromkeys(n for i in places for n in held[i].notes if n.node_id in ids)
-        shown = {*ids, *(limits.paragraphs[i].para_id for i in quoted)}
+        said = {*ids, *(limits.paragraphs[i].para_id for i in known)}
         openers = [(p.para_id, p.text) for p in held[lines[0].ordinal - 1].openers
-                   if p.para_id not in shown]
-        out.append(RuleLimit(ids, "\n".join(p.text for p in lines), x.far, list(notes), openers))
+                   if p.para_id not in said]
+        out.append(RuleLimit(ids, "\n".join(p.text for p in lines), x.far, list(notes), openers,
+                             maybe=x.maybe))
     return out
 
 
@@ -427,15 +485,14 @@ def limits_not_held(limits: Limits, quoted: Collection[int], graph: Graph, doc_i
     """What ``limits_in_force`` leaves out though it may have limited the lines ``quoted`` on
     ``as_of``, each run of lines once. An exception goes with its first line here too."""
     out = []
-    quoted = {*quoted, *shown}
-    for x in _outermost(x for at in quoted - {*shown} for x in limits.of(at)):
+    for x, known in _wanted(limits, quoted, shown):
         why = {i: lines_in_force(graph, doc_id, [i], as_of, entity).reason
                for i in range(x.first, x.last + 1)}
         if why[x.first] is not None:
             why = dict.fromkeys(why, why[x.first])
-        lines = [(i, reason) for i, reason in why.items() if reason in UNSURE and i not in quoted]
+        lines = [(i, reason) for i, reason in why.items() if reason in UNSURE and i not in known]
         for (reason, _), run in groupby(enumerate(lines), lambda at: (at[1][1], at[1][0] - at[0])):
-            out.append(NotHeld([limits.paragraphs[i].para_id for _, (i, _) in run], reason))
+            out.append(NotHeld([limits.paragraphs[i].para_id for _, (i, _) in run], reason, x.maybe))
     return out
 
 
@@ -464,6 +521,8 @@ def rules_quoted(limits: Limits, quoted: list[int], graph: Graph, doc_id: str, a
     for at, exceptions, not_held in found:
         behind, maybe = limits.goes_on(at, shown, why_not)
         out.append(QuotedRule(
-            lines[at].para_id, exceptions, None if behind is None else lines[behind].para_id,
-            None if maybe is None else lines[maybe].para_id, not_held))
+            lines[at].para_id, [x for x in exceptions if not x.maybe],
+            None if behind is None else lines[behind].para_id,
+            None if maybe is None else lines[maybe].para_id, [x for x in not_held if not x.maybe],
+            [x for x in exceptions if x.maybe], [x for x in not_held if x.maybe]))
     return out

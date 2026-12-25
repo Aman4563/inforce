@@ -655,7 +655,9 @@ class Graph:
         found = [(*x, "paragraphs", None if held else paragraphs_named(x[0].evidence.quote))
                  for x in self.unread_amendments(doc_id)]
         if held:
-            found += self._doubtful(nid)
+            if nid not in self._doubts:
+                self._doubts[nid] = self._doubtful(nid)
+            found += self._doubts[nid]
         return self._unseen.get(nid, []) + [
             DocumentAmendment(self.doc_of(e.src), when, True, e.edge_id, ended, why, names)
             for e, when, ended, why, names in sorted(found, key=lambda x: (x[1], x[0].edge_id))]
@@ -673,6 +675,11 @@ class Graph:
                 out.setdefault(target, []).append(
                     DocumentAmendment(node, day, True, None, None, "target"))
         return out
+
+    @cached_property
+    def _doubts(self) -> dict[str, list[tuple[Edge, date, date | None, str, str | None]]]:
+        """What ``_doubtful`` has found, by document: each quoted line asks for it again."""
+        return {}
 
     def _doubtful(self, doc_id: str) -> list[tuple[Edge, date, date | None, str, str | None]]:
         """The amendments of a held document whose date is in doubt or that its endnotes leave out

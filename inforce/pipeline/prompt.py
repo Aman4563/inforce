@@ -4,16 +4,19 @@
 ``under`` holds the exceptions, each under the id of its first paragraph, with its notes and, as
 ``opens``, the lines that open the list it stands in. An exception is given once; where it stands in
 another passage or under one, only that id is given. A claim may quote it as it may quote a passage.
+``under_maybe`` holds later rules that only may change the passage, in the same form.
 
 **The prompt never counts more than ``PROMPT_TOKENS_MAX`` tokens**, by a bound that never counts too
 few (inforce.pipeline.prompt_tokens). The passages come first; if they alone are too long, the last
-ones are left out. Then the exceptions are added in the order of the passages, up to
-``EXCEPTION_TOKENS_MAX`` tokens of text for each passage. One that does not fit is left out whole.
+ones are left out. Then the exceptions are added in the order of the passages, and after all of them
+the rules that only may change one, up to ``EXCEPTION_TOKENS_MAX`` tokens of text for each passage.
+One that does not fit is left out whole.
 
-**What is left out is said**, with the id of its first paragraph: an exception in ``without``, and in
-``rest`` the paragraph where the rule goes on in the source behind the passage; ``rest_maybe`` if the
-page does not tell whether the text there still belongs to the rule. An exception that is not in
-force on the date is not given and not mentioned.
+**What is left out is said**, with the id of its first paragraph: an exception in ``without``, a rule
+that only may change the passage in ``without_maybe``, and in ``rest`` the paragraph where the rule
+goes on in the source behind the passage; ``rest_maybe`` if the page does not tell whether the text
+there still belongs to the rule. An exception that is not in force on the date is not given and not
+mentioned.
 """
 
 from __future__ import annotations
@@ -30,7 +33,7 @@ from inforce import llm as offline_llm
 from inforce.browser_config import PROMPT_TOKENS_MAX
 from inforce.models import Chunk
 from inforce.pipeline.in_force import lines_in_force, quote_in_force
-from inforce.pipeline.limits import Limits, RuleLimit, limits_in_force, limits_not_held
+from inforce.pipeline.limits import Limits, NotHeld, RuleLimit, limits_in_force, limits_not_held
 from inforce.pipeline.prompt_tokens import tokens_at_most
 from inforce.pipeline.retrieve import Hit, Query
 
@@ -46,15 +49,18 @@ _STATUS = {"in_force": "in force", "not_yet_effective": "not yet effective"}
 
 @dataclass(frozen=True)
 class Reading:
-    """What the model was given. A claim can quote the ``passages`` and the ``exceptions``, which are
-    held by their ids. ``left_out`` are the exceptions that did not fit, or whose words on the date
-    are not held, by the id of the first paragraph, and ``lines`` the places of the lines given, by
-    document. ``counts`` are for the trace."""
+    """What the model was given. A claim can quote the ``passages``, the ``exceptions`` and the later
+    rules that ``may_change`` a passage, which are held by their ids. ``left_out`` are the exceptions
+    that did not fit, or whose words on the date are not held, by the id of the first paragraph, and
+    ``may_change_left_out`` such later rules. ``lines`` are the places of the lines given, by
+    document, and ``counts`` are for the trace."""
 
     prompt: str
     passages: dict[str, Chunk]
     exceptions: dict[str, Chunk]
+    may_change: dict[str, Chunk]
     left_out: list[str]
+    may_change_left_out: list[str]
     lines: dict[str, set[int]]
     counts: dict[str, int]
 
@@ -93,12 +99,14 @@ class _Sheet:
         self.q, self.graph, self.suffix = q, graph, suffix
         self.passages = {h.chunk_id: chunks[h.chunk_id] for h in hits}
         self.items = [_passage(h, self.passages[h.chunk_id], graph, q) for h in hits]
-        self.under: list[list[dict[str, Any] | str]] = [[] for _ in hits]
+        # the entries of each passage, each with whether it is a guess
+        self.under: list[list[tuple[bool, dict[str, Any] | str]]] = [[] for _ in hits]
         self.exceptions: dict[str, Chunk] = {}
+        self.may_change: dict[str, Chunk] = {}
         self.wanted: list[_Exception] = []
         self.missing: set[int] = set()  # the places in ``wanted`` of those not yet added
-        # of each passage, the first lines of exceptions whose words on the date are not held
-        self.not_held: list[list[str]] = [[] for _ in hits]
+        # of each passage, the exceptions whose words on the date are not held
+        self.not_held: list[list[NotHeld]] = [[] for _ in hits]
         # the id under which each line stands in the prompt
         self.given = {(c.doc_id, i): name for name, c in self.passages.items()
                       for i, p in enumerate(self._lines(c)) if c.start <= p.start and p.end <= c.end}
@@ -122,8 +130,7 @@ class _Sheet:
             name = lines[next((i for i in own if i not in shown), own[0])].para_id
             self.missing.add(len(self.wanted))
             self.wanted.append(_Exception(at, doc, x, own, name))
-        not_held = limits_not_held(page, touched, self.graph, doc.doc_id, q.as_of, q.entity)
-        self.not_held[at] = [x.para_ids[0] for x in not_held]
+        self.not_held[at] = limits_not_held(page, touched, self.graph, doc.doc_id, q.as_of, q.entity)
         last = next((i for i in reversed(touched) if lines[i].kind != "heading"), None)
         if last is None:
             return
@@ -132,7 +139,7 @@ class _Sheet:
             return lines_in_force(self.graph, doc.doc_id, [i], q.as_of, q.entity).reason
 
         shown |= {i for x in self.wanted if x.at == at for i in x.own}
-        shown |= {place[i] for x in not_held for i in x.para_ids}
+        shown |= {place[i] for x in self.not_held[at] for i in x.para_ids}
         rest, maybe = page.goes_on(last, shown, why_not)
         if lines[last].end > c.end and why_not(last) is None:  # the passage cuts its last line
             rest = last
@@ -140,17 +147,21 @@ class _Sheet:
             if i is not None:
                 self.items[at][name] = lines[i].para_id
 
-    def _without(self, at: int) -> list[str]:
-        """The exceptions of the passage ``at`` that the model does not get, by their names."""
-        return [*(x.name for n, x in enumerate(self.wanted) if x.at == at and n in self.missing),
-                *self.not_held[at]]
+    def _without(self, at: int, maybe: bool) -> list[str]:
+        """The exceptions of the passage ``at`` that the model does not get, by their names. With
+        ``maybe`` those that only may change it."""
+        return [*(x.name for n, x in enumerate(self.wanted)
+                  if x.at == at and x.limit.maybe == maybe and n in self.missing),
+                *(x.para_ids[0] for x in self.not_held[at] if x.maybe == maybe)]
 
     def text(self) -> str:
         items = []
         for at, item in enumerate(self.items):
-            without = self._without(at)
-            items.append(item | ({"under": self.under[at]} if self.under[at] else {})
-                         | ({"without": without} if without else {}))
+            more = {}
+            for maybe, end in ((False, ""), (True, "_maybe")):
+                more[f"under{end}"] = [entry for guess, entry in self.under[at] if guess == maybe]
+                more[f"without{end}"] = self._without(at, maybe)
+            items.append(item | {name: entries for name, entries in more.items() if entries})
         return _prompt(self.q, items) + self.suffix
 
     def fits(self) -> bool:
@@ -158,7 +169,8 @@ class _Sheet:
 
     def fill(self) -> Reading:
         used = [0] * len(self.items)
-        for n, x in enumerate(self.wanted):
+        # what is sure comes first, for every passage
+        for n, x in sorted(enumerate(self.wanted), key=lambda wanted: wanted[1].limit.maybe):
             doc_id = x.doc.doc_id
             fresh = [i for i in x.own if (doc_id, i) not in self.given]
             runs = [[i for _, i in run]
@@ -171,7 +183,7 @@ class _Sheet:
             # what of it stands elsewhere is only named
             elsewhere = dict.fromkeys(self.given[doc_id, i] for i in x.own if i not in fresh)
             before = len(self.under[x.at])
-            self.under[x.at] += [*entries, *elsewhere]
+            self.under[x.at] += [(x.limit.maybe, entry) for entry in (*entries, *elsewhere)]
             self.missing.discard(n)
             if not self.fits():
                 del self.under[x.at][before:]
@@ -179,16 +191,20 @@ class _Sheet:
                 continue
             used[x.at] += size
             for piece, run in zip(pieces, runs):
-                self.exceptions[piece.chunk_id] = piece
+                (self.may_change if x.limit.maybe else self.exceptions)[piece.chunk_id] = piece
                 self.given.update({(doc_id, i): piece.chunk_id for i in run})
         prompt = self.text()
         lines = {d: {i for e, i in self.given if e == d} for d, _ in self.given}
-        left_out = [name for at in range(len(self.items)) for name in self._without(at)]
+        left_out, may_change_left_out = (
+            [name for at in range(len(self.items)) for name in self._without(at, maybe)]
+            for maybe in (False, True))
+        given = [x.limit.maybe for n, x in enumerate(self.wanted) if n not in self.missing]
         return Reading(
-            prompt, self.passages, self.exceptions,
-            list(dict.fromkeys(left_out)), lines,
-            {"passages": len(self.passages), "exceptions": len(self.wanted) - len(self.missing),
-             "left_out": len(left_out), "tokens_at_most": tokens_at_most(prompt)})
+            prompt, self.passages, self.exceptions, self.may_change, list(dict.fromkeys(left_out)),
+            list(dict.fromkeys(may_change_left_out)), lines,
+            {"passages": len(self.passages), "exceptions": given.count(False),
+             "left_out": len(left_out), "may_change": given.count(True),
+             "may_change_left_out": len(may_change_left_out), "tokens_at_most": tokens_at_most(prompt)})
 
 
 def _piece(doc: Doc, places: list[int]) -> Chunk:
