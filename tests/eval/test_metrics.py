@@ -91,6 +91,7 @@ class Answer:
     dropped: int = 0
     not_in_force: int = 0
     bad_replies: int = 0
+    exceptions: dict = field(default_factory=dict)
 
 
 def cite(c: Chunk) -> Claim:
@@ -162,6 +163,17 @@ def test_citations_and_verification_rate():
     assert got["citation_precision"] == {"value": 1.0, "num": 1, "den": 1}
     assert got["citation_recall"] == {"value": 0.5, "num": 1, "den": 2}
     assert got["quote_verification_rate"] == {"value": 0.5, "num": 2, "den": 4}
+
+
+def test_a_claim_on_an_exception_is_scored_by_the_exception_s_own_lines():
+    # the model was given the second paragraph under the passage A, so a claim names it by its own id
+    limit = dataclasses.replace(B, chunk_id="rbi:md:1/0002")
+    got = answer_metrics({"q": Answer([Claim("rbi:md:1/0002", (0, len(BETA)))],
+                                      exceptions={limit.chunk_id: limit})},
+                         [item("q", BETA)], graph(), {A.chunk_id: A})
+    assert got["per_item"]["q"]["citation_precision"] == 1.0
+    assert got["per_item"]["q"]["citation_recall"] == 1.0
+    assert got["per_item"]["q"]["in_force_correctness"] == 1.0
 
 
 def test_a_claim_dropped_as_out_of_date_is_counted_apart():
