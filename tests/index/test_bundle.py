@@ -566,6 +566,18 @@ def test_quotes_are_checked_and_written(tmp_path):
         source.write(tmp_path / "bad", quotes=[dataclasses.replace(good, text=text[:-3])])
 
 
+def test_new_wording_has_the_number_that_the_amendment_gives_it():
+    """An amendment quotes it: '"98. The company shall ...'."""
+    amended = SOURCES[1]
+    quoted = {p.para_id: m[1] for d in amended.snap().docs for p in d.paragraphs if p.kind == "text"
+              and p.number is None and (m := re.match(r'"\s*(\d+[A-Z]*)\.\s', p.text))}
+    assert quoted
+    rows = bundle._Facts(amended.snap(), amended.graph(), amended.index()).graph_file()["paragraphs"]
+    for d in amended.snap().docs:
+        for p, number in zip(d.paragraphs, rows[d.doc_id]["numbers"], strict=True):
+            assert number == quoted.get(p.para_id, p.number), p.para_id
+
+
 def test_a_document_with_paragraphs_left_out_is_refused(tmp_path):
     """Their ids would be read wrongly: the files give numbers by place."""
     snap = FIXTURE.snap()

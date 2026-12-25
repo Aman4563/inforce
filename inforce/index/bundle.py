@@ -67,6 +67,7 @@ from typing import TYPE_CHECKING, Any
 
 from inforce import models_lock
 from inforce.graph import stamp
+from inforce.graph.amend_clauses import leading_number
 from inforce.graph.changes import ParagraphChange, is_rule
 from inforce.graph.later import Later, later_days
 from inforce.graph.status import DocumentAmendment, Graph, is_possible, qualifies
@@ -119,6 +120,11 @@ def _gzip(data: bytes) -> bytes:
 
 def _ordinal(para_id: str) -> int:
     return int(para_id.rsplit("/", 1)[1])
+
+
+def _number(p: Paragraph) -> str | None:
+    """The paragraph's number, also that of new wording which an amendment quotes: '"98. A firm'."""
+    return leading_number(p) if p.kind == "text" and p.text.startswith('"') else p.number
 
 
 def _chunk_row(c: Chunk) -> dict[str, Any]:
@@ -215,7 +221,7 @@ class _Facts:
         g = self.graph
         return {
             "paragraphs": {
-                i: {"numbers": [p.number for p in d.paragraphs],
+                i: {"numbers": [_number(p) for p in d.paragraphs],
                     "rules": "".join("x" if is_rule(p) else "-" for p in d.paragraphs)}
                 for i, d in sorted(g.docs.items())},
             "twins": [list(t) for t in self.twins],
