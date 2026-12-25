@@ -218,10 +218,10 @@ paragraph. A missing one is not replaced.
   both are asked all again from one commit.
 
 **26 December 2026**, still before any question of the real set was answered or opened. Code counted the drafted
-questions by type: 12 on past dates (10 are left), 11 traps, 20 single facts, 12 on several rules, 11 on
-tables, 9 without an answer. All but those on past dates ask about a day after 28 November 2025, when RBI
-withdrew thousands of circulars. It also counted, over the 34,861 rules on 256 pages and with the graph of
-commit 8d0c6c9, the shares given here and above.
+questions: 12 on past dates (10 are left), 11 traps, 20 single facts, 12 on several rules, 11 on tables, 9
+without an answer. The 10 ask about days before 28 November 2025, when RBI withdrew thousands of circulars, the
+others about 22 December 2026 or later. It also counted the shares of rules given here and above, over the
+34,861 rules on 256 pages and with the graph of commit 8d0c6c9.
 
 - Plain answers from row 5. That is one line of code, and the graph got the credit for it: on five days from
   2016 to mid-2025, 89 to 96% of the rules that did not apply stand in documents issued later.
@@ -230,9 +230,13 @@ commit 8d0c6c9, the shares given here and above.
   traps. Of what row 5 leaves, 5 to 8% did not apply on those five days (of half or more the status is not
   known), but 63% on 26 December 2026. So a question about today is the hard one.
 - No difference is claimed if a side answers fewer than half of the questions. One could win by silence.
-- Dates in figures count behind "until" and the like. A later date counts only behind the words listed:
-  "under the Directions, 2027" and "₹2030 a day" let a claim off.
+- Behind "until" and the like, dates in figures and a year alone count too. A later date counts only behind the
+  words listed: "under the Directions, 2027" and "₹2030 a day" let a claim off.
 - A rule that says nearly the same lets a claim off. One changed word had made it a wrong one.
+- The sentences of a quote are looked for one by one too. A heading between two had made a wrong claim of it.
+- A question about a day on which too much is not known is refused. None of the 73 drafts left asks about one.
 - A rule with an open question is named. The graph has had such since this day.
 - The intervals draw groups of questions, since those that share a rule stand or fall together.
 - Earlier answers to a test question count whichever part it was in then. A new division had hidden them.
+- The text now says what the code did before too: which status decides, when a passage has a needed paragraph,
+  which passage of a named document is shown, "was later replaced", and which claims are asked for exceptions.
