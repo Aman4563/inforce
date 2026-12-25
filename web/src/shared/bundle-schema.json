@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 4
+      "const": 6
     },
     "index_hash": {
       "$ref": "#/$defs/sha256"
@@ -459,6 +459,24 @@
             "type": "string",
             "pattern": "^https://www\\.rbi\\.org\\.in/",
             "description": "Only if sources.rbi.deepLinks."
+          },
+          "begins": {
+            "$ref": "#/$defs/begins"
+          },
+          "later": {
+            "$ref": "#/$defs/later"
+          },
+          "updates": {
+            "description": "The days after its issue on which RBI changed the text by its own word, and no known amendment was issued on that day or applies from it. Only if there is one.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/date"
+            }
+          },
+          "question_from": {
+            "$ref": "#/$defs/question_from"
           }
         }
       }
@@ -535,6 +553,15 @@
               "unparsed",
               null
             ]
+          },
+          "begins": {
+            "$ref": "#/$defs/begins"
+          },
+          "later": {
+            "$ref": "#/$defs/later"
+          },
+          "question_from": {
+            "$ref": "#/$defs/question_from"
           }
         }
       },
@@ -559,6 +586,7 @@
         "twins",
         "added_later",
         "last_endnote",
+        "wait",
         "edges",
         "paragraph_changes",
         "document_amendments"
@@ -620,6 +648,35 @@
             "maxItems": 2
           },
           "description": "Two ids of one RBI page."
+        },
+        "wait": {
+          "description": "How long after its issue a held rule began: of the held ones later name a first day after it, the last of them days after it. years whole ones cover them all. For so long it is open whether a rule has begun that is known by number only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "held",
+            "later",
+            "days",
+            "years"
+          ],
+          "properties": {
+            "held": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "later": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "days": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "years": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
         },
         "edges": {
           "type": "array",
@@ -770,6 +827,10 @@
               "only_adds": {
                 "type": "boolean",
                 "description": "Of an AMENDS edge: it leaves every paragraph held as it is."
+              },
+              "ends": {
+                "type": "string",
+                "description": "Of an AMENDS edge that is a row of a list of repeals: the part of the rule that ends, such as paragraph 60."
               }
             }
           },
@@ -962,7 +1023,13 @@
               },
               "circulars": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 1,
+                "description": "How many of them we can tell apart."
+              },
+              "rbi_count": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The number that RBI's notice of that day gives. It counts also those that go on a later day, where its list says so. Only on the day of a notice that gives one."
               }
             }
           }
@@ -1001,6 +1068,83 @@
         }
       },
       "maxItems": 500
+    },
+    "question_from": {
+      "$ref": "#/$defs/date",
+      "description": "From this day on, until RBI withdrew the document, it is open whether it still applied: only the notice that withdrew thousands at once is known to have ended it (inforce/graph/late_end.py). Only if there is such a day."
+    },
+    "later": {
+      "description": "Whom the rule binds, or in what part it applies, only from a day after its first; the soonest comes first. Until the last of these days it does not hold for everyone, in full. The words are ours, not RBI's. Only if there is such a day.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "minLength": 1
+          },
+          "part": {
+            "type": "string",
+            "minLength": 1
+          },
+          "from": {
+            "$ref": "#/$defs/date"
+          },
+          "by": {
+            "$ref": "#/$defs/said_in"
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "group"
+            ]
+          },
+          {
+            "required": [
+              "part"
+            ]
+          }
+        ]
+      }
+    },
+    "begins": {
+      "description": "How the rule begins as a whole, where its page alone does not say it, or its page is not held: from a day, or with an event of which the day is not known. The words are ours, not RBI's. Only if that was read (inforce/graph/later.py).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/date"
+        },
+        "with": {
+          "type": "string",
+          "minLength": 1
+        },
+        "by": {
+          "$ref": "#/$defs/said_in"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "from"
+          ]
+        },
+        {
+          "required": [
+            "with"
+          ]
+        }
+      ]
+    },
+    "said_in": {
+      "type": "string",
+      "description": "The held document that says so, if it is another one."
     }
   }
 }

@@ -31,6 +31,7 @@ from inforce.config import load_sources
 from inforce.graph.clauses import sentences
 from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
+from inforce.graph.updates import updates
 from inforce.index import bundle
 from inforce.index.bundle import CAP_BYTES, build_bundle, read_bundle, read_files
 from inforce.index.bundle_check import BundleError, Quote, copied, sha256
@@ -48,8 +49,8 @@ from inforce.store import (
 )
 
 SCHEMA = json.loads((ROOT / "web/src/shared/bundle-schema.json").read_text(encoding="utf-8"))
-DATES = (date(2003, 1, 1), date(2025, 6, 1), date(2026, 1, 15), date(2026, 12, 22), date(2027, 1, 1),
-         date(2027, 3, 1), date(2027, 4, 1), date.max)
+DATES = (date(2003, 1, 1), date(2023, 7, 1), date(2025, 6, 1), date(2025, 11, 27), date(2026, 1, 15),
+         date(2026, 12, 22), date(2027, 1, 1), date(2027, 3, 1), date(2027, 4, 1), date.max)
 QUESTIONS = (
     "minimum ticket size for securitisation notes",
     "which paragraphs on securitisation notes are substituted from April 2027",
@@ -130,6 +131,8 @@ def test_the_numbers_over_the_years_are_those_of_every_day(source, built):
 
     said = {d for e in snap.edges for d in (e.effective, e.observed, e.deemed_until) if d}
     said |= {d for x in snap.docs for d in (x.issued, x.effective, x.version_date) if d}
+    said |= {x.day for x in graph.firsts.values() if x.day}
+    said |= {date(year, 7, 1) for year in range(days[0].year, days[-1].year + 1)}
     if source.name != "corpus":  # there it would take minutes, and every date on a link is enough
         said |= {d for x in snap.stubs for d in (x.date, x.listed_on) if d}
     asked = sorted({min(days), *days[1::len(days) // 5 + 1], *(
@@ -146,6 +149,26 @@ def test_the_numbers_over_the_years_are_those_of_every_day(source, built):
                     if e.type == "WITHDRAWN_BY" and e.effective and graph.resolve(e.dst) in known)
     assert {x["day"]: x["circulars"] for x in line["withdrawn"]} == ended
     assert line["withdrawn"] == sorted(line["withdrawn"], key=lambda x: x["day"])
+    # RBI's own number stands beside ours, on the day of the notice that gives it and only there
+    assert {x["day"]: x["rbi_count"] for x in line["withdrawn"] if "rbi_count" in x} == (
+        {"2025-11-28": 9445} if graph.docs.get("rbi:nt:13170") else {})
+
+
+def test_rbis_own_count_is_the_one_its_notice_gives():
+    """Not a number written here: another notice gives another one, and one without a number none."""
+    snap = FIXTURE.snap()
+    notice = snap.doc("rbi:nt:13170")
+
+    def said(change):
+        paras = [dataclasses.replace(p, text=change(p.text)) for p in notice.paragraphs]
+        docs = [dataclasses.replace(d, paragraphs=paras) if d is notice else d for d in snap.docs]
+        changed = dataclasses.replace(snap, docs=docs)
+        rows = timeline(changed, Graph(changed))["withdrawn"]
+        return {x["day"]: x.get("rbi_count", "none") for x in rows}
+
+    assert said(lambda t: t) == {"2025-11-28": 9445, "2026-01-01": "none"}
+    assert said(lambda t: t.replace("9445", "1,234"))["2025-11-28"] == 1234
+    assert said(lambda t: t.replace("9445", "Some"))["2025-11-28"] == "none"
 
 
 def test_the_files_say_from_which_day_they_are(source, built):
@@ -159,6 +182,60 @@ def test_the_files_say_from_which_day_they_are(source, built):
                                      fetched_on=date(2026, 12, d) if d else None)
                  for n, d in enumerate(days)]
         assert timeline(dataclasses.replace(snap, lists=lists), FIXTURE.graph())["as_of"] == expected
+
+
+def test_the_files_say_what_begins_later_and_what_rbi_changed(source, built, read):
+    """The page can't read either of them in the graph. A rule without them has no such field."""
+    snap, graph = source.snap(), source.graph()
+    raw = raw_files(built)
+    rows = {d["id"]: d for name in ("docs.json", "stubs.json") for d in json.loads(raw[name])}
+    later, changed = {i: x for i, x in graph.later.items() if i in rows}, updates(snap, graph)
+    assert {i for i, d in rows.items() if "later" in d} == set(later)
+    assert {i for i, d in rows.items() if "updates" in d} == set(changed)
+    for i, found in later.items():
+        assert rows[i]["later"] == [
+            {k: v for k, v in (("group", x.group), ("part", x.part), ("by", x.said_in)) if v}
+            | {"from": x.day.isoformat()} for x in found]
+    for i, days in changed.items():
+        assert rows[i]["updates"] == [d.isoformat() for d in days]
+    assert read[1].later == later
+    if source.name == "corpus":
+        assert rows["rbi:md:13751"]["later"] == [{"group": "small operators", "from": "2028-04-01"}]
+        assert rows["rbi:nt:12888"]["later"] == [{
+            "group": "firms that chose no earlier day", "from": "2026-01-01", "by": "rbi:md:12952"}]
+        assert {"rbi:md:12939", "rbi:md:12156"} <= set(changed)
+
+
+def test_the_files_say_how_a_rule_begins_if_its_page_alone_does_not(source, built, read):
+    """And how long after its issue one may begin whose page nobody here has read."""
+    graph, raw = source.graph(), raw_files(built)
+    rows = {d["id"]: d for name in ("docs.json", "stubs.json") for d in json.loads(raw[name])}
+    firsts = {i: x for i, x in graph.firsts.items() if i in rows}
+    assert {i for i, d in rows.items() if "begins" in d} == set(firsts)
+    for i, x in firsts.items():
+        day = x.day.isoformat() if x.day else None
+        assert rows[i]["begins"] == {
+            k: v for k, v in (("from", day), ("with", x.event), ("by", x.said_in)) if v}
+    assert read[1].firsts == firsts
+    assert json.loads(raw["graph.json"])["wait"] == dataclasses.asdict(graph.wait)
+    assert read[1].wait == graph.wait
+    if source.name == "amended":
+        assert len(firsts) == 3 and set(graph.later) <= set(rows)
+    for i in rows:
+        for on in DATES:
+            assert read[1].may_begin_later(i, on) == graph.may_begin_later(i, on), (i, on)
+
+
+def test_the_files_say_from_when_it_is_open_if_a_rule_still_applied(source, built, read):
+    """That rests on titles, and those of documents that we do not hold are in no file."""
+    graph = source.graph()
+    files = raw_files(built)
+    rows = [d for name in ("docs.json", "stubs.json") for d in json.loads(files[name])]
+    days = {d["id"]: graph.question_from[d["id"]] for d in rows if d["id"] in graph.question_from}
+    assert {d["id"]: d["question_from"] for d in rows if "question_from" in d} == {
+        i: day.isoformat() for i, day in days.items()}
+    assert read[1].question_from == days
+    assert bool(days) == (source.name != "amended")  # that one lacks the notice
 
 
 def test_names_hashes_and_nothing_else_in_the_folder(built):
@@ -308,8 +385,8 @@ def test_a_manifest_that_is_missing_or_cut_is_refused(small, tmp_path):
     for n in (0, 1, len(data) // 2, len(data) - 3):
         path.write_bytes(data[:n])
         refused(tmp_path, "damaged")
-    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 4, "files": []}',
-                  b'{"schema": 4, "files": {"chunks": 1}}'):
+    for other in (b"[]", b"3", b"{}", b"\xff", b'{"schema": 6, "files": []}',
+                  b'{"schema": 6, "files": {"chunks": 1}}'):
         path.write_bytes(other)
         refused(tmp_path, "manifest")
     path.unlink()
@@ -404,17 +481,19 @@ def test_a_part_that_is_not_a_table_is_refused(small, tmp_path, part, value):
     refused(tmp_path, f"has no {part}", read_bundle, embedder=FIXTURE.index().embedder)
 
 
-@pytest.mark.parametrize("schema", [1, 2, 3])
+@pytest.mark.parametrize("schema", [1, 2, 3, 4, 5])
 def test_a_bundle_of_an_older_schema_is_refused_by_its_number(tmp_path, schema):
-    """Schema 2 had no dates from the endnotes: without them a later rule reads as in force."""
+    """Schema 2 had no dates from the endnotes: without them a later rule reads as in force. Schema 4
+    did not say of a late end that the rule may not have applied up to it, nor schema 5 of a rule
+    known by number that it may have begun only after its issue."""
     (tmp_path / "manifest.json").write_text(json.dumps({"schema": schema}))
-    refused(tmp_path, f"the bundle has schema {schema}, not 4")
+    refused(tmp_path, f"the bundle has schema {schema}, not 6")
 
 
 def test_a_bundle_of_another_kind_is_refused(small, tmp_path):
     embedder = FIXTURE.index().embedder
-    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=3))
-    refused(tmp_path / "a", "schema 3, not 4")
+    sign(copy(small, tmp_path / "a"), lambda m: m.update(schema=5))
+    refused(tmp_path / "a", "schema 5, not 6")
     sign(copy(small, tmp_path / "b"), lambda m: m["models"]["embedder"].update(revision="0" * 40))
     refused(tmp_path / "b", "another embedder", read_bundle, embedder=embedder)
     sign(copy(small, tmp_path / "c"), lambda m: m["retrieval"].update(variant="text"))
@@ -524,6 +603,18 @@ def test_quotes_are_checked_and_written(tmp_path):
     assert json.loads(raw_files(tmp_path / "out")["quotes.json"]) == [good.to_dict()]
     with pytest.raises(BundleError, match="quotes: q1"):
         source.write(tmp_path / "bad", quotes=[dataclasses.replace(good, text=text[:-3])])
+
+
+def test_new_wording_has_the_number_that_the_amendment_gives_it():
+    """An amendment quotes it: '"98. The company shall ...'."""
+    amended = SOURCES[1]
+    quoted = {p.para_id: m[1] for d in amended.snap().docs for p in d.paragraphs if p.kind == "text"
+              and p.number is None and (m := re.match(r'"\s*(\d+[A-Z]*)\.\s', p.text))}
+    assert quoted
+    rows = bundle._Facts(amended.snap(), amended.graph(), amended.index()).graph_file()["paragraphs"]
+    for d in amended.snap().docs:
+        for p, number in zip(d.paragraphs, rows[d.doc_id]["numbers"], strict=True):
+            assert number == quoted.get(p.para_id, p.number), p.para_id
 
 
 def test_a_document_with_paragraphs_left_out_is_refused(tmp_path):
@@ -703,8 +794,11 @@ def test_the_graph_says_the_same(source, read):
     assert {i: web.wording_date(i) for i in web.docs} == {i: here.wording_date(i) for i in web.docs}
     adds = {e.edge_id: here.only_adds(e) for e in source.snap().edges if e.type == "AMENDS"}
     assert {i: a for i, a in web.adds.items() if i in adds} == adds
+    ends = {e.edge_id: here.part_ended(e) for e in source.snap().edges if e.type == "AMENDS"}
+    assert {i: a for i, a in web.ends.items() if i in ends} == {i: a for i, a in ends.items() if a is not None}
     if source.name == "amended":  # the made-up cases are there
         assert any(adds.values()) and web.numbered_twice()
+        assert [*web.ends.values()] == ["paragraph 7 and Annex II"]
         assert any(c.by_ended for cs in web.paragraph_changes.values() for c in cs)
         assert any(a.ended for i in web.docs for a in web.document_amendments(i, date.max))
     for on in DATES:
@@ -730,8 +824,9 @@ def test_links_a_person_refused_stay_out_and_open_ones_go_in(tmp_path):
     assert shipped[WAITING]["provenance"] == "inferred"
     assert shipped[WAITING]["review"] == "none"
     assert b"constructed" not in b"".join(raw_files(tmp_path / "out").values())
+    on = date(2026, 12, 22)
     for i in ("rbi:ref:RBI/2010-11/901", "rbi:ref:RBI/2010-11/904"):
-        assert graph.status_on(i, DATES[3]) == source.graph().status_on(i, DATES[3])
+        assert graph.status_on(i, on) == source.graph().status_on(i, on)
 
 
 def test_stubs_left_out_are_only_those_nothing_leads_to(source, read, built):

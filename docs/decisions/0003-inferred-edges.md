@@ -110,7 +110,7 @@ Finding a quote in the right paragraph is not enough: the quote must say what th
 - **A repeal or supersession dated before the Directions that state it took effect**, or before the amendment that added it to them.
 - **An inferred edge that is not shaped as above:** not SUPERSEDES, list evidence, a src that is not one of the repeal clauses, a quote outside that clause or without its subject, or a date other than the Direction's. The word "repealed" on its own backs nothing.
 
-Over the 256 parsed pages and the frozen listings the extractors build 10,649 edges, and all of them verify.
+Over the 256 parsed pages and the frozen listings the extractors build 11,841 edges, and all of them verify.
 
 ## Lists of repealed circulars
 
@@ -126,7 +126,7 @@ Four cases are reported for review and never become REPEALS edges:
 
 - a row that names no circular, such as a press release or a clarification sent to IBA;
 - a row that repeals only part of a document: "Paragraph 60 and Annex XVII of the Master Direction ... Scale Based Regulation) Directions, 2023" (12620) and "Para 5 and 6 of Prepaid Payment Instruments ..." (13761, row 15). The document itself stays in force. These are the only two such rows in the corpus;
-- a row that repeals one notification of a page holding several. Page 224 is "Notification Nos. 134-140", and 10563 repeals No. 134. The graph has one node per page, so an edge would repeal all seven. Only a page we hold can be checked, so a row that names a notification on a page we do not hold is reported too, unless it gives a full reference. There are eleven such rows (10563 rows 3, 5, 7 and 14, 10564 row 2, 10690 rows 1, 3, 5, 7, 8 and 9);
+- a row that repeals one notification of a page holding several. Page 224 is "Notification Nos. 134-140", and 10563 repeals No. 134. The graph has one node per page, so an edge would repeal all seven. Only a page we hold can be checked, so a row that names a notification on a page we do not hold is reported too, unless it gives a full reference. There are eleven such rows (10563 rows 3, 5, 7 and 14, 10564 row 2, 10690 rows 1, 3, 5, 7, 8 and 9). If a page we hold has the notification, the page becomes an open question from that day (see "Texts named by title or by notification number");
 - a list whose sentence makes an exception ("are hereby repealed except for an existing PA - CB ..."). It is reported, and its rows become MAY_REPEAL edges (below).
 
 | Direction | Rows that became REPEALS | Reported | Fixture |
@@ -180,12 +180,83 @@ RBI's page for an updated Direction shows its repeal list as it now stands. Two 
 
 Only 12300 carries such a mark. A row added to another updated page with no mark cannot be told from an original one.
 
+## Texts named by title or by notification number
+
+RBI's older Directions were issued as notifications with numbers of their own, such as "DNBS.193/DG(VL)-2007". Later Directions end them by that number or by their title, in two forms: they "shall stand repealed", or the new text is given "in supersession of" them. Neither was read at first, so on past dates such Directions still looked in force years after RBI had replaced them. Now `inforce/graph/texts.py` reads both.
+
+- **Who holds a text.** The page or list entry that issued it, and every print of it: until 2015 RBI put most of these notifications out again each July. A print says so in its title, or is dated more than a month after its notification. Which number a title belongs to is taken from RBI's own pages, if they agree.
+- **What becomes a link.** The one document that issued the text, or the only one known to hold it, gets a REPEALS or SUPERSEDES edge. `matched_by` says how the clause names it: "title" or "notification number".
+- **The same text, listed again.** RBI's lists enter some old notifications several times: as issued, and as "Amended upto" a later day. An entry with the number and the very day of the notification that ends is the same text, so it ends too. This holds for six entries, of DFC.117 and DFC.119. Entries are not joined for that: some groups of one number and one day mix different texts.
+- **What stays open.** RBI ended the text and did not say what that meant for its prints. So each other document that holds it gets a MAY_REPEAL edge with `matched_by` "one of several", and reads "unknown" from that day. So do all of them if two may have issued the text, and a page of several notifications if one of them ends (224 and 6196). Nothing says that such an edge ends this very document, so it is not announced as something to come.
+- **From when.** A print repeats the clauses of its notification. A clause in it, and a link that RBI put into that clause, counts from the day of the notification, not of the print, and only the oldest print speaks.
+- **What the verifier asks.** It works out again from the quote which documents may be meant, so a link falls once a second one fits. The number or title of the document must stand in the quote, `matched_by` must be right, and a clause about a part of a text ends nothing.
+
+| Clause in | Ends | From | Left open |
+|---|---|---|---|
+| 1113 | 231 | 1998-01-31 | |
+| 3618 | 230 | 1998-01-31 | |
+| 3620, 4271 | 1113, and the three list entries of DFC.119 | 2007-02-22 | 1 print |
+| 4494 | the four list entries of DFC.117 | 2008-09-18 | 3 prints |
+| 9773, 9774, 9820 | the list entry of DNBS.193, and 9082 by a link | 2015-03-27 | 7 more prints |
+| 9934 | 8899 | 2015-07-09 | |
+| 10563 | 230, replaced since 1998 | 2016-08-25 | 15 prints of DFC.118; 224 |
+| 10564 | | 2016-08-25 | 6196 |
+| 10568 | | 2016-08-25 | 15 prints of DFC.55; 224 |
+| 10621 | 4494 | 2016-09-29 | 7 prints |
+| 10690 | 9871, 9876 and 9884, by links | 2016-11-10 | 11 more prints |
+| 12550 | 10585 and 10586, by links | 2023-10-19 | |
+| 13585 | 10621 | 2026-07-31 | |
+
+What a clause names and nothing known holds is in the build report (`unresolved`), with the reason. So is a clause that names only a subject, as most of those of November 2025 do.
+
+## Later editions of a yearly text
+
+RBI does not say when a yearly print stops applying. Most of them were withdrawn on November 28, 2025, so on dates before that up to nine editions of one text looked in force together. `inforce/graph/editions.py` now finds the next one.
+
+- **The link.** The next edition gets a NEW_EDITION_OF edge to the one before it, dated the day on which it is out. From that day the older one reads "unknown", unless a repeal or a withdrawal decides. The edge is not SUPERSEDES: that would say that RBI replaced the older one, and RBI doesn't. So it announces no end, and names no successor.
+- **What an edition is.** A page or a row of a withdrawn list that says it is a print. The notification that first issued the text is none: a print repeats it and does not end it.
+- **Which is the next.** The first one after it, by date, whose title has the same words and the same year. If one of the two titles gives no year, the words must do. On one day a held page goes before a row.
+- **Rows without a day of their own.** A row such as "Amended upto 01.10.2002 - ..." has the number and the day of the notification. It goes before the first edition that is out after the day in its title, and after none.
+- **What the verifier asks.** The quote must be a title that the newer edition bears, at the top of its page or in its row, and the older one must bear it too. The verifier works out again which edition is the next.
+- **Which texts.** Only those of which we hold an edition. The lists have several hundred more yearly titles. A row shows nothing but its title, and two departments may have used the same one, so we follow none of these. An older print that only a list names still reads "in force" on a past date, with the open question of the next section.
+
+There are 91 such edges, into 90 older editions; 51 of them are pages held here. The page counts such an edition apart from what is not known for another reason, and gives it a sign of its own: its card names the next one, so more is known of it.
+
+## Ended only by the notice of 2025
+
+For 9,166 documents, 112 of them held, the only end that we know is notice 13170 of November 28, 2025. It says of its circulars that they had been taken into the new Directions or had become obsolete, and not which is true of which. So "in force" until the day before says more than RBI does. `inforce/graph/late_end.py` works out from which day it is open if such a document still applied. The status stays `in_force`, as RBI had not withdrawn it yet. A note says what is open, so answers to questions carry it. The page gives the rule the sign of an open question and says "Not withdrawn yet, may have lapsed".
+
+- **From when.** From the first July 1 after its issue, because RBI collected its circulars anew every July 1. For one issued on a July 1 it is the next one. A list row that has only the day of an update counts from that day.
+- **Not for Directions that RBI kept up to date.** Those are the Master Directions and Directions issued from 2016 on, held or known by number. Only 10296 has later Directions of the same name (12825), and is open from their day, 2025-04-01. A circular about Directions is not one of them, whatever its title begins with.
+- **Not for an amendment, as long as a text that it amends is certain.** A link shows what it amends. So does a footnote: RBI's yearly prints name the amendments that they contain, each by the number and the day of its notification. RBI had such an amendment in the rules on the day of the print, so it still applied then, and on every day before. 18 amendments held here are certain beyond their first July 1:
+  - 632 and 706 until 2007-02-22, and 6196, 7205, 7245, 7462 and 8830 until 2015-03-27. On those days RBI replaced a text that they change;
+  - 6267 until 2015-07-01, as the next print no longer names it;
+  - 6125, 6217, 7564, 8600, 8663, 8679, 9491, 9651, 9658 and 9727 until 2016-07-01, as prints of July 2015 name them.
+
+  Where neither a link nor a footnote shows it, the question stays. Three amendments (11764, 12342, 12721) change Directions that were certain, but their text gives us no link, so they are open too. A footnote counts only if it is on a change. It has to give the number of the notification, and its day or at least its year: RBI's numbers go on from year to year, but "No. 011" may be of any department.
+- **Not where another end is known.** A document that RBI ended by its number, its title or a dated list reads "in force" up to that day. A repeal that does not settle it is no such end: 8162 and 9068 are open from the July 1 after them, and "unknown" from the repeal in 10622.
+
+9,053 documents have such a day, 55 of them held. The rest of the 9,166 are the Directions above, amendments of those, circulars withdrawn before their first July 1, and older editions, which read "unknown" from the next one on.
+
+**What it can't do.** If RBI replaced a circular before its first July 1 and nothing held says so, it is certain here for too long. So is an amendment whose text ended before that July 1: 3097 of September 2006 is certain until July 1, 2007, though the Directions that it changes ended on February 22.
+
 ## What "in force" needs
 
 - **A circular known only from a citation reads "unknown".** We hold no page and no list entry for it, so nothing says it is in force. That holds before a later repeal too: a repeal shows when a circular ended, not that it was in force all the time before. There are two exceptions:
   - RBI's current Master Directions listing shows it, and the date asked about is on or after that listing or its own start date;
   - the document that ends it says the circulars were deemed in force until then (12300, 12896, 13760 and others). It then reads "in force" from its own date to the date the sentence reaches. 12300 says "during the relevant periods, prior to the coming into effect of these directions", which is read as reaching 2022-07-01 and no later.
 - **Nothing reads "in force" before it existed.** A document starts on its own date. If no date is known, it reads "unknown" until the day a current listing shows it. A list row titled "Updated as on ..." gives the date of the update, so the start is unknown.
+- **A circular known by number only may have begun after its issue.** Only its own page says when it begins, and we have not read that. So its card always says when it was issued and that it may have begun later. For the first year after its issue it has the sign of an open question too.
+  - **The year is measured** (`longest_wait` in `inforce/graph/later.py`). Of the 256 pages held, 25 name a first day of their own: 2 the day of their issue, and 23 a later one, 18 to 339 days after it. One is the smallest number of whole years that covers them all. Each build measures it again, so a page that took longer would make it longer.
+  - **What the year does not cover.** Some rules give a group of firms, or one part, more time than the rest. The longest is 2,044 days, for government-owned firms (10563). A rule known by number may do so too, and nothing here would show it. So the sentence on the card stays after the year.
+- **A first day that another page gives.** RBI took four Directions of 2025 over into those of November 28, 2025, which still say from when each applied. Their own pages are not held.
+  - 12873 (project finance) from 2025-10-01: 12957, paragraph 64. It reads "not yet in force" before that day.
+  - 12888 (co-lending) from 2026-01-01, or from an earlier day that the firm chose: 12952, paragraphs 2 and 95.
+  - 12889 (credit that is not fund-based) from 2026-04-01, or from an earlier day that the firm chose: 12945, in a note on that credit.
+  - 12878 (pre-payment charges) for loans approved or renewed from 2026-01-01: 12942, paragraph 34.
+
+  The last three were withdrawn before their day. They read "in force", with the note that they did not yet apply to everyone or in full.
+- **A first day before the issue, or on no day that we know.** 632 was issued on 2002-04-22 and applies from 2002-03-31. 10598 begins with a notice in the Official Gazette, which is not held. It counts from its issue, and is open for the first year like a circular known by number. Lines read by a person say all this (`READ` in `inforce/graph/later.py`), and count only while the page has their words.
 - **One number with two dates reads "unknown".** 12156 gives circular 1381 of 2010-11 the date 2010-12-27 and the subject "Collection of Statistics on prepaid instruments". 12896 gives the same number 2010-12-20 and another subject. They may be two circulars, so the number has an entry of its own that reads "unknown". The Review Authority's list has a row with 12156's date and subject, and that row alone is consolidated by 12156.
 - **A list row with no number can still be matched.** The Regulations Review Authority's list gives many circulars a date and a subject only. A numbered circular is matched to such a row if:
   - the date is equal and the subjects share at least 80% of the shorter one's words;
@@ -193,6 +264,9 @@ Only 12300 carries such a mark. A row added to another updated page with no mark
   - only one row fits the number, and only one number fits the row. If two numbers claim a row, neither gets it. A circular we already hold, or that RBI lists by number, counts as a claim if its date and subject fit, whether or not any page cites it.
 
   The match is ours, not RBI's, so every edge that relies on it says so in its evidence (`matched_by`: "date and subject"), the review screen shows it, and the verifier refuses the edge without it. It holds for 24 rows: 23 circulars, and the row that 12156 describes under number 1381.
+- **A list without a day leaves a circular certain until the first July 1 after its issue.** RBI's lists withdraw many circulars and don't say when. So a circular on one used to read "unknown" from the day after its issue. Now it reads "in force" until the first July 1, when RBI collected its circulars anew, and "unknown" from then until the day the list was first seen. This is the day of the notice of 2025 (above), but not its answer: RBI had not withdrawn those circulars before November 28, 2025, while one on such a list may have been withdrawn on any day. The rule holds for 1,333 documents, 28 of them held.
+- **Such a list gives way to an end that RBI dates.** Where a later document ends the text by its title or its notification number, it also says from which day. Until then the older one reads "in force", if the list was first seen on that day or later. A repeal by a circular's number is not enough for this: such numbers stand in long lists, which may name what had gone before. The rule holds for eight: 10621 (until 2026-07-31), 8899 (until 2015-07-09), the four list entries of DFC.117 (until 2008-09-18), one of DFC.119 (until 2007-02-22) and 12704 (until 2026-07-31, by the next rule).
+- **One end was read by a person.** Paragraph 59 of 13590 ends the rules on fraud in NBFCs and names none of them. It means 12704, the Directions of 2024 on the same subject for the same firms. That reading has a line in `inforce/graph/subjects.py`. The link counts only while 13590 has the clause, the verifier asks for it again, and `matched_by` says "subject", so the page calls it our reading.
 - **The order the pages are read in does not matter.** Every citation in every page is collected first, then what each one names is settled by the rules above, and only then are edges made. Building the whole corpus with the pages reversed or shuffled gives the same edges and the same statuses.
 - **One RBI page has one status.** RBI numbers notifications and Master Directions in one series, so `rbi:md:10622` and `rbi:nt:10622` are the same page. Both ids stay, and they share a start date and every edge into either. Two ids are joined only if their titles agree. The build report lists every such pair (`page_pairs`). If two unjoined ids would differ on any date, the build prints the pair, writes no graph and exits 1. The corpus has five pairs, all joined.
 

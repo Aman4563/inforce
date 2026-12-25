@@ -1,7 +1,7 @@
 // What changes on a day: which rules begin and end, and which paragraphs are amended. For "what
 // changes next", and for the line under the date.
 import type { Data } from "./bundle.ts";
-import { changesIn, see } from "./look.ts";
+import { type Seen, changesIn, see } from "./look.ts";
 import { addDays } from "./dates.ts";
 import { type DocumentAmendment, type Edge, edgeDate, qualifies } from "./status.ts";
 import { heldOn } from "./timeline.ts";
@@ -20,6 +20,8 @@ export interface Amending {
   named: Named[];
   /** It puts something new in, and touches nothing that is there. */
   adds: boolean;
+  /** The part of the rule that it ends, in words, if it does no more than that. */
+  ends?: string;
   /** Set if what it changes is not known. */
   unplaced: DocumentAmendment | null;
   /** On this day it does not begin but ends itself, and what applies since is not known. */
@@ -31,7 +33,7 @@ export interface Day {
   /** Held rules, by what happens to them. */
   begin: string[];
   end: string[];
-  /** Held rules of which it is not known from this day whether they still hold. */
+  /** Held rules of which it is open from this day whether they still hold. */
   unsettled: string[];
   /** Held rules that from this day bind more firms, or in more parts. */
   wider: string[];
@@ -57,6 +59,9 @@ export const isQuiet = (d: Day): boolean =>
   d.withdrawn === 0 &&
   [d.begin, d.end, d.unsettled, d.wider, d.changed, d.updated, d.endOthers].every((x) => x.length === 0);
 
+/** Is it not known whether the rule holds, whatever the reason? */
+const isOpen = (seen: Seen): boolean => seen.status.status === "unknown";
+
 const byPlace = (a: Named, b: Named): number => (a.para < b.para ? -1 : a.para > b.para ? 1 : 0);
 
 export class Changes {
@@ -65,6 +70,8 @@ export class Changes {
   readonly #amends = new Map<string, Edge[]>();
   readonly #ends = new Map<string, Set<string>>();
   readonly #begins = new Map<string, string[]>();
+  /** The held rules of which it is open from a day on whether they still applied, by that day. */
+  readonly #asked = new Map<string, string[]>();
   readonly #known = new Map<string, Day>();
   /** By held rule, the days on which something amends it. */
   readonly #amended = new Map<string, Set<string>>();
@@ -115,8 +122,11 @@ export class Changes {
       if (twin !== null) ends.add(twin);
       days.add(edgeDate(e));
     }
-    for (const { id, issued, version_date, updates = [], later = [] } of data.docs.values()) {
+    for (const { id, issued, version_date, updates = [], later = [], question_from } of data.docs.values()) {
       for (const { from } of later) put(this.#wider, from, id);
+      if (question_from !== undefined) put(this.#asked, question_from, id);
+      const row = graph.undatedEnd(id);
+      if (row !== null && row.from > issued) put(this.#asked, row.from, id);
       const own = [...new Set([version_date, ...updates])].filter((d) => d > issued && !explained.get(id)?.has(d)).sort();
       this.#updated.set(id, own);
       for (const day of own) put(this.#updates, day, id);
@@ -149,6 +159,8 @@ export class Changes {
         amending.named.push({ para, number: this.#numberOf(para), effect: own?.effect ?? "amended" });
       } else if (this.#data.adds.has(e.id)) {
         amending.adds = true;
+      } else if (e.ends !== undefined) {
+        amending.ends = e.ends;
       }
     }
     for (const doc of docs.keys()) {
@@ -184,7 +196,7 @@ export class Changes {
     };
     for (const id of [...(this.#ends.get(day) ?? [])].sort()) {
       const [was, is] = [see(graph, id, eve), see(graph, id, day)];
-      if (was.look === is.look) continue;
+      if (was.look === is.look || (isOpen(was) && isOpen(is))) continue;
       if (is.look === "off") {
         const by = is.status.by.map((e) => graph.edges.get(e)!);
         if (by.every((e) => e.effective === null)) (docs.has(id) ? out.past : out.pastOthers).push(id);
@@ -193,6 +205,11 @@ export class Changes {
       } else if (docs.has(id) && !out.begin.includes(id)) {
         out.unsettled.push(id);
       }
+    }
+    for (const id of this.#asked.get(day) ?? []) {
+      const [was, is] = [see(graph, id, eve), see(graph, id, day)];
+      const asks = was.look !== is.look && !isOpen(was) && (is.look === "doubt" || isOpen(is));
+      if (asks && !out.begin.includes(id) && !out.unsettled.includes(id)) out.unsettled.push(id);
     }
     const named = out.past.length + out.pastOthers.length;
     // most of them are only counted, and until this day they are "not known"

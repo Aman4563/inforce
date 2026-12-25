@@ -1,11 +1,12 @@
 // The in-force calculator: what held of a rule on a date, and what replaced it.
 //
 // A port of inforce/graph/status.py, which says what each rule is for. tests/shared/status_cases.json
-// holds both to the same results, and scripts/export_page_statuses.py with
-// tests/unit/python.test.ts compares them on whole sets of rules.
+// holds both to the same results, and scripts/web_test_data.py with tests/unit/python.test.ts
+// compares them on whole sets of rules.
 //
 // A date is a string, "2027-04-01", and strings of that form sort as the dates do. Nothing here
-// reads the clock or makes a Date.
+// reads the clock.
+import { nextJuly, yearsAfter } from "./dates.ts";
 
 export type Status = "in_force" | "not_yet_effective" | "superseded" | "repealed" | "withdrawn" | "unknown";
 
@@ -34,10 +35,37 @@ export interface Edge {
   deemed_until: string | null;
   /** The app's files hold only links that were checked, so they don't say it. */
   verified?: boolean;
+  /** Of how the link was made, only how its source names `dst`. */
+  evidence?: { matched_by: string | null };
+  /** The part of its rule that an amendment ends, if it does no more than that. */
+  ends?: string;
+}
+
+/** What a document has if only RBI's notice that withdrew thousands at once is known to have ended it:
+ * the day from which it is open whether it still applied (inforce/graph/late_end.py). */
+interface LateEnd {
+  question_from?: string;
+}
+
+/** What was read of when a rule begins, where its page alone does not say it, or is not held
+ * (inforce/graph/later.py). `by` is the document that says so, if it is another one. */
+interface Beginning {
+  /** The first day of all of it, or the event it begins with, of which the day is not known. */
+  begins?: { from?: string; with?: string; by?: string };
+  /** Whom it binds, or in what part it applies, only from a day after its first. */
+  later?: Later[];
+}
+
+/** Whom, or what part of it, a rule binds only from a day after its first: one of the two. */
+export interface Later {
+  group?: string;
+  part?: string;
+  from: string;
+  by?: string;
 }
 
 /** A document whose page is held. */
-export interface Doc {
+export interface Doc extends LateEnd, Beginning {
   id: string;
   refs: readonly string[];
   issued: string;
@@ -47,7 +75,7 @@ export interface Doc {
 }
 
 /** A document that is known, and not held. */
-export interface Stub {
+export interface Stub extends LateEnd, Beginning {
   id: string;
   source: string;
   ref: string | null;
@@ -90,6 +118,8 @@ export interface GraphData {
   twins: readonly (readonly [string, string])[];
   added_later: Readonly<Record<string, string>>;
   last_endnote: Readonly<Record<string, string>>;
+  /** For so many years after its issue it is open whether a rule has begun of which nothing says it. */
+  wait?: { years: number };
   /** By paragraph, by date and then link. */
   changes?: ReadonlyMap<string, readonly ParagraphChange[]>;
   /** By document, by date and then link. */
@@ -103,10 +133,13 @@ export type Note =
   | { kind: "two_dates" }
   | { kind: "ended"; day: string }
   | { kind: "exception" }
+  | { kind: "several" }
+  | { kind: "edition"; by: string }
   | { kind: "cited" }
   | { kind: "no_start"; shown: string | null }
   | { kind: "deemed"; until: string }
   | { kind: "later"; day: string }
+  | { kind: "late_end"; day: string }
   | { kind: "in_part"; by: string; from: string }
   | { kind: "wording"; updated: string; on: string };
 
@@ -131,6 +164,7 @@ const STATUS_OF: Partial<Record<EdgeType, Status>> = {
   SUPERSEDES: "superseded",
   CONSOLIDATES: "superseded",
   MAY_REPEAL: "unknown",
+  NEW_EDITION_OF: "unknown",
 };
 /** On one day the strongest change decides. */
 const RANK: Partial<Record<Status, number>> = { repealed: 0, withdrawn: 1, superseded: 2 };
@@ -142,6 +176,7 @@ const NOUN: Partial<Record<EdgeType, string>> = {
   CONSOLIDATES: "consolidation",
   AMENDS: "amendment",
   MAY_REPEAL: "repeal",
+  NEW_EDITION_OF: "new edition",
 };
 const VERB: Partial<Record<EdgeType, string>> = {
   REPEALS: "repealed",
@@ -151,6 +186,7 @@ const VERB: Partial<Record<EdgeType, string>> = {
   CONSOLIDATES: "superseded",
   AMENDS: "amended",
   MAY_REPEAL: "repealed with an exception",
+  NEW_EDITION_OF: "followed by a new edition",
 };
 
 export function noteText(note: Note): string {
@@ -168,6 +204,13 @@ export function noteText(note: Note): string {
       );
     case "exception":
       return "a repeal is stated with an exception or a later date; read the passage";
+    case "several":
+      return (
+        "a repeal names a text that several documents hold, this one among them; it is not known if " +
+        "this one still applies"
+      );
+    case "edition":
+      return `a later edition exists: ${note.by}; RBI does not say when this one stopped applying`;
     case "cited":
       return "known only from a citation; RBI's page or list entry for it is not held";
     case "no_start":
@@ -178,6 +221,11 @@ export function noteText(note: Note): string {
       return (
         "added or changed later: by the page's endnotes or a document it names, not in force before " +
         note.day
+      );
+    case "late_end":
+      return (
+        `RBI withdrew it only from ${note.day}, with thousands of others, and says that some of them had ` +
+        "become obsolete before; it may not have applied any more on this date"
       );
     case "in_part":
       return `changed in part by ${note.by} from ${note.from}; the rest may still hold`;
@@ -228,6 +276,22 @@ export function qualifies(e: Edge): boolean {
 /** An inferred link that nobody has confirmed or refused yet. */
 export const isPossible = (e: Edge): boolean =>
   e.verified !== false && e.provenance === "inferred" && e.review !== "confirmed" && e.review !== "rejected";
+
+/** The end of a text that several documents hold, of which this rule is one. */
+const ofSeveral = (e: Edge): boolean => e.type === "MAY_REPEAL" && e.evidence?.matched_by === "one of several";
+
+/** A link that opens a question on its day: nothing says that it ends this very rule. */
+export const onlyAsks = (e: Edge): boolean => e.type === "NEW_EDITION_OF" || ofSeveral(e);
+
+/** `end` says when the rule ended that `row`, a list's, gives without a day: it names this very
+ * text, or its subject as a person read it, and the list came no earlier. */
+const dates = (end: Edge, row: Edge): boolean =>
+  (end.type === "REPEALS" || end.type === "SUPERSEDES") && end.effective !== null && end.effective <= row.observed &&
+  ["title", "notification number", "subject"].includes(end.evidence?.matched_by ?? "");
+
+/** Those of `edges`, all into one rule, that say it ended, give no day, and leave that open. */
+const undated = (edges: readonly Edge[]): Edge[] =>
+  edges.filter((e) => e.effective === null && !edges.some((x) => dates(x, e))).sort(byId);
 
 /** The day a link holds from, or the day it was first seen if none is stated. */
 export const edgeDate = (e: Edge): string => e.effective ?? e.observed;
@@ -352,16 +416,70 @@ export class Graph {
     return twin === undefined ? [doc] : [doc, twin];
   }
 
-  /** When a document starts; if that is not known, the first day RBI is known to have shown it. */
-  startOf(doc: string): { start: string | null; shown: string | null } {
+  /** The one or two rows of a page that is held, or else of one that is known by number. */
+  #rows(doc: string): { held: Doc[]; stubs: Stub[] } {
     const ids = this.#ids(doc);
     const held = ids.flatMap((i) => this.docs.get(i) ?? []);
-    if (held.length > 0) return { start: least(held.map((d) => d.effective ?? d.issued)), shown: null };
-    const stubs = ids.map((i) => this.stubs.get(i)!);
+    return { held, stubs: held.length > 0 ? [] : ids.map((i) => this.stubs.get(i)!) };
+  }
+
+  /** When a document starts; if that is not known, the first day RBI is known to have shown it. */
+  startOf(doc: string): { start: string | null; shown: string | null } {
+    const { held, stubs } = this.#rows(doc);
+    if (held.length > 0) return { start: least(held.map((d) => d.begins?.from ?? d.effective ?? d.issued)), shown: null };
+    const read = least(stubs.flatMap((s) => s.begins?.from ?? []));
+    return read === null ? this.#issued(stubs) : { start: read, shown: null };
+  }
+
+  /** The day of its issue, or null if we know only that of an update. */
+  issuedOn(doc: string): string | null {
+    const { held, stubs } = this.#rows(doc);
+    return held.length > 0 ? least(held.map((d) => d.issued)) : this.#issued(stubs).start;
+  }
+
+  /** Whether a rule may still have to begin on a day after its issue, as nothing here says when it
+   * did: it is open for as long as a rule that we have read took to begin. */
+  mayBeginLater(doc: string, on: string): boolean {
+    const { held, stubs } = this.#rows(doc);
+    const open = held.length > 0
+      ? held.some((d) => d.begins?.with !== undefined)
+      : !stubs.some((s) => s.begins !== undefined || s.later !== undefined);
+    const issued = this.issuedOn(doc);
+    return open && issued !== null && issued <= on && on < this.begunBy(issued);
+  }
+
+  /** The day from which a rule of that day of issue is taken to have begun. */
+  begunBy(issued: string): string {
+    return yearsAfter(issued, this.#data.wait?.years ?? 0);
+  }
+
+  #issued(stubs: readonly Stub[]): { start: string | null; shown: string | null } {
     const start = least(stubs.flatMap((s) => (s.date !== null && !s.updated ? [s.date] : [])));
     const updated = stubs.flatMap((s) => (s.date !== null && s.updated ? [s.date] : []));
     if (start !== null && updated.every((d) => start <= d)) return { start, shown: null };
     return { start: null, shown: least([...updated, ...stubs.flatMap((s) => s.listed_on ?? [])]) };
+  }
+
+  /** The day from which `row`, which says that a rule ended and gives no day, leaves it open whether
+   * the rule still applied: the first 1 July after its issue, on which RBI collected its circulars
+   * anew. Any day, if the issue is not known or if the row was seen before that 1 July. */
+  #askedFrom(doc: string, row: Edge): string {
+    const day = this.issuedOn(doc) ?? this.#issued(this.#rows(doc).stubs).shown;
+    const july = day === null ? LAST_DAY : nextJuly(day);
+    return july <= row.observed ? july : "";
+  }
+
+  /** The link that says a rule ended and gives no day, and from which day that leaves it open whether
+   * the rule still applied. Null if there is none, or if RBI gives the day elsewhere. */
+  undatedEnd(doc: string): { by: Edge; from: string } | null {
+    const by = undated(this.#deciding(doc, doc).map(([e]) => e).filter((e) => qualifies(e) && e.audience === null))[0];
+    return by === undefined ? null : { by, from: this.#askedFrom(doc, by) };
+  }
+
+  /** The last day on which RBI is known to have changed the text of a held document, or that of its issue. */
+  updatedOn(doc: string): string | null {
+    const held = this.docs.get(doc);
+    return held === undefined ? null : latest([held.version_date, this.#data.last_endnote[doc] ?? held.version_date]);
   }
 
   /** RBI's documents give the number two dates, so it may be two circulars. */
@@ -458,7 +576,7 @@ export class Graph {
 
     const everyPart = this.#inPart(node);
     const pending = [...applied.map(([e]) => e), ...everyPart.map(([e]) => e)]
-      .filter((e) => e.effective !== null && e.effective > on)
+      .filter((e) => e.effective !== null && e.effective > on && !onlyAsks(e))
       .sort(byDate)
       .map((e) => e.id);
     const part = everyPart.filter(([e]) => edgeDate(e) <= on);
@@ -474,8 +592,8 @@ export class Graph {
       notes.push({ kind: "two_dates" });
     } else {
       const dated = applied.filter(([e, st]) => st !== "unknown" && edgeDate(e) <= on);
-      const doubts = applied.filter(([e, st]) => st === "unknown" && edgeDate(e) <= on).map(([e]) => e);
-      const undated = applied.map(([e]) => e).filter((e) => e.effective === null && e.observed > on).sort(byId);
+      const doubts = applied.filter(([e, st]) => st === "unknown" && edgeDate(e) <= on).map(([e]) => e).sort(byId);
+      const rows = undated(applied.map(([e]) => e)).filter((e) => this.#askedFrom(doc, e) <= on && on < e.observed);
       if (dated.length > 0) {
         const [first, sets] = dated.reduce((a, b) =>
           (before(edgeDate(a[0]), edgeDate(b[0])) || RANK[a[1]]! - RANK[b[1]]! || byId(a[0], b[0])) <= 0 ? a : b,
@@ -493,10 +611,12 @@ export class Graph {
       } else if (gone.length > 0) {
         [status, by] = ["unknown", [...new Set(gone.map(([e]) => e.id))].sort()];
         notes.push({ kind: "ended", day: latest(gone.map(([, ended]) => ended)) });
-      } else if (undated.length > 0 || doubts.length > 0) {
-        [status, by] = ["unknown", [...new Set([...undated, ...doubts].map((e) => e.id))].sort()];
-        for (const e of undated) notes.push({ kind: "undated", type: e.type, observed: e.observed });
-        if (doubts.length > 0) notes.push({ kind: "exception" });
+      } else if (rows.length > 0 || doubts.length > 0) {
+        [status, by] = ["unknown", [...new Set([...rows, ...doubts].map((e) => e.id))].sort()];
+        for (const e of rows) notes.push({ kind: "undated", type: e.type, observed: e.observed });
+        if (!doubts.every(onlyAsks)) notes.push({ kind: "exception" });
+        if (doubts.some(ofSeveral)) notes.push({ kind: "several" });
+        for (const e of doubts) if (e.type === "NEW_EDITION_OF") notes.push({ kind: "edition", by: this.docOf(e.src) });
       } else {
         const cited = this.#citedOnly(doc);
         const deemed = applied.flatMap(([e]) =>
@@ -520,13 +640,15 @@ export class Graph {
       [status, since, by] = ["not_yet_effective", null, []];
       notes.push({ kind: "later", day: later });
     }
+    const asked = (this.docs.get(doc) ?? this.stubs.get(doc))!.question_from;
     if (status === "in_force") {
+      if (asked !== undefined && asked <= on) notes.push({ kind: "late_end", day: this.endOf(doc)! });
       for (const [e] of part) notes.push({ kind: "in_part", by: this.docOf(e.src), from: edgeDate(e) });
     }
     const held = this.docs.get(doc);
     if (held !== undefined && status !== "not_yet_effective") {
-      const updated = latest([held.version_date, this.#data.last_endnote[doc] ?? held.version_date]);
-      if (on < updated) notes.push({ kind: "wording", updated, on });
+      const updated = this.updatedOn(doc)!;
+      if (on < updated && updated > held.issued) notes.push({ kind: "wording", updated, on });
     }
     const seen = new Set<string>();
     return {

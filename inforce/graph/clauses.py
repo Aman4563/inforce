@@ -42,6 +42,9 @@ RELATING = re.compile(
 SUPERSEDE = re.compile(
     r"\b(?:(?:shall|hereby|will|do|does)\s+)?supersedes?\b(?!\s+by\b)", re.IGNORECASE
 )
+# "In supersession of X, the Bank hereby issues Y": what follows the verb is the new text.
+_IN_SUPERSESSION = re.compile(r"\bin\s+supersession\s+of\b", re.IGNORECASE)
+_ISSUES = re.compile(r"\b(?:hereby|issues|gives|new\s+directions)\b", re.IGNORECASE)
 # The passive form with this document as the superseder: "Following guidelines and circulars
 # ... have been superseded by these Directions:" (md12616 section 9). The documents are the
 # rows of the table that follows (repeal_lists.superseded_lists).
@@ -170,6 +173,19 @@ def repeal_object(text: str, a: int, b: int) -> tuple[int, int] | None:
         m = OTHER_REPEAL.search(text, a, b)
         span = (a, m.start()) if m else None
     return span
+
+
+def superseded_span(text: str, a: int, b: int) -> tuple[int, int] | None:
+    """Where the sentence ``text[a:b]`` names what its document supersedes: after "supersedes",
+    or after "in supersession of" and before it issues the new text."""
+    m = SUPERSEDE.search(text, a, b)
+    if m is not None:
+        return m.end(), b
+    m = _IN_SUPERSESSION.search(text, a, b)
+    if m is None:
+        return None
+    verb = _ISSUES.search(text, m.end(), b)
+    return m.end(), verb.start() if verb else b
 
 
 def in_effect(doc: Doc) -> date:

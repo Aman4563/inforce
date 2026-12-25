@@ -52,6 +52,7 @@ from inforce.graph.amend_clauses import only_adds
 from inforce.graph.changes import edge_effects
 from inforce.graph.edges import edge_id
 from inforce.graph.endnotes import page_dates
+from inforce.graph.later import First
 from inforce.graph.status import Graph
 from inforce.graph.stubs import wd_stub_id
 from inforce.models import Doc, Edge, Evidence, Paragraph, Stub
@@ -76,14 +77,19 @@ GRAPH_DESCRIPTION = (
     "'added_later' gives, by paragraph, the date from which the page's "
     "endnotes, or a later document that the paragraph names, show its wording, and "
     "'last_endnote', by document, the latest change that its page shows "
-    "(inforce/graph/endnotes.py). Dates are ISO YYYY-MM-DD. Lists are sorted by id."
+    "(inforce/graph/endnotes.py). 'question_from' gives, by document, the day from which it is open "
+    "whether it still applied, because only RBI's notice that withdrew thousands at once is known to "
+    "have ended it (inforce/graph/late_end.py). 'begins' gives, by document, a first day that its page "
+    "alone does not give: 'from' that day, or 'with' an event of which the day is not known, and 'by' "
+    "the document that says it, if it is another one (inforce/graph/later.py). Dates are ISO "
+    "YYYY-MM-DD. Lists are sorted by id."
 )
 
 CASES_DESCRIPTION = (
     "Shared contract for the in-force calculator: inforce/graph/status.py and any later port "
     "must pass every case. Load graph_fixture.json; add the case's 'extra_stubs' to its "
     "stubs, its 'extra_edges' to its edges (an extra edge replaces the edge with its "
-    "edge_id) and its 'last_endnote', if it has one, to the graph's; then "
+    "edge_id) and its 'last_endnote', 'question_from' and 'begins', if it has them, to the graph's; then "
     "status_on(node, on, audience) must equal 'expected' without "
     "'successors' and 'amendments', successors(node, on) must equal 'expected.successors', and "
     "document_amendments(<the node's document>, on) must equal 'expected.amendments'. "
@@ -108,15 +114,16 @@ CASES_DESCRIPTION = (
     "is 'inferred', reviewed 'confirmed'. A verified inferred edge reviewed neither "
     "'confirmed' nor 'rejected' goes into 'possible' only and never changes a status. "
     "REPEALS sets 'repealed', WITHDRAWN_BY 'withdrawn', SUPERSEDES and CONSOLIDATES "
-    "'superseded', MAY_REPEAL 'unknown', RESCINDS_FOR 'repealed'. An edge with an audience counts only when the "
-    "query's audience equals it; with audience null, one dated on or before 'on' adds the "
+    "'superseded', MAY_REPEAL and NEW_EDITION_OF 'unknown', RESCINDS_FOR 'repealed'. An edge with "
+    "an audience counts only when the query's audience equals it; with audience null, one dated on or before 'on' adds the "
     "note '<verb> for <audience>' ('rescinded' for RESCINDS_FOR). AMENDS never changes a "
     "document's status. "
     "AN EDGE'S DATE is 'effective', or 'observed' when effective is null; such an edge adds "
     "the note '<kind> date not stated; on RBI's list by <observed>' when it decides or makes "
     "the status unknown (kind: withdrawal, supersession, consolidation, repeal, rescission, "
     "amendment). "
-    "START: a document's effective date, else its issue date; a stub's date. The start is "
+    "START: the day 'from' that 'begins' gives, else a document's effective date, else its issue "
+    "date; a stub's date. An event 'with' which it begins changes nothing. If 'begins' gives no day, the start is "
     "unknown for a stub with no date and for one whose 'updated' is true (its date is an "
     "updated version's), unless its other id has a date no later than that. A node whose "
     "start is unknown has a first day shown: the earliest of the dates of its 'updated' "
@@ -127,9 +134,18 @@ CASES_DESCRIPTION = (
     "earliest qualifying edge dated on or before 'on' decides; on the same date REPEALS and "
     "RESCINDS_FOR outrank WITHDRAWN_BY, which outranks SUPERSEDES, CONSOLIDATES and AMENDS, "
     "then the lower edge_id wins. (3) Else 'unknown' if a qualifying edge with null "
-    "effective has observed after 'on', or a MAY_REPEAL edge is dated on or before 'on' (it "
-    "decides nothing in step 2, and adds the note 'a repeal is stated with an exception or a "
-    "later date; read the passage'). (4) Else 'unknown' for a node known only from a citation "
+    "effective has observed after 'on' and 'on' is not before the first July 1 after the node's issue "
+    "(the earliest 'issued' of the held document's ids, else the start without 'begins', else the first "
+    "day shown; if there is none, or if that July 1 is after the edge's observed, any day will do), "
+    "unless a qualifying REPEALS or SUPERSEDES edge into the "
+    "node, whose evidence's 'matched_by' is 'title', 'notification number' or 'subject', has effective no "
+    "later than that observed: RBI itself says when the node ended. Or 'unknown' if a MAY_REPEAL or NEW_EDITION_OF edge is dated on or "
+    "before 'on' (they decide nothing in step 2, and add notes in this order: for a MAY_REPEAL "
+    "edge 'a repeal is stated with an exception or a later date; read the passage', or, if its "
+    "evidence's 'matched_by' is 'one of several', 'a repeal names a text that several documents "
+    "hold, this one among them; it is not known if this one still applies'; for each "
+    "NEW_EDITION_OF edge, by edge_id, 'a later edition exists: <source document>; RBI does not say "
+    "when this one stopped applying'). (4) Else 'unknown' for a node known only from a citation "
     "(a stub whose source is link, ref or page and whose 'listed_on' is null, and its other "
     "id too if it has one), with the note 'known only from a citation; RBI's page or list "
     "entry for it is not held'. A REFERS_TO edge does not help it, and neither does a later "
@@ -160,16 +176,22 @@ CASES_DESCRIPTION = (
     "a date after 'on', is 'not_yet_effective', with 'since' null, 'by' empty and the note 'added "
     "or changed later: by the page's endnotes or a document it names, not in force before "
     "<that date>'. "
+    "A LATE END: if the result is 'in_force', 'question_from' gives a day for the node's document, and "
+    "'on' is not before it, add the note 'RBI withdrew it only from <the day on which the document "
+    "ENDED, as above>, with thousands of others, and says that some of them had become obsolete before; "
+    "it may not have applied any more on this date'. The status stays: RBI had not withdrawn it yet. "
     "THE WORDING NOTE: a held document was last updated on its version_date, or on the date that "
-    "'last_endnote' gives it, if that is later. If 'on' is before that day "
+    "'last_endnote' gives it, if that is later. If that day is after its issue, 'on' is before it "
     "and the status is not 'not_yet_effective', add the note 'wording as updated on <that day>; "
     "we don't have the text that applied on <on>; it may differ'. Notes keep this order: "
-    "audience notes, date notes, the endnote's, the wording note. "
+    "audience notes, date notes, the endnote's, that of a late end, those of changes in part, the "
+    "wording note. "
     "RESULT: 'since' is the deciding edge's date, the start for 'in_force' (null for a stub "
     "with no date), null for 'not_yet_effective' and 'unknown'. 'by' is the deciding edge, "
-    "or for 'unknown' the undated edges after 'on' and the MAY_REPEAL edges, by edge_id. 'pending' is the qualifying "
-    "edges that count for the query's audience and have effective after 'on', by date then "
-    "edge_id. 'possible' is sorted by edge_id. Each note appears once. "
+    "or for 'unknown' the undated edges after 'on' and the MAY_REPEAL and NEW_EDITION_OF edges, by "
+    "edge_id. 'pending' is the qualifying edges that count for the query's audience and have "
+    "effective after 'on', by date then edge_id, without the MAY_REPEAL edges of 'one of several' "
+    "and the NEW_EDITION_OF edges. 'possible' is sorted by edge_id. Each note appears once. "
     "SUCCESSORS: the document ids (a paragraph src stands for its document), sorted and "
     "unique, of qualifying SUPERSEDES, CONSOLIDATES and REPEALS edges into the node (for a "
     "paragraph also the AMENDS edges that supersede it or change a part of it), with no audience, dated on or "
@@ -210,6 +232,11 @@ def fixture_snapshot() -> Snapshot:
     return snap
 
 
+def begins_json(firsts: dict[str, First]) -> dict[str, dict[str, str]]:
+    return {i: {k: v for k, v in (("from", x.day.isoformat() if x.day else None), ("with", x.event),
+                                  ("by", x.said_in)) if v} for i, x in sorted(firsts.items())}
+
+
 def graph_json(snap: Snapshot) -> dict[str, Any]:
     later, changed = page_dates({d.doc_id: d for d in snap.docs})
     docs = []
@@ -227,6 +254,8 @@ def graph_json(snap: Snapshot) -> dict[str, Any]:
                             if e.type == "AMENDS" and only_adds(e.evidence.quote)),
         "added_later": {k: v.isoformat() for k, v in later.items()},
         "last_endnote": {k: v.isoformat() for k, v in changed.items()},
+        "question_from": {k: v.isoformat() for k, v in Graph(snap).question_from.items()},
+        "begins": begins_json(Graph(snap).firsts),
     }
 
 
@@ -246,7 +275,7 @@ def _paragraph(para_id: str, doc_id: str) -> Paragraph:
 
 
 def graph_from_fixture(graph: dict[str, Any], case: dict[str, Any]) -> Graph:
-    """The Graph of a case: graph_fixture.json plus the case's extra stubs, edges and date."""
+    """The Graph of a case: graph_fixture.json plus the case's extra stubs, edges and dates."""
     docs = [
         Doc.from_dict({k: v for k, v in row.items() if k != "para_ids"},
                       paragraphs=[_paragraph(p, row["doc_id"]) for p in row["para_ids"]])
@@ -260,6 +289,10 @@ def graph_from_fixture(graph: dict[str, Any], case: dict[str, Any]) -> Graph:
     g.added_later = {k: date.fromisoformat(v) for k, v in graph["added_later"].items()}
     last = graph["last_endnote"] | case.get("last_endnote", {})
     g.last_endnote = {k: date.fromisoformat(v) for k, v in last.items()}
+    asked = graph["question_from"] | case.get("question_from", {})
+    g.question_from = {k: date.fromisoformat(v) for k, v in asked.items()}
+    g.firsts = {k: First(date.fromisoformat(v["from"]) if "from" in v else None, v.get("with"), v.get("by"))
+                for k, v in (graph["begins"] | case.get("begins", {})).items()}
     return g
 
 
@@ -282,8 +315,11 @@ def _expected(status: str, since: date | None = None, by=(), pending=(), possibl
 
 def _case(name: str, node: str, on: date, expected: dict[str, Any], audience: str | None = None,
           extra_edges=(), extra_stubs=(), constructed: bool = False,
-          last_endnote: dict[str, str] | None = None) -> dict[str, Any]:
-    return ({"last_endnote": last_endnote} if last_endnote else {}) | {
+          last_endnote: dict[str, str] | None = None,
+          question_from: dict[str, str] | None = None,
+          begins: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
+    dates = {"last_endnote": last_endnote, "question_from": question_from, "begins": begins}
+    return {k: v for k, v in dates.items() if v} | {
         "name": name,
         "node": node,
         "on": on.isoformat(),
@@ -304,7 +340,7 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
     psl = "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21"
     second_amendment = "rbi:ref:FIDD.CO.PSD.BC.NO.08/04.09.001/2026-27"
     rra_row = next(r for r in rows_of(fixture_lists()) if r.source == "wd_rra" and not r.page_id)
-    rra = wd_stub_id(rra_row.source, rra_row.date, rra_row.title)
+    rra = wd_stub_id(rra_row.source, rra_row.date, rra_row.title, rra_row.ref)
 
     amend26 = eid("AMENDS", "rbi:nt:13755", para26, None)
     wd_dl = eid("WITHDRAWN_BY", notice, DL, None)
@@ -347,6 +383,20 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
                                 observed=date(2026, 12, 4))
     psl_gone = constructed_edge("WITHDRAWN_BY", notice, "rbi:md:12799", date(2026, 1, 1))
     may = constructed_edge("MAY_REPEAL", "rbi:nt:13778", "rbi:md:12938", date(2026, 12, 4))
+    several = dataclasses.replace(
+        constructed_edge("MAY_REPEAL", "rbi:nt:13170", "rbi:md:12938", date(2026, 12, 4)),
+        evidence=Evidence(notice, "constructed; not RBI text", matched_by="one of several"))
+    editions = [constructed_edge("NEW_EDITION_OF", src, "rbi:md:12938", date(2026, 12, 4))
+                for src in ("rbi:md:12951", "rbi:nt:13778")]
+    dated_end = dataclasses.replace(
+        constructed_edge("SUPERSEDES", "rbi:nt:13778", "rbi:md:12938", date(2026, 12, 4)),
+        evidence=Evidence("rbi:nt:13778", "constructed; not RBI text", matched_by="title"))
+    by_number = constructed_edge("REPEALS", "rbi:nt:13778", "rbi:md:12938", date(2026, 12, 4))
+    by_subject = dataclasses.replace(
+        by_number, evidence=Evidence("rbi:nt:13778", "constructed; not RBI text", matched_by="subject"))
+    row_after, row_before, row_early = (
+        constructed_edge("WITHDRAWN_BY", "rbi:list:wd_dos", "rbi:md:12938", None, observed=seen)
+        for seen in (date(2026, 12, 4), date(2026, 12, 3), date(2026, 6, 30)))
     number = Stub(
         doc_id="rbi:ref:DPSS.CO.OSD.NO.1381/06.08.001/2010-11", source="ref",
         ref="DPSS.CO.OSD.NO.1381/06.08.001/2010-11",
@@ -369,6 +419,8 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         constructed_edge("REPEALS", "rbi:nt:13778", cited.doc_id, date(2026, 12, 4)),
         deemed_until=date(2026, 12, 1))
     undated = dataclasses.replace(cited, date=None, listed_on=LISTED_ON)
+    row_cited = constructed_edge("WITHDRAWN_BY", "rbi:list:wd_dos", cited.doc_id, None, observed=LISTED_ON)
+    row_twin = constructed_edge("WITHDRAWN_BY", "rbi:list:wd_dos", twin.doc_id, None, observed=LISTED_ON)
     updated = dataclasses.replace(twin, updated=True)
     rescinded = constructed_edge("RESCINDS_FOR", "rbi:nt:13778", "rbi:md:12938",
                                  date(2026, 12, 4), audience="nbfc")
@@ -384,6 +436,17 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
                 "it may differ")
 
     sec_note = wording("2026-07-01", "2026-01-15")
+    excepted = "a repeal is stated with an exception or a later date; read the passage"
+    shared_text = ("a repeal names a text that several documents hold, this one among them; it is not "
+                   "known if this one still applies")
+    def late(day: str) -> str:
+        return (f"RBI withdrew it only from {day}, with thousands of others, and says that some of them had "
+                "become obsolete before; it may not have applied any more on this date")
+
+    goes_later = constructed_edge("WITHDRAWN_BY", notice, "rbi:md:12951", date(2028, 1, 1))
+    may_dl = constructed_edge("MAY_REPEAL", "rbi:nt:13778", DL, date(2025, 8, 1))
+    follows = [f"a later edition exists: {e.src}; RBI does not say when this one stopped applying"
+               for e in sorted(editions, key=lambda e: e.edge_id)]
 
     sec_start, dl_start = date(2025, 11, 28), date(2025, 5, 8)
     not_held = "known only from a citation; RBI's page or list entry for it is not held"
@@ -415,7 +478,8 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         _case("withdrawn: Digital Lending by the notice", DL, d(2025, 11, 28),
               _expected("withdrawn", d(2025, 11, 28), by=[wd_dl])),
         _case("withdrawn: '@' row the day before its footnote date", "rbi:nt:12407",
-              d(2025, 12, 31), _expected("in_force", d(2022, 11, 1), pending=[wd_at])),
+              d(2025, 12, 31), _expected("in_force", d(2022, 11, 1), pending=[wd_at],
+                                         notes=[late("2026-01-01")])),
         _case("withdrawn: '@' row from its footnote date", "rbi:nt:12407", d(2026, 1, 1),
               _expected("withdrawn", d(2026, 1, 1), by=[wd_at])),
         _case("withdrawn: an unverified edge decides nothing", DL, d(2026, 12, 21),
@@ -424,6 +488,28 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         _case("withdrawn: a rejected edge decides nothing", DL, d(2026, 12, 21),
               _expected("in_force", dl_start),
               extra_edges=[dataclasses.replace(wd_dl_edge, review="rejected")]),
+        # nothing but that notice ends it: from a day on it is open whether it still applied
+        _case("late end: the day before the question opens", "rbi:nt:12407", d(2023, 6, 30),
+              _expected("in_force", d(2022, 11, 1), pending=[wd_at])),
+        _case("late end: from the day on which the question opens", "rbi:nt:12407", d(2023, 7, 1),
+              _expected("in_force", d(2022, 11, 1), pending=[wd_at], notes=[late("2026-01-01")])),
+        _case("late end: a paragraph has the note of its document, for a kind of firm too", para26,
+              d(2026, 12, 21), _expected("in_force", sec_start, pending=[amend26, goes_later.edge_id],
+                                         notes=[late("2028-01-01")]),
+              audience="nbfc", extra_edges=[goes_later], constructed=True,
+              question_from={"rbi:md:12951": "2026-12-21"}),
+        _case("late end: no note once another question is open", DL, d(2025, 8, 1),
+              _expected("unknown", by=[may_dl.edge_id], pending=[wd_dl], notes=[excepted]),
+              extra_edges=[may_dl], constructed=True, question_from={DL: "2025-07-01"}),
+        _case("late end: before the notes on a change in part and on the wording", in_part, d(2027, 4, 1),
+              _expected("in_force", sec_start, pending=[goes_later.edge_id], notes=[
+                  late("2028-01-01"),
+                  "changed in part by rbi:nt:13755 from 2027-04-01; the rest may still hold",
+                  wording("2027-06-01", "2027-04-01")], successors=["rbi:nt:13755"]),
+              extra_edges=[part, goes_later], constructed=True,
+              last_endnote={"rbi:md:12951": "2027-06-01"}, question_from={"rbi:md:12951": "2026-07-01"}),
+        _case("late end: no note on the last day of all for a rule without such a day", "rbi:nt:13778",
+              d.max, _expected("in_force", d(2026, 12, 4))),
         # withdrawn, content carried forward: inferred edges need confirmation
         _case("carried forward: Digital Lending, proposed, is only possible", DL,
               d(2026, 12, 21),
@@ -480,6 +566,27 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
               constructed=True, last_endnote={"rbi:md:12951": "2026-09-01"}),
         _case("dates: before its issue date", "rbi:md:12957", d(2025, 11, 27),
               _expected("not_yet_effective")),
+        # a first day that was read, on its own page or in another document
+        _case("first day: the eve of the one that another document gives", "rbi:nt:12407",
+              d(2022, 11, 30), _expected("not_yet_effective", pending=[wd_at]), constructed=True,
+              begins={"rbi:nt:12407": {"from": "2022-12-01", "by": "rbi:md:12957"}}),
+        _case("first day: the one that another document gives", "rbi:nt:12407", d(2022, 12, 1),
+              _expected("in_force", d(2022, 12, 1), pending=[wd_at]), constructed=True,
+              begins={"rbi:nt:12407": {"from": "2022-12-01", "by": "rbi:md:12957"}}),
+        _case("first day: before the issue, and the text is no other for it", "rbi:nt:13778",
+              d(2026, 11, 20), _expected("in_force", d(2026, 11, 20)), constructed=True,
+              begins={"rbi:nt:13778": {"from": "2026-11-20"}}),
+        _case("first day: the eve of one before the issue", "rbi:nt:13778", d(2026, 11, 19),
+              _expected("not_yet_effective"), constructed=True,
+              begins={"rbi:nt:13778": {"from": "2026-11-20"}}),
+        _case("first day: with an event of unknown day, it goes by the issue", "rbi:nt:13778",
+              d(2026, 12, 4), _expected("in_force", d(2026, 12, 4)), constructed=True,
+              begins={"rbi:nt:13778": {"with": "a notice that is not held"}}),
+        # the row is of 24 December 2019
+        _case("dates: undated withdrawal, before the first July after the issue", rra, d(2020, 6, 30),
+              _expected("in_force", d(2019, 12, 24))),
+        _case("dates: undated withdrawal, from the first July after the issue", rra, d(2020, 7, 1),
+              _expected("unknown", by=[wd_rra], notes=[listed])),
         _case("dates: undated withdrawal, before the list was seen", rra, d(2026, 12, 21),
               _expected("unknown", by=[wd_rra], notes=[listed])),
         _case("dates: undated withdrawal, once the list was seen", rra, LISTED_ON,
@@ -565,6 +672,66 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         _case("unknown: the day before a repeal with an exception", "rbi:md:12938",
               d(2026, 12, 3), _expected("in_force", sec_start, pending=[may.edge_id]),
               extra_edges=[may], constructed=True),
+        _case("unknown: a repeal names a text that several documents hold", "rbi:md:12938",
+              d(2026, 12, 4), _expected("unknown", by=[several.edge_id], notes=[shared_text]),
+              extra_edges=[several], constructed=True),
+        _case("unknown: such a repeal is not announced as one of this document", "rbi:md:12938",
+              d(2026, 12, 3), _expected("in_force", sec_start),
+              extra_edges=[several], constructed=True),
+        _case("unknown: a repeal with an exception and one of several texts", "rbi:md:12938",
+              d(2026, 12, 4), _expected("unknown", by=sorted([may.edge_id, several.edge_id]),
+                                        notes=[excepted, shared_text]),
+              extra_edges=[may, several], constructed=True),
+        _case("unknown: from the day of a later edition", "rbi:md:12938", d(2026, 12, 4),
+              _expected("unknown", by=[editions[1].edge_id], notes=[
+                  "a later edition exists: rbi:nt:13778; RBI does not say when this one stopped applying"]),
+              extra_edges=editions[1:], constructed=True),
+        _case("unknown: the eve of a later edition, which is not announced", "rbi:md:12938",
+              d(2026, 12, 3), _expected("in_force", sec_start),
+              extra_edges=editions[1:], constructed=True),
+        _case("unknown: two later editions, by link, after the other questions", "rbi:md:12938",
+              d(2026, 12, 21), _expected(
+                  "unknown", by=sorted(e.edge_id for e in (may, several, *editions)),
+                  notes=[excepted, shared_text, *follows]),
+              extra_edges=[*editions, may, several], constructed=True),
+        _case("withdrawn: a dated end decides over a later edition", DL, d(2025, 11, 28),
+              _expected("withdrawn", d(2025, 11, 28), by=[wd_dl]),
+              extra_edges=[constructed_edge("NEW_EDITION_OF", "rbi:nt:13778", DL, d(2025, 11, 1))],
+              constructed=True),
+        # a row of a list without a day, and an end that RBI dates
+        _case("dates: the end that RBI dates answers for a row seen later", "rbi:md:12938",
+              d(2026, 12, 3), _expected("in_force", sec_start, pending=[dated_end.edge_id]),
+              extra_edges=[dated_end, row_after], constructed=True),
+        _case("dates: the end that RBI dates, on its day", "rbi:md:12938", d(2026, 12, 4),
+              _expected("withdrawn", d(2026, 12, 4), by=[row_after.edge_id], notes=[
+                  "withdrawal date not stated; on RBI's list by 2026-12-04"],
+                  successors=["rbi:nt:13778"]),
+              extra_edges=[dated_end, row_after], constructed=True),
+        _case("dates: a row seen before the end that RBI dates shows an earlier one", "rbi:md:12938",
+              d(2026, 12, 2), _expected(
+                  "unknown", by=[row_before.edge_id], pending=[dated_end.edge_id],
+                  notes=["withdrawal date not stated; on RBI's list by 2026-12-03"]),
+              extra_edges=[dated_end, row_before], constructed=True),
+        _case("dates: the end that a person read of its subject answers for a row too", "rbi:md:12938",
+              d(2026, 12, 3), _expected("in_force", sec_start, pending=[by_subject.edge_id]),
+              extra_edges=[by_subject, row_after], constructed=True),
+        _case("dates: a row seen before the first July after the issue", "rbi:md:12938", d(2026, 6, 29),
+              _expected("unknown", by=[row_early.edge_id], notes=[
+                  "withdrawal date not stated; on RBI's list by 2026-06-30"]),
+              extra_edges=[row_early], constructed=True),
+        _case("dates: a row of an update counts from the day of that", updated.doc_id, d(2017, 6, 30),
+              _expected("in_force"), extra_stubs=[updated], extra_edges=[row_twin], constructed=True),
+        _case("dates: a row of an update, from the first July after it", updated.doc_id, d(2017, 7, 1),
+              _expected("unknown", by=[row_twin.edge_id], notes=[listed]),
+              extra_stubs=[updated], extra_edges=[row_twin], constructed=True),
+        _case("dates: a row of one with no known issue asks on every day", cited.doc_id, d(2016, 9, 29),
+              _expected("unknown", by=[row_cited.edge_id], notes=[listed]),
+              extra_stubs=[dataclasses.replace(cited, date=None)], extra_edges=[row_cited], constructed=True),
+        _case("dates: an end by a circular's number does not answer for a row", "rbi:md:12938",
+              d(2026, 12, 3), _expected(
+                  "unknown", by=[row_after.edge_id], pending=[by_number.edge_id],
+                  notes=["withdrawal date not stated; on RBI's list by 2026-12-04"]),
+              extra_edges=[by_number, row_after], constructed=True),
         _case("unknown: known only from a citation", cited.doc_id, d(2026, 12, 21),
               _expected("unknown", notes=[not_held]),
               extra_stubs=[cited], constructed=True),

@@ -393,13 +393,13 @@ def test_repeals_from_the_notice_needs_a_listed_circular():
                          observed=LISTED_ON, provenance="explicit",
                          evidence=Evidence(NOTICE, sentence), extractor="test")
 
-    assert verify(repeal(DL), snap).ok  # a DoR row dated on or before the notice
+    assert verify(repeal(DL), snap).ok  # a DoR row dated before the notice
     (later,) = by(edges, type="WITHDRAWN_BY", dst="rbi:nt:13297")  # a DoR row of 2026-02-13
     rra = next(e.dst for e in edges if e.src == "rbi:list:wd_rra")
     for dst in (later.dst, rra):  # (the later row is also dated after the notice)
         why = [r for r in reasons(repeal(dst), snap) if r.startswith("notice 13170 repeals")]
         expected = ("notice 13170 repeals only the circulars in its Annex, the rows of "
-                    f"rbi:list:wd_dor dated on or before 2025-11-28; dst {dst} is not one")
+                    f"rbi:list:wd_dor dated before 2025-11-28; dst {dst} is not one")
         assert why == [expected]
 
 

@@ -11,11 +11,15 @@ export interface Relative {
   day: string | null;
   /** The day by which RBI's site said so. */
   observed: string;
+  /** See `printedOn`. */
+  printed: string | null;
 }
 
 export interface Family {
   before: Relative[];
   after: Relative[];
+  /** The next edition of the same yearly text. RBI does not say that it replaced this one. */
+  edition: string | null;
   /** The days on which it withdraws circulars, and how many there are on each by the data files: most
    * of them are only counted there. RBI does not say that it replaced them. */
   withdrew: Withdrawal[];
@@ -23,12 +27,21 @@ export interface Family {
 
 const REPLACES = new Set<EdgeType>(["SUPERSEDES", "CONSOLIDATES", "REPEALS"]);
 
+/** The day on which the document behind a link was issued, if the link's day is an earlier one: the
+ * document then prints an older text, and it is that text which ended the other rule. */
+export function printedOn(data: Pick<Data, "graph" | "docs">, e: Edge): string | null {
+  const src = data.graph.resolve(e.src);
+  const issued = src === null ? undefined : data.docs.get(data.graph.docOf(src))?.issued;
+  return issued !== undefined && e.effective !== null && issued > e.effective ? issued : null;
+}
+
 export class Families {
-  readonly #data: Pick<Data, "graph" | "timeline">;
+  readonly #data: Pick<Data, "graph" | "timeline" | "docs">;
   readonly #out = new Map<string, Edge[]>();
   readonly #into = new Map<string, Edge[]>();
+  readonly #editions = new Map<string, Edge[]>();
 
-  constructor(data: Pick<Data, "graph" | "timeline">) {
+  constructor(data: Pick<Data, "graph" | "timeline" | "docs">) {
     this.#data = data;
     const { graph } = data;
     const put = (map: Map<string, Edge[]>, id: string, e: Edge) => {
@@ -36,6 +49,7 @@ export class Families {
       for (const i of twin === null ? [id] : [id, twin]) map.set(i, [...(map.get(i) ?? []), e]);
     };
     for (const e of graph.edges.values()) {
+      if (e.type === "NEW_EDITION_OF") put(this.#editions, graph.resolve(e.dst) ?? e.dst, e);
       if (!qualifies(e) || e.audience !== null || !(REPLACES.has(e.type) || e.type === "WITHDRAWN_BY")) continue;
       const src = graph.resolve(e.src);
       const dst = graph.resolve(e.dst);
@@ -53,7 +67,7 @@ export class Families {
     for (const e of [...edges].sort((a, b) => (edgeDate(a) < edgeDate(b) ? -1 : 1))) {
       const id = other(e);
       if (REPLACES.has(e.type) && !out.has(id)) {
-        out.set(id, { id, type: e.type, day: e.effective, observed: e.observed });
+        out.set(id, { id, type: e.type, day: e.effective, observed: e.observed, printed: printedOn(this.#data, e) });
       }
     }
     return [...out.values()];
@@ -65,9 +79,11 @@ export class Families {
     const days = new Set(out.filter((e) => e.type === "WITHDRAWN_BY").map((e) => e.effective));
     // of a number with two dates nothing says which of the two circulars was replaced
     const two = graph.statusOn(id, "9999-12-31").notes.some((n) => n.kind === "two_dates");
+    const next = [...(this.#editions.get(id) ?? [])].sort((a, b) => (edgeDate(a) + a.src < edgeDate(b) + b.src ? -1 : 1))[0];
     return {
       before: this.#relatives(out, (e) => graph.docOf(e.dst)),
       after: two ? [] : this.#relatives(this.#into.get(id) ?? [], (e) => graph.docOf(e.src)),
+      edition: next === undefined ? null : graph.docOf(graph.resolve(next.src) ?? next.src),
       withdrew: timeline.withdrawn.filter((w) => days.has(w.day)),
     };
   }

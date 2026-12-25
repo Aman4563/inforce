@@ -11,7 +11,8 @@
     "rbi:md:12957/0016": "2026-07-15",
     "rbi:md:12957/0017": "2026-07-15"
   },
-  "description": "The graph that 'inforce graph build' makes from the committed RBI fixture pages and listings (tests/fixtures/rbi), the input of every case in status_cases.json. 'docs' are the held documents without their text; 'para_ids' lists each document's paragraphs in order (a paragraph id is '<doc_id>/<ordinal:04d>'). 'stubs' are nodes for documents not held: withdrawn-list rows, linked pages and refs that resolve to nothing held. 'edges' are every extracted edge, verified against its evidence; 'src' is the acting or newer node and 'dst' the affected or older one. 'effects' says, by edge_id, what an AMENDS edge of a paragraph does to that paragraph and to each one that belongs to it, read from the texts (inforce/graph/changes.py): 'deleted', 'replaced' or 'amended' (changed in part, or not clearly said). 'only_adds' lists the AMENDS edges whose clause only adds text or rewords a heading (inforce/graph/amend_clauses.py), so that every paragraph held still holds. 'added_later' gives, by paragraph, the date from which the page's endnotes, or a later document that the paragraph names, show its wording, and 'last_endnote', by document, the latest change that its page shows (inforce/graph/endnotes.py). Dates are ISO YYYY-MM-DD. Lists are sorted by id.",
+  "begins": {},
+  "description": "The graph that 'inforce graph build' makes from the committed RBI fixture pages and listings (tests/fixtures/rbi), the input of every case in status_cases.json. 'docs' are the held documents without their text; 'para_ids' lists each document's paragraphs in order (a paragraph id is '<doc_id>/<ordinal:04d>'). 'stubs' are nodes for documents not held: withdrawn-list rows, linked pages and refs that resolve to nothing held. 'edges' are every extracted edge, verified against its evidence; 'src' is the acting or newer node and 'dst' the affected or older one. 'effects' says, by edge_id, what an AMENDS edge of a paragraph does to that paragraph and to each one that belongs to it, read from the texts (inforce/graph/changes.py): 'deleted', 'replaced' or 'amended' (changed in part, or not clearly said). 'only_adds' lists the AMENDS edges whose clause only adds text or rewords a heading (inforce/graph/amend_clauses.py), so that every paragraph held still holds. 'added_later' gives, by paragraph, the date from which the page's endnotes, or a later document that the paragraph names, show its wording, and 'last_endnote', by document, the latest change that its page shows (inforce/graph/endnotes.py). 'question_from' gives, by document, the day from which it is open whether it still applied, because only RBI's notice that withdrew thousands at once is known to have ended it (inforce/graph/late_end.py). 'begins' gives, by document, a first day that its page alone does not give: 'from' that day, or 'with' an event of which the day is not known, and 'by' the document that says it, if it is another one (inforce/graph/later.py). Dates are ISO YYYY-MM-DD. Lists are sorted by id.",
   "docs": [
     {
       "doc_id": "rbi:md:12799",
@@ -295,23 +296,6 @@
       "provenance": "withdrawn_no_successor",
       "review": "none",
       "src": "rbi:list:wd_rra",
-      "type": "WITHDRAWN_BY",
-      "verified": true
-    },
-    {
-      "audience": null,
-      "dst": "rbi:wd:722b709b8c41",
-      "edge_id": "032531be052dbf48",
-      "effective": null,
-      "evidence": {
-        "doc_id": "rbi:list:wd_dos",
-        "quote": "Circulars Withdrawn by the Department of Supervision | Fair Practices Code for Lenders - Charging of Interest"
-      },
-      "extractor": "withdrawn_list",
-      "observed": "2026-12-22",
-      "provenance": "withdrawn_no_successor",
-      "review": "none",
-      "src": "rbi:list:wd_dos",
       "type": "WITHDRAWN_BY",
       "verified": true
     },
@@ -861,6 +845,23 @@
     },
     {
       "audience": null,
+      "dst": "rbi:wd:8aa4d3ed8e5b",
+      "edge_id": "eee4d0ab0260dfe3",
+      "effective": null,
+      "evidence": {
+        "doc_id": "rbi:list:wd_dos",
+        "quote": "Circulars Withdrawn by the Department of Supervision | Fair Practices Code for Lenders - Charging of Interest"
+      },
+      "extractor": "withdrawn_list",
+      "observed": "2026-12-22",
+      "provenance": "withdrawn_no_successor",
+      "review": "none",
+      "src": "rbi:list:wd_dos",
+      "type": "WITHDRAWN_BY",
+      "verified": true
+    },
+    {
+      "audience": null,
       "dst": "rbi:ref:FIDD.CO.PLAN.BC.5/04.09.01/2020-21",
       "edge_id": "f1612f413820dc42",
       "effective": "2025-04-01",
@@ -955,16 +956,21 @@
     }
   },
   "last_endnote": {
-    "rbi:md:12799": "2020-09-04",
+    "rbi:md:12799": "2026-09-11",
     "rbi:md:12938": "2026-03-10",
     "rbi:md:12951": "2026-07-01",
     "rbi:md:12957": "2026-07-15",
-    "rbi:md:12965": "2025-11-28",
+    "rbi:md:12965": "2026-07-01",
     "rbi:nt:13778": "2025-01-07"
   },
   "only_adds": [
     "5febb15657e13de0"
   ],
+  "question_from": {
+    "rbi:nt:12407": "2023-07-01",
+    "rbi:nt:12835": "2025-07-01",
+    "rbi:nt:12836": "2025-07-01"
+  },
   "source": "Source: Reserve Bank of India. Excerpt, text unchanged; not endorsed by RBI. https://www.rbi.org.in/Scripts/NotificationUserWithdrawnCircular.aspx, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12799, https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12965, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13170&Mode=0, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13755&Mode=0, https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13778&Mode=0",
   "stubs": [
     {
@@ -1483,7 +1489,7 @@
       "dates_differ": false,
       "deferred": false,
       "department": "Department of Supervision",
-      "doc_id": "rbi:wd:722b709b8c41",
+      "doc_id": "rbi:wd:8aa4d3ed8e5b",
       "first_seen": "2026-12-22",
       "listed_on": null,
       "page_id": null,

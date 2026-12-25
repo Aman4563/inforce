@@ -54,6 +54,8 @@ from rich.text import Text
 from inforce.graph.infer import EXTRACTOR, read_proposals
 from inforce.graph.owner import append_log, judged, last_judged, read_log, rejection_is_stale
 from inforce.graph.status import Graph
+from inforce.graph.subjects import BY_SUBJECT
+from inforce.graph.texts import METHODS, ONE_OF_SEVERAL
 from inforce.graph.verify import Verifier
 from inforce.models import Doc, Edge
 from inforce.store import GRAPH_FILES, Snapshot, read_jsonl, read_snapshot, write_edges
@@ -220,6 +222,17 @@ def _show_inferred(view: _View, e: Edge, n: int, total: int, on: date,
     view.line("Why:", rationale or "(no rationale recorded)")
 
 
+def matched(how: str) -> str:
+    """How ``dst`` was found, for the reviewer (inforce.graph.verify lists the ways)."""
+    if how == ONE_OF_SEVERAL:
+        return "the quote names a text that several documents hold"
+    if how in METHODS:
+        return f"by {how}, as the quote names it"
+    if how == BY_SUBJECT:
+        return "by its subject, as a person read the quote"
+    return f"by {how}; the list row gives no number"
+
+
 def _show_asserted(view: _View, e: Edge, n: int, total: int, *, label: str = "sample",
                    question: str = "Is this edge right?") -> None:
     g = view.graph
@@ -230,7 +243,7 @@ def _show_asserted(view: _View, e: Edge, n: int, total: int, *, label: str = "sa
     view.line("Date:", f"{eff} (observed {e.observed.isoformat()})")
     view.line("Evidence:", e.evidence.doc_id)
     if e.evidence.matched_by is not None:
-        view.line("Matched:", f"by {e.evidence.matched_by}; the list row gives no number")
+        view.line("Matched:", matched(e.evidence.matched_by))
     src = g.resolve(e.src)
     if src in view.paras:
         view.passage(src, e.evidence.quote)

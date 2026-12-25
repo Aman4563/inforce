@@ -308,7 +308,7 @@ class Stub:
     """A graph node for a document we do not hold as a parsed page.
 
     ``doc_id`` is ``rbi:nt:<page_id>`` or ``rbi:md:<page_id>`` when the document has a page,
-    ``rbi:wd:<sha1(source|date|title)[:12]>`` for a withdrawn-list row without one, and
+    ``rbi:wd:<sha1(source|date|title|number)[:12]>`` for a withdrawn-list row without one, and
     ``rbi:ref:<canonical_ref>`` for an explicit ref that resolves to nothing held.
 
     - ``source``: the withdrawn list it came from, ``link`` (a page linked from a held
@@ -396,9 +396,11 @@ class Evidence:
     of the quote, and the verifier does not read it. An edge without one omits it when
     written.
 
-    ``matched_by`` says how ``dst`` was found when the quote names it by a number ``dst``
-    itself does not show: "date and subject" for a row of a withdrawn list that gives only
-    those. The match is ours, not RBI's, so it is shown with the evidence. Omitted when unset.
+    ``matched_by`` says how ``dst`` was found when the quote does not name it by a circular's
+    number or a link. The match is ours, not RBI's, so it is shown with the evidence:
+    "date and subject" for a row of a withdrawn list that gives only those; "title" or
+    "notification number" for a text that the quote names so; "one of several" for a document
+    that holds that text too, when RBI may mean another (inforce.graph.texts). Omitted when unset.
     """
 
     doc_id: str
@@ -412,7 +414,9 @@ class Edge:
     """A typed relation between two nodes (documents, paragraphs, stubs or lists).
 
     MAY_REPEAL is a repeal that does not settle the matter for everyone: it makes an
-    exception, or its Directions bind some only from a later date. ``dst`` is then "unknown".
+    exception, or its Directions bind some only from a later date, or it names a text that
+    several documents hold. ``dst`` is then "unknown". So it is from the day of a NEW_EDITION_OF
+    edge: ``src`` is the next yearly edition of the same text (inforce.graph.editions).
 
     ``src`` is always the acting or newer node and ``dst`` the affected or older one:
     WITHDRAWN_BY reads "dst was withdrawn by src". ``edge_id`` is
