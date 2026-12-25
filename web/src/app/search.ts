@@ -6,7 +6,7 @@ import { Finder } from "../shared/find.ts";
 import { see } from "../shared/look.ts";
 import { nameOf, numberOf } from "../shared/names.ts";
 import { biggestDay } from "../shared/timeline.ts";
-import { type Line, count, many, missingLine } from "../shared/words.ts";
+import { type Line, count, laterLine, many, missingLine } from "../shared/words.ts";
 import { h, line, sign, timed } from "./dom.ts";
 
 const MOST = 8;
@@ -113,9 +113,9 @@ export class Search {
       "Nothing to show has that number, date or title. The circular may still exist. ", ...missingLine(this.#data),
       " Nor are RBI's rules for banks" + (left > 0 ? `, and ${count(left)} withdrawn circulars are only counted in the chart.` : "."),
     ];
-    this.#said.replaceChildren(
-      ...(total > 0 ? [`${many(total, "rule")} found.${total > hits.length ? ` The first ${count(hits.length)}:` : ""}`] : line(nothing, this.#open)),
-    );
+    const later = laterLine(this.#data, hits.map((h) => h.id), this.#on);
+    const found = `${many(total, "rule")} found.${later === null ? "" : ` ${later}`}${total > hits.length ? ` The first ${count(hits.length)}:` : ""}`;
+    this.#said.replaceChildren(...(total > 0 ? [found] : line(nothing, this.#open)));
     this.#found.replaceChildren(...hits.map((hit) => this.#item(hit.id, hit.number, null)));
   }
 

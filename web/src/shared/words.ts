@@ -4,7 +4,7 @@ import type { Data } from "./bundle.ts";
 import type { Amending, Day, Named } from "./changes.ts";
 import { addDays, daysBetween, longDate, shortDate } from "./dates.ts";
 import { type Relative, printedOn } from "./family.ts";
-import { type Seen, changesIn, isLate, laterOn, see } from "./look.ts";
+import { type Seen, changesIn, firmsText, isLate, laterOn, see } from "./look.ts";
 import { labelOf } from "./names.ts";
 import { lateEndLine, questionLines } from "./reasons.ts";
 import { type AmendmentOn, type Edge, type EdgeType, type Graph, type Note, edgeDate, onlyAsks } from "./status.ts";
@@ -73,7 +73,7 @@ export function missingLine(data: Pick<Data, "stubs">): Line {
 export function noteLine(data: Known, note: Note): Line {
   switch (note.kind) {
     case "audience":
-      return [`It has been ${VERB[note.type]} for ${note.audience} only.`];
+      return [`It has been ${VERB[note.type]} for ${firmsText(note.audience)} only.`];
     case "undated":
       return [
         `RBI gives no day for its ${NOUN[note.type]}. It was on RBI's list by ${longDate(note.observed)}, ` +
@@ -132,6 +132,22 @@ function byLine(data: Known, e: Edge, stop = "."): Line {
     : ["by a text that is printed in ", from, `, issued on ${longDate(printed)}${stop}`];
 }
 
+/** Whether a rule is one of those that a clause ends by their subject was not decided by code. */
+const readingLine = (e: Edge): Line[] =>
+  e.evidence?.matched_by !== "subject" ? [] : [[
+    "It ends the older rules on its subject and doesn't name this one. A language model read that this is one of them, and " +
+      "nobody has confirmed that yet.",
+  ]];
+
+/** The ends of a rule for some firms only, before their day and after it. */
+function someLines(data: Known, seen: Seen): Line[] {
+  return data.graph.endsOf(seen.id).filter((e) => e.audience !== null).flatMap((e) => {
+    const day = longDate(edgeDate(e));
+    const ends = e.effective === null ? `ended by ${day}` : e.effective <= seen.on ? `ended on ${day}` : `ends only on ${day}`;
+    return [[`For ${firmsText(e.audience!)} it ${ends}, ${VERB[e.type]} `, ...byLine(data, e)], ...readingLine(e)];
+  });
+}
+
 /** What ended a rule, and how we know. */
 function endLines(data: Known, seen: Seen, e: Edge): Line[] {
   const early = endOf(data.graph, seen.id)?.early === true;
@@ -147,8 +163,7 @@ function endLines(data: Known, seen: Seen, e: Edge): Line[] {
   }
   const how = e.evidence?.matched_by;
   if (how === "date and subject") out.push(["RBI's list was matched to it by date and subject, not by its number."]);
-  if (how === "subject") out.push(["It names the subject and not this rule: that it means this one is our reading."]);
-  return out;
+  return [...out, ...readingLine(e)];
 }
 
 /** What leaves it open whether a rule still holds. */
@@ -232,7 +247,7 @@ function aheadLines(data: Known, seen: Seen): Line[] {
       : ".";
     out.push(isList(end.src)
       ? [`It ends on ${day}: it is on `, source(data, end.src), rest]
-      : [`It ends on ${day}, ${VERB[end.type]} `, ...byLine(data, end, rest)]);
+      : [`It ends on ${day}, ${VERB[end.type]} `, ...byLine(data, end, rest)], ...readingLine(end));
   }
   const row = seen.status.status === "in_force" ? graph.undatedEnd(seen.id) : null;
   if (row !== null) out.push(undatedLine(data, row.by, `So from ${longDate(row.from)} on we don't know if it still applied.`));
@@ -243,41 +258,75 @@ function aheadLines(data: Known, seen: Seen): Line[] {
  * what it replaced: "repealed it from 4 December 2026". A repeal is not called a replacement. */
 export function relativeText(r: Relative, list: "after" | "before"): string {
   const did = r.type === "REPEALS" ? "repealed" : "replaced";
-  const day = r.day === null ? `by ${longDate(r.observed)}, RBI gives no day` : `from ${longDate(r.day)}`;
+  const firms = r.audience === null ? "" : `for ${firmsText(r.audience)} `;
+  const day = firms + (r.day === null ? `by ${longDate(r.observed)}, RBI gives no day` : `from ${longDate(r.day)}`);
   if (list === "before") return `${did} ${day}${r.printed === null ? "" : ", by the text printed here"}`;
   return `${r.printed === null ? "" : "prints the text that "}${did} it ${day}`;
 }
 
-/** Where to look for a rule on a subject: the Directions held here of the day on which RBI withdrew the
- * most circulars. A search for that day finds them first. */
-function newDirections(data: Pick<Data, "docs" | "timeline">): { day: string; n: number; forNbfcs: boolean } | null {
-  const day = biggestDay(data.timeline)?.day;
-  const own = [...data.docs.values()].filter((d) => d.kind === "md" && d.issued === day);
-  return day === undefined || own.length < 2 ? null : { day, n: own.length, forNbfcs: own.every((d) => d.entity_types.includes("nbfc")) };
+/** The Directions held here of a day. A search for that day finds them first. */
+interface Place {
+  day: string;
+  n: number;
+  forNbfcs: boolean;
+}
+
+/** Where to look for what took the place of a rule: the Directions of the day on which RBI withdrew the most
+ * circulars. If only the list of the Department of Supervision ends it, they are those of the day on which
+ * that department issued its own, or of both days if nothing says to which of them it belongs. */
+function placesOf(data: Known & Pick<Data, "timeline" | "files">, id: string): Place[] {
+  const { graph, docs, timeline, files: { graph: { signpost: sign } } } = data;
+  const of = (day: string | undefined): Place[] => {
+    const own = [...docs.values()].filter((d) => d.kind === "md" && d.issued === day);
+    return day === undefined || own.length < 2 ? [] : [{ day, n: own.length, forNbfcs: own.every((d) => d.entity_types.includes("nbfc")) }];
+  };
+  const big = biggestDay(timeline)?.day;
+  const ends = graph.endsOf(id).filter((e) => e.audience === null);
+  if (sign === null || ends.length === 0 || ends.some((e) => e.src !== sign.list)) return of(big);
+  const only = sign.only[id];
+  return only === undefined ? [...of(sign.day), ...of(big)] : of(only);
 }
 
 /** What stands under "What replaced it" if nothing is known to have done so. */
-export function nothingLine(data: Known & Pick<Data, "timeline">, seen: Seen, edition: string | null): Line {
+export function nothingLine(data: Known & Pick<Data, "timeline" | "files">, seen: Seen, edition: string | null): Line {
   if (seen.status.possible.length > 0) return ["Nothing that anyone has confirmed. What may have is named above."];
   if (edition !== null) return ["RBI doesn't say. A later edition of it exists: ", source(data, edition), "."];
   if (data.graph.endOf(seen.id) === null) return ["Nothing, as far as we know."];
   const known = "We don't know which rule took its place. That doesn't mean there is none";
-  const place = newDirections(data);
-  if (place === null) return [`${known}.`];
-  const { day, n, forNbfcs } = place;
+  const places = placesOf(data, seen.id);
+  if (places.length === 0) return [`${known}.`];
+  const named = places.flatMap(({ day, n }, i): Line => [
+    i === 0 ? "" : " or ",
+    { find: longDate(day), most: n, text: `the ${count(n)}${i === 0 ? " Directions" : ""} of ${longDate(day)}` },
+  ]);
   return [
-    `${known}: ${forNbfcs ? "for NBFCs, " : ""}look for its subject among `,
-    { find: longDate(day), most: n, text: `the ${count(n)} Directions of ${longDate(day)}` }, " held here.",
+    `${known}: ${places.every((p) => p.forNbfcs) ? "for NBFCs, " : ""}look for its subject among `, ...named.slice(1),
+    " held here." + (places.length === 1 ? "" : " The first are by the Department of Supervision, on whose list it is."),
   ];
+}
+
+/** Above a list of rules of which none applied yet on the date, as RBI issued all of them later. */
+export function laterLine(data: Known, ids: readonly string[], on: string): string | null {
+  const days = ids.map((id) => data.graph.issuedOn(id)).filter((d) => d !== null).sort();
+  const [first, last] = [days[0], days.at(-1)];
+  if (first === undefined || last === undefined || days.length < ids.length || first <= on) return null;
+  if (ids.some((id) => see(data.graph, id, on).look !== "later")) return null;
+  const when = first === last ? `on ${longDate(first)}` : `from ${longDate(first)} on`;
+  const [these, none, show] = ids.length === 1 ? ["it", "it did not apply", "It shows"] : ["these", "none of them applied", "They show"];
+  return `RBI issued ${these} only ${when}, so ${none} on ${longDate(on)}. ${show} what came later on a subject, not what held then.`;
 }
 
 /** Notes after which nothing on the card says where to read on. An edition and an exception name the
  * later document. */
 const NO_LEAD: Note["kind"][] = ["undated", "two_dates", "several", "cited"];
 
-/** What to do next with a rule that may have lapsed, or null if the card names what to read. */
-export function stepLine(seen: Seen): string | null {
+/** What to do next with a rule that may not have begun, or may have lapsed, or null if the card names what
+ * to read. */
+export function stepLine(data: Known, seen: Seen): string | null {
   const { status, look } = seen;
+  if (look !== "off" && isUnread(data, seen.id) && data.graph.mayBeginLater(seen.id, seen.on)) {
+    return "Look up its own text at RBI: it should say from when it applies.";
+  }
   const lost = isLate(status) || (look === "unknown" && status.notes.some((n) => NO_LEAD.includes(n.kind)));
   return lost ? "Look for newer Directions on the subject from before this date. If none is here, ask RBI." : null;
 }
@@ -298,13 +347,18 @@ function beganLines(data: Known, seen: Seen, first: boolean): Line[] {
   const holds = look !== "off" && status.status !== "unknown";
   const since = ahead ? "Begins on" : !holds || isLate(status) ? "It began on" : "In force since";
   const from = issued === null ? "" : `${first ? "Issued" : "It was issued"} on ${longDate(issued)}.`;
+  const { along } = data.docs.get(id)?.early ?? {};
+  const early: Line[] =
+    !ahead || data.docs.get(id)?.early === undefined ? []
+    : along === undefined ? [[`From its issue on ${longDate(issued!)} a firm can choose to begin earlier, with all of it at once.`]]
+    : [["If a firm begins earlier with ", source(data, along), ", this begins for it on the same day."]];
   if (row.begins?.with !== undefined) {
     return [[`${from} It begins with ${row.begins.with} that is not in here, so ${may}.`]];
   }
   if (!isUnread(data, id)) {
     if (!holds) return [];
     const late = issued !== null && start! < issued ? ` It ${ahead ? "is" : "was"} issued only on ${longDate(issued)}.` : "";
-    return [[`${since} ${longDate(start!)}.${late}`]];
+    return [[`${since} ${longDate(start!)}.${late}`], ...early];
   }
   const unread = "We haven't read its own page.";
   if (issued === null) return holds ? [noteLine(data, { kind: "no_start", shown }), [unread]] : [];
@@ -344,7 +398,12 @@ export function why(data: Known, seen: Seen, updates: readonly string[] = []): L
     : status.status === "unknown" ? openLines(data, seen)
     : [];
   const lines = [...main, ...beganLines(data, seen, main.length === 0), ...(main.length === 0 ? notes("deemed") : [])];
-  return [...lines, ...(look === "off" ? [] : aheadLines(data, seen)), ...notes("audience"), ...textLines(data, seen, updates)];
+  const some = someLines(data, seen);
+  const before = main.length > 0; // the surest of what is known comes first
+  return [
+    ...(before ? some : []), ...lines, ...(look === "off" ? [] : aheadLines(data, seen)), ...(before ? [] : some),
+    ...textLines(data, seen, updates),
+  ];
 }
 
 /** On a later date than RBI's site was read: that it was. A rule that has ended needs it not. */
@@ -402,15 +461,16 @@ export function doubts(data: Data | (Known & Pick<Data, "files">), seen: Seen, o
       g.named.set(c.named, { para: c.named, number: paragraphNumber(data, c.named), effect });
     }
   }
-  const out: Line[] = seen.status.notes.flatMap((n) =>
-    n.kind === "late_end" ? [lateEndLine(n.day, source(data, graph.edges.get(graph.statusOn(seen.id, n.day).by[0]!)!.src))] : [],
-  );
+  const out: Line[] = [];
   if (graph.mayBeginLater(seen.id, on)) {
     const [begun, end] = [graph.begunBy(graph.issuedOn(seen.id)!), graph.endOf(seen.id)];
     out.push([
       `It may not have begun yet: rules that we have read began up to ${many(data.files.graph.wait.days, "day")} after their issue.` +
         (end === null || begun < end ? ` From ${longDate(begun)} on we take it as begun.` : ""),
     ]);
+  }
+  for (const n of seen.status.notes) {
+    if (n.kind === "late_end") out.push(lateEndLine(n.day, source(data, graph.edges.get(graph.statusOn(seen.id, n.day).by[0]!)!.src)));
   }
   for (const { group, part, from, by } of laterOn(graph, seen.id, on)) {
     const what = group !== undefined ? `Not for everyone yet: ${group}` : `Not all of it yet: ${part}`;

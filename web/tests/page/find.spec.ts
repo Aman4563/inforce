@@ -63,6 +63,17 @@ test("of those found by their titles, what is in force on the date comes first",
   expect(lit(after)).toEqual([...lit(after)].sort((a, b) => Number(b) - Number(a)));
 });
 
+test("above rules that all came after the date stands when RBI issued them, and what that means for the date", async ({ page }) => {
+  await open(page, "small", "#date=2023-09-15");
+  await page.getByRole("searchbox").fill("28 November 2025");
+  await expect(said(page)).toHaveText(
+    "4 rules found. RBI issued these only on 28 November 2025, so none of them applied on 15 September 2023. " +
+      "They show what came later on a subject, not what held then.");
+  for (const text of await found(page).allInnerTexts()) expect(text).toContain("Not yet in force");
+  await page.getByRole("button", { name: /withdrawn/ }).click(); // to that day
+  await expect(said(page)).toHaveText("4 rules found.");
+});
+
 test("nothing found is not the same as nothing in force", async ({ page }) => {
   await open(page, "small");
   await page.getByRole("searchbox").fill("RBI/1999-00/9999");

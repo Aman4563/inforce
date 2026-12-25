@@ -47,19 +47,21 @@ test("a circular that RBI withdrew only years later, with thousands of others", 
   await expect(state).toContainText("It ends on 1 January 2026 at the latest, withdrawn by RBI/2025-26/100. " +
     "From 1 July 2023 on it is not sure that it still applied.");
   await expect(state.locator(".doubts li")).toHaveText([began]);
-  await expect(state.locator("strong")).toHaveText("In force, with an open question");
-  await expect(state.locator(".step")).toHaveCount(0);
+  // in the first year after its issue the open beginning is the headline, also once it may have lapsed
+  const may = "Issued, may not have begun yet";
+  await expect(state.locator("strong")).toHaveText(may);
+  await expect(state.locator(".step")).toHaveText("Look up its own text at RBI: it should say from when it applies.");
   await slider(page).press("ArrowRight");
   await expect(state).toHaveAttribute("data-look", "doubt");
-  await expect(state.locator("strong")).toHaveText("Not withdrawn yet, may have lapsed");
-  const next = "Look for newer Directions on the subject from before this date. If none is here, ask RBI.";
-  await expect(state.locator(".step")).toHaveText(next);
+  await expect(state.locator("strong")).toHaveText(may);
   const late = "RBI withdrew it only on 1 January 2026, by RBI/2025-26/100 with thousands of others, and says that some of them had " +
     "become obsolete before. So it may not have applied any more on this date.";
-  await expect(state.locator(".doubts li")).toHaveText([late, began]);
+  await expect(state.locator(".doubts li")).toHaveText([began, late]);
   await expect(state).not.toContainText("It ends on");
   await page.evaluate(() => (location.hash = "#date=2023-11-01&rule=rbi:nt:12407"));
   await expect(state.locator(".doubts li")).toHaveText([late]);
+  await expect(state.locator("strong")).toHaveText("Not withdrawn yet, may have lapsed");
+  await expect(state.locator(".step")).toHaveText("Look for newer Directions on the subject from before this date. If none is here, ask RBI.");
   // in the search too, though the circular is known by its number only
   await page.getByRole("searchbox").fill(await page.locator("#rule-name").innerText());
   await expect(page.locator(".found button").first()).toContainText("Not withdrawn yet, may have lapsed");
@@ -75,6 +77,23 @@ test("a withdrawal without a day", async ({ page }) => {
   await slider(page).press("ArrowRight");
   await expect(state).toHaveAttribute("data-look", "off");
   await expect(state).toContainText("names it and gives no day. That was so by 22 December 2026, and may have been earlier.");
+});
+
+test("an end for some firms only, of a rule on a list without a day", async ({ page }) => {
+  await open(page, "doubt", "#date=2025-11-27&rule=rbi:nt:99907");
+  const state = page.locator(".rule-state");
+  await expect(state).toHaveAttribute("data-look", "unknown");
+  await expect(state.locator("strong")).toHaveText("Not known");
+  await expect(state).toContainText("For NBFCs it ends only on 28 November 2025, repealed by RBI/DoR/2025-26/365.");
+  await expect(state).toContainText("A language model read that this is one of them, and nobody has confirmed that yet.");
+  await slider(page).press("ArrowRight");
+  await expect(state).toHaveAttribute("data-look", "unknown");
+  await expect(state.locator("strong")).toHaveText("Ended for NBFCs, not known for others");
+  await expect(state).toContainText("For NBFCs it ended on 28 November 2025, repealed by RBI/DoR/2025-26/365.");
+  const after = page.locator(".part", { hasText: "What replaced it" });
+  await expect(after).toContainText("repealed it for NBFCs from 28 November 2025");
+  await after.getByRole("button").click();
+  await expect(page.locator(".part", { hasText: "What it replaced" })).toContainText("repealed for NBFCs from 28 November 2025");
 });
 
 test("an earlier edition of a yearly text", async ({ page }) => {

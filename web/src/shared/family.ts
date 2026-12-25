@@ -13,6 +13,8 @@ export interface Relative {
   observed: string;
   /** See `printedOn`. */
   printed: string | null;
+  /** The firms for which it did, or null if it did for everyone. */
+  audience: string | null;
 }
 
 export interface Family {
@@ -50,7 +52,7 @@ export class Families {
     };
     for (const e of graph.edges.values()) {
       if (e.type === "NEW_EDITION_OF") put(this.#editions, graph.resolve(e.dst) ?? e.dst, e);
-      if (!qualifies(e) || e.audience !== null || !(REPLACES.has(e.type) || e.type === "WITHDRAWN_BY")) continue;
+      if (!qualifies(e) || !(REPLACES.has(e.type) || e.type === "WITHDRAWN_BY")) continue;
       const src = graph.resolve(e.src);
       const dst = graph.resolve(e.dst);
       if (src === null || dst === null || graph.docOf(dst) !== dst) continue;
@@ -67,7 +69,7 @@ export class Families {
     for (const e of [...edges].sort((a, b) => (edgeDate(a) < edgeDate(b) ? -1 : 1))) {
       const id = other(e);
       if (REPLACES.has(e.type) && !out.has(id)) {
-        out.set(id, { id, type: e.type, day: e.effective, observed: e.observed, printed: printedOn(this.#data, e) });
+        out.set(id, { id, type: e.type, day: e.effective, observed: e.observed, printed: printedOn(this.#data, e), audience: e.audience });
       }
     }
     return [...out.values()];

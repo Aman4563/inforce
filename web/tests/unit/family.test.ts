@@ -109,3 +109,11 @@ test("a later edition is named, and is not said to have replaced the earlier one
     }
   }
 });
+
+test("a rule that ended another for some firms only is in its family, and the link says for whom", () => {
+  const [id, by] = ["rbi:nt:99907", "rbi:md:12939"]; // made up
+  const families = new Families(sets[1]!);
+  assert.deepEqual(families.of(id).after.map((r) => [r.id, r.day, r.audience]), [[by, "2025-11-28", "nbfc"]]);
+  assert.equal(families.of(by).before.find((r) => r.id === id)!.audience, "nbfc");
+  assert.ok(families.of("rbi:nt:1173").after.every((r) => r.audience === null));
+});

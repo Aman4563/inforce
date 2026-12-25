@@ -1,5 +1,5 @@
 // Every number in a sentence comes from the data: with other data the page has other numbers. The ones
-// expected here were counted by hand, by the dates on the cut pages. None comes from the page's code.
+// expected here were counted by the dates on the cut pages, and none comes from the page's code.
 import { readFileSync, readdirSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, open, slider, test } from "./shared.ts";
