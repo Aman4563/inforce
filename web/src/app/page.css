@@ -169,6 +169,7 @@ figcaption, .board-head { display: flex; flex-wrap: wrap; justify-content: space
 .key { width: 14px; height: 14px; border-radius: 4px; background: var(--on-ground); }
 .key.not-known { background: repeating-linear-gradient(135deg, var(--unknown-edge) 0 1.5px, transparent 1.5px 4.5px); border: 1px solid var(--unknown-edge); }
 
+.chart, .board, .board-head, .rule, .part { grid-template-columns: minmax(0, 1fr); }
 .chart { min-width: 0; display: grid; gap: 12px; align-content: start; }
 .plot { position: relative; height: 372px; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .plot svg { display: block; overflow: visible; }
@@ -378,7 +379,7 @@ section.find, section.next, section.about { padding-block: clamp(48px, 7vw, 84px
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 @media (forced-colors: active) {
   .tile, .sign, .bar, .days > button { forced-color-adjust: none; }

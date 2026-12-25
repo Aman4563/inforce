@@ -68,3 +68,12 @@ export async function copyText(text: string, shown: HTMLElement): Promise<boolea
     return false;
   }
 }
+
+/** Does some work, and tells whoever watches the page (a PerformanceObserver) how long it took. */
+export function timed<T>(name: string, work: () => T): T {
+  const start = performance.now();
+  const done = work();
+  performance.measure(name, { start });
+  performance.clearMeasures(name); // the watcher has it, and the list would grow with every step
+  return done;
+}

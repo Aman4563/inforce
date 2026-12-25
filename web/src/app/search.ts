@@ -7,7 +7,7 @@ import { see } from "../shared/look.ts";
 import { nameOf, numberOf } from "../shared/names.ts";
 import { count, many } from "../shared/words.ts";
 import { biggestDay } from "./chart.ts";
-import { h, sign } from "./dom.ts";
+import { h, sign, timed } from "./dom.ts";
 
 const MOST = 8;
 const SOON = 5;
@@ -90,9 +90,7 @@ export class Search {
   #draw(): void {
     const query = this.#input.value;
     if (query.trim() === "") return this.#soon();
-    performance.mark("find");
-    const { hits, total } = this.#finder.find(query, MOST);
-    performance.measure("find", "find");
+    const { hits, total } = timed("find", () => this.#finder.find(query, MOST));
     const left = this.#data.counts.stubs_left_out ?? 0;
     const nothing =
       "Nothing to show has that number, date or title. The circular may still exist: RBI's rules for banks are not in here" +

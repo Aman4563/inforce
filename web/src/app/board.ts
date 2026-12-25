@@ -6,7 +6,7 @@ import { shortDate } from "../shared/dates.ts";
 import { type Look, type Seen, see } from "../shared/look.ts";
 import { nameOf, numberOf } from "../shared/names.ts";
 import { count } from "../shared/words.ts";
-import { h, setSign, sign } from "./dom.ts";
+import { h, setSign, sign, timed } from "./dom.ts";
 
 /** The words of the key. A tile says its own in full. */
 const KEY: [Look, string][] = [
@@ -84,9 +84,7 @@ export class Board {
   update(on: string): Seen[] {
     const { graph } = this.#data;
     this.#on = on;
-    performance.mark("statuses");
-    const seen = this.#tiles.map((t) => see(graph, t.doc.id, on));
-    performance.measure("statuses", "statuses");
+    const seen = timed("statuses", () => this.#tiles.map((t) => see(graph, t.doc.id, on)));
     const counts = new Map<Look, number>(KEY.map(([look]) => [look, 0]));
     this.#tiles.forEach((t, i) => {
       const now = seen[i]!;
@@ -159,7 +157,9 @@ export class Board {
     this.#list.addEventListener("pointerleave", () => this.#hide());
     this.#list.addEventListener("focusin", (e) => {
       const t = of(e);
-      if (t && t.button.matches(":focus-visible")) this.#show(t);
+      if (!t) return;
+      this.#reach(this.#tiles.indexOf(t), false); // whichever way it got there
+      if (t.button.matches(":focus-visible")) this.#show(t);
     });
     this.#list.addEventListener("focusout", () => this.#hide());
     this.#list.addEventListener("keydown", (e) => {

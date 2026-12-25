@@ -13,6 +13,12 @@ import { Lives, drawable } from "./lives.ts";
 /** Longer lists show this many, and the others when asked. */
 const SHOWN = 6;
 
+/** "repealed it from 4 December 2026": a repeal is not called a replacement. */
+function whenOf(r: Relative, it: string): string {
+  const day = r.day === null ? `by ${longDate(r.observed)}, RBI gives no day` : `from ${longDate(r.day)}`;
+  return `${r.type === "REPEALS" ? "repealed" : "replaced"} ${it}${day}`;
+}
+
 export class RuleCard {
   readonly #root: HTMLElement;
   readonly #data: Data;
@@ -62,7 +68,7 @@ export class RuleCard {
       ...(this.#lives ? [this.#lives.root] : []),
       this.#part(
         "What replaced it",
-        family.after.length > 0 ? this.#list(family.after, (r) => this.#when(r, "")) : this.#replaced,
+        family.after.length > 0 ? this.#list(family.after, (r) => whenOf(r, "it ")) : this.#replaced,
       ),
       family.before.length + family.withdrew > 0
         ? this.#part(
@@ -70,7 +76,7 @@ export class RuleCard {
             family.withdrew > 0
               ? h("p", {}, `It withdrew ${many(family.withdrew, "circular")}. RBI does not say which of them its own rules replace.`)
               : null,
-            family.before.length > 0 ? this.#list(family.before, (r) => this.#when(r, "")) : null,
+            family.before.length > 0 ? this.#list(family.before, (r) => whenOf(r, "")) : null,
           )
         : "",
       this.#amendments(),
@@ -86,10 +92,6 @@ export class RuleCard {
     return h("section", { class: "part" }, h("h4", {}, title), ...children);
   }
 
-  #when(r: Relative, before: string): string {
-    return before + (r.day === null ? `by ${longDate(r.observed)}, RBI gives no day` : `from ${longDate(r.day)}`);
-  }
-
   /** Other rules, each with its own sign for the date. */
   #list(all: Relative[], text: (r: Relative) => string): HTMLElement {
     const item = (r: Relative) => {
@@ -102,7 +104,7 @@ export class RuleCard {
         h(
           "div", {},
           h("button", { type: "button", class: "to-rule", onclick: () => this.#open(r.id) }, name),
-          h("p", { class: "small" }, number !== null && number !== name ? h("span", { class: "num" }, number) : null, ` ${text(r)}`),
+          h("p", { class: "small" }, number !== null && number !== name ? h("span", { class: "num" }, number, " ") : null, text(r)),
         ),
       );
     };

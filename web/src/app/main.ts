@@ -7,7 +7,7 @@ import { count, dayLines, paragraphsOn, plain } from "../shared/words.ts";
 import { about } from "./about.ts";
 import { Board } from "./board.ts";
 import { Chart, biggestDay, heldOn, spanOf } from "./chart.ts";
-import { byId, goTo, h } from "./dom.ts";
+import { byId, goTo, h, timed } from "./dom.ts";
 import { Next } from "./next.ts";
 import { RuleCard } from "./rule.ts";
 import type { Span } from "./scale.ts";
@@ -73,14 +73,14 @@ class Page {
     this.#card = new RuleCard(byId("rule"), data, this.#changes, new Families(data), open);
     this.#search = new Search(byId("find-box"), data, this.#changes, this.#first, open);
     this.#next = new Next(byId("next-days"), data, this.#changes, open, (day) => {
-      this.show(day);
+      this.jump(day);
       goTo(byId("day"));
     });
     about(byId("about-text"), data);
     byId("credit").textContent = data.attribution;
     this.#field = h("input", {
       type: "date", id: "date", min: this.#span.first, max: this.#span.last,
-      onchange: () => this.#field.value !== "" && this.#field.validity.valid && this.show(this.#field.value),
+      onchange: () => this.#field.value !== "" && this.#field.validity.valid && this.jump(this.#field.value),
     });
     byId("day").after(this.#said);
 
@@ -114,14 +114,23 @@ class Page {
     this.#rest = setTimeout(() => this.#settle(), REST);
   }
 
+  /** Goes to a day at once, with all that is drawn for it. */
+  jump(day: string): void {
+    this.show(day);
+    this.#dragged = false;
+    this.#settle();
+  }
+
   /** What is drawn on every step of the line. */
   #draw(): void {
     const on = this.#on;
-    byId("day").textContent = longDate(on);
-    byId("day-note").textContent = dayLines(this.#changes.on(on)).map(plain).join(" ");
-    this.#chart.update(on);
-    this.#board.update(on);
-    this.#card.drag(on);
+    timed("step", () => {
+      byId("day").textContent = longDate(on);
+      byId("day-note").textContent = dayLines(this.#changes.on(on)).map(plain).join(" ");
+      this.#chart.update(on);
+      this.#board.update(on);
+      this.#card.drag(on);
+    });
   }
 
   /** What is drawn when the line rests. */
@@ -168,7 +177,7 @@ class Page {
       ...days.map(([key, name, day]) =>
         h(
           "button",
-          { type: "button", "data-mark": key, "aria-pressed": day === this.#on ? "true" : "false", onclick: () => this.show(day) },
+          { type: "button", "data-mark": key, "aria-pressed": day === this.#on ? "true" : "false", onclick: () => this.jump(day) },
           h("span", {}, name), h("strong", {}, shortDate(day)),
         ),
       ),
@@ -184,7 +193,7 @@ class Page {
     if (document.hidden || today === this.#today) return;
     const follows = this.#on === this.#today;
     this.#today = today;
-    if (follows) this.show(today);
+    if (follows) this.jump(today);
     else this.#settle();
   }
 
@@ -233,7 +242,7 @@ class Page {
   #follow(): void {
     const { on, rule } = this.#asked();
     if (rule !== null && rule !== this.#rule) this.open(rule);
-    if (on !== null) this.show(on);
+    if (on !== null) this.jump(on);
   }
 }
 
@@ -255,6 +264,7 @@ function refuse(e: unknown): void {
   }[why];
   console.error(e);
   byId("app").remove();
+  document.querySelectorAll("a[href^='#']").forEach((a) => a.remove()); // they lead nowhere now
   const box = byId("trouble");
   box.hidden = false;
   box.append(

@@ -8,6 +8,8 @@
     "preview": "vite preview --config page.vite.config.ts",
     "check": "tsc -p tsconfig.page.json",
     "test": "node --test tests/unit/",
+    "test:page": "playwright test --config page.playwright.config.ts",
+    "test:real": "INFORCE_REAL=1 playwright test --config page.playwright.config.ts",
     "build:spike": "vite build",
     "spike": "playwright test spike/run.spec.ts --project=spike-chrome"
   },

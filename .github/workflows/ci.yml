@@ -61,6 +61,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: npm test
+      # the page itself, built with those files
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:page
 
   authors:
     if: github.event_name == 'pull_request'
