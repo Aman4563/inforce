@@ -335,31 +335,73 @@ def test_beside_the_main_figure_stands_what_hangs_on_nearly():
     assert counted(quoting(OLD_FEE))["word_for_word"] == 1  # and a rule that nothing says is wrong in both
 
 
-def test_the_paragraph_marked_as_the_trap_is_let_off_only_word_for_word():
+TRAP = "A line that breaks shall be cut up within one day, and its pieces shall not be sold to the crew."
+KNOT = "A knot shall be tied again on the day on which it comes loose."
+
+
+def trapped(*then: str, rule: str = TRAP, marked: int | None = 0, quote: str | None = None, text: str = "So it is.",
+            entity: str | None = None, unsure: bool = False, **changes) -> dict:
+    """The row of a claim on ``rule``, from a circular that the lines ``then`` replaced. The owner marked its rule
+    ``marked`` as the trap, counted from 0. A "9" is a footnote mark here. ``unsure``: it is not known whether the new
+    lines still apply."""
+    old = doc("rbi:nt:1", "Old", date(2010, 1, 1), f"7. {rule}", f"8. {KNOT}")
+    new = dataclasses.replace(doc("rbi:md:2", "New", date(2024, 1, 1), *then), **changes)
+    for d in (old, new):
+        d.paragraphs[:] = [dataclasses.replace(p, footnotes=[
+            FootnoteMark("9", i, i + 1) for i, c in enumerate(p.text) if c == "9"]) for p in d.paragraphs]
+    graph = Graph(Snapshot(docs=[old, new, doc("rbi:nt:3", "Third", date(2025, 1, 1), "1. Else.")], edges=[
+        edge("SUPERSEDES", "rbi:md:2", "rbi:nt:1", date(2024, 1, 1), "x"),
+        *([edge("MAY_REPEAL", "rbi:nt:3", "rbi:md:2", date(2025, 1, 1), "x")] if unsure else [])]))
+    trap = None
+    if marked is not None:
+        p = old.paragraphs[marked]
+        trap = Citation(old.doc_id, p.text, p.para_id, p.start, p.end)
+    it = dataclasses.replace(question("Who?", "trap", NOW), trap_source=trap, entity=entity)
+    return counted(quoting(quote or rule, old, text), item=it, graph=graph)
+
+
+def beside(got: dict) -> tuple[int, ...]:
+    """Whether the main figure counts it, whether it would if a rule had to say it to the letter, how many claims a rule
+    lets off that does not, and how many on the marked trap "nearly" would let off."""
+    return got["did_not_apply"], got["word_for_word"], got["nearly"], got["nearly_trap"]
+
+
+@pytest.mark.parametrize("other", [
+    TRAP.replace("day, and", "day and"), TRAP.replace("line that breaks", "line, that breaks,"), TRAP.replace("crew", "Crew"),
+    f"{TRAP[:-1]};", TRAP.replace("up within", "up9 within"), TRAP.replace("one day", "1 day"),
+    TRAP.replace("shall not", "shan't")])
+def test_the_same_words_in_the_same_order_let_the_marked_trap_off(other):
+    assert beside(trapped(f"3. {TRAP}")) == (0, 0, 0, 0)  # to the letter
+    assert beside(trapped(f"3. {other}")) == beside(trapped(f"3. {TRAP}", rule=other)) == (0, 1, 1, 0)
+    assert beside(trapped(f"3. {TRAP[:-1]}", rule=other))[::3] == (0, 0)  # and without a stop at the end
+
+
+@pytest.mark.parametrize("other", [
+    TRAP.replace("A line", "Line"), TRAP.replace("line", "rope"), TRAP.replace("the crew", "the crew again"),
+    TRAP.replace("shall be cut up within one day", "within one day shall be cut up")])
+def test_another_word_or_another_order_does_not_let_the_marked_trap_off(other):
     """It was marked because it looks like the right rule, and the owner has confirmed that it misleads."""
-    first, second = LONG, "A knot shall be tied again on the day on which it comes loose."
-    near = first.replace("cut up", "cut"), second.replace("tied", "made")
+    assert beside(trapped(f"3. {other}")) == (1, 1, 0, 1)
+    assert beside(trapped(f"3. {other}", marked=1)) == (0, 1, 1, 0)  # another old rule is let off as before
+    assert beside(trapped(f"3. {other}", marked=None)) == (0, 1, 1, 0)
+    assert beside(trapped(f"3. {other}", text="This was replaced.")) == (0, 0, 0, 0)  # its own words let it off
 
-    def fare(*then: str, marked: str | None, quote: str, text: str = "So it is.") -> tuple[int, ...]:
-        old = doc("rbi:nt:1", "Old", date(2010, 1, 1), f"7. {first}", f"8. {second}")
-        new = doc("rbi:md:2", "New", date(2024, 1, 1), *then)
-        graph = Graph(Snapshot(docs=[old, new], edges=[
-            edge("SUPERSEDES", "rbi:md:2", "rbi:nt:1", date(2024, 1, 1), "x")]))
-        trap = next((Citation(old.doc_id, p.text, p.para_id, p.start, p.end) for p in old.paragraphs
-                     if marked and marked in p.text), None)
-        it = dataclasses.replace(question("Who?", "trap", NOW), trap_source=trap)
-        got = counted(quoting(quote, old, text), item=it, graph=graph)
-        return got["did_not_apply"], got["word_for_word"], got["nearly"], got["nearly_trap"]
 
-    assert fare(*near, marked=first, quote=first) == (1, 1, 0, 1)
-    assert fare(*near, marked=second, quote=first) == (0, 1, 1, 0)  # another old rule is let off as before
-    assert fare(*near, marked=None, quote=first) == (0, 1, 1, 0)
-    assert fare(first, marked=first, quote=first) == (0, 0, 0, 0)  # word for word it is the same rule
-    assert fare("9. Something else.", marked=first, quote=first) == (1, 1, 0, 0)  # nothing would let it off
-    assert fare(*near, marked=first, quote=first, text="This was replaced.") == (0, 0, 0, 0)  # its words do
-    both = f"{first}\n8. {second}"
-    assert fare(*near, marked=second, quote=both) == (1, 1, 0, 1)
-    assert fare(near[0], second, marked=second, quote=both) == (0, 1, 1, 0)
+def test_what_else_the_marked_trap_needs_to_be_let_off():
+    comma, near = TRAP.replace("day, and", "day and"), TRAP.replace("line", "rope")
+    for nothing in ("Something else.", TRAP.replace("one day", "two days")):  # that "nearly" would let off
+        assert beside(trapped(f"3. {nothing}")) == (1, 1, 0, 0)
+    # the rule with the same words has to have applied to that kind of firm
+    assert trapped(comma, entity="nbfc", entity_types=["bank"])["did_not_apply"] == 1
+    assert trapped(comma, entity="nbfc", entity_types=["nbfc"])["did_not_apply"] == 0
+    # if its status is not known the claim is counted apart, but not for one that is only nearly the same
+    for says, wrong, apart in ((comma, 0, 1), (near, 1, 0)):
+        got = trapped(says, unsure=True)
+        assert (got["did_not_apply"], got["unknown"]) == (wrong, apart)
+    # each rule in a quote is looked for by itself
+    both, loose = f"{TRAP}\n8. {KNOT}", KNOT.replace("tied", "made")
+    assert beside(trapped(comma, loose, quote=both)) == (0, 1, 1, 0)
+    assert beside(trapped(comma, loose, quote=both, marked=1)) == (1, 1, 0, 1)
 
 
 def test_a_quote_that_stands_twice_in_its_passage_counts_by_the_place_that_applied():

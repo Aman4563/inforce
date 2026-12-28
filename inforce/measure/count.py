@@ -159,19 +159,21 @@ class Counter:
                     out.setdefault(says.alike, []).append((says, doc_id, start, end))
         return out
 
-    def nearly(self, item: GoldItem, doc_id: str, start: int, end: int) -> str | None:
-        """The same for the rules with a sentence that is nearly the one from ``start`` to ``end``."""
+    def nearly(self, item: GoldItem, doc_id: str, start: int, end: int, marked: bool = False) -> str | None:
+        """The same for the rules with a sentence that is nearly the one from ``start`` to ``end``. For one that
+        is ``marked`` as the trap it has to have the same words in the same order."""
         page = self.page(doc_id)
         if len(normalize(page.doc.text[start:end])) < SENTENCE_MIN:
             return None
         says = said(page.bare(start, end))
         return _best(self.reason(item, other, a, b) for x, other, a, b in self._sentences.get(says.alike, ())
-                     if _concerns(self.graph.docs[other], item) and near(says, x))
+                     if _concerns(self.graph.docs[other], item)
+                     and (x.words == says.words if marked else near(says, x)))
 
     def says_the_same(self, item: GoldItem, c: Claim) -> tuple[str | None, str | None]:
         """How the rules fare that say the same as the sentences which ``c`` quotes and which did not
         apply: first if they have to say it word for word, then if nearly is enough. For the paragraph
-        marked as the trap it never is."""
+        marked as the trap only the same words in the same order are."""
         trap = item.trap_source.para_id if item.trap_source else None
         whole = self.elsewhere(item, self.sentence(c))
         if whole == "applied":
@@ -185,8 +187,7 @@ class Counter:
             for a, b in page.sentences(i):
                 if a < c.end and c.start < b:
                     word.append(self.elsewhere(item, page.doc.text[a:b]))
-                    near = None if p.para_id == trap else self.nearly(item, c.doc_id, a, b)
-                    nearly.append(_better(word[-1], near))
+                    nearly.append(_better(word[-1], self.nearly(item, c.doc_id, a, b, marked=p.para_id == trap)))
         return _better(whole, _worst(word)), _better(whole, _worst(nearly))
 
 

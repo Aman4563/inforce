@@ -87,8 +87,8 @@ refusal.
 **Says the same.** RBI often moves a rule into a new document as it is, and then only the source is old.
 Looked for is the whole sentence that the quote is from, without the number of its rule. It ends at a full
 stop or a semicolon before a capital letter, a bracket or a quotation mark, or with its line. A rule that
-applied on the date, for that kind of firm, says the same if it holds that sentence *word for word*, or
-*nearly*, as a sentence of its own:
+applied on the date, for that kind of firm, says the same if it holds that sentence *word for word*, that is
+to the letter, or *nearly*, as a sentence of its own:
 
 - at least 9 of 10 words are the same: twice the number of words that the two share is at least 0.9 of the
   words in both together. Capitals, order and footnote marks do not matter;
@@ -97,8 +97,10 @@ applied on the date, for that kind of firm, says the same if it holds that sente
 - "not", "no", "never", "nor", "neither", "nothing", "only", "except", "unless" and "without" stand in
   both, each as often. "Cannot" and "isn't" hold a "not".
 
-The paragraph that the owner marked as the trap is let off only word for word. It was chosen because it looks
-like the right one, and the owner has confirmed that it misleads.
+The paragraph that the owner marked as the trap is let off only if a rule that applied has the same words in the
+same order, compared as for *nearly*. So another comma, capital, footnote mark or closing stop does not matter,
+and a missing "a" does. It was chosen because it looks like the right one, and the owner has confirmed that it
+misleads.
 
 A quote from several sentences needs this for each that did not apply, headings aside, or word for word for
 all in one piece. One of fewer than 40 characters is not looked for: so few words can stand anywhere. If all
