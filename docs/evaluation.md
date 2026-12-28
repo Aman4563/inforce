@@ -3,6 +3,9 @@
 **Written on 25 December 2026, before the code that counts and before any question of the real set was
 used.** What was changed after that stands at the end, with its reason.
 
+**It is closed with the commit that pins the model** chosen on the invented questions. No question of the real
+set is asked before that commit. If a mistake is found later, the count is made both ways, and both are published.
+
 inforce answers questions on RBI's rules for a date. A search finds passages, a model makes claims from
 them, and code checks each claim's quote against the source. Two things are ours: the graph, which
 says whether a rule was in force on the date, and the search for what limits a rule. This is about
@@ -275,3 +278,14 @@ others about 22 December 2026 or later. It also counted the shares of rules give
   questions and be silent on just those.
 - The text now says what the code did before too: what becomes of a line of unknown status in a quote and of short
   rows of tables, where the lists of words stand, and that "was not replaced" lets a claim off.
+
+**28 December 2026**, still before any question of the real set was answered or opened:
+
+- The same words in the same order let the paragraph marked as the trap off. To the letter was too strict: one more
+  footnote mark in the rule in force had made a claim wrong, and only plain makes such claims.
+- With too few answers it says "of all these questions". "Half of them" could mean the few that decide it.
+- The product's own lists are named, and a test holds them. A change to one would have moved the count unseen.
+- Of two lines of a quote the one that did not apply decides, whichever stands first. A line of unknown status had
+  set the claim apart if it stood first, and a short one had made it wrong.
+- "It doesn't apply to small boats" stands among what is let off wrongly.
+- The text says from when it is closed.
