@@ -3,7 +3,10 @@ out from them has to be right."""
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from hashlib import sha256
+from importlib import import_module
 from inspect import signature
 from math import comb
 from pathlib import Path
@@ -40,7 +43,7 @@ def at_least(k: int, n: int, p: float) -> float:
     ('in words or in figures: "31-Dec-2023", "31st day of December 2023", "31.12.2023", "2023-12-31", "2023/12/31"',
      all(says_so(f"It held until {day}.", date(2023, 12, 31)) and not says_so(f"It held until {day}.", date(2023, 12, 30))
          for day in ("31-Dec-2023", "31st day of December 2023", "31.12.2023", "2023-12-31", "2023/12/31"))),
-    (("The lists of words** stand complete in `inforce/measure/words.py`. There \"first\" and \"third\" are figures"),
+    (("The lists of words** stand in `inforce/measure/words.py`. There \"first\" and \"third\" are figures"),
      said("the first and the third").alike[0] == (1, 3) and (ROOT / "inforce/measure/words.py").exists()),
     (('"limit" is a word for a rule, "framework" and "policy" are not, "notice" and "Act" only in a title'),
      [says_so(f"The old {word} said 5.", date(2026, 6, 1)) for word in ("limit", "framework", "policy", "notice", "Act")]
@@ -64,6 +67,21 @@ def at_least(k: int, n: int, p: float) -> float:
 ])
 def test_the_numbers_of_the_rule_are_those_of_the_code(words, holds):
     assert words in RULE and holds
+
+
+@pytest.mark.parametrize("file, names, pin", [
+    ("inforce/pipeline/router.py", ("_MONTHS", "_MONTH", "_DAY", "_DATE"), "bbf0173b39a6af01"),
+    ("inforce/pipeline/answer.py", ("_SCALE", "_UNIT"), "9ee5ef51e0302eae"),
+    ("inforce/pipeline/limits.py", ("_SENTENCE",), "229b6b2682017c97"),
+    ("inforce/graph/outline.py", ("_NUMBER", "_MARKER"), "40b9f157fc9d413a"),
+])
+def test_what_the_count_takes_from_the_product_is_as_it_was(file, names, pin):
+    assert f"`{file}`" in RULE.partition("**The lists of words**")[2].partition("- **")[0]
+    held = [getattr(import_module(file[:-3].replace("/", ".")), name) for name in names]
+    text = "\n".join(f"{x.pattern} {int(x.flags)}" if isinstance(x, re.Pattern) else str(x) for x in held)
+    assert sha256(text.encode()).hexdigest()[:16] == pin, (
+        f"{' or '.join(names)} in {file} has changed. The count of the answers reads with it too, so the count would "
+        "move (docs/evaluation.md, \"The lists of words\"). Give the count a copy of the old one in inforce/measure.")
 
 
 def test_what_the_rule_says_of_35_questions():

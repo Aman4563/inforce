@@ -186,9 +186,12 @@ questions, and not how another model would do.
 - **Short rows of tables.** A row, or a sentence in one, of fewer than 40 characters, quoted alone, always counts
   as wrong if it did not apply. On 26 December 2026, 1,989 of the 4,900 that were gone are so short, and 544 of
   these, about a quarter, stand word for word in a rule that applied.
-- **The lists of words** stand complete in `inforce/measure/words.py`. There "first" and "third" are figures,
-  "limit" is a word for a rule, "framework" and "policy" are not, "notice" and "Act" only in a title, and
-  "2023-24" is read as 2023.
+- **The lists of words** stand in `inforce/measure/words.py`. There "first" and "third" are figures, "limit" is a
+  word for a rule, "framework" and "policy" are not, "notice" and "Act" only in a title, and "2023-24" is read as
+  2023. The words for an exception stand in `inforce/measure/count.py`. Four lists are the product's own: months in
+  `inforce/pipeline/router.py`, units in `inforce/pipeline/answer.py`, the ends of sentences in
+  `inforce/pipeline/limits.py` and the numbers of rules in `inforce/graph/outline.py`. If one of these changes, the
+  count moves with it, and a test fails.
 - **"Say so".** The list misses a claim that says it in another way. And it lets one off that uses such a
   word for something else: money that "was withdrawn", a rule that "was not replaced", or "It is 27 days, as the
   rule of 2024 was replaced" on the rule of 2016. The plain system is told to say so and has more reason to use
