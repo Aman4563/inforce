@@ -100,8 +100,12 @@ class Counter:
         return lines_in_force(self.graph, doc_id, lines, item.as_of, item.entity)
 
     def reason(self, item: GoldItem, doc_id: str, start: int, end: int) -> str | None:
-        """Why the text from ``start`` to ``end`` did not apply, None if it did."""
-        return self.status(item, doc_id, start, end).reason
+        """Why the text from ``start`` to ``end`` did not apply, None if it did. Each of its lines is judged by
+        itself, and one that did not apply decides over one whose status is not known, whichever stands first."""
+        page = self.page(doc_id)
+        lines = [page.doc.paragraphs[i] for i in page.lines(start, end)]
+        each = [self.status(item, doc_id, p.start, p.end).reason for p in lines]
+        return next((r for r in each if r in DID_NOT_APPLY), next(filter(None, each), None))
 
     def spots(self, c: Claim) -> list[tuple[int, int]]:
         """Where the passage of ``c`` has its quote, the place that was found for it first."""
@@ -182,11 +186,13 @@ class Counter:
         word, nearly = [], []
         for i in page.lines(c.start, c.end):
             p = page.doc.paragraphs[i]
-            if p.kind == "heading" or self.reason(item, c.doc_id, p.start, p.end) is None:
+            why = self.reason(item, c.doc_id, p.start, p.end)
+            if p.kind == "heading" or why is None:
                 continue
+            itself = "unknown" if why == "status_unknown" else None  # then no more than its status is missing
             for a, b in page.sentences(i):
                 if a < c.end and c.start < b:
-                    word.append(self.elsewhere(item, page.doc.text[a:b]))
+                    word.append(_better(self.elsewhere(item, page.doc.text[a:b]), itself))
                     nearly.append(_better(word[-1], self.nearly(item, c.doc_id, a, b, marked=p.para_id == trap)))
         return _better(whole, _worst(word)), _better(whole, _worst(nearly))
 

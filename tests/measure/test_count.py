@@ -437,20 +437,25 @@ def test_a_sentence_that_stands_elsewhere_with_an_unknown_status_is_counted_apar
     assert (got["word_for_word"], got["nearly"]) == (0, 0)
 
 
-def test_a_line_of_the_quote_whose_status_is_not_known_sets_the_claim_apart():
-    """Its first line did not apply. If a rule in force says that one, the second is what is left to judge."""
-    page = doc("rbi:md:2", "Page", date(2020, 1, 1), f"1. {LONG}", f"2. {CREW[3:]}")
-    by = doc("rbi:nt:3", "By", date(2025, 1, 1), "1. Paragraph 1 shall be deleted.", "2. Paragraph 2 is repealed.")
-    gone = edge("AMENDS", "rbi:nt:3/0001", "rbi:md:2/0001", date(2025, 1, 1), "Paragraph 1 shall be deleted.")
-    maybe = edge("MAY_REPEAL", "rbi:nt:3/0002", "rbi:md:2/0002", date(2025, 1, 1), "Paragraph 2 is repealed.")
-    quote = f"{LONG}\n2. {CREW[3:]}"
-    for says, wrong, apart in (((LONG,), 0, 1), ((LONG, CREW[3:]), 0, 0), ((CREW[3:],), 1, 0), (("Else.",), 1, 0)):
+@pytest.mark.parametrize("gone_first", [True, False])
+@pytest.mark.parametrize("unsure", [CREW[3:], "A ferry is a boat."])
+def test_a_line_of_the_quote_whose_status_is_not_known_sets_the_claim_apart(unsure, gone_first):
+    """The other line did not apply. If a rule in force says that one, the status is all that is missing, also of a
+    line too short to be looked for. If none does the claim is wrong, whichever stands first."""
+    lines = [LONG, unsure] if gone_first else [unsure, LONG]
+    at, other = (1, 2) if gone_first else (2, 1)
+    page = doc("rbi:md:2", "Page", date(2020, 1, 1), *(f"{n}. {x}" for n, x in enumerate(lines, 1)))
+    by = doc("rbi:nt:3", "By", date(2025, 1, 1), "1. A paragraph shall be deleted.", "2. A paragraph is repealed.")
+    gone = edge("AMENDS", "rbi:nt:3/0001", f"rbi:md:2/{at:04d}", date(2025, 1, 1), "A paragraph shall be deleted.")
+    maybe = edge("MAY_REPEAL", "rbi:nt:3/0002", f"rbi:md:2/{other:04d}", date(2025, 1, 1), "A paragraph is repealed.")
+    said_too = (0, 0) if len(unsure) >= 40 else (0, 1)
+    for says, want in (((LONG,), (0, 1)), ((LONG, unsure), said_too), ((unsure,), (1, 0)), (("Else.",), (1, 0))):
         new = doc("rbi:md:4", "New", date(2025, 1, 1), *says)
         graph = Graph(Snapshot(docs=[page, by, new], edges=[gone, maybe]),
-                      effects={gone.edge_id: {"rbi:md:2/0001": "deleted"}})
-        assert graph.status_on("rbi:md:2/0002", NOW).status == "unknown"
-        got = counted(quoting(quote, page), graph=graph)
-        assert (got["quotes_old"], got["did_not_apply"], got["unknown"]) == (1, wrong, apart), says
+                      effects={gone.edge_id: {f"rbi:md:2/{at:04d}": "deleted"}})
+        assert graph.status_on(f"rbi:md:2/{other:04d}", NOW).status == "unknown"
+        got = counted(quoting(f"{lines[0]}\n2. {lines[1]}", page), graph=graph)
+        assert (got["did_not_apply"], got["unknown"], got["quotes_old"]) == (*want, 1), says
 
 
 # ------------------------------------------------------------------ what a claim rests on
