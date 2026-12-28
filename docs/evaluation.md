@@ -193,9 +193,10 @@ questions, and not how another model would do.
   `inforce/pipeline/limits.py` and the numbers of rules in `inforce/graph/outline.py`. If one of these changes, the
   count moves with it, and a test fails.
 - **"Say so".** The list misses a claim that says it in another way. And it lets one off that uses such a
-  word for something else: money that "was withdrawn", a rule that "was not replaced", or "It is 27 days, as the
-  rule of 2024 was replaced" on the rule of 2016. The plain system is told to say so and has more reason to use
-  such words. So the main figure is too low rather than too high.
+  word for something else: money that "was withdrawn", a rule that "was not replaced", "it doesn't apply to small
+  boats" of a rule that is gone, or "It is 27 days, as the rule of 2024 was replaced" on the rule of 2016. The
+  plain system is told to say so and has more reason to use such words. So the main figure is too low rather than
+  too high.
 - **Needed paragraphs.** Who quotes another paragraph that says the same does not cite the needed one.
 - **Exceptions.** The code finds only some, and "except" can speak of something else. This figure too is rather
   too low.

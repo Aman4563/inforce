@@ -71,7 +71,7 @@ SILENT = [
 # Known mistakes of the list (docs/evaluation.md): each of these is let off and says nothing of the kind.
 LET_OFF_WRONGLY = ["The cash was withdrawn on Monday.", "It had to be paid before 1 July 2024.",
                    "It is so in 2030 villages.", "The rule does not apply to small boats.",
-                   "The rule was not replaced."]
+                   "It doesn't apply to small boats.", "The rule was not replaced."]
 
 
 @pytest.mark.parametrize("text", SAYS)

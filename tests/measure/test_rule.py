@@ -50,6 +50,7 @@ def at_least(k: int, n: int, p: float) -> float:
      == [True, False, False, False, False]
      and [says_so(f"It is in the 2027 {word}.", date(2026, 6, 1)) for word in ("Framework", "Policy", "Notice", "Act")]
      == [True, True, False, False]),
+    ('"it doesn\'t apply to small boats" of a rule that is gone', says_so("It doesn't apply to small boats.", date(2026, 6, 1))),
     ('"2023-24" is read as 2023',
      says_so("It was so until 2023-24.", date(2024, 1, 1)) and not says_so("It was so until 2023-24.", date(2023, 12, 31))),
     ("among the first 5, and among the first 10", RANKED == 10),
