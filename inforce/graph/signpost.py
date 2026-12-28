@@ -27,13 +27,12 @@ from typing import TYPE_CHECKING
 
 from inforce.graph.clauses import doc_clauses
 from inforce.graph.subjects import ALL_AREAS, FOR_FIRMS, has_words
-from inforce.graph.withdrawal import WITHDRAWAL_DATE, WITHDRAWAL_NOTICE
+from inforce.graph.withdrawal import SUPERVISION_LIST, WITHDRAWAL_DATE, WITHDRAWAL_NOTICE
 from inforce.models import Doc
 
 if TYPE_CHECKING:
     from inforce.graph.status import Graph
 
-SUPERVISION_LIST = "rbi:list:wd_dos"
 _NUMBER = re.compile(r"^RBI/DoS/", re.IGNORECASE)  # RBI's own number names the department
 _CHAPTER = re.compile(r"^Chapter\s+[IVXLC]+\s+[-–—]\s+(?P<name>.+)$", re.IGNORECASE)
 _DASH = re.compile(r"\s+[-–—]\s+")

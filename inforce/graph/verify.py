@@ -159,6 +159,8 @@ from inforce.graph.withdrawal import (
     WITHDRAWAL_DATE,
     WITHDRAWAL_NOTICE,
     footnote_date,
+    named_in_part,
+    rows_of,
     under_notice,
 )
 from inforce.ingest.rbi_listings import normalize_ws
@@ -221,6 +223,11 @@ class Verifier:
     @cached_property
     def texts(self) -> Texts:
         return Texts(self.docs, self.stubs.values())
+
+    @cached_property
+    def in_part(self) -> dict[str, list[str]]:
+        """The held pages of which the notice withdrew only a part (inforce.graph.withdrawal)."""
+        return named_in_part(rows_of(self.lists.values()), self.docs)
 
     # ---- nodes
 
@@ -567,7 +574,7 @@ class Verifier:
         return full if full is not None and full > in_effect(doc) else None
 
     def _notice_support(self, edge: Edge, dst: str) -> list[str]:
-        reasons = []
+        reasons = self._whole_page(dst)
         if NOTICE_SENTENCE.search(normalize(edge.evidence.quote)) is None:
             reasons.append(f"a {edge.type} edge from the notice must quote its withdrawal "
                            "sentence (\"... circulars listed in the Annex ... hereby "
@@ -833,6 +840,11 @@ class Verifier:
         return [(f"an inferred edge's quote must include the clause's subject "
                 f"(\"{inside[0].subject}\")")]
 
+    def _whole_page(self, dst: str) -> list[str]:
+        if dst not in self.in_part:
+            return []
+        return [f"the notice names only a part of {dst} ({', '.join(self.in_part[dst])}), so it doesn't end it"]
+
     def _notice_nodes(self) -> tuple[set[str], set[str]]:
         """The nodes named by Department of Regulation rows dated before the notice:
         ``(plain, marked)``, by whether the row's title ends in the "@" mark. Built once."""
@@ -933,6 +945,7 @@ class Verifier:
         if src is None:
             return reasons  # already reported
         if src == self.node(WITHDRAWAL_NOTICE):
+            reasons += self._whole_page(dst)
             if foot is None:
                 reasons.append("an edge from the notice that quotes a list must quote "
                                + "the list's footnote")

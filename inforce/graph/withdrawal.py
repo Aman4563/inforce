@@ -7,6 +7,12 @@ rows with "@", and its footnote says when those go: "@-circulars shall be repeal
 from January 01, 2026". Rows of other lists are withdrawn by the list itself, on a date the list
 does not give. So are rows dated on the notice's own day or later: RBI issued on that day what
 took the place of the circulars it withdrew, and put some of it on the list later.
+
+**A page of which the Annex names only a part.** RBI prints some circulars and the notifications that
+they enclose on one page, and its lists name such a page by any of their numbers. The Annex has some
+pages only by the number of a notification, and the list of the Department of Supervision has the same
+page by the circular's own number, or by another notification. The notice then didn't withdraw what the page
+is about, and doesn't end it (``named_in_part``).
 """
 
 # Some lines here quote RBI. Source: Reserve Bank of India. Excerpts; not endorsed by RBI.
@@ -15,15 +21,18 @@ took the place of the circulars it withdrew, and put some of it on the list late
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Iterator, Mapping
 from datetime import date
 
 from inforce.ingest.rbi_pages import DATE, parse_date
-from inforce.models import Doc
+from inforce.models import Doc, ListSnapshot
+from inforce.refs import canonical_ref
 
 WITHDRAWAL_NOTICE = "rbi:nt:13170"
 WITHDRAWAL_DATE = date(2025, 11, 28)  # the notice's date; it covers the rows dated before it
 DEFERRAL_DATE = date(2026, 1, 1)  # the "@" footnote's date on the list as fetched
 DOR_LIST = "rbi:list:wd_dor"
+SUPERVISION_LIST = "rbi:list:wd_dos"
 DEFERRED_MARK = "@"  # the mark that ends a deferred row's title (inforce.ingest.rbi_listings)
 
 # Paragraph 3 of the notice: "... 9445 circulars listed in the Annex, which are either ...,
@@ -57,6 +66,55 @@ def footnote_date(footnote: str) -> date | None:
 def under_notice(list_id: str, day: date) -> bool:
     """True if a row of ``list_id`` dated ``day`` is withdrawn by the notice."""
     return list_id == DOR_LIST and day < WITHDRAWAL_DATE
+
+
+# what stands around the number itself in some of RBI's spellings of it
+_AROUND = re.compile(r"NOTIFICATION|NOS?(?=[^A-Z]|$)")
+
+
+def plain_number(ref: str) -> str:
+    """The letters and digits of a number, less "Notification" and "No.": the same for each of RBI's
+    spellings of it."""
+    return re.sub(r"[^A-Z0-9]", "", _AROUND.sub("", canonical_ref(ref)))
+
+
+def is_own_number(ref: str, doc: Doc) -> bool:
+    """True if ``ref`` is one of the numbers at the top of ``doc``. One of the two may have more before it, as
+    in "Master Direction DNBR.PD.008/…" or in a number without its department."""
+    given = plain_number(ref)
+    return any(own.endswith(given) or given.endswith(own) for own in map(plain_number, doc.refs) if own and given)
+
+
+Row = tuple[str, str, date, str | None]  # of a list of withdrawn circulars: the list, the node, the day, the number
+
+
+def rows_of(lists: Iterable[ListSnapshot]) -> Iterator[Row]:
+    """The rows of ``lists``, which are in their evidence form."""
+    for x in lists:
+        for row in zip(x.stub_ids, x.row_dates, x.row_refs, strict=False):
+            yield (x.list_id, *row)
+
+
+def named_in_part(rows: Iterable[Row], docs: Mapping[str, Doc]) -> dict[str, list[str]]:
+    """The held pages of which the notice's Annex names only a part, each with the numbers that it names there.
+
+    That is so only if the list of the Department of Supervision has the page too, so that something of it is
+    left for that department to withdraw. A row of the Annex with one of the page's own numbers means the
+    whole page, and so may one without a number."""
+    annex: dict[str, list[str | None]] = {}
+    supervision = set()
+    for list_id, node, day, ref in rows:
+        if list_id == SUPERVISION_LIST:
+            supervision.add(node)
+        elif under_notice(list_id, day):
+            annex.setdefault(node, []).append(ref)
+    out = {}
+    for node, refs in annex.items():
+        doc, given = docs.get(node), [r for r in refs if r]
+        if node in supervision and doc is not None and doc.refs and len(given) == len(refs) and not any(
+                is_own_number(r, doc) for r in given):
+            out[node] = list(dict.fromkeys(given))
+    return out
 
 
 def notice_sentence(notice: Doc | None) -> tuple[str, int | None]:
