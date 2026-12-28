@@ -160,7 +160,8 @@ just those. Then:
 - *shown:* "A difference is shown.";
 - *not shown:* "No difference is shown. With so few questions a smaller one could be missed, so this says
   neither that the graph helps nor that it does not.";
-- *too few answers:* "No difference is claimed, because" one side "answered fewer than half of them."
+- *too few answers:* "No difference is claimed, because" one side "answered fewer than half of all these
+  questions."
 
 Last, on how many of all these questions each side answered, and on how many it cited a needed paragraph.
 Behind it stands which questions these are, and in how many groups that share no rule.

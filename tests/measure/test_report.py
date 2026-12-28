@@ -50,7 +50,7 @@ VERDICTS = {
     ("test", "right", "right"): [
         ("No difference is shown. With so few questions a smaller one could be missed, so this says neither that "
          "the graph helps nor that it does not.")],
-    ("test", "dead", "silent"): ["No difference is claimed, because", "answered fewer than half of them"],
+    ("test", "dead", "silent"): ["No difference is claimed, because", "answered fewer than half of all these questions"],
 }
 
 
@@ -74,8 +74,8 @@ def test_the_verdict_is_in_the_words_laid_down_before(results, key):
       "cited a needed paragraph on 34, ours answered 34 and cited one on 34.")),
     (("test", "dead", "silent"),
      (f"On 34 of these 34 questions {COUNTED} Of the 34 questions on which only plain did so, ours answered 0. "
-      "No difference is claimed, because ours answered fewer than half of them. Of all 34, plain answered 34 and "
-      "cited a needed paragraph on 0, ours answered 0 and cited one on 0.")),
+      "No difference is claimed, because ours answered fewer than half of all these questions. Of all 34, plain "
+      "answered 34 and cited a needed paragraph on 0, ours answered 0 and cited one on 0.")),
 ])
 def test_what_is_printed_bold_says_how_much_each_side_answered(results, key, breath):
     """A system that says little states few wrong rules. So nobody can quote the verdict without it."""
@@ -100,7 +100,11 @@ def test_the_other_way_round_and_two_silent_sides(results):
                        alone=alone(plain=(0, 0), ours=(0, 0)))
     # it was not 0, so nothing is said of what cannot be
     assert ("On 3 of these 34 questions the plain system stated a rule that did not apply. Ours did on 2. No difference "
-            "is claimed, because plain and ours answered fewer than half of them. Of all 34") in render(got)
+            "is claimed, because plain and ours answered fewer than half of all these questions. Of all 34") in render(got)
+    # right behind the 6 that decide it, "half of them" would be half of those
+    got["main"].update(too_few_answers=["plain"], plain=6, ours=0, alone=alone(plain=(6, 6), ours=(0, 0)))
+    assert ("Of the 6 questions on which only plain did so, ours answered 6. No difference is claimed, because plain "
+            "answered fewer than half of all these questions. Of all 34") in render(got)
 
 
 def test_it_says_how_many_of_the_questions_that_decide_it_the_other_side_answered(results):

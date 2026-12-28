@@ -19,7 +19,7 @@ SAID = {
     "plain_worse": "A difference is shown.", "ours_worse": "A difference is shown.",
     "not_shown": ("No difference is shown. With so few questions a smaller one could be missed, so this says "
                   "neither that the graph helps nor that it does not."),
-    "too_few_answers": "No difference is claimed, because {} answered fewer than half of them.",
+    "too_few_answers": "No difference is claimed, because {} answered fewer than half of all these questions.",
 }
 TYPES = {"single_fact": "single facts", "table_lookup": "values from a table", "multi_hop": "on several rules",
          "in_force_temporal": "on past dates", "trap": "traps"}
