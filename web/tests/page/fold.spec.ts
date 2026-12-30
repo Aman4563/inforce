@@ -13,13 +13,16 @@ const sections = (page: Page, id: string) => page.locator(`#${id} section`).eval
 test("under the chart stands what its line means, and how it counts when asked for", async ({ page }) => {
   await open(page, "small");
   const counted = page.locator(".chart .counted");
-  await expect(counted).toHaveCount(4);
-  await expect(counted.first()).toBeVisible();
-  for (const i of [1, 2, 3]) await expect(counted.nth(i)).toBeHidden();
+  await expect(counted).toHaveCount(5);
+  // what keeps a reader from a wrong conclusion is there unasked
+  await expect(counted.nth(0)).toContainText("Such a circular may not have applied any more.");
+  await expect(counted.nth(1)).toHaveText("Rules in force for banks and other firms are not counted, so the fall looks deeper than it was.");
+  for (const i of [0, 1]) await expect(counted.nth(i)).toBeVisible();
+  for (const i of [2, 3, 4]) await expect(counted.nth(i)).toBeHidden();
   await page.getByText("What is counted here").click();
-  for (const i of [1, 2, 3]) await expect(counted.nth(i)).toBeVisible();
-  await expect(counted.nth(1)).toContainText("This counts RBI's lists of withdrawn circulars");
-  await expect(counted.nth(3)).toContainText("are mostly circulars that RBI lists as withdrawn without giving the day");
+  for (const i of [2, 3, 4]) await expect(counted.nth(i)).toBeVisible();
+  await expect(counted.nth(2)).toContainText("This counts RBI's lists of withdrawn circulars");
+  await expect(counted.nth(4)).toContainText("are mostly circulars that RBI lists as withdrawn without giving the day");
 });
 
 test("near the end each part says its point in whole sentences, and every doubt stands open", async ({ page }) => {
@@ -44,7 +47,7 @@ test("near the end each part says its point in whole sentences, and every doubt 
     if (covers !== "") await expect(page.locator("#about section > p").filter({ hasText: covers })).toBeVisible();
     const compared = page.locator("#checked section", { hasText: "How it was compared" });
     await expect(compared.locator(":scope > p")).toHaveText("A language model compared 60 pairs of a rule and a date with RBI's own pages. " +
-      "No person has repeated this yet, and no lawyer has checked any of it.");
+      "Something was wrong for 10 of them, and has been corrected since. No person has repeated this yet, and no lawyer has checked any of it.");
     for (const summary of await page.locator("#about summary, #checked summary").all()) {
       const more = summary.locator("xpath=../p").first();
       await expect(more).toBeHidden();

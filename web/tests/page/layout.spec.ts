@@ -191,6 +191,7 @@ test("at 200% zoom on a laptop all is there", async ({ browser }) => {
 test("with larger letters nothing runs into another", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "small");
+  for (const summary of await page.locator("summary").all()) await summary.click();
   await page.evaluate(() => {
     for (const e of document.querySelectorAll<HTMLElement>("p, li, h1, h2, h3, h4, button, label, summary")) {
       e.style.lineHeight = "1.5";

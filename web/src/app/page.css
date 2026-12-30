@@ -182,7 +182,7 @@ h1 { font-size: clamp(34px, 5vw, 54px); font-weight: 700; letter-spacing: -0.03e
 .days > button[aria-disabled]:hover { border-color: var(--line); }
 .days > button[aria-pressed="true"] { background: #f2f5fd; border-color: #f2f5fd; color: #0c1836; }
 .days > button[aria-pressed="true"] span { color: #45516f; }
-/* :focus, as Safari never counts a field for a date as :focus-visible, not even when reached by key */
+/* :focus, as WebKit doesn't count a field for a date as :focus-visible, not even when reached by key */
 .field-date:focus-within, .ask-day input:focus { outline: 3px solid var(--focus); outline-offset: 3px; }
 .field-date input:focus { outline: none; }
 .field-date input {

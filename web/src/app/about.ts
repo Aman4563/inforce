@@ -132,6 +132,7 @@ export function checked(root: HTMLElement, { counts }: Data): void {
     part(
       "How it was compared",
       `A language model compared ${count(DRAWN.pairs + SURE.pairs)} pairs of a rule and a date with RBI's own pages. ` +
+        `Something was wrong for ${count(DRAWN.pairs - DRAWN.right + SURE.begin)} of them, and has been corrected since. ` +
         "No person has repeated this yet, and no lawyer has checked any of it.",
       `${count(DRAWN.pairs)} pairs of a rule and a date were drawn by lot on ${longDate(DRAWN.on)}, half of them where a status had ` +
         "just been corrected. A language model compared what the page said of each with RBI's own pages, sentence by sentence. " +

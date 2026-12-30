@@ -85,14 +85,12 @@ export class Chart {
       ),
       this.#plot,
       h("p", { class: "counted meaning" }, meaning),
+      counted("Rules in force for banks and other firms are not counted, so the fall looks deeper than it was."),
       fold(["What is counted here"], counted(
         `This counts RBI's lists of withdrawn circulars and the ${many(data.docs.size, "page")} held here, which means ` +
           `that a program read them. ${apartLine(t.withdrawn)}`,
       ),
-      counted(
-        "Rules in force for banks and other firms are not in it, so the fall looks deeper than it was. ",
-        ...line(missingLine(data), open),
-      ),
+      counted(...line(missingLine(data), open)),
       counted(
         "“Not known” are mostly circulars that RBI lists as withdrawn without giving the day. " +
           `The years from ${span.split.slice(0, 4)} on are drawn wider.`,
