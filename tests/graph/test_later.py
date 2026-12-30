@@ -314,6 +314,9 @@ def test_every_line_has_its_clause_in_the_held_pages():
     assert early_starts(docs) == {
         "rbi:nt:13244": Early(), "rbi:nt:13245": Early(along="rbi:nt:13244"), "rbi:nt:13255": Early(),
         "rbi:nt:13263": Early()}
+    # one part of a rule that begins at once: paragraph 95 lets a firm decide on an earlier day for it
+    (part,) = later_days(docs, stubs=stubs)["rbi:md:12952"]
+    assert part == Later(date(2026, 1, 1), part="Part B on co-lending (a firm may choose an earlier day)")
 
 
 @pytest.mark.raw

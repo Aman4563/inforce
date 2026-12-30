@@ -125,7 +125,9 @@ READ = (
     Read("rbi:md:12942", "rbi:md:12942", "pre-payment", date(2026, 1, 1),
          part="paragraph 34, for loans approved or renewed"),
     Read("rbi:md:12945", "rbi:md:12945", "guided by", date(2026, 1, 1)),
-    Read("rbi:md:12952", "rbi:md:12952", "Part B", date(2026, 1, 1), part="Part B on co-lending"),
+    # paragraph 95 of that part
+    Read("rbi:md:12952", "rbi:md:12952", "any earlier date", date(2026, 1, 1),
+         part="Part B on co-lending (a firm may choose an earlier day)"),
     Read("rbi:md:13751", "rbi:md:13751", "small", date(2028, 4, 1), group="small operators"),
     Read("rbi:nt:10999", "rbi:nt:10999", "comply", date(2018, 6, 30), group="larger firms"),
     Read("rbi:nt:10999", "rbi:nt:10999", "comply", date(2018, 9, 30), group="smaller firms"),
