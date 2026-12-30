@@ -13,6 +13,7 @@ from graph_fixtures import constructed_edge, constructed_list_stub, invented
 
 from inforce.graph.signpost import SUPERVISION_LIST, Signpost, signpost, subjects_of
 from inforce.graph.status import Graph
+from inforce.models import ListSnapshot
 from inforce.store import Snapshot, read_snapshot
 
 NOTICE, SEEN = "rbi:nt:13170", date(2026, 12, 22)
@@ -107,6 +108,23 @@ def test_a_change_to_two_rules_belongs_to_the_day_of_the_notice_only_if_it_ended
     one, two = (constructed_edge("WITHDRAWN_BY", NOTICE, x.doc_id, WITHDRAWN) for x in texts)
     assert signs(*texts, change, edges=[*links, one]).only == {}
     assert signs(*texts, change, edges=[*links, one, two]).only == {"rbi:nt:5": WITHDRAWN}
+
+
+def test_a_page_of_which_each_of_the_two_departments_withdrew_a_part_stays_with_both_days():
+    text = rule("Fees", 4)
+    change = dataclasses.replace(rule("Fees - a change", 5, date(2019, 3, 5)), refs=["RBI/2018-19/905"])
+    links = [listed(change), constructed_edge("AMENDS", change.doc_id, text.doc_id, change.issued),
+             constructed_edge("WITHDRAWN_BY", NOTICE, text.doc_id, WITHDRAWN)]
+
+    def only(number: str):
+        lists = [ListSnapshot(f"rbi:list:{name}", "A made-up list", [], [], stub_ids=[change.doc_id],
+                              row_dates=[change.issued], row_refs=[ref])
+                 for name, ref in (("wd_dor", number), ("wd_dos", "RBI/2018-19/905"))]
+        return signpost(Graph(Snapshot(docs=[text, change, COINS, TOKENS], edges=links, lists=lists))).only
+
+    # the annex of the notice has a notification that is printed there, and the other list the circular itself
+    assert only("Notification No. ABCD.991/CGM(XY)-2019") == {}
+    assert only("RBI/2018-2019/905") == {"rbi:nt:5": WITHDRAWN}
 
 
 @pytest.mark.parametrize("end", [

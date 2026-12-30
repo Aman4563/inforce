@@ -14,7 +14,8 @@ RBI's own text shows to which the rule belongs (``Signpost.only``):
   statutory auditors" is about what they certify;
 - the rule changed other rules that are linked, and the notice ended every one of those.
 
-If both are so, or neither, it stays with the two days. Code decides all of this, from the words and the links.
+If both are so, or neither, it stays with the two days. So does a page of which the notice withdrew a part, by
+the number of a notification printed there: each of the two departments then had something on it. Code decides all of this, from the words and the links.
 """
 
 from __future__ import annotations
@@ -81,7 +82,7 @@ def signpost(graph: Graph) -> Signpost | None:
         if graph.resolve(node) != node:
             continue
         ends = graph.known_ends(node)
-        if not ends or any(e.src != SUPERVISION_LIST for e in ends):
+        if not ends or any(e.src != SUPERVISION_LIST for e in ends) or node in graph.withdrawn_part:
             continue
         title = graph.title(node)
         named = not _CERTIFICATE.search(title) and any(all(has_words(title, w) for w in words) for words in subjects)
