@@ -3,7 +3,7 @@ import type { Data } from "../shared/bundle.ts";
 import type { Changes } from "../shared/changes.ts";
 import { daysBetween, longDate } from "../shared/dates.ts";
 import { biggestDay } from "../shared/timeline.ts";
-import { type Line, count, many, missingLine, withWords } from "../shared/words.ts";
+import { type Line, count, coversText, many, missingLine, withWords } from "../shared/words.ts";
 import { h, line } from "./dom.ts";
 
 export function about(root: HTMLElement, data: Data, changes: Changes, open: (id: string) => void): void {
@@ -59,7 +59,7 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
   root.replaceChildren(
     part(
       `${many(data.docs.size, "page")} of RBI's, held here`,
-      `Directions, circulars and notifications for NBFCs and payment firms. A program read them in full from RBI's site${read}. ` +
+      `Directions, circulars and notifications for NBFCs and payment firms. A program read them from RBI's site${read}. ${coversText(data)}` +
         "Of each you see its title and numbers, its dates, what ended it and every amendment that we found. " +
         "One that RBI's site has at two addresses counts twice, here and in the chart.",
     ),

@@ -48,7 +48,7 @@ test("a circular that RBI withdrew only years later, with thousands of others", 
     "From 1 July 2023 on it is not sure that it still applied.");
   await expect(state.locator(".doubts li")).toHaveText([began]);
   // in the first year after its issue the open beginning is the headline, also once it may have lapsed
-  const may = "Issued, may not have begun yet";
+  const may = "Issued, start not known";
   await expect(state.locator("strong")).toHaveText(may);
   await expect(state.locator(".step")).toHaveText("Look up its own text at RBI: it should say from when it applies.");
   await slider(page).press("ArrowRight");

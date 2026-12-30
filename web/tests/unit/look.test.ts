@@ -122,7 +122,7 @@ test("as long as a rule may not have begun yet, that is its headline, also if it
   assert.equal(graph.stubs.get(id)!.question_from, "2023-07-01");
   const head = (on: string) => { const s = see(graph, id, on); return [s.look, s.head]; };
   for (const on of ["2022-11-01", "2023-06-30", "2023-07-01", "2023-10-31"]) {
-    assert.deepEqual(head(on), ["doubt", "Issued, may not have begun yet"], on);
+    assert.deepEqual(head(on), ["doubt", "Issued, start not known"], on);
   }
   assert.deepEqual(head("2023-11-01"), ["doubt", "Not withdrawn yet, may have lapsed"]);
 });

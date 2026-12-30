@@ -97,9 +97,9 @@ function placeOf(asked: string[], tokens: string[]): number {
 }
 
 /** A title that has the long form of a short name comes before numbers that have its letters in them.
- * After the titles come subjects: one that has all that was typed, then words of several. Only if nothing has
- * all of it come subjects that stand in it whole. */
-const [LONG_NAME, TITLE, SUBJECT, SEVERAL, PART, NONE] = [2.5, 5, 6, 7, 8, 9];
+ * After the titles come subjects: one that is what was typed, first to the letter and then in other forms, then one that has it in a row, then one that has all
+ * its words, then words of several. Only if nothing has all of it come subjects that stand in it whole. */
+const [LONG_NAME, TITLE, EXACT, SAME, IN_A_ROW, SUBJECT, SEVERAL, PART, NONE] = [2.5, 5, 6, 6.2, 6.4, 6.6, 7, 8, 9];
 
 /** How well a number fits: 0 is the whole of it, 1 its end, 2 its beginning, 3 a part, 4 a part
  * that was typed without what stands between. */
@@ -124,6 +124,21 @@ function rankOfTitle(asked: Typed, words: readonly string[]): number {
   return rank;
 }
 
+/** How near a subject that has all the words `own` is to them: the same, the same in other forms, in a row among others,
+ * or in another order.
+ * Small words don't count, and the last one may not have been typed to its end. */
+function nearness(own: readonly string[], s: Subject): number {
+  const words = s.words.map((w, i) => ({ w, form: s.forms[i]! })).filter(({ w }) => !SMALL.has(w));
+  const fits = (at: number) => own.every((w, i) => {
+    const x = words[at + i];
+    return x !== undefined && (x.form === form(w) || (i === own.length - 1 && x.w.startsWith(w)));
+  });
+  const at = words.findIndex((_, i) => fits(i));
+  if (at < 0) return SUBJECT;
+  if (words.length !== own.length || words.at(-1)!.form !== form(own.at(-1)!)) return IN_A_ROW;
+  return words.every(({ w }, i) => w === own[i]) ? EXACT : SAME;
+}
+
 /** How well the subjects of a rule fit, and which of them do. Words of its title may help. */
 function rankOfSubjects(asked: Typed, e: Entry): [number, string[]] {
   const own = asked.words.filter((w) => !SMALL.has(w));
@@ -131,7 +146,10 @@ function rankOfSubjects(asked: Typed, e: Entry): [number, string[]] {
   const forms = new Map(own.map((w) => [w, form(w)]));
   const has = (s: Subject, w: string) => names(s, w, forms.get(w)!, asked.whole.has(w));
   const all = e.subjects.filter((s) => s.plain.startsWith(asked.words.join("")) || own.every((w) => has(s, w)));
-  if (all.length > 0) return [SUBJECT, [all.reduce((a, b) => (b.words.length < a.words.length ? b : a)).text]];
+  if (all.length > 0) {
+    const near = all.map((s) => ({ s, rank: nearness(own, s) })).sort((a, b) => a.rank - b.rank || a.s.words.length - b.s.words.length);
+    return [near[0]!.rank, [near[0]!.s.text]];
+  }
   const fit = new Set<string>();
   for (const w of own) {
     const s = e.subjects.find((x) => has(x, w));
@@ -183,7 +201,7 @@ export class Finder {
 
   /** The best `limit` of what fits, how many there are, how many of them fit by their subject only, and
    * whether they have only a `part` of what was typed. A whole number comes first, then a part of one, then
-   * words of a title, then the subject; what is held before what is not, and new before old. Of those found by
+   * words of a title, then the subject, the nearest first; what is held before what is not, and new before old. Of those found by
    * title or by subject the ones with the lowest `standing` come first, and by subject a rule before those
    * that change one. */
   find(

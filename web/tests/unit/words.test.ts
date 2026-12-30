@@ -9,8 +9,9 @@ import { type Seen, see } from "../../src/shared/look.ts";
 import { labelOf } from "../../src/shared/names.ts";
 import { type Edge, type Note, noteText, onlyAsks } from "../../src/shared/status.ts";
 import {
-  type Line, amendingText, apartLine, dayLines, doubts, foundText, inDays, laterLine, lifeText, listsLine, noteLine, nothingLine, openFrom, paragraphsText,
-  pastLine, plain, readLine, relativeText, stepLine, subjectScope, why, withdrawal, withdrewLine,
+  amendingText, apartLine, coversText, dayLines, doubts, foundText, inDays, laterLine, lifeText, type Line, listsLine,
+  noteLine, nothingLine, openFrom, paragraphsText, pastLine, plain, readLine, relativeText, stepLine, subjectScope,
+  untitledText, why, withdrawal, withdrewLine,
 } from "../../src/shared/words.ts";
 import { folderReader, made } from "./shared.ts";
 
@@ -1010,4 +1011,17 @@ test("a rule in force says from when it is not sure that it still applied, up to
     }
   }
   assert.ok(said > 0);
+});
+
+test("how many pages held here are not the rule itself", () => {
+  const some = (covers: number) => new Map([...small().docs].map(([id, { cover: _, ...d }], i) => [id, i < covers ? { ...d, cover: true as const } : d]));
+  assert.equal(coversText({ docs: some(0) }), "");
+  assert.equal(coversText({ docs: some(1) }), "1 page of these is only a cover note: the text that it announces or encloses is in a separate file, which is not in here. ");
+  assert.equal(coversText({ docs: some(2) }), "2 pages of these are only a cover note: the text that they announce or enclose is in a separate file, which is not in here. ");
+});
+
+test("that rules without a title are found by number or date", () => {
+  assert.equal(untitledText(0), "");
+  assert.equal(untitledText(1), "1 rule has no title here. It can be found by number or date. ");
+  assert.equal(untitledText(3612), "3,612 rules have no title here. They can be found by number or date. ");
 });

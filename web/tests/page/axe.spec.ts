@@ -22,6 +22,15 @@ for (const scheme of ["light", "dark"] as const) {
       await page.getByRole("searchbox").fill("directions");
       await page.locator(".found button").first().click();
       expect(await barriers(page)).toEqual([]);
+      // with days that don't exist here, and with a card folded away
+      for (const id of ["date", "rule-date"]) {
+        await page.locator(`#${id}`).fill("2150-01-01");
+        await expect(page.locator(`#${id}-said`)).not.toBeEmpty();
+      }
+      expect(await barriers(page)).toEqual([]);
+      await page.getByRole("searchbox").fill("RBI/1999-00/9999");
+      await expect(page.locator(".still")).toBeVisible();
+      expect(await barriers(page)).toEqual([]);
       await page.goto("about:blank");
       await open(page, "doubt", "#date=2027-01-01&rule=rbi:md:12961");
       expect(await barriers(page)).toEqual([]);

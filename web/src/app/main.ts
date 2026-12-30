@@ -8,7 +8,7 @@ import { count, dayLines, many, paragraphsOn, plain, withdrawal } from "../share
 import { about, checked } from "./about.ts";
 import { Board } from "./board.ts";
 import { Chart } from "./chart.ts";
-import { byId, dateField, goTo, h, setField, sign, timed } from "./dom.ts";
+import { byId, DateField, goTo, h, sign, timed } from "./dom.ts";
 import { Next } from "./next.ts";
 import { RuleCard } from "./rule.ts";
 import { type Span, spanOf } from "./scale.ts";
@@ -54,7 +54,7 @@ class Page {
   readonly #search: Search;
   readonly #next: Next;
   readonly #first: string;
-  readonly #field: HTMLInputElement;
+  readonly #field: DateField;
   readonly #ask: HTMLElement;
   readonly #days = byId("days");
   readonly #asOf = byId("as-of");
@@ -92,7 +92,9 @@ class Page {
       this.#search.list(query, most);
       goTo(byId("find"));
     });
-    this.#search = new Search(byId("find-box"), data, this.#changes, this.#first, open);
+    this.#search = new Search(byId("find-box"), data, this.#changes, this.#first, open, (found) => {
+      this.#card.fold(found !== null && !found.includes(this.#rule));
+    });
     this.#next = new Next(byId("next-days"), data, this.#changes, open, (day) => {
       this.jump(day);
       goTo(byId("day"));
@@ -100,9 +102,9 @@ class Page {
     about(byId("about-text"), data, this.#changes, open);
     checked(byId("checked-text"), data);
     byId("credit").textContent = data.attribution;
-    this.#field = dateField("date", this.#span.first, this.#span.last, (day) => this.jump(day));
-    this.#ask = h("label", { class: "field-date" }, h("span", {}, "Any date"), this.#field);
-    this.#days.append(this.#ask);
+    this.#field = new DateField("date", this.#span.first, this.#span.last, "page", (day) => this.jump(day));
+    this.#ask = h("label", { class: "field-date" }, h("span", {}, "Any date"), this.#field.input);
+    this.#days.append(this.#ask, this.#field.said);
     byId("day").after(this.#said);
     this.#age();
     // room for the longest of what a day may bring, so that nothing below it moves with the date
@@ -194,7 +196,7 @@ class Page {
       this.#board.update(on);
       this.#card.drag(on);
       for (const b of this.#days.querySelectorAll<HTMLElement>("[data-day]")) b.setAttribute("aria-pressed", String(b.dataset.day === on));
-      setField(this.#field, on);
+      this.#field.set(on);
     });
   }
 

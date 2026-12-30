@@ -143,6 +143,23 @@ test("by subject, a rule in force comes first, and one that changes another afte
   assert.deepEqual(own.find("engine", 12, (id) => (id === "t2" ? 0 : 1)).hits.map((h) => h.id), ["t2", "t1", "t0"]);
 });
 
+test("by subject, an entry that is what was typed comes first, then those that have it in a row, then others", () => {
+  const own = made_up(["Boats", "Harbours", "Engines", "Engines (Amendment)", "Cloud rules", "Rivers"], [], [
+    ["loan against gold"], ["gold loan limits"], ["gold loans"], ["gold loan"], ["old gold loan"], ["gold", "loan"]]);
+  // to the letter, then in another form, also if a rule that changes another one has it
+  assert.deepEqual(subjects(own, "gold loan").map(([id]) => id), ["t3", "t2", "t1", "t4", "t0", "t5"]);
+  assert.deepEqual(subjects(own, "gold loans").map(([id]) => id), ["t2", "t3", "t1", "t4", "t0", "t5"]);
+  assert.deepEqual(subjects(own, "gold loan")[2], ["t1", "gold loan limits"]);
+  // that goes before whether a rule is in force
+  assert.deepEqual(own.find("gold loan", 12, (id) => (id === "t0" ? 0 : 1)).hits.map((h) => h.id), ["t3", "t2", "t1", "t4", "t0", "t5"]);
+  // of several entries of one rule the nearest one is shown
+  const two = made_up(["Boats"], [], [["loan against gold", "gold loan limits", "gold loan"]]);
+  assert.deepEqual(subjects(two, "gold loan"), [["t0", "gold loan"]]);
+  assert.deepEqual(subjects(two, "gold loan lim"), [["t0", "gold loan limits"]]);
+  // small words don't count
+  assert.deepEqual(subjects(made_up(["Boats", "Harbours"], [], [["transfer of risk limits"], ["transfer of risk"]]), "the transfer of risk").map(([id]) => id), ["t1", "t0"]);
+});
+
 test("if nothing has all that was typed, a subject that stands in it whole finds its rule", () => {
   const own = made_up(["Boats", "Harbours", "Engines (Amendment)", "Engines"], [], [
     ["escrow account", "core portion"], ["gold loan", "escrow accounts"], ["account"], ["account", "escrow"]]);
@@ -163,7 +180,7 @@ test("one or two letters before another word are a whole word", () => {
   const found = (query: string) => own.find(query).hits.map((h) => [h.id, h.by]);
   for (const query of ["co-lending", "co lend"]) assert.deepEqual(found(query), [["t1", "title"], ["t2", "subject"]], query);
   // the last word may still be on its way
-  assert.deepEqual(found("lending co"), [["t0", "title"], ["t1", "title"], ["t2", "subject"], ["t3", "subject"]]);
+  assert.deepEqual(found("lending co"), [["t0", "title"], ["t1", "title"], ["t3", "subject"], ["t2", "subject"]]);
   assert.deepEqual(found("com lending"), [["t0", "title"], ["t3", "subject"]]);
 });
 

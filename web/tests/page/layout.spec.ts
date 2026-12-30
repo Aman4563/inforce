@@ -85,6 +85,8 @@ test("no name or number is cut off, at any width", async ({ page }) => {
 test("the keys and a screen reader go through the desk in the order in which it is seen", async ({ page }) => {
   await open(page, "small");
   const heading = page.locator("#day");
+  await page.locator("#date").fill("2150-01-01"); // so that what is wrong with it stands there too
+  await expect(page.locator("#date-said")).not.toBeEmpty();
   // from wide to narrow and back, as with zooming in and out
   for (const width of [1440, 900, 390, 320, 900, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -123,7 +125,7 @@ test("on a laptop the date and the days to go to are in one row", async ({ page 
   for (const width of [1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await open(page, "small");
-    const middles = await page.locator("#day, #days > *").evaluateAll((all) =>
+    const middles = await page.locator("#day, #days > :not([role=status])").evaluateAll((all) =>
       all.map((e) => { const { top, height } = e.getBoundingClientRect(); return Math.round(top + height / 2); }));
     expect(Math.max(...middles) - Math.min(...middles), `${width} px: ${middles}`).toBeLessThan(6);
   }

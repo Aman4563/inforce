@@ -9,19 +9,19 @@ writes them from the local index; they are not in this repository.
 
 ## The files
 
-Measured on 2026-12-26 on the 256 held documents. MB is 1,000,000 bytes.
+Measured on 2026-12-30 on the 256 held documents. MB is 1,000,000 bytes.
 
 | File | Holds | As served | With gzip |
 |---|---|---|---|
 | `chunks.json` | of each of 4,807 passages: its id, its document, its first and last paragraph | 332,045 | 36,888 |
-| `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text, how it begins if its page alone does not say it, what begins later, earlier by a firm's choice or only in part, updates without a known amendment, from when it is open if it still applied, and [search words](#search-words) for 98 of them | 136,994 | 19,685 |
+| `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text, how it begins if its page alone does not say it, what begins later, earlier by a firm's choice or only in part, updates without a known amendment, from when it is open if it still applied, whether RBI's page is only a cover note (7 of them), and [search words](#search-words) for 98 of them | 137,120 | 19,733 |
 | `stubs.json` | of 3,612 documents we know of and do not hold: number, date, how a few of them began by another page, and from when it is open if they still applied | 727,836 | 56,819 |
 | `refs.json` | 4,226 references, each to the ids of its documents | 238,201 | 39,039 |
-| `graph.json` | paragraph numbers, 4,782 links between rules, what amendments change, how long after its issue a held rule began, and among which Directions to look for what came after a rule | 2,179,872 | 171,381 |
-| `timeline.json` | on 5,871 days: how many of all 10,934 documents we know of had begun and not been withdrawn, and for how many we don't know; how many RBI withdrew on a day, by our count and by its own | 129,372 | 29,416 |
+| `graph.json` | paragraph numbers, 4,772 links between rules, what amendments change, how long after its issue a held rule began, among which Directions to look for what came after a rule, and by which other number a list of RBI's names a rule | 2,181,172 | 172,114 |
+| `timeline.json` | on 5,871 days: how many of all 10,934 documents we know of had begun and not been withdrawn, and for how many we don't know; how many RBI withdrew on a day, by our count and by its own | 129,372 | 29,417 |
 | `quotes.json` | short credited quotes; none yet | 2 | 22 |
 | `dense.bin` | a vector of 384 small numbers for each passage (1,865,124 bytes unpacked) | 1,472,423 | 1,472,423 |
-| **All** | with a manifest of 4,135 bytes besides | **5,216,745** | **1,825,673** |
+| **All** | with a manifest of 4,135 bytes besides | **5,218,171** | **1,826,923** |
 
 - `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 5.2 MB, under the cap of 6,000,000 bytes.
 - Two builds on one machine are byte for byte the same.
@@ -45,18 +45,18 @@ Nothing else is loaded: the headers in `web/vercel.json` forbid a request to any
 RBI's titles name few subjects. Its headings name more, but they stay out of the files. So `docs.json` also holds
 search words: what somebody may type who looks for a rule by its subject, such as "gold loan" or "penal charges".
 
-- **Which rules have them.** The 98 held rules that are in force on 25 December 2026 or were issued since 2025. They have 890 entries, 5 to 15 for a rule: 15,697 bytes of words, which take 20,033 bytes of `docs.json`, or 6,854 with gzip. They come from `config/search_words.json`.
+- **Which rules have them.** The 98 held rules that were in force on 22 December 2026, the day of the data, or were issued since 2025. They have 890 entries, 5 to 15 for a rule: 15,697 bytes of words, which take 20,033 bytes of `docs.json`, or 6,854 with gzip. They come from `config/search_words.json`.
 - **Who wrote them.** A language model. It has not read every rule to its end: of the 41 short ones it read the first part, which was all of it for nine, and of the 57 long ones most headings and some paragraphs. So a subject can be missing. Nobody has confirmed the words yet. A bad one can bring up a rule that says little on the subject. It changes no status.
 - **What code checks** (`inforce/index/search_words.py`). An entry has at most four words. Those that carry meaning must stand together in one paragraph of the rule or in its title, in some form. The check for RBI's words (below) reads all entries of a rule in a row, so no heading can be cut up into them.
 - **How close they are to RBI's text.** 603 of the 890 stand in their rule word by word, and 55 of those are one of its headings too, such as "leverage ratio". They are the usual terms of the field. No entry says where in the rule it stands.
-- **What the page says.** A rule that is found by its subject stands below those found by number or title, with the words that fit.
+- **What the page says.** A rule that is found by its subject stands below those found by number or title, with the words that fit. A subject that is what was typed comes first, then those that have it among other words. If nothing is found, the page says that a rule held here may deal with it in other words.
 
 How often one of the first five rules is a right one:
 
 | Searches | Without search words | With them |
 |---|---|---|
 | 30, written down before the first search word: 15 from RBI's own questions and answers, 15 chosen by a language model | 3 | 28 |
-| 100 of RBI's headings, drawn by chance | 5 | 42 |
+| 100 of RBI's headings, drawn by chance (seed 20261230) | 5 | 42 |
 
 - **The second row is the fairer one.** The model that wrote the search words had written the 30 searches before, and so knew them. The headings were drawn after the words were written.
 - One rule of the search was added after the first count, which was 27 of the 30: if no rule has all that was typed, those come up that have a part of it as their subject. An earlier draw of 100 headings went from 33 to 47 with it, so the 100 in the table were drawn afresh.

@@ -6,7 +6,7 @@ import { Finder } from "../shared/find.ts";
 import { see } from "../shared/look.ts";
 import { nameOf, numberOf } from "../shared/names.ts";
 import { biggestDay } from "../shared/timeline.ts";
-import { type Line, count, foundText, laterLine, listsLine, missingLine, subjectScope } from "../shared/words.ts";
+import { type Line, count, foundText, laterLine, listsLine, missingLine, subjectScope, untitledText } from "../shared/words.ts";
 import { h, line, sign, timed } from "./dom.ts";
 
 const MOST = 8;
@@ -20,6 +20,7 @@ export class Search {
   readonly #finder: Finder;
   readonly #scope: string;
   readonly #open: (id: string) => void;
+  readonly #asked: (found: string[] | null) => void;
   readonly #input: HTMLInputElement;
   readonly #found: HTMLElement;
   readonly #said: HTMLElement;
@@ -27,12 +28,18 @@ export class Search {
   /** How many of the rules found are shown. */
   #most = MOST;
 
-  constructor(root: HTMLElement, data: Data, changes: Changes, example: string, open: (id: string) => void) {
+  /** `open` takes a rule that a visitor wants to see, and `asked` all that a new search of theirs finds, or null
+   * if they took it back. */
+  constructor(
+    root: HTMLElement, data: Data, changes: Changes, example: string,
+    open: (id: string) => void, asked: (found: string[] | null) => void,
+  ) {
     this.#data = data;
     this.#changes = changes;
     this.#finder = new Finder(data);
     this.#scope = subjectScope(data);
     this.#open = open;
+    this.#asked = asked;
     this.#input = h("input", {
       id: "query", type: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false", enterkeyhint: "search",
       placeholder: "Number, date, title or subject", "aria-describedby": "query-said",
@@ -61,7 +68,7 @@ export class Search {
     );
     this.#input.addEventListener("input", () => {
       this.#most = MOST;
-      this.#draw();
+      this.#asked(this.#draw());
     });
     this.#input.addEventListener("keydown", (e) => {
       const first = this.#found.querySelector("button");
@@ -86,15 +93,15 @@ export class Search {
   }
 
   #ask(text: string): void {
-    this.list(text);
+    this.#asked(this.list(text));
     this.#input.focus();
   }
 
   /** Shows the first `most` rules that `query` finds, as if a visitor had typed it. */
-  list(query: string, most = MOST): void {
+  list(query: string, most = MOST): string[] | null {
     this.#input.value = query;
     this.#most = most;
-    this.#draw();
+    return this.#draw();
   }
 
   update(on: string): void {
@@ -104,9 +111,13 @@ export class Search {
     if (at >= 0) this.#found.querySelectorAll("button")[at]?.focus({ preventScroll: true });
   }
 
-  #draw(): void {
+  /** Shows what the text in the field finds, and gives all of it, or null if there is no text. */
+  #draw(): string[] | null {
     const query = this.#input.value;
-    if (query.trim() === "") return this.#soon();
+    if (query.trim() === "") {
+      this.#soon();
+      return null;
+    }
     const { graph } = this.#data;
     const standing = (id: string) => (["on", "part", "doubt"].includes(see(graph, id, this.#on).look) ? 0 : 1);
     const { hits: all, total, by_subject, part } = timed("find", () => this.#finder.find(query, Infinity, standing));
@@ -114,15 +125,17 @@ export class Search {
     const left = this.#data.counts.stubs_left_out ?? 0;
     const lists = listsLine(this.#data);
     const nothing: Line = [
-      "Nothing to show has that number, date, title or subject. ", ...lists, lists.length > 0 ? " " : "",
+      "Nothing to show has that number, date, title or subject. ", untitledText(this.#data.stubs.size), "Rules held here may deal with it in other words. ", ...lists, lists.length > 0 ? " " : "",
       "The circular may still exist. ", ...missingLine(this.#data),
       " Nor are RBI's rules for banks" + (left > 0 ? `, and ${count(left)} withdrawn circulars are only counted in the chart.` : "."),
     ];
-    const later = laterLine(this.#data, all.map((h) => h.id), this.#on);
+    const ids = all.map((h) => h.id);
+    const later = laterLine(this.#data, ids, this.#on);
     const first = total > hits.length ? ` The first ${count(hits.length)}:` : "";
     const found: Line = [foundText(total, by_subject, this.#scope, later, part), ...(part && lists.length > 0 ? [" ", ...lists] : []), first];
-    this.#said.replaceChildren(...line(total > 0 ? found : nothing, this.#open, (find, most) => this.list(find, most)));
+    this.#said.replaceChildren(...line(total > 0 ? found : nothing, this.#open, (find, most) => this.#asked(this.list(find, most))));
     this.#found.replaceChildren(...hits.map((hit) => this.#item(hit.id, hit.number, null, hit.words)));
+    return ids;
   }
 
   /** Before anything is typed: the rules that change next. */

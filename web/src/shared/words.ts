@@ -5,7 +5,7 @@ import type { Amending, Day, Named } from "./changes.ts";
 import { addDays, daysBetween, longDate, shortDate } from "./dates.ts";
 import { type Relative, printedOn } from "./family.ts";
 import { type Seen, changesIn, firmsText, isLate, laterOn, see } from "./look.ts";
-import { type Known as Named, labelOf } from "./names.ts";
+import { type Known as Numbers, labelOf } from "./names.ts";
 import { lateEndLine, questionLines } from "./reasons.ts";
 import { type AmendmentOn, type Edge, type EdgeType, type Graph, type Note, edgeDate, onlyAsks } from "./status.ts";
 import { type Withdrawal, biggestDay } from "./timeline.ts";
@@ -26,7 +26,7 @@ function list(parts: readonly string[]): string {
   return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 }
 
-type Known = Pick<Data, "graph"> & Named;
+type Known = Pick<Data, "graph"> & Numbers;
 type Listed = Known & Pick<Data, "files">;
 
 /** The document that a link comes from, to open if it is a rule, or one of RBI's lists by name. */
@@ -346,6 +346,12 @@ export function subjectScope(data: Pick<Data, "docs" | "timeline" | "graph">): s
   return `By subject a search finds only ${which}: ${count(rules)} of those held here.`;
 }
 
+/** Why a search may find nothing although the rule is here: most rules have no title in these files. */
+export function untitledText(rules: number): string {
+  if (rules === 0) return "";
+  return `${many(rules, "rule")} ${rules === 1 ? "has" : "have"} no title here. ${rules === 1 ? "It" : "They"} can be found by number or date. `;
+}
+
 /** Above what a search found: how many, and how many of them by their subject only, with the `scope` of that.
  * `later` says if RBI issued all of them after the date, and `part` if none has more than a part of what was typed. */
 export function foundText(total: number, bySubject: number, scope: string, later: string | null = null, part = false): string {
@@ -453,6 +459,14 @@ function textLines(data: Known, seen: Seen, updates: readonly string[]): Line[] 
     ],
     ...(note && !last ? [noteLine(data, note)] : []), // of the last one, an amendment is known
   ];
+}
+
+/** How many of the pages held here are not the rule itself, or nothing if all are. */
+export function coversText(data: Pick<Data, "docs">): string {
+  const covers = [...data.docs.values()].filter((d) => d.cover).length;
+  if (covers === 0) return "";
+  return `${many(covers, "page")} of these ${covers === 1 ? "is" : "are"} only a cover note: the text that ` +
+    `${covers === 1 ? "it announces or encloses is" : "they announce or enclose is"} in a separate file, which is not in here. `;
 }
 
 /** Of a page that is not the rule itself. */

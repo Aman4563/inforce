@@ -68,14 +68,20 @@ class Source:
         return build_bundle(self.snap(), self.graph(), index, sources, out, **kw)
 
 
+# numbers by which other documents name two made-up rules: one has no number of its own, the other another one
+GIVEN = {"DPSS.CO.PD.NO.907/02.14.006/2010-11": ["rbi:nt:99907"],
+         "DNBS.PD.CC.NO.906/03.10.001/2010-11": ["rbi:ref:RBI/2010-11/906"]}
+
+
 class Amended(Source):
     """The committed excerpts of amendments and of what they amend, with made-up links and stubs,
     so that every fact the files carry decides something. Passages are five paragraphs each, and
     the vectors are random. Made-up links do not verify, so this one goes without that check."""
 
     def write(self, out, **kw):
+        index = kw.pop("index", None) or self.index()
         with mock.patch.object(bundle, "check_graph"):
-            return super().write(out, **kw)
+            return super().write(out, index=dataclasses.replace(index, refs=index.refs | GIVEN), **kw)
 
     @cache  # noqa: B019
     def snap(self):

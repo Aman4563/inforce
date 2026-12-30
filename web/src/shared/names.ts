@@ -23,7 +23,7 @@ export type Known = Pick<Data, "docs" | "stubs"> & { files: Pick<Data["files"], 
 
 /** The numbers of a rule: its `own`, from its page or its row in a list, and those `given` to it elsewhere, by
  * which a search finds it too. */
-export function numbersOf(data: Known, id: string): { own: string[]; given: string[] } {
+export function numbersOf(data: Known, id: string): { own: readonly string[]; given: readonly string[] } {
   const ref = data.stubs.get(id)?.ref ?? null;
   const own = data.docs.get(id)?.refs ?? (ref === null ? [] : [ref]);
   return { own, given: others(own, given(data.files.refs, id)) };

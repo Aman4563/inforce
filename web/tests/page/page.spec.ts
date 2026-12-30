@@ -97,7 +97,7 @@ test("what is not in here is said at the chart, near the end, and where nothing 
   await open(page, "small");
   const lack = "Circulars in force that are not Master Directions are not in here";
   await expect(page.locator(".chart .counted").nth(2)).toContainText(lack);
-  await expect(page.locator("#about section", { hasText: "Not in here" })).toContainText(lack);
+  await expect(page.locator("#about section", { has: page.getByRole("heading", { name: "Not in here" }) })).toContainText(lack);
   await page.getByRole("searchbox").fill("zebra crossing");
   await expect(page.locator("#query-said")).toContainText(`held here. The circular may still exist. ${lack}`);
 });
@@ -108,7 +108,7 @@ test("what the page means by its words stands where they are first used", async 
     "“Not yet withdrawn” means begun, and not ended by anything that we found. Such a circular may not have applied any more. " +
       "RBI withdrew 7 of them only on 28 November 2025: its new Directions have taken in what they said, or they had become obsolete.");
   await expect(page.locator(".chart .keys")).toHaveText("Not yet withdrawnNot known");
-  await expect(page.locator(".chart .counted").nth(1)).toContainText("held here, which means that a program read them in full");
+  await expect(page.locator(".chart .counted").nth(1)).toContainText("held here, which means that a program read them. ");
   await expect(page.locator("label[for=query]")).toContainText("known only by their number or date, because other documents name them");
 });
 

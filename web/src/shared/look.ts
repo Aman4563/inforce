@@ -32,7 +32,7 @@ export const LOOKS: Record<Look, string> = {
 /** What is said instead of a rule in doubt in the first year after its issue if nothing here says when it
  * began; if only RBI's notice on thousands of circulars is known to have ended it; and if nothing in it is
  * open but that a part of it, or a group, has to wait. */
-const MAY_WAIT = "Issued, may not have begun yet";
+const MAY_WAIT = "Issued, start not known";
 const LAPSED = "Not withdrawn yet, may have lapsed";
 const NOT_ALL = "In force, not yet for all or in full";
 
