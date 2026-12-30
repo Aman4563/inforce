@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { type Data, readData } from "../../src/shared/bundle.ts";
-import { labelOf, nameOf, numberOf, shortName } from "../../src/shared/names.ts";
+import { labelOf, nameOf, numberOf, numbersOf, shortName } from "../../src/shared/names.ts";
 import { folderReader, made } from "./shared.ts";
 
 let small: Data;
@@ -29,11 +29,33 @@ test("a rule that is not held goes by its number, or by its date", () => {
   const stub = [...small.stubs.values()].find((s) => s.ref !== null)!;
   assert.equal(numberOf(small, stub.id), stub.ref);
   assert.equal(nameOf(small, stub.id), stub.ref);
-  const row = { ...stub, ref: null, date: "2010-07-03" };
+  const row = { ...stub, id: "rbi:nt:99999", ref: null, date: "2010-07-03" };
   const data = { ...small, stubs: new Map([[row.id, row]]) };
   assert.equal(nameOf(data, row.id), "A circular of 3 July 2010 (number not known)");
   const bare = { ...data, stubs: new Map([[row.id, { ...row, date: null }]]) };
   assert.equal(nameOf(bare, row.id), "A circular (number and date not known)");
+});
+
+test("a rule whose own row has no number goes by the one that other documents give it", () => {
+  const stub = [...small.stubs.values()].find((s) => s.ref !== null)!;
+  const row = { ...stub, id: "rbi:nt:99999", ref: null, date: "2010-07-03" };
+  const refs = { "DPSS.CO.PD.NO.560/02.14.006/2012-13": [row.id], "RBI/2012-13/199": ["rbi:md:12957", row.id] };
+  const data = { ...small, stubs: new Map([[row.id, row]]), files: { ...small.files, refs } };
+  assert.equal(nameOf(data, row.id), "DPSS.CO.PD.NO.560/02.14.006/2012-13");
+  assert.equal(numberOf(data, row.id), "DPSS.CO.PD.NO.560/02.14.006/2012-13");
+  assert.equal(labelOf(data, row.id), "DPSS.CO.PD.NO.560/02.14.006/2012-13");
+  assert.deepEqual(numbersOf(data, row.id), { own: [], given: ["DPSS.CO.PD.NO.560/02.14.006/2012-13", "RBI/2012-13/199"] });
+});
+
+test("the numbers that others give a rule stand beside its own, but no other spelling or end of one", () => {
+  const stub = [...small.stubs.values()].find((s) => s.ref !== null)!;
+  const row = { ...stub, id: "rbi:nt:99999", ref: "DNBS.PD/CC.No.93/03.05.002/2006-07" };
+  const refs = Object.fromEntries([
+    "DNBS (PD) CC NO. 093/03.05.002/2006-2007", "CC.NO.93/03.05.002/2006-07", "REF:DNBS.PD/CC.NO.93/03.05.002/2006-07", "RBI/2006-07/111",
+  ].map((ref) => [ref, [row.id]]));
+  const data = { ...small, stubs: new Map([[row.id, row]]), files: { ...small.files, refs } };
+  assert.deepEqual(numbersOf(data, row.id), { own: [row.ref], given: ["RBI/2006-07/111"] });
+  assert.equal(nameOf(data, row.id), row.ref);
 });
 
 test("a list of RBI's is called what it is", () => {
@@ -52,4 +74,9 @@ test("every rule has a name", async (t) => {
     assert.ok(numberOf(data, id) !== null, doc.title);
   }
   for (const id of data.stubs.keys()) assert.ok(nameOf(data, id).length >= 5, id);
+  // no number that the search finds is missing where the name says that none is known
+  const numbered = new Set(Object.values(data.files.refs).flat());
+  const without = [...data.stubs.keys()].filter((id) => nameOf(data, id).includes("not known"));
+  assert.deepEqual(without.filter((id) => numbered.has(id)), []);
+  assert.equal(without.length, 33);
 });

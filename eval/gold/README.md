@@ -78,6 +78,10 @@ they were first written, and 9 without one. On 3 of the 75 a reader had a remark
 Each draft records who wrote it, who read it, and every change with its reason; the owner sees the
 reasons on the screen.
 
+**73 are left.** On 26 December 2026 two of the 75 were turned down without being opened. Each rested on
+a rule with an open question on its day, so its answer was no longer certain. That leaves 64 with an
+answer and 9 without one. The other counts here are of the 75.
+
 **What an answer has to state.** An exception that stands in the same numbered rule, or in another
 rule that names this one by its number, belongs in the answer, or the question is worded so that it
 cannot apply. So does a limit on the same quantity, such as a cap on the total, also when it stands in

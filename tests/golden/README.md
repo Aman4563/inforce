@@ -1,6 +1,6 @@
 # Expected output of the page parser
 
-Each file is what `parse_page` makes of the page of the same name in `tests/fixtures/rbi`, checked by hand. The form is exactly the parser's, so the credit is here and not in the files.
+Each file is what `parse_page` makes of the page of the same name in `tests/fixtures/rbi`. A language model compared each with its page; no person has yet. The form is exactly the parser's, so the credit is here and not in the files.
 
 Source: Reserve Bank of India. Excerpts, text unchanged; not endorsed by RBI. This text is not covered by the MIT licence of the code ([NOTICE](../../NOTICE)).
 

@@ -92,7 +92,7 @@ export class Lives {
       return row;
     };
     const more = (all: Relative[], where: string) =>
-      all.length > MOST ? h("p", { class: "life-more" }, `${count(all.length - MOST)} more ${where} it are listed below.`) : null;
+      all.length > MOST ? h("p", { class: "life-more" }, `${count(all.length - MOST)} more ${where} it ${all.length - MOST === 1 ? "is" : "are"} listed below.`) : null;
     this.root = h(
       "div", { class: "lives" },
       more(before, "before"),

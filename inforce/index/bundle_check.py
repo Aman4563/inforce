@@ -83,6 +83,7 @@ NUMBERS = frozenset({
     "docs.json[].refs[]", "refs.json{}", "refs.json.*[]", "stubs.json[].id", "stubs.json[].ref",
     "graph.json.edges[].src", "graph.json.edges[].dst", "graph.json.paragraphs.*.numbers[]",
     "graph.json.document_amendments[].doc_id", "graph.json.document_amendments[].by",
+    "graph.json.listed_as.*.*[]", "graph.json.taken_in_part{}",
 })
 
 

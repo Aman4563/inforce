@@ -1,6 +1,6 @@
 """Write tests/shared/dense_cases.json: int8 indexes, query vectors and their exact scores.
 
-The vectors are drawn from a seeded generator or written by hand; none comes from a text. The
+The vectors are drawn from a seeded generator or written out here; none comes from a text. The
 tests check the scores against tests/node/dense.mjs too.
 
     uv run python scripts/export_dense_cases.py

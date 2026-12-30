@@ -1,0 +1,37 @@
+{
+  "about": "30 searches by subject, written down before the rules had search words, to count for how many a right rule stands among the first five that the page finds. Of the 82 topics of RBI's own list of questions and answers (as saved on 21 December 2026), these are the 15 that have a heading of their own in a rule held here, or its title: of the rules that are in force on 25 December 2026 or were issued since 2025. The other 15 are what somebody in a compliance team may type, chosen by a language model. A rule is right if the subject stands in its title or in a heading of its own; for three searches (escrow account, default loss guarantee, storage of payment data) also if it has several paragraphs on it.",
+  "from_rbi": [
+    {"topic": 153, "asked": "ombudsman scheme", "right": ["rbi:md:12934", "rbi:md:12936", "rbi:md:12955"]},
+    {"topic": 77, "asked": "housing loans", "right": ["rbi:md:12939"]},
+    {"topic": 146, "asked": "foreign exchange", "right": ["rbi:md:12931", "rbi:md:12938", "rbi:nt:13537"]},
+    {"topic": 112, "asked": "money transfer service scheme", "right": ["rbi:md:12961"]},
+    {"topic": 92, "asked": "nbfc registration", "right": ["rbi:md:12965", "rbi:nt:13407", "rbi:nt:13539"]},
+    {"topic": 179, "asked": "asset reconstruction company", "right": ["rbi:md:12952", "rbi:md:13590"]},
+    {"topic": 177, "asked": "authorisation process", "right": ["rbi:md:12156", "rbi:md:12616", "rbi:md:12896", "rbi:md:13502", "rbi:md:13526", "rbi:md:13762"]},
+    {"topic": 75, "asked": "white label atm", "right": ["rbi:md:13762"]},
+    {"topic": 103, "asked": "card transactions", "right": ["rbi:md:13760"]},
+    {"topic": 129, "asked": "card tokenisation", "right": ["rbi:md:13760"]},
+    {"topic": 135, "asked": "cash withdrawal at pos", "right": ["rbi:md:13761"]},
+    {"topic": 126, "asked": "prepaid payment instruments", "right": ["rbi:md:12156"]},
+    {"topic": 140, "asked": "legal entity identifier", "right": ["rbi:md:12939", "rbi:md:12954"]},
+    {"topic": 132, "asked": "treds", "right": ["rbi:md:13526"]},
+    {"topic": 130, "asked": "storage of payment data", "right": ["rbi:md:12896", "rbi:md:13760"]}
+  ],
+  "from_the_field": [
+    {"asked": "recovery agents", "right": ["rbi:md:12939", "rbi:md:12942", "rbi:nt:13672", "rbi:nt:13673"]},
+    {"asked": "video kyc", "right": ["rbi:md:12943"]},
+    {"asked": "key facts statement", "right": ["rbi:md:12939", "rbi:md:12942"]},
+    {"asked": "change of management", "right": ["rbi:md:12933", "rbi:md:12934", "rbi:md:12936", "rbi:md:12937", "rbi:md:12939", "rbi:md:12960", "rbi:md:12964"]},
+    {"asked": "liquidity coverage ratio", "right": ["rbi:md:12945", "rbi:md:12949"]},
+    {"asked": "npa classification", "right": ["rbi:md:12948", "rbi:nt:13294", "rbi:nt:13428", "rbi:nt:13575"]},
+    {"asked": "loans to directors", "right": ["rbi:md:12939", "rbi:md:12945", "rbi:md:12954", "rbi:nt:13255"]},
+    {"asked": "credit bureau", "right": ["rbi:md:12955", "rbi:nt:13187"]},
+    {"asked": "default loss guarantee", "right": ["rbi:md:12948", "rbi:md:12952", "rbi:md:12957", "rbi:nt:12848", "rbi:nt:13294"]},
+    {"asked": "auditor rotation", "right": ["rbi:md:13588"]},
+    {"asked": "escrow account", "right": ["rbi:md:12156", "rbi:md:12616", "rbi:md:12896"]},
+    {"asked": "recurring payments", "right": ["rbi:md:13374"]},
+    {"asked": "two factor authentication", "right": ["rbi:md:12898", "rbi:md:13760"]},
+    {"asked": "cyber incident reporting", "right": ["rbi:md:13592", "rbi:md:13751"]},
+    {"asked": "merchant onboarding", "right": ["rbi:md:12896"]}
+  ]
+}

@@ -14,7 +14,7 @@ import random
 from datetime import date
 
 import pytest
-from graph_fixtures import by, constructed_edge, dor_list, dor_row, parse
+from graph_fixtures import by, constructed_edge, dor_list, dor_row, invented, parse
 from rich.console import Console
 from test_unsettled import built, status, stub
 
@@ -25,6 +25,7 @@ from inforce.graph.status import Graph, page_pairs
 from inforce.graph.stubs import Mention, Nodes
 from inforce.graph.verify import Verifier, verify
 from inforce.models import Edge, Evidence, Link
+from inforce.refs import canonical_ref
 from inforce.store import Snapshot
 
 SEEN = date(2026, 12, 22)
@@ -51,6 +52,17 @@ def test_a_partly_consolidated_table_consolidates_nothing():
         "27.04.2009", "14.08.2009", "04.11.2010", "24.11.2010", "27.12.2010"}  # Table 1 only
     partial = [u["text"] for u in x.unresolved if u["kind"] == "consolidates_partial"]
     assert len(partial) == 1 and partial[0].startswith("Table 2: List of Circulars partially")
+
+
+def test_the_graph_knows_whose_parts_a_partly_consolidated_table_took_in():
+    snap, x = built("md12156")
+    g = Graph(snap)
+    whole = {g.resolve(e.dst) for e in by(x.edges, type="CONSOLIDATES")}
+    assert len(whole) == 5 and R1344 in g.partly_taken_in  # a row of Table 1 each, and one of Table 2
+    assert not whole & g.partly_taken_in.keys()
+    assert {tuple(v) for v in g.partly_taken_in.values()} == {("rbi:md:12156",)}
+    # a part that was taken in ends nothing
+    assert g.status_on(R1344, SEEN).status not in ("repealed", "superseded")
 
 
 @pytest.mark.parametrize("quote", ["row", "sentence"])
@@ -541,6 +553,28 @@ def test_another_spelling_of_a_merged_rows_ref_reaches_its_page():
     nodes.list_row(dataclasses.replace(first, ref="UBD.BPD.(PCB).Cir.No.21/13.05.000/2010-11"),
                    SEEN)
     assert nodes.ref(["UBD.BPD.(PCB)Cir.No.21/13.05.000/2010-11"], None, None, None) == nid
+
+
+OTHER = "DBR.Leg.BC.99/09.07.005/2030-31"
+
+
+@pytest.mark.parametrize(("day", "title", "text", "same"), [
+    (date(2031, 7, 2), "Discipline in opening current accounts", "", False),
+    (date(2031, 7, 1), "Discipline in opening current accounts", "", True),  # of the day of the page
+    (date(2031, 7, 2), "Prudential norms, 2031 (updated)", "", True),  # on its subject
+    (date(2031, 7, 2), "Discipline in opening current accounts", f"Notification {OTHER} is printed here.", True),
+])
+def test_a_row_that_links_the_wrong_page_gives_it_no_number(day, title, text, same):
+    """RBI's list links one circular to the page of another. Its day, its subject and its number are not the page's."""
+    held = invented("rbi:nt:7", "1. A made-up firm keeps a token.", *([text] if text else []),
+                    title="Prudential Norms for made-up firms", issued=date(2031, 7, 1), refs=("RBI/2031-32/22",))
+    own = dataclasses.replace(dor_row(7, date(2031, 7, 1), "Prudential Norms for made-up firms"), ref=None)
+    wrong = dataclasses.replace(own, date=day, title=title, ref=OTHER)
+    for rows in ([own, wrong], [wrong, own]):
+        nodes = Nodes([held])
+        assert {nodes.list_row(r, SEEN) for r in rows} == {"rbi:nt:7"}  # the link stays what it is
+        assert (canonical_ref(OTHER) in str(nodes.stub_list()).upper()) is same
+        assert (nodes.ref([OTHER], None, None, None) == "rbi:nt:7") is same
 
 
 # ---- limits in the repeal sentence, and dates before the source is in effect

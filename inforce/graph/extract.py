@@ -11,8 +11,8 @@
    have been superseded by these Directions", CONSOLIDATES, REFERS_TO;
 3. for each clause of step 2 that names a text by its title or by a notification's number: a
    link to the document that issued the text, and MAY_REPEAL for every other one that holds
-   it (inforce.graph.texts); REPEALS for the few rules that a person has read a clause on
-   their subject to mean (inforce.graph.subjects); and AMENDS for each document of which a row
+   it (inforce.graph.texts); REPEALS for the few rules that a language model has read a clause
+   on their subject to mean (inforce.graph.subjects); and AMENDS for each document of which a row
    of a repeal list ends only a part;
 4. per list row: WITHDRAWN_BY (by notice 13170 or by the list; see inforce.graph.withdrawal),
    and SUPERSEDES from the Master Directions listing's "[superseded by ...]" rows;
@@ -150,6 +150,7 @@ from inforce.graph.withdrawal import (
     WITHDRAWAL_DATE,
     WITHDRAWAL_NOTICE,
     footnote_date,
+    named_in_part,
     notice_sentence,
     under_notice,
 )
@@ -1028,6 +1029,9 @@ def _withdrawn(lst: ListSnapshot, rows: list[ListingRow], ids: list[str], nodes:
     or not, is the list's own edge, date unknown, quoting the heading and the row. Only rows
     that get the notice's edge count in ``notice``, and those that name what an earlier row
     named: by its page (a circular and the notification under it), or as the same entry twice.
+
+    A row by which the notice withdrew only a part of a held page (``notice["in_part"]``, see
+    ``named_in_part``) counts there too, but makes no edge: the notice does not end that page.
     """
     if lst.first_seen is None:
         raise ValueError(f"{lst.list_id}: first_seen is unknown, so edges have no observed")
@@ -1054,6 +1058,8 @@ def _withdrawn(lst: ListSnapshot, rows: list[ListingRow], ids: list[str], nodes:
                 if nid in notice["nodes"]:  # type: ignore[operator]
                     notice["same_page" if row.page_id else "same_entry"] += 1  # type: ignore[operator]
                 notice["nodes"].add(nid)  # type: ignore[union-attr]
+                if nid in notice["in_part"]:  # type: ignore[operator]
+                    continue
         out.add(
             make_edge(
                 "WITHDRAWN_BY", src, nid, effective=effective, observed=lst.first_seen,
@@ -1142,16 +1148,18 @@ def _end_text(out: _Out, c: _TextClause, type: EdgeType, node: str, on: date, ho
         out.add(edge)
 
 
-def _end_subjects(docs: dict[str, Doc], out: _Out) -> None:
-    """The end of each rule that a person has read a clause on its subject to mean, and a report of
-    each such reading whose clause is gone (inforce.graph.subjects)."""
-    for line, clause in ends(docs):
-        doc = docs[line.said_in]
-        out.add(make_edge("REPEALS", doc.doc_id, line.rule, effective=in_effect(doc), observed=doc.version_date,
-                          provenance="explicit", evidence=Evidence(doc.doc_id, clause.quote, matched_by=BY_SUBJECT),
-                          extractor="repeals_subject"))
+def _end_subjects(nodes: Nodes, listed: set[str], out: _Out) -> None:
+    """The end of each rule that a language model has read a clause on its subject to mean, and a
+    report of each such reading that no longer stands (inforce.graph.subjects). ``listed``: the rules
+    on RBI's lists of withdrawn circulars."""
+    for x in ends(nodes.docs, nodes.stubs, listed):
+        doc = nodes.docs[x.line.said_in]
+        out.add(make_edge(
+            "REPEALS", doc.doc_id, x.line.rule, effective=in_effect(doc), observed=doc.version_date, audience=x.audience,
+            provenance="explicit", evidence=Evidence(doc.doc_id, x.clause.quote, matched_by=BY_SUBJECT),
+            extractor="repeals_subject"))
     out.unresolved += [{"kind": "repeals_subject", "doc_id": x.said_in, "para_id": x.rule, "text": x.clue}
-                       for x in lost(docs)]
+                       for x in lost(nodes.docs, nodes.stubs, listed)]
 
 
 def _end_parts(docs: list[Doc], known: Texts, nodes: Nodes, out: _Out) -> None:
@@ -1274,7 +1282,7 @@ def extract(snap, rows: list[ListingRow],
         _DocPass(doc, nodes, out).run()
     known = Texts(nodes.docs, nodes.stubs.values())
     _end_texts(known, out)
-    _end_subjects(nodes.docs, out)
+    _end_subjects(nodes, {i for s in WITHDRAWN_SOURCES for i in ids.get(s, ())}, out)
     _end_parts(docs, known, nodes, out)
     _amend_new_text(out)
     _log_endnotes(docs, out)
@@ -1285,7 +1293,10 @@ def extract(snap, rows: list[ListingRow],
     # 3. list edges
     quote, stated = notice_sentence(nodes.docs.get(WITHDRAWAL_NOTICE))
     notice: dict[str, object] = {
-        "quote": quote, "rows": 0, "same_page": 0, "same_entry": 0, "nodes": set()}
+        "quote": quote, "rows": 0, "same_page": 0, "same_entry": 0, "nodes": set(),
+        "in_part": named_in_part(
+            ((f"rbi:list:{source}", node, row.date, row.ref) for source, srows in grouped.items()
+             for node, row in zip(ids[source], srows, strict=True)), nodes.docs)}
     for source, srows in grouped.items():
         lst = lists[f"rbi:list:{source}"]
         if source == "md":
@@ -1330,6 +1341,7 @@ def extract(snap, rows: list[ListingRow],
             "same_page": notice["same_page"],
             "same_entry": notice["same_entry"],
             "nodes": len(notice["nodes"]),  # type: ignore[arg-type]
+            "in_part": sorted(notice["in_part"]),  # type: ignore[call-overload]
             "stated": stated,
             "difference": n_rows - stated if stated is not None else None,
         },
@@ -1342,12 +1354,12 @@ def extract(snap, rows: list[ListingRow],
 
 
 def _evidence_form(lst: ListSnapshot, rows: list[ListingRow], ids: list[str]) -> ListSnapshot:
-    """``lst`` as evidence: the node, date and "[superseded by]" page of each row kept, the
+    """``lst`` as evidence: the node, date, number and "[superseded by]" page of each row kept, the
     parsed rows dropped (each lives on as its stub)."""
     newer = [f"rbi:md:{r.superseded_by}" if r.superseded and r.superseded_by else None
              for r in rows]
     return dataclasses.replace(
-        lst, rows=[], stub_ids=ids, row_dates=[r.date for r in rows],
+        lst, rows=[], stub_ids=ids, row_dates=[r.date for r in rows], row_refs=[r.ref for r in rows],
         superseded_by=newer if any(newer) else [],
     )
 

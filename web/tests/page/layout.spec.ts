@@ -46,11 +46,15 @@ for (const [width, height] of SIZES) {
     await open(page, "small");
     await slider(page).press("Home"); // so that they stand right over the axis's own
     const { foot, below } = await page.evaluate(() => {
-      const words = document.createRange(); // the letters, without the room around them
-      words.selectNodeContents(document.querySelector(".flag")!);
+      const letters = (e: Element) => { // without the room around them, of which each browser gives a text another amount
+        const words = document.createRange();
+        words.selectNodeContents(e);
+        return [...words.getClientRects()];
+      };
       return {
-        foot: Math.max(...[...words.getClientRects()].map((r) => r.bottom)),
-        below: [...document.querySelectorAll(".handle, .plot .tick")].map((e) => e.getBoundingClientRect().top),
+        foot: Math.max(...letters(document.querySelector(".flag")!).map((r) => r.bottom)),
+        below: [document.querySelector(".handle")!.getBoundingClientRect().top,
+          ...[...document.querySelectorAll(".plot .tick")].flatMap(letters).map((r) => r.top)],
       };
     });
     expect(below.length).toBeGreaterThan(1);
@@ -85,6 +89,8 @@ test("no name or number is cut off, at any width", async ({ page }) => {
 test("the keys and a screen reader go through the desk in the order in which it is seen", async ({ page }) => {
   await open(page, "small");
   const heading = page.locator("#day");
+  await page.locator("#date").fill("2150-01-01"); // so that what is wrong with it stands there too
+  await expect(page.locator("#date-said")).not.toBeEmpty();
   // from wide to narrow and back, as with zooming in and out
   for (const width of [1440, 900, 390, 320, 900, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -123,7 +129,7 @@ test("on a laptop the date and the days to go to are in one row", async ({ page 
   for (const width of [1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await open(page, "small");
-    const middles = await page.locator("#day, #days > *").evaluateAll((all) =>
+    const middles = await page.locator("#day, #days > :not([role=status])").evaluateAll((all) =>
       all.map((e) => { const { top, height } = e.getBoundingClientRect(); return Math.round(top + height / 2); }));
     expect(Math.max(...middles) - Math.min(...middles), `${width} px: ${middles}`).toBeLessThan(6);
   }
@@ -135,6 +141,27 @@ test("the first look on a phone has the date, the line and most of the chart", a
   await expect(page.locator("#day")).toBeInViewport({ ratio: 1 });
   await expect(page.locator(".grip")).toBeInViewport({ ratio: 1 });
   await expect(page.locator(".plot")).toBeInViewport({ ratio: 0.75 });
+});
+
+for (const [width, height] of [[390, 660], [360, 600], [320, 540]] as const) {
+  test(`how old the data are stands on the first screen of a phone, ${width} px wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, "small");
+    const asOf = page.locator("#as-of");
+    await expect(asOf).toHaveText("RBI's site as of 22 December 2026, not later.");
+    await expect(asOf).toBeInViewport({ ratio: 1 });
+    const [date, own] = [(await page.locator("#day").boundingBox())!, (await asOf.boundingBox())!];
+    expect(own.y - date.y - date.height).toBeLessThan(20);
+  });
+}
+
+test("a page made wider says in full how old its data are", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "small");
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(page.locator("#as-of")).toHaveText("As RBI's site had it on 22 December 2026. What RBI has published since is not in here.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator("#as-of")).toHaveText("RBI's site as of 22 December 2026, not later.");
 });
 
 test("on a phone the chart stays at the top while the rest scrolls under it", async ({ page }) => {

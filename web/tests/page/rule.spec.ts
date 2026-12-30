@@ -1,6 +1,7 @@
 // One rule: what holds on the date and why, what replaced it, and each amendment.
 import { CASES, check } from "./cases.ts";
 import { see } from "../../src/shared/look.ts";
+import { numbersOf } from "../../src/shared/names.ts";
 import type { Site } from "./sites.ts";
 import { TODAY, dataOf, day, expect, open, slider, test, tile } from "./shared.ts";
 
@@ -133,6 +134,17 @@ test("a circular without a number is not said to be known by it", async ({ page 
   expect(await page.locator(".rule").innerText()).not.toMatch(/by its number/);
 });
 
+test("a card shows every number by which its rule is found", async ({ page }) => {
+  const data = await dataOf("doubt");
+  const all = [...data.docs.keys(), ...data.stubs.keys()].filter((id) => numbersOf(data, id).given.length > 0);
+  expect(all).toHaveLength(2); // one that has no other number, and one that has
+  for (const id of all) {
+    await open(page, "doubt", `#rule=${id}`);
+    const shown = `${await page.locator("#rule-name").innerText()} ${await page.locator(".numbers").innerText()}`;
+    for (const number of [...numbersOf(data, id).own, ...numbersOf(data, id).given]) expect(shown).toContain(number);
+  }
+});
+
 test("the day of an update is not called that of the issue", async ({ page }) => {
   await open(page, "small", "#rule=rbi:nt:12550");
   await expect(page.locator(".numbers")).toContainText("Updated 5 May 2025");
@@ -209,7 +221,7 @@ for (const [what, size] of [["a wide page", { width: 1280, height: 860 }], ["a p
       await expect(state.locator(".verdict")).toHaveText(`On ${shown.replace(": ", ":")}`);
       // it is said, and nothing else is
       await expect(page.locator("#rule > [role=status]")).toHaveText(`Digital Lending Directions, 2025 on ${shown}.`);
-      await expect(page.locator(".when [role=status]")).toHaveText(/^25 December 2026: /);
+      await expect(page.locator(".when .hidden[role=status]")).toHaveText(/^25 December 2026: /);
       await expect(page).toHaveURL(new RegExp(`#date=${on}&rule=rbi:nt:12848$`));
       const now = await top();
       expect(Math.abs(now - before), on).toBeLessThan(1.5); // a browser may scroll by whole pixels only

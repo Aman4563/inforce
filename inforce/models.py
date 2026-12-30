@@ -59,8 +59,9 @@ class ListSnapshot:
     - ``inforce graph build`` turns each row into a graph node and keeps the list as
       evidence in ``Snapshot.lists`` and ``lists.jsonl``: ``stub_ids[i]`` is the node row i
       names (a stub, or a held document with the same id), ``row_dates[i]`` its date cell,
-      and ``superseded_by[i]`` the page its "[superseded by ...]" link names (empty when no
-      row has one). ``rows`` is emptied, since every row now lives on as its stub.
+      ``row_refs[i]`` the number that RBI gives there, if any, and ``superseded_by[i]`` the page
+      its "[superseded by ...]" link names (empty when no row has one). ``rows`` is emptied,
+      since every row now lives on as its stub.
       ``fetched_on`` and ``first_seen`` come from the listing page's lock entry;
       ``first_seen`` is every undated list edge's ``observed``, so a re-fetch of the page
       does not move it.
@@ -81,6 +82,7 @@ class ListSnapshot:
     stub_ids: list[str] = field(default_factory=list)
     row_dates: list[date] = field(default_factory=list)
     superseded_by: list[str | None] = field(default_factory=list)
+    row_refs: list[str | None] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """The evidence form; a list that still carries ``rows`` cannot be written."""
@@ -96,6 +98,7 @@ class ListSnapshot:
             "stub_ids": list(self.stub_ids),
             "row_dates": [d.isoformat() for d in self.row_dates],
             "superseded_by": list(self.superseded_by),
+            "row_refs": list(self.row_refs),
         }
 
     @classmethod
@@ -111,6 +114,7 @@ class ListSnapshot:
             stub_ids=list(data["stub_ids"]),
             row_dates=[date.fromisoformat(d) for d in data["row_dates"]],
             superseded_by=list(data["superseded_by"]),
+            row_refs=list(data.get("row_refs", ())),  # a graph of before has none, and can be built again
         )
 
 

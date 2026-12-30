@@ -19,6 +19,9 @@ const refKeys = (line: string) => findRefs(line).map(canonicalRef);
 
 type Json = any;
 
+/** The paragraph that the quote of a made-up edge names, as the Python code says it. */
+const named = (quote: string): string | null => /\bparagraph \d+/.exec(quote.toLowerCase())?.[0] ?? null;
+
 const edgeOf = (e: Json): Edge => ({
   id: e.edge_id,
   type: e.type,
@@ -32,6 +35,7 @@ const edgeOf = (e: Json): Edge => ({
   deemed_until: e.deemed_until ?? null,
   verified: e.verified,
   evidence: { matched_by: e.evidence.matched_by ?? null },
+  ...(e.extractor === "repeals_part" ? { ends: named(e.evidence.quote)! } : {}),
 });
 
 const stubOf = (s: Json): Stub & { title: string } => ({
@@ -110,8 +114,10 @@ export function graphFromFixture(fixture: Json, given: Json): Graph {
   const graph = new Graph(data, refKeys);
   const later = (e: Edge, doc: string) => {
     const ended = graph.endOf(e.src);
-    return edgeDate(e) > docs.find((d: Json) => d.id === doc).wording_date && !(ended && ended < edgeDate(e));
+    const wording = docs.find((d: Json) => d.id === doc)?.wording_date ?? "";
+    return edgeDate(e) > wording && !(ended && ended < edgeDate(e));
   };
+  const quotes = new Map<string, string>([...fixture.edges, ...given.extra_edges].map((e: Json) => [e.edge_id, e.evidence.quote]));
   const changes = new Map<string, ParagraphChange[]>();
   const warnings = new Map<string, DocumentAmendment[]>();
   const amends = edges
@@ -136,14 +142,14 @@ export function graphFromFixture(fixture: Json, given: Json): Graph {
         };
         changes.set(para_id, [...(changes.get(para_id) ?? []), change]);
       }
-    } else if (paragraphs.has(doc) && later(e, doc) && !fixture.only_adds.includes(e.id)) {
+    } else if (later(e, doc) && !fixture.only_adds.includes(e.id)) {
       const warning: DocumentAmendment = {
         by: graph.docOf(e.src),
         effective: edgeDate(e),
         edge_id: e.id,
         ended: graph.endOf(e.src),
         why: "paragraphs",
-        names: null,
+        names: paragraphs.has(doc) ? null : named(quotes.get(e.id)!),
       };
       warnings.set(doc, [...(warnings.get(doc) ?? []), warning]);
     }

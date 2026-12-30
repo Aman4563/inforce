@@ -46,7 +46,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from functools import partial
@@ -83,6 +83,7 @@ from inforce.store import Snapshot, read_snapshot
 SNAPSHOT_DIR = "data/snapshot/rbi"
 SETTLE = 1.0  # seconds the last page of a question is on the screen before a key can answer it
 QUIET = 0.3  # and a key held down until then must have been let go for this long
+WAKE = 0.2  # the longest wait for a key in one piece
 GOAL = sum(QUOTAS.values())
 REASONS = {"1": "unclear", "2": "wrong", "3": "quote", "4": "status", "5": "type",
            "6": "trivial", "7": "duplicate"}
@@ -96,8 +97,8 @@ REVIEW_KEYS = (("y", "accept; it counts once you have seen every page of the dra
                ("n", "reject, with a reason"), ("e", "edit the draft in your editor"),
                ("s", "skip; it comes last the next time"), ("u", "undo the last answer"),
                ("space", "next page; b goes back"))
-WHY = ("why?  1 unclear · 2 wrong or incomplete · 3 quote does not support it · 4 not in force · "
-       "5 wrong type · 6 trivial · 7 duplicate · 8 another word · Enter back > ")
+WHY = ("1 unclear", "2 wrong or incomplete", "3 quote does not support it", "4 not in force",
+       "5 wrong type", "6 trivial", "7 duplicate", "8 another word", "Enter back > ")
 AGAIN = "y yes · n no · u undo · q quit > "
 ABOUT_AGAIN = ("These questions were drawn by lot from those checked a while ago. What was said of them "
                "then is not shown. Is each a good question with a right answer?")
@@ -130,6 +131,59 @@ def _need_terminal() -> None:
                          "nothing piped in, and nothing redirected")
 
 
+_modes: list[tuple[list[Any], list[Any]]] = []  # in a session: the terminal as it was, and with no echo
+
+
+def _set_terminal(mode: list[Any], when: int) -> None:
+    import termios
+
+    with suppress(termios.error):  # the window was closed: there is nothing to set
+        termios.tcsetattr(sys.stdin.fileno(), when, mode)
+
+
+@contextmanager
+def _silent() -> Iterator[None]:
+    """For a whole session the terminal shows no key by itself, and ``read_key`` writes the one that it
+    takes: a key pressed between two questions would stand on the screen and push a line over its end.
+    After the session the terminal is as it was, also after an error, Ctrl-C or a kill, and such keys are
+    dropped."""
+    import termios
+
+    before = termios.tcgetattr(sys.stdin.fileno())
+    silent = [*before[:3], before[3] & ~(termios.ECHO | termios.ECHONL), *before[4:]]
+
+    def killed(number: int, _frame: Any) -> None:
+        _set_terminal(before, termios.TCSANOW)
+        signal.signal(number, signal.SIG_DFL)
+        os.kill(os.getpid(), number)
+
+    usual = signal.signal(signal.SIGTERM, killed)
+    _modes.append((before, silent))
+    try:
+        _set_terminal(silent, termios.TCSADRAIN)
+        yield
+    finally:
+        _modes.pop()
+        _set_terminal(before, termios.TCSAFLUSH)
+        signal.signal(signal.SIGTERM, usual)
+
+
+@contextmanager
+def _as_it_was() -> Iterator[None]:
+    """In a session, the terminal as it was before: for a line that the owner types, and their editor."""
+    if not _modes:
+        yield
+        return
+    import termios
+
+    before, silent = _modes[-1]
+    _set_terminal(before, termios.TCSADRAIN)
+    try:
+        yield
+    finally:
+        _set_terminal(silent, termios.TCSADRAIN)
+
+
 def read_key(prompt: str, *, settle: float = 0.0) -> str:
     """One key from the terminal, with no Enter. Keys pressed before the prompt was shown are
     dropped. With ``settle`` so are those of the first ``settle`` seconds, and a key held down
@@ -152,6 +206,8 @@ def read_key(prompt: str, *, settle: float = 0.0) -> str:
                 if not os.read(fd, 1024):
                     raise EOFError
                 until = max(until, time.monotonic() + QUIET)
+        while not select.select([fd], [], [], WAKE)[0]:
+            pass  # Python sees a Ctrl-C now that came just before the wait, not only with the next key
         key, rest = os.read(fd, 1), b""
         while key and (key == b"\x1b" or key[0] >= 0x80) and select.select([fd], [], [], 0.02)[0]:
             rest += os.read(fd, 32)  # the rest of an arrow key or an accented letter
@@ -176,7 +232,23 @@ def _ask(ask: Callable[..., str], prompt: str) -> str:
         answer = ask(prompt)
         return ">" if answer == " " else answer.strip().lower()
     except (EOFError, KeyboardInterrupt, OSError):
+        with suppress(OSError):  # the window may be gone
+            print(flush=True)  # what follows doesn't stand behind the prompt
         return "q"
+
+
+def _in_lines(name: str, parts: Iterable[str], width: int) -> str:
+    """A prompt with a dot between its parts, in lines that end only between two of them. The last
+    place of a line stays free, as some terminals go on with the next line once it is taken."""
+    lines, first = [name + " "], True
+    for part in parts:
+        more = (" " if first else " · ") + part
+        if len(lines[-1]) + len(more) < width or first:
+            lines[-1] += more
+        else:
+            lines.append(" " * (len(name) + 2) + part)
+        first = False
+    return "\n".join(lines)
 
 
 # ------------------------------------------------------------------ editing
@@ -196,7 +268,8 @@ def _edit(c: Candidate, kept: Path) -> Record | str:
         "nano" if shutil.which("nano") else "vi")
     problem = ""
     try:
-        code = subprocess.run([*shlex.split(command), str(kept)], check=False).returncode
+        with _as_it_was():
+            code = subprocess.run([*shlex.split(command), str(kept)], check=False).returncode
         problem = f"the editor stopped with code {code}" if code else ""
     except (OSError, ValueError) as exc:
         problem = f"the editor did not start ({command}): {exc}"
@@ -260,12 +333,13 @@ def _shape(d: Any) -> str:
 
 
 @contextmanager
-def _hold(name: str, items_path: str | Path, copy_to: str | Path | None,
-          console: Console) -> Iterator[None]:
-    """Hold the question set for the command ``name``. However that ends, the folder of the answers
-    is then copied to ``copy_to`` and the place shown. Closing the window ends it as q does and not
-    in the middle: a save in hand is finished, and the next question finds nobody there."""
-    with session(items_path, name):
+def _hold(name: str, items_path: str | Path, copy_to: str | Path | None, console: Console,
+          ask: Callable[..., str]) -> Iterator[None]:
+    """Hold the question set for the command ``name``, and the terminal if ``ask`` reads one (see
+    ``_silent``). However that ends, the folder of the answers is then copied to ``copy_to`` and the
+    place shown. Closing the window ends it as q does and not in the middle: a save in hand is
+    finished, and the next question finds nobody there."""
+    with session(items_path, name), _silent() if ask is read_key else nullcontext():
         before = signal.signal(signal.SIGHUP, lambda *_: None)
         try:
             yield
@@ -572,9 +646,10 @@ class _Review(_Sitting):
 
     def reject(self, c: Candidate, started: float) -> bool:
         minutes = self.minutes(started)
-        why = _ask(self.ask, WHY)
+        why = _ask(self.ask, _in_lines("why?", WHY, self.console.width))
         if why == "8":  # a word of the owner's own, typed on a line of its own
-            why = _ask(input if self.ask is read_key else self.ask, "in one word > ")
+            with _as_it_was():
+                why = _ask(input if self.ask is read_key else self.ask, "in one word > ")
         words = re.findall(r"[\w-]+", REASONS.get(why, why if len(why) > 1 else ""))
         if not words:  # Enter, or a key that is no reason: nothing is rejected
             return False
@@ -732,7 +807,7 @@ def review(cands_path: str | Path, items_path: str | Path, rejected_path: str | 
     if input is read_key:
         _need_terminal()
     console = console or Console(highlight=False)
-    with _hold("gold review", items_path, copy_to, console):
+    with _hold("gold review", items_path, copy_to, console, input):
         snap = read_snapshot(snapshot)
         s = _Review(cands_path, items_path, rejected_path, snap, Graph(snap), show_failed,
                     today or _today(), input, console, clock)
@@ -770,7 +845,7 @@ def reopen(ref: str, cands_path: str | Path, items_path: str | Path, rejected_pa
     def say(text: str, style: str = "") -> None:
         console.print(Text(visible(text), style=style))
 
-    with _hold("gold reopen", items_path, copy_to, console):
+    with _hold("gold reopen", items_path, copy_to, console, input):
         path, record = next(((p, r) for p in (items_path, rejected_path) for r in read_records(p)
                              if ref in (r.get("id"), draft_of(r))), (None, None))
         if record is None:
@@ -877,7 +952,7 @@ def recheck(items_path: str | Path, *, snapshot: str | Path = SNAPSHOT_DIR, frac
     if input is read_key:
         _need_terminal()
     today, console = today or _today(), console or Console(highlight=False)
-    with _hold("gold recheck", items_path, copy_to, console):
+    with _hold("gold recheck", items_path, copy_to, console, input):
         sample = recheck_sample(read_records(items_path), today, fraction=fraction,
                                 min_age_days=min_age_days, seed=seed)
         if not sample:

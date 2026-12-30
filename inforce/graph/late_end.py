@@ -7,7 +7,8 @@ which such a circular can have ended, and it may have stopped applying years bef
 gives the day from which that is open:
 
 - the first July 1 after its issue, because RBI collected its circulars anew on every July 1. A row of
-  a list that has only the day of an update counts from that day: RBI had it in use then;
+  a list that has only the day of an update counts from that day: RBI had it in use then. So does a
+  document that RBI amended later, from the issue of the last amendment that is linked to it;
 - for Directions issued from 2016 on (``is_direction``) there is no such day, as RBI kept them up to
   date. If later Directions have the same name, it is the day of those;
 - an amendment is not in question as long as a text that it amends is in force, and not in question
@@ -16,8 +17,8 @@ gives the day from which that is open:
 
 A document that has another known end has none. An open question about its end is not one.
 A row of a list that names the document and gives no day is such an end: RBI had withdrawn the document
-by the day on which the list was read, and since when is not known. It leaves the same first July 1
-certain (``inforce.graph.status``, ``asked_from``), but from then on the status itself is "unknown".
+by the day on which the list was read, and since when is not known. All is certain up to the same first
+July 1 (``inforce.graph.status``, ``asked_from``), but from then on the status itself is "unknown".
 ``inforce.graph.status`` adds a note from that day on. The status stays "in force": RBI had not withdrawn
 the document yet.
 """
@@ -86,12 +87,12 @@ class _Questions:
     def day(self, node: str, path: frozenset[str] = frozenset()) -> date:
         """The first day on which it is open whether ``node`` still applied, ``date.max`` if none is.
         ``path`` is what was asked on the way here: a text says nothing for its own amendment."""
-        ends, issued = self.graph.known_ends(node), self.graph.issue_day(node)
-        if issued is None or not ends or any(e.src != WITHDRAWAL_NOTICE for e in ends):
+        ends, issued, used = self.graph.known_ends(node), self.graph.issue_day(node), self.graph.in_use(node)
+        if issued is None or used is None or not ends or any(e.src != WITHDRAWAL_NOTICE for e in ends):
             return date.max
         if node in self.kept:
             return self.kept[node]
-        day, path = next_july(issued), path | {node}
+        day, path = next_july(used), path | {node}
         for text in sorted(self.printed.get(node, set()) - path):  # even if nothing was certain in between
             printed = self.graph.issue_day(text)
             day = max(day, self.certain_until(text, max(printed or issued, issued), path))

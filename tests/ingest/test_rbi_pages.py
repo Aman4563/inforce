@@ -39,7 +39,7 @@ GOLDEN = ROOT / "tests" / "golden"
 RAW = ROOT / "data" / "raw"
 
 # md12799 (PSL), md12938 (Primary Dealers) and n13778 (FEMA) are outside the lens, so
-# select_pages never yields them; their targets are built by hand.
+# select_pages never yields them; their targets are built here.
 TARGETS = {
     "md12951": PageTarget("rbi:md:12951", MD_URL.format(id=12951), "md_current", ["nbfc"]),
     "md12957": PageTarget("rbi:md:12957", MD_URL.format(id=12957), "md_current", ["nbfc"]),

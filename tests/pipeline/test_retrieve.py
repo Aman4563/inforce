@@ -213,7 +213,7 @@ def test_an_unknown_rule_keeps_its_real_status():
     assert hit.status.status == "unknown"
     assert hit.status.by == [doubt.edge_id]
     assert hit.status.notes == [
-        "a repeal is stated with an exception or a later date; read the passage"]
+        "a repeal is stated in part, with an exception or from a later date; read the passage"]
     row = next(h for h in res.to_dict()["superseded"] if h["doc_id"] == "rbi:md:12951")
     assert row["status"]["status"] == "unknown" and row["status"]["notes"]
 

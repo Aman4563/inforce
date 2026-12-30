@@ -7,7 +7,7 @@ The tokenizer is that of the role ``llm_main`` in models.lock.json; it is not in
 project. Needs the local collection. Its words are listed one by one in the order of the alphabet,
 with the commonest words of the tokenizer's own vocabulary, for questions. A word that is only ever
 written with a capital letter could be a name, so it is left out, unless it is an abbreviation or
-one of ``CAPITALISED``, which were read by hand.
+one of ``CAPITALISED``, which a language model picked and nobody has confirmed.
 
 The script stops if the bound is ever below the true count: over every paragraph of the collection,
 the shared cases and random strings. It also fills in the counts of tests/shared/token_cases.json,

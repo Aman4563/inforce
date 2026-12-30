@@ -8,7 +8,7 @@ import { count, dayLines, many, paragraphsOn, plain, withdrawal } from "../share
 import { about, checked } from "./about.ts";
 import { Board } from "./board.ts";
 import { Chart } from "./chart.ts";
-import { byId, dateField, goTo, h, setField, sign, timed } from "./dom.ts";
+import { byId, DateField, goTo, h, sign, timed } from "./dom.ts";
 import { Next } from "./next.ts";
 import { RuleCard } from "./rule.ts";
 import { type Span, spanOf } from "./scale.ts";
@@ -54,7 +54,7 @@ class Page {
   readonly #search: Search;
   readonly #next: Next;
   readonly #first: string;
-  readonly #field: HTMLInputElement;
+  readonly #field: DateField;
   readonly #ask: HTMLElement;
   readonly #days = byId("days");
   readonly #asOf = byId("as-of");
@@ -92,7 +92,9 @@ class Page {
       this.#search.list(query, most);
       goTo(byId("find"));
     });
-    this.#search = new Search(byId("find-box"), data, this.#changes, this.#first, open);
+    this.#search = new Search(byId("find-box"), data, this.#changes, this.#first, open, (found) => {
+      this.#card.fold(found !== null && !found.includes(this.#rule));
+    });
     this.#next = new Next(byId("next-days"), data, this.#changes, open, (day) => {
       this.jump(day);
       goTo(byId("day"));
@@ -100,15 +102,20 @@ class Page {
     about(byId("about-text"), data, this.#changes, open);
     checked(byId("checked-text"), data);
     byId("credit").textContent = data.attribution;
-    this.#field = dateField("date", this.#span.first, this.#span.last, (day) => this.jump(day));
-    this.#ask = h("label", { class: "field-date" }, h("span", {}, "Any date"), this.#field);
-    this.#days.append(this.#ask);
+    this.#field = new DateField("date", this.#span.first, this.#span.last, "page", (day) => this.jump(day));
+    this.#ask = h("label", { class: "field-date" }, h("span", {}, "Any date"), this.#field.input);
+    this.#days.append(this.#ask, this.#field.said);
     byId("day").after(this.#said);
     this.#age();
     // room for the longest of what a day may bring, so that nothing below it moves with the date
     const longest = [...new Set(this.#changes.days.map((d) => brings(this.#changes.on(d))))].sort((a, b) => b.length - a.length);
     this.#arrange();
-    for (const width of [COLUMN, PHONE]) width.addEventListener("change", () => this.#arrange());
+    for (const width of [COLUMN, PHONE]) {
+      width.addEventListener("change", () => {
+        this.#age();
+        this.#arrange();
+      });
+    }
     byId("day-note").after(...longest.slice(0, 8).map((text) => h("p", { class: "room", "aria-hidden": "true" }, text)));
 
     this.#card.show(this.#rule, this.#on);
@@ -128,7 +135,7 @@ class Page {
     if (asked === null) this.#tour();
   }
 
-  /** From when the data are. Once they are old it says so in the colour of doubt. */
+  /** From when the data are, on a phone in one line. Once they are old it says so in the colour of doubt. */
   #age(): void {
     const read = this.#data.timeline.as_of;
     if (read === null) return;
@@ -137,20 +144,21 @@ class Page {
     this.#asOf.replaceChildren(
       ...(days > OLD
         ? [sign("doubt"), h("span", {}, `These data are ${many(days, "day")} old: this is what RBI's site said on ${longDate(read)}. What it has published since is not in here.`)]
-        : [`As RBI's site had it on ${longDate(read)}. What RBI has published since is not in here.`]),
+        : [PHONE.matches ? `RBI's site as of ${longDate(read)}, not later.`
+          : `As RBI's site had it on ${longDate(read)}. What RBI has published since is not in here.`]),
     );
   }
 
   /** On a narrow page the chart comes right after the date, and what else belongs to the date after
-   * the chart, but that the data are old. It moves in the page itself and not only to the eye, so the
-   * keys and a screen reader go through it as it is seen. */
+   * the chart. Only that the data are old stays with the date, and on a phone always how old they are. It
+   * moves in the page itself and not only to the eye, so the keys and a screen reader go through it as it is seen. */
   #arrange(): void {
     const held = document.activeElement;
     const old = this.#asOf.hasAttribute("data-old");
     const [day, notes] = [byId("day"), byId("day-note").parentElement!];
     const plot = byId("chart").querySelector(".plot")!;
     day.parentElement!.append(this.#days, ...(old ? [this.#asOf, notes] : [notes, this.#asOf]));
-    if (COLUMN.matches) (old ? this.#said : plot).after(this.#asOf);
+    if (COLUMN.matches) (old || PHONE.matches ? this.#said : plot).after(this.#asOf);
     if (PHONE.matches) plot.after(notes, this.#days);
     day.closest<HTMLElement>(".desk")!.dataset.columns = COLUMN.matches ? "1" : "2";
     if (held instanceof HTMLElement && held !== document.activeElement) held.focus({ preventScroll: true });
@@ -188,7 +196,7 @@ class Page {
       this.#board.update(on);
       this.#card.drag(on);
       for (const b of this.#days.querySelectorAll<HTMLElement>("[data-day]")) b.setAttribute("aria-pressed", String(b.dataset.day === on));
-      setField(this.#field, on);
+      this.#field.set(on);
     });
   }
 

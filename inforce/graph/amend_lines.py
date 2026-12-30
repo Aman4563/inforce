@@ -6,7 +6,8 @@ A deletion is certain only if every other line of the page is known, since any l
 Layer)"). The ways to say so cannot be listed, so the harmless lines are: ``plain`` says yes only
 to a line that is, from its first word to its last, one of the ``TEMPLATES`` below. Each is a line
 of the held page it stands with. Any other line, harmless or not, leaves the page's deletions and
-replacements "changed in part", with a warning, until a person has read it and added it here.
+replacements "changed in part", with a warning, until it has been read and added here. A language
+model read those below, and nobody has confirmed yet that they are harmless.
 
 In a template ``[x]`` may be left out and ``(x|y)`` is one of the two. Case and punctuation do not
 count, nor does the line's own number. The slots hold only: <title>, the name of Directions;

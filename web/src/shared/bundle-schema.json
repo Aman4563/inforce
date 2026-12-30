@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 6
+      "const": 7
     },
     "index_hash": {
       "$ref": "#/$defs/sha256"
@@ -475,8 +475,37 @@
               "$ref": "#/$defs/date"
             }
           },
+          "search_words": {
+            "description": "What somebody may type who looks for the rule by its subject: words of our own, written by a language model from the first part of a short rule or some headings and paragraphs of a long one, each of at most four words that stand together somewhere in the rule in some form. No status follows from them. Only for rules that are in force or were issued since 2025 (inforce/index/search_words.py).",
+            "type": "array",
+            "minItems": 5,
+            "maxItems": 15,
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "cover": {
+            "description": "The page is only a cover note: the text that it announces or encloses is in a file of RBI's that is not held (inforce/graph/cover.py). Only if so.",
+            "const": true
+          },
+          "encloses": {
+            "description": "The page is a letter that says what changes, and the text that it encloses is in a file of RBI's that is not held (inforce/graph/cover.py). Only if so.",
+            "const": true
+          },
           "question_from": {
             "$ref": "#/$defs/question_from"
+          },
+          "early": {
+            "description": "A firm may begin with the rule before its first day: if it so decides, or, if along is given, once it begins with that rule. From its first day on the rule binds every firm. Only if the rule says so (inforce/graph/later.py).",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "along": {
+                "type": "string",
+                "pattern": "^rbi:(?:md|nt):\\d+$"
+              }
+            }
           }
         }
       }
@@ -587,6 +616,9 @@
         "added_later",
         "last_endnote",
         "wait",
+        "signpost",
+        "listed_as",
+        "taken_in_part",
         "edges",
         "paragraph_changes",
         "document_amendments"
@@ -675,6 +707,62 @@
             "years": {
               "type": "integer",
               "minimum": 1
+            }
+          }
+        },
+        "signpost": {
+          "description": "Where to look for what took the place of a rule on list, if nothing else says how it ended (inforce/graph/signpost.py): among the Directions of day, which are those of the Department of Supervision, and among those of the day on which RBI withdrew the most circulars. only gives, by rule, the one of the two days to which RBI's own text shows that it belongs. Null if no such Directions are held.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "list",
+                "day",
+                "only"
+              ],
+              "properties": {
+                "list": {
+                  "type": "string"
+                },
+                "day": {
+                  "$ref": "#/$defs/date"
+                },
+                "only": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/$defs/date"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "listed_as": {
+          "description": "By the source of a withdrawal (one of RBI's lists, or the notice for its annex) and the rule, the numbers by which RBI has it there, if none of them is one of the rule's own. Most are notifications printed on the rule's page (inforce/graph/withdrawal.py).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "taken_in_part": {
+          "description": "By rule, the documents that say they took in a part of it. The rest of it still holds.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
             }
           }
         },
@@ -831,6 +919,10 @@
               "ends": {
                 "type": "string",
                 "description": "Of an AMENDS edge that is a row of a list of repeals: the part of the rule that ends, such as paragraph 60."
+              },
+              "in_part": {
+                "description": "Of a MAY_REPEAL edge: RBI repeals a list of circulars \"or part thereof\" on this day and doesn't say which of them end in part. There is no exception and no later day. Only if so.",
+                "const": true
               }
             }
           },

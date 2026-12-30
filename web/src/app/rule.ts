@@ -5,9 +5,9 @@ import type { Changes } from "../shared/changes.ts";
 import { longDate, shortDate } from "../shared/dates.ts";
 import type { Families, Relative } from "../shared/family.ts";
 import { see } from "../shared/look.ts";
-import { labelOf, nameOf, numberOf } from "../shared/names.ts";
+import { labelOf, nameOf, numberOf, numbersOf } from "../shared/names.ts";
 import { amendingText, count, doubts, nothingLine, readLine, relativeText, stepLine, why, withdrewLine } from "../shared/words.ts";
-import { type List, copyText, dateField, h, line, setField, sign } from "./dom.ts";
+import { copyText, DateField, goTo, h, line, sign, type List } from "./dom.ts";
 import { Lives, drawable } from "./lives.ts";
 import type { Span } from "./scale.ts";
 
@@ -26,12 +26,14 @@ export class RuleCard {
   #lives: Lives | null = null;
   readonly #state = h("div", { class: "rule-state" });
   /** The date, beside the answer to it. */
-  readonly #field: HTMLInputElement;
+  readonly #field: DateField;
   readonly #ask: HTMLElement;
   readonly #said = h("p", { class: "hidden", role: "status" });
   /** The signs beside other rules, which go with the date too. */
   #others: { id: string; el: HTMLElement }[] = [];
   #replaced: HTMLElement | null = null;
+  /** All that stands on the card if a new search has other rules than this one. */
+  readonly #still = h("p", { class: "still" });
   #edition: string | null = null;
 
   /** `open` takes a rule that a visitor wants to see, `go` a date that they ask about here, and `find`
@@ -41,8 +43,8 @@ export class RuleCard {
     open: (id: string) => void, go: (day: string) => void, find: List,
   ) {
     this.#root = root;
-    this.#field = dateField("rule-date", span.first, span.last, (day) => this.#at(day, go));
-    this.#ask = h("label", { class: "ask-day" }, h("span", {}, "On another date"), this.#field);
+    this.#field = new DateField("rule-date", span.first, span.last, "card", (day) => this.#at(day, go));
+    this.#ask = h("div", { class: "ask-day" }, h("label", {}, h("span", {}, "On another date"), this.#field.input), this.#field.said);
     this.#data = data;
     this.#changes = changes;
     this.#families = families;
@@ -54,9 +56,14 @@ export class RuleCard {
     return this.#root.querySelector<HTMLElement>("#rule-name")!;
   }
 
+  /** Folds the card to the name of its rule, or shows all of it again. */
+  fold(yes: boolean): void {
+    this.#root.toggleAttribute("data-folded", yes);
+  }
+
   /** Goes to a date that was put in here. The answer stays where it is on the screen, and is said. */
   #at(day: string, go: (day: string) => void): void {
-    const top = () => this.#field.getBoundingClientRect().top;
+    const top = () => this.#field.input.getBoundingClientRect().top;
     const before = top();
     go(day);
     scrollBy({ top: top() - before, behavior: "instant" });
@@ -73,15 +80,23 @@ export class RuleCard {
     const family = this.#families.of(id);
     this.#lives = drawable(data, id) ? new Lives(data, this.#changes, this.#families, id, this.#open) : null;
     const issued = doc?.issued ?? own?.date ?? null;
-    const numbers = doc?.refs ?? (own?.ref ? [own.ref] : []);
+    const numbers = numbersOf(data, id);
+    const besides = numbers.given.filter((n) => n !== nameOf(data, id));
     this.#replaced = h("p", { class: "none" });
     this.#edition = family.edition;
     this.#said.textContent = "";
+    this.fold(false);
+    this.#still.replaceChildren(
+      h("span", {}, "Still open: ", h("strong", {}, nameOf(data, id))),
+      h("button", { type: "button", class: "more", onclick: () => { this.fold(false); goTo(this.heading); } }, "Show it again"),
+    );
     this.#root.replaceChildren(
+      this.#still,
       h("h3", { id: "rule-name", tabindex: -1 }, nameOf(data, id)),
       h(
         "p", { class: "numbers" },
-        ...numbers.filter((n) => n !== nameOf(data, id)).map((n) => h("span", { class: "num" }, n)),
+        ...numbers.own.filter((n) => n !== nameOf(data, id)).map((n) => h("span", { class: "num" }, n)),
+        besides.length === 0 ? null : h("span", {}, "Also known as ", ...besides.flatMap((n, i) => [i > 0 ? ", " : "", h("span", { class: "num" }, n)])),
         issued === null ? null : h("span", {}, `${own?.updated ? "Updated" : "Issued"} ${longDate(issued)}`),
       ),
       this.#ask,
@@ -215,9 +230,9 @@ export class RuleCard {
     this.#lives?.update(on);
     const data = this.#data;
     const seen = see(data.graph, this.#id, on);
-    setField(this.#field, on);
+    this.#field.set(on);
     const open = doubts(data, seen, on);
-    const [step, read] = [stepLine(seen), readLine(data, seen, on)];
+    const [step, read] = [stepLine(data, seen), readLine(data, seen, on)];
     const said = [
       h("p", { class: "verdict" }, h("span", { class: "then" }, `On ${longDate(on)}:`), sign(seen.look), h("strong", {}, seen.head)),
       ...why(data, seen, this.#changes.updated(this.#id)).map((l) => h("p", {}, ...line(l, this.#open))),

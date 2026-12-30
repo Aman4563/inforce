@@ -62,6 +62,10 @@ def row_node_id(row: ListingRow) -> str:
     return wd_stub_id(row.source, row.date, row.title, row.ref)
 
 
+def _subject(title: str) -> set[str]:
+    return set(re.findall(r"[a-z]{4,}", title.lower()))
+
+
 def ref_keys(line: str) -> list[str]:
     """Canonical refs in a ref line, read through ``find_refs`` (a line may carry words, as
     md12799's "Master Directions FIDD.CO.PSD..." or a list's "Notification No.DOR..."),
@@ -300,9 +304,21 @@ class Nodes:
         for a in stub.aliases:
             self.alias.setdefault(a, stub.doc_id)
 
+    def _names_another(self, row: ListingRow, nid: str) -> bool:
+        """True if a row links the page of another circular than its own, so that its number is not one of that page:
+        a list has "Opening of Current Accounts by Banks" of 2 July 2015 with a link to the master circular nt:9829
+        of the day before. Neither the day is the page's then, nor a word of the subject, and the page doesn't have
+        the number."""
+        doc = self.docs.get(nid)
+        if doc is None or not row.ref or row.date == doc.issued or _subject(row.title) & _subject(doc.title):
+            return False
+        return not {*ref_keys(row.ref)} & {canonical_ref(r) for p in doc.paragraphs for r in find_refs(p.text)}
+
     def list_row(self, row: ListingRow, first_seen: date | None) -> str:
         """The list stub for a withdrawn-list row (made, or merged into an existing one)."""
         nid = row_node_id(row)
+        if self._names_another(row, nid):
+            row = dataclasses.replace(row, ref=None)
         old = self.stubs.get(nid)
         if old is not None:
             self.merged_rows += 1

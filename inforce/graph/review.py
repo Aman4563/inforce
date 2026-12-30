@@ -229,7 +229,7 @@ def matched(how: str) -> str:
     if how in METHODS:
         return f"by {how}, as the quote names it"
     if how == BY_SUBJECT:
-        return "by its subject, as a person read the quote"
+        return "by its subject: a language model read the quote to mean it, and nobody has confirmed that"
     return f"by {how}; the list row gives no number"
 
 

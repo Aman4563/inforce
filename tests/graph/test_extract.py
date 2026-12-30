@@ -321,6 +321,7 @@ def test_notice_report():
         "same_page": 0,
         "same_entry": 0,
         "nodes": 8,
+        "in_part": [],
         "stated": 9445,
         "difference": 8 - 9445,
     }

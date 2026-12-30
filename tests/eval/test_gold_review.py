@@ -1842,6 +1842,7 @@ def on_a_terminal(body: str, *steps: tuple[str, float, bytes], rows: int = 24,
         for name in ("COLUMNS", "LINES", "NO_COLOR"):
             os.environ.pop(name, None)
         os.environ["TERM"] = "xterm-256color"
+        signal.signal(signal.SIGINT, signal.SIG_DFL)  # as in a window; a job in the background ignores Ctrl-C
         os.chdir(ROOT)
         os.execv(sys.executable, [sys.executable, "-c", body])
     out, steps, done, due, moved = b"", list(steps), 0, None, time.monotonic()
@@ -1868,7 +1869,9 @@ def on_a_terminal(body: str, *steps: tuple[str, float, bytes], rows: int = 24,
                 break
             out += chunk
     os.waitpid(pid, 0)
-    return out.decode(errors="replace")
+    # macOS ends some lines with two carriage returns if a program writes a whole screen at once: when the
+    # terminal's buffer is full between the return and the line feed, it sends the return again
+    return re.sub(r"\r+\n", "\r\n", out.decode(errors="replace"))
 
 
 def wait_for(fd: int, text: str) -> None:
@@ -2097,6 +2100,104 @@ def slow(fd):
     real(fd)
 files._to_disk = slow
 """
+
+
+def test_a_key_pressed_between_two_questions_does_not_show(tmp_path):
+    """It is dropped, and on the screen it would push the next line out of the window."""
+    files = Files(tmp_path, [cand("How large is the reserve?"), cand("How big is the reserve?")])
+    out = on_a_terminal(SLOW + command(files, "review"), BEGIN, ("quit > ", 1.3, b"y"), ("saving", 0.3, b"%%"),
+                        ("quit > ", 1.3, b"q"))
+    assert "%%" not in out and len(files.kept()) == 1
+
+
+WATCHED = """
+import signal, subprocess, sys, termios
+signal.signal(signal.SIGINT, lambda *_: None)
+def settings():
+    now = termios.tcgetattr(0)
+    now[3] &= ~termios.PENDIN  # the kernel's own note that keys wait to be read
+    return now
+before = settings()
+code = subprocess.Popen([sys.executable, "-c", {code!r}]).wait()
+print("ended with", code, "and the terminal is", "as it was" if settings() == before else "changed")
+"""
+KILLED = """
+import os, signal, threading, tty
+real_mode = tty.setcbreak
+def timed(*args):
+    threading.Timer(1.0, os.kill, (os.getpid(), signal.SIGTERM)).start()
+    return real_mode(*args)
+tty.setcbreak = timed
+"""
+
+
+def at_the_save(what: str) -> str:
+    return f"import os, signal\nfrom inforce.eval import files\ndef stop(fd): {what}\nfiles._to_disk = stop\n"
+
+
+YES = ("quit > ", 1.3, b"y")
+
+
+@pytest.mark.parametrize("first, steps, code", [
+    ("", [BEGIN, ("quit > ", 1.3, b"q")], 0),
+    ("", [BEGIN, ("quit > ", 1.3, b"\x03")], 0),
+    (SLOW, [BEGIN, YES, ("saving", 0.3, b"\x03")], 0),
+    (at_the_save("raise RuntimeError('boom')"), [BEGIN, YES], 1),
+    (at_the_save("os.kill(os.getpid(), signal.SIGTERM)"), [BEGIN, YES], -signal.SIGTERM),
+    (KILLED, [], -signal.SIGTERM),
+], ids=["q", "Ctrl-C at a question", "Ctrl-C between two", "an error", "a kill between two", "a kill at a question"])
+def test_however_a_session_ends_the_terminal_is_as_it_was(tmp_path, first, steps, code):
+    files = Files(tmp_path, [cand("How large is the reserve?"), cand("How big is the reserve?")])
+    out = on_a_terminal(WATCHED.format(code=first + command(files, "review")), *steps)
+    assert f"ended with {code} and the terminal is as it was" in out, out[-600:]
+
+
+@pytest.mark.parametrize("key", [b"\x03", b"\x04", b"q"], ids=["Ctrl-C", "Ctrl-D", "q"])
+def test_what_closes_a_session_stands_on_lines_of_its_own(tmp_path, key):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    out = on_a_terminal(command(files, "review"), BEGIN, ("quit > ", 1.3, key))
+    shown = re.sub(r"\x1b\[[\d;]*m", "", out.rpartition("quit > ")[2]).split("\r\n")
+    assert shown[0] in ("", "q") and shown[1].startswith("──"), shown[:3]
+
+
+@pytest.mark.parametrize("settle", [0.0, 0.3])
+def test_no_ctrl_c_is_lost_while_it_waits_for_a_key(settle):
+    # Python sees a Ctrl-C that comes just before a read that blocks only once the read is over, which takes another key
+    out = on_a_terminal(f"""import os, select
+real = os.read
+def read(fd, n):
+    if not select.select([fd], [], [], 0)[0]:
+        print("BLOCKS")
+    return real(fd, n)
+os.read = read
+from inforce.eval.review import read_key
+print("got", read_key("key > ", settle={settle}))""", ("key > ", 1.0, b"x"))
+    assert "got x" in out and "BLOCKS" not in out
+
+
+@pytest.mark.parametrize("columns", [80, 120, 200])
+def test_no_reason_is_broken_over_two_lines(tmp_path, columns):
+    files = Files(tmp_path, [cand("How large is the reserve?")])
+    out = on_a_terminal(command(files, "review"), BEGIN, ("quit > ", 1.3, b"n"), ("back > ", 0.2, b"4"),
+                        ("finish > ", 1.3, b"."), rows=40, columns=columns)
+    asked = "why?  " + out.partition("why?  ")[2].partition("back > ")[0] + "back > "
+    lines = asked.split("\r\n")
+    assert all(len(line) < columns for line in lines), lines
+    assert len(lines) == {80: 3, 120: 2, 200: 1}[columns]
+    said = [part.strip() for line in lines for part in line.removeprefix("why?").split(" · ") if part.strip()]
+    assert said == ["1 unclear", "2 wrong or incomplete", "3 quote does not support it", "4 not in force",
+                    "5 wrong type", "6 trivial", "7 duplicate", "8 another word", "Enter back >"]
+    assert files.refused()[0]["reason"]
+
+
+def test_a_typed_word_shows_and_the_editor_has_the_terminal_as_it_was(tmp_path, monkeypatch):
+    files, seen = Files(tmp_path, [cand("How large is the reserve?")]), tmp_path / "seen"
+    editor(tmp_path, monkeypatch, "import termios; mode = termios.tcgetattr(0)[3]; "
+           f"open({str(seen)!r}, 'w').write(str([bool(mode & x) for x in (termios.ECHO, termios.ICANON)]))")
+    out = on_a_terminal(command(files, "review"), BEGIN, ("quit > ", 1.3, b"e"), ("quit > ", 1.3, b"n"),
+                        ("back > ", 0.2, b"8"), ("one word > ", 0.2, b"boring\n"), ("finish > ", 1.3, b"."))
+    assert seen.read_text() == "[True, True]"
+    assert "one word > boring" in out and files.refused()[0]["reason"] == "boring"
 
 
 def test_a_window_closed_in_the_middle_of_a_save_ends_the_session_properly(tmp_path):

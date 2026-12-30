@@ -1,5 +1,5 @@
 // The date, and every way to move it.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { TODAY, day, daysOf, expect, open, places, slider, test } from "./shared.ts";
 
 /** The place of the line, and of the plot it stands in. */
@@ -30,6 +30,83 @@ test("a page left open goes on with the new day, unless another date was chosen"
   await next("2026-12-27T03:00:00Z");
   await expect(page.getByRole("button", { name: /^Today/ })).toContainText("27 Dec 2026");
   await expect(day(page)).toHaveText("25 December 2026");
+});
+
+/** Types a day into a date field with the keys, in the order that its parts have in this browser. */
+async function type(page: Page, field: Locator, [d, m, y]: [string, string, string]): Promise<void> {
+  const safari = page.context().browser()!.browserType().name() === "webkit"; // there a full part doesn't lead on to the next
+  const keys = async (parts: string[]) => {
+    await field.focus();
+    await field.press("Home").catch(() => {});
+    for (const [n, part] of parts.entries()) {
+      if (safari && n > 0) await page.keyboard.press("ArrowRight");
+      await page.keyboard.type(part, { delay: 30 });
+    }
+  };
+  await field.fill("2025-11-20");
+  await keys(["01", "12", "2025"]);
+  const dayFirst = (await field.inputValue()) === "2025-12-01";
+  await field.fill("2025-11-20");
+  await field.blur();
+  await keys(dayFirst ? [d, m, y] : [m, d, y]);
+}
+
+for (const [where, id, shows] of [["chart", "date", "page"], ["card", "rule-date", "card"]] as const) {
+  test(`the field of the ${where} says so if a day is out of reach or doesn't exist, and nothing else moves`, async ({ page }) => {
+    await open(page, "small", "#date=2025-11-28&rule=rbi:nt:12848");
+    const [field, said] = [page.locator(`#${id}`), page.locator(`#${id}-said`)];
+    const state = page.locator(".rule-state");
+    const wrong = async (text: string, on: string) => {
+      await expect(said).toHaveText(`${text} The ${shows} still shows ${on}.`);
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      await expect(day(page)).toHaveText(on);
+      await expect(state).toContainText(`On ${on}:`);
+    };
+    const right = async (on: string) => {
+      await expect(said).toBeEmpty();
+      await expect(field).not.toHaveAttribute("aria-invalid");
+      await expect(day(page)).toHaveText(on);
+      await expect(state).toContainText(`On ${on}:`);
+    };
+    await expect(field).toHaveAttribute("aria-describedby", `${id}-said`);
+    await right("28 November 2025");
+    for (const far of ["2150-01-01", "1890-01-01"]) {
+      await field.fill(far);
+      await wrong("This page goes from 4 January 2019 to 2 July 2027.", "28 November 2025");
+      await expect(page).toHaveURL(/#date=2025-11-28&rule=rbi:nt:12848$/);
+    }
+    await field.fill("2025-11-27");
+    await right("27 November 2025");
+    await type(page, field, ["30", "02", "2025"]);
+    await expect(said).toContainText("There is no such day");
+    // The last day on the way that there is. With the day typed first it is the 30th of November. With the month
+    // first it is the 20th of February in Firefox, which waits for all of the 30, and the 3rd in Chromium, which
+    // doesn't. Safari takes no day before the rest.
+    const last = (await day(page).textContent())!;
+    expect(["30 November 2025", "20 February 2025", "3 February 2025", "20 November 2025"]).toContain(last);
+    await wrong("There is no such day, or a part of it is missing.", last);
+    // another way to a date takes it back
+    await slider(page).press("ArrowRight");
+    await expect(day(page)).not.toHaveText(last);
+    await right((await day(page).textContent())!);
+    await expect(field).toHaveValue(/^2025-/);
+  });
+}
+
+test("the field says nothing of a day while it is typed, and at once if it is left unfinished", async ({ page }) => {
+  await open(page, "small", "#rule=rbi:nt:12848");
+  const [field, said] = [page.locator("#rule-date"), page.locator("#rule-date-said")];
+  await said.evaluate((el) => {
+    const all: string[] = [];
+    Object.assign(window, { all });
+    new MutationObserver(() => el.textContent !== "" && all.push(el.textContent!)).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  await type(page, field, ["26", "11", "2025"]); // over the years 2, 20 and 202
+  await expect(day(page)).toHaveText("26 November 2025");
+  expect(await page.evaluate(() => (window as unknown as { all: string[] }).all)).toEqual([]);
+  await field.fill("2150-01-01");
+  await field.blur();
+  expect(await said.textContent()).toContain("This page goes from");
 });
 
 test("the keys move it by a day, by 30 days, and to the ends", async ({ page }) => {
@@ -86,7 +163,9 @@ test("the days to go to, and any other", async ({ page }) => {
   await expect(go.getByRole("button", { name: /withdrawn/ })).toHaveAttribute("aria-pressed", "true");
   await go.getByRole("button", { name: /Before the big change/ }).click();
   await expect(day(page)).toHaveText("27 November 2025");
-  await go.getByRole("button", { name: /Next change/ }).click();
+  // with the keyboard, as Safari on a Mac gives a button no focus for a click: it says another day then, and keeps the focus
+  await go.getByRole("button", { name: /Next change/ }).focus();
+  await page.keyboard.press("Enter");
   await expect(day(page)).toHaveText("28 November 2025");
   await expect(go.getByRole("button", { name: /Next change/ })).toContainText("1 Jan 2026");
   await expect(go.getByRole("button", { name: /Next change/ })).toBeFocused();
@@ -110,7 +189,7 @@ test("what the day brings is said below the date, and from which day the page kn
 test("a screen reader hears what a button did", async ({ page }) => {
   await open(page, "small");
   await page.getByRole("button", { name: /withdrawn/ }).click();
-  await expect(page.locator(".when [role=status]")).toHaveText(/^28 November 2025: \d+ circulars not yet withdrawn, \d+ not known\.$/);
+  await expect(page.locator(".when .hidden[role=status]")).toHaveText(/^28 November 2025: \d+ circulars not yet withdrawn, \d+ not known\.$/);
 });
 
 test("the address holds the date and the rule, and brings them back", async ({ page }) => {
@@ -214,7 +293,8 @@ for (const [what, width] of [["wide", 1280], ["on a phone", 390]] as const) {
     const asOf = page.locator("#as-of");
     await page.clock.setFixedTime(new Date("2027-01-21T06:00:00Z")); // thirty days
     await open(page, "small");
-    await expect(asOf).toHaveText("As RBI's site had it on 22 December 2026. What RBI has published since is not in here.");
+    await expect(asOf).toHaveText(width > 720 ? "As RBI's site had it on 22 December 2026. What RBI has published since is not in here."
+      : "RBI's site as of 22 December 2026, not later.");
     // the next day comes while the page is open
     await page.clock.setFixedTime(new Date("2027-01-22T06:00:00Z"));
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

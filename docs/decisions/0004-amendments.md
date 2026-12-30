@@ -69,7 +69,8 @@ date. A line that names a group of companies ("All Housing Finance Companies (HF
 on a page that amends the Directions it was read with, since elsewhere it may set a limit. This is so for the head of the
 letter, its reasons, the powers used, the short title, the commencement, and all that stands below
 the clauses. Any other line makes each deletion and replacement of the page a change in part, and the
-document warns. That includes harmless wording not seen before: a person reads it and adds it.
+document warns. That includes harmless wording not seen before, until it is read and added. A language
+model read the lines that are templates now, and nobody has confirmed yet that they are harmless.
 
 Four held pages (13493, 13494, 13672 and 13673) say that new instructions are for "all NBFCs, excluding
 ..." some kinds of company. That says whom the new instructions are for. It does not limit the clauses

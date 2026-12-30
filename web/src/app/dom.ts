@@ -2,6 +2,7 @@
 // (vercel.json) forbids the other way.
 import type { Line } from "../shared/words.ts";
 import type { Look } from "../shared/look.ts";
+import { longDate } from "../shared/dates.ts";
 
 type Child = Node | string | null | undefined | false;
 type Attributes = Record<string, string | number | boolean | null | undefined | ((e: any) => void)>;
@@ -50,18 +51,68 @@ export function line(parts: Line, open: (id: string) => void, list?: List): (Nod
   });
 }
 
-/** A field for a day between two others. `go` takes every whole one that is put in. */
-export function dateField(id: string, first: string, last: string, go: (day: string) => void): HTMLInputElement {
-  const field = h("input", {
-    type: "date", id, min: first, max: last,
-    onchange: () => field.value !== "" && field.validity.valid && go(field.value),
-  });
-  return field;
-}
+/** How long the typing in a date field rests before the page says that there is no such day. */
+const TYPED = 900;
 
-/** Shows a day in its field, and leaves alone what someone is typing if it is that day already. */
-export function setField(field: HTMLInputElement, day: string): void {
-  if (field.value !== day) field.value = day;
+/** A field for a day between two others. `go` takes every whole one that is put in. Of any other the field
+ * says what is wrong with it, and which day `what` (the page, the card) still shows. */
+export class DateField {
+  readonly input: HTMLInputElement;
+  /** What is wrong with the day, to stand beside the field. */
+  readonly said: HTMLElement;
+  readonly #span: string;
+  readonly #what: string;
+  readonly #go: (day: string) => void;
+  #day = "";
+  #rest: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(id: string, first: string, last: string, what: string, go: (day: string) => void) {
+    this.#span = `This page goes from ${longDate(first)} to ${longDate(last)}.`;
+    this.#what = what;
+    this.#go = go;
+    this.said = h("p", { id: `${id}-said`, class: "wrong-day", role: "status" });
+    // a browser tells of a change with each figure of a year, so a wrong day may only be on its way to a right one
+    const wait = () => {
+      clearTimeout(this.#rest);
+      this.#rest = setTimeout(() => this.#rested(), TYPED);
+    };
+    this.input = h("input", {
+      type: "date", id, min: first, max: last, "aria-describedby": this.said.id,
+      onchange: () => {
+        if (this.#right()) go(this.input.value);
+        else wait();
+      },
+      onkeydown: wait,
+      onblur: () => this.#check(),
+    });
+  }
+
+  /** Shows a day, and leaves alone what someone is typing if it is that day already. */
+  set(day: string): void {
+    this.#day = day;
+    if (this.input.value !== day) this.input.value = day;
+    this.#check();
+  }
+
+  #right(): boolean {
+    return this.input.value !== "" && this.input.validity.valid;
+  }
+
+  /** Safari tells of a change only when the field is left: a day that was typed there counts after a rest too. */
+  #rested(): void {
+    if (this.#right() && this.input.value !== this.#day) this.#go(this.input.value);
+    this.#check();
+  }
+
+  #check(): void {
+    clearTimeout(this.#rest);
+    const right = this.#right();
+    const wrong = this.input.value === "" ? "There is no such day, or a part of it is missing." : this.#span;
+    const text = right ? "" : `${wrong} The ${this.#what} still shows ${longDate(this.#day)}.`;
+    if (this.said.textContent !== text) this.said.textContent = text;
+    if (right) this.input.removeAttribute("aria-invalid");
+    else this.input.setAttribute("aria-invalid", "true");
+  }
 }
 
 export const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;

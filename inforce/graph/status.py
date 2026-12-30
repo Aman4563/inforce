@@ -55,8 +55,8 @@ consolidated circular's own date when that is later than the consolidating Direc
    say when this one stopped applying. The edge with no date asks nothing before the first July 1
    after the node's issue (``asked_from``), when RBI collected its circulars anew. And it asks nothing
    if RBI itself dates the end: a REPEALS or SUPERSEDES edge that names the node by its title or its
-   notification number, or by its subject as a person read it, dated after ``on`` and no later than the
-   day on which the list was first seen;
+   notification number, or by its subject as a language model read it, dated after ``on`` and no later
+   than the day on which the list was first seen;
 4. else ``unknown`` if nothing shows that the node was in force on ``on``:
    - it is known only from a citation (a link, ref or unread page stub that RBI's listing of
      current Directions does not show), and no edge has a ``deemed_until`` after ``on``. A
@@ -125,22 +125,25 @@ from inforce.graph.amendments import (
     not_noted,
 )
 from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_changes
-from inforce.graph.clauses import same_title, wording_date
+from inforce.graph.clauses import consolidated_lists, in_effect, row_refs, same_title, wording_date
 from inforce.graph.endnotes import page_dates
 from inforce.graph.late_end import next_july, question_from
 from inforce.graph.later import (
+    Early,
     First,
     Later,
     Wait,
+    early_starts,
     first_days,
     later_days,
     longest_wait,
     years_after,
 )
-from inforce.graph.repeal_lists import ENDS_PART, ended_part
+from inforce.graph.repeal_lists import ENDS_PART, ended_part, only_or_part, repeal_lists
 from inforce.graph.stubs import CITED
 from inforce.graph.subjects import BY_SUBJECT
 from inforce.graph.texts import BY_NUMBER, BY_TITLE, ONE_OF_SEVERAL, Texts
+from inforce.graph.withdrawal import Row, listed_as, named_in_part, rows_of
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
 from inforce.store import Snapshot
@@ -178,7 +181,7 @@ _LATER_NOTE = ("added or changed later: by the page's endnotes or a document it 
 _WORDING_NOTE = ("wording as updated on {}; we don't have the text that applied on {}; it may "
                  "differ")
 _PART_NOTE = "changed in part by {} from {}; the rest may still hold"
-_DOUBT_NOTE = "a repeal is stated with an exception or a later date; read the passage"
+_DOUBT_NOTE = "a repeal is stated in part, with an exception or from a later date; read the passage"
 _SEVERAL_NOTE = ("a repeal names a text that several documents hold, this one among them; it is not "
                  "known if this one still applies")
 _EDITION_NOTE = "a later edition exists: {}; RBI does not say when this one stopped applying"
@@ -370,6 +373,7 @@ class Graph:
         ids = [e.edge_id for e in snap.edges]
         if len(ids) != len(set(ids)):
             raise ValueError("duplicate edge ids")
+        self._lists = list(snap.lists)
         self._unsettled_list = [x for x in snap.lists if x.list_id == UNSETTLED_LIST]
         self._amendment_list = [x for x in snap.lists if x.list_id == AMENDMENT_LIST]
         self._by_id: dict[str, Edge] = {e.edge_id: e for e in snap.edges}
@@ -413,6 +417,31 @@ class Graph:
     def part_ended(self, e: Edge) -> str | None:
         """What the amendment ``e`` ends, if it is a row that repeals a part of a document."""
         return ended_part(e.evidence.quote) if e.extractor == ENDS_PART else None
+
+    def maybe_in_part(self, e: Edge) -> bool:
+        """True if ``e`` leaves a rule open only because RBI's list is one of circulars "or part thereof": it has no
+        exception and no later day, and doesn't say which of them end in part."""
+        return e.type == "MAY_REPEAL" and (e.src, e.evidence.anchor) in self._or_part
+
+    @cached_property
+    def _or_part(self) -> set[tuple[str, str | None]]:
+        """The lists of circulars "or part thereof" that a document repeals: it, and the paragraph that does so."""
+        held = {e.src: self.docs[e.src] for e in self._by_id.values() if e.type == "MAY_REPEAL" and e.src in self.docs}
+        return {(i, x.intro.para_id) for i, doc in held.items() for x in repeal_lists(doc)
+                if only_or_part(x.sentence, in_effect(doc))}
+
+    @cached_property
+    def partly_taken_in(self) -> dict[str, list[str]]:
+        """By rule, the held documents that say they took in a part of it: "List of Circulars partially
+        consolidated". The rest still holds, so this is no link that ends it."""
+        out: dict[str, set[str]] = {}
+        for i, doc in self.docs.items():
+            for _, rows in consolidated_lists(doc, partly=True):
+                for ref in (r for p in rows for _, _, r in row_refs(p)):
+                    node = self.resolve(_REF + canonical_ref(ref))
+                    if node is not None and node != i:
+                        out.setdefault(node, set()).add(i)
+        return {node: sorted(by) for node, by in out.items()}
 
     def numbered_twice(self) -> list[tuple[str, str]]:
         """The distinct nodes that ``rbi:md:N`` and ``rbi:nt:N`` name, for each such N."""
@@ -473,6 +502,35 @@ class Graph:
     def later(self) -> dict[str, list[Later]]:
         """See inforce.graph.later: by document, whom or what it reaches only after it began."""
         return later_days(self.docs.values(), stubs=self.stubs.values())
+
+    @cached_property
+    def early(self) -> dict[str, Early]:
+        """See inforce.graph.later: by held document, that a firm may begin with it before its first day."""
+        return early_starts(self.docs.values())
+
+    def _listed(self) -> list[Row]:
+        return [(source, self.resolve(node) or node, day, ref) for source, node, day, ref in rows_of(self._lists)]
+
+    @cached_property
+    def withdrawn_part(self) -> dict[str, list[str]]:
+        """See inforce.graph.withdrawal, ``named_in_part``: by held document, what RBI's great notice withdrew of
+        it, by its numbers, if that was only a part."""
+        return named_in_part(self._listed(), self.docs)
+
+    @cached_property
+    def listed_as(self) -> dict[tuple[str, str], list[str]]:
+        """See inforce.graph.withdrawal: by the source of a withdrawal and its document, the numbers by which RBI's
+        list has it, if it has none of the document's own."""
+        return listed_as(self._listed(), self._numbers)
+
+    def _numbers(self, node: str) -> list[str]:
+        """The numbers by which a node is known here: those of its page, or that of its row and others with a year."""
+        if node in self.docs:
+            return self.docs[node].refs
+        stub = self.stubs.get(node)
+        if stub is None or not stub.ref:
+            return []
+        return [stub.ref, *(key for a in stub.aliases if a.startswith(_REF) for key in ref_keys(a.removeprefix(_REF)))]
 
     @cached_property
     def wait(self) -> Wait:
@@ -553,13 +611,35 @@ class Graph:
         days = [*map(edge_date, counted), *(self.asked_from(doc_id, e) for e in _undated(counted))]
         return min((day for day in days if day > after), default=date.max)
 
+    @cached_property
+    def last_amended(self) -> dict[str, date]:
+        """By document, the day on which the last amendment of it that is linked was issued: RBI had the
+        document in use on that day. A row of a repeal list that ends a part of a document doesn't show
+        it. Such lists may name what had ended before."""
+        out: dict[str, date] = {}
+        for e in self._by_id.values():
+            src, dst = self.resolve(e.src), self.resolve(e.dst)
+            if e.type != "AMENDS" or not _counts(e) or src is None or dst is None or self.part_ended(e) is not None:
+                continue
+            day, own = self.issue_day(self.doc_of(src)), self._ids(self.doc_of(dst))
+            for i in own if day is not None and self.doc_of(src) not in own else ():
+                out[i] = max(day, out.get(i, day))
+        return out
+
+    def in_use(self, doc_id: str) -> date | None:
+        """The last day on which RBI is known to have had a document in use, as it issued it or amended it."""
+        days = [day for day in (self.issue_day(doc_id), self.last_amended.get(doc_id)) if day is not None]
+        return max(days, default=None)
+
     def asked_from(self, doc_id: str, row: Edge) -> date:
         """The day from which ``row``, which says that a document ended and gives no day, leaves it open
-        whether the document still applied: the first July 1 after its issue. Any day, if the issue is not
-        known or if the row was seen before that July 1."""
-        issued = self.issue_day(doc_id)
-        july = next_july(issued) if issued is not None else date.max
-        return july if july <= row.observed else date.min
+        whether the document still applied: the first July 1 after it was last in use (``in_use``). If the
+        row was seen before that July 1, it is the day after its last amendment, and any day if there is
+        none, as if the issue is not known."""
+        used, amended = self.in_use(doc_id), self.last_amended.get(doc_id)
+        if used is not None and (july := next_july(used)) <= row.observed:
+            return july
+        return amended + timedelta(1) if amended is not None else date.min
 
     def amended_documents(self) -> dict[str, set[str]]:
         """By document, the others that it amends, by an edge that counts for everyone."""

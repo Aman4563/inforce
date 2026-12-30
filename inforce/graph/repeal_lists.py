@@ -88,6 +88,7 @@ _EXCEPT = re.compile(
     r"|(?:on|upon|after)\s+(?:the\s+)?expiry\s+of)\b",
     re.IGNORECASE,
 )
+_OR_PART = re.compile(r"\bor\s+parts?\s+thereof\b", re.IGNORECASE)
 # A date of the sentence's own: "stand repealed with effect from April 1, 2027".
 _FROM_DATE = re.compile(
     r"\b(?:with\s+effect\s+from|w\.?\s?e\.?\s?f\.?|effective(?:\s+from)?|from|after|on|until|till)"
@@ -211,6 +212,13 @@ def repeal_exception(sentence: str, start: date) -> str | None:
         return m.group(0)
     return next((m.group(0) for m in _FROM_DATE.finditer(sentence)
                  if (day := row_date(m.group(1))) is not None and day > start), None)
+
+
+def only_or_part(sentence: str, start: date) -> bool:
+    """Whether all that limits a repeal sentence is "or part thereof": it ends what it lists on its day, some of it
+    only in part, and doesn't say which."""
+    rest = _OR_PART.sub("", sentence)
+    return rest != sentence and repeal_exception(rest, start) is None
 
 
 # "Notification No. DNBS.134/CGM(VSNM)-2000", "Notification No.DNBS.(PD).219/CGM (US)-2011"

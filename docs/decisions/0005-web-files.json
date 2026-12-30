@@ -584,7 +584,7 @@
   }
  },
  "rebuild": {
-  "what": "An independent attempt to rebuild 10 passages in force from their vectors alone, and to confirm an exact guess against a vector.",
+  "what": "An attempt by another AI assistant, not the one that built the files, to rebuild 10 passages in force from their vectors alone, and to confirm an exact guess against a vector.",
   "limit_set_before": "no run of more than 8 exact words in a row that is not a stock phrase",
   "reconstructions_sha256_prefix": "6a8ce830...f23c66",
   "automatic_memory_free": {
@@ -613,5 +613,36 @@
    "longest_words": 35,
    "note": "published as citations in docs.json; a title passes the word check only as the title of its own document"
   }
+ },
+ "search_by_subject": {
+  "what": "For how many searches one of the first five rules that the page finds is a right one, without the search words and with them. Counted on 2026-12-26 with the page's own code, on the files with the index_hash 24452ee6…, for a visitor who asks about 2026-12-25.",
+  "written_before": {
+   "searches": "eval/searches.json: written down before the first search word, by the language model that then wrote the words. The file says which rules are right.",
+   "of": 30,
+   "without": 3,
+   "with": 28,
+   "with_at_the_first_count": 27,
+   "not_found": [
+    "card transactions",
+    "credit bureau"
+   ]
+  },
+  "headings": {
+   "searches": "Headings of one to four words of the 98 rules with search words, without the formal ones (scope, definitions, repeal and the like), drawn with a seed written down before. Right is each of these rules that has all words of the heading in one of its headings or in its title.",
+   "first_draw": {
+    "seed": 20261228,
+    "of": 100,
+    "without": 10,
+    "with": 47,
+    "with_at_the_first_count": 33
+   },
+   "second_draw": {
+    "seed": 20261229,
+    "of": 100,
+    "without": 5,
+    "with": 42
+   }
+  },
+  "changed_after_the_first_count": "If no rule has all that was typed, the page shows those that have a part of it as their subject. The second draw was made after that change."
  }
 }
