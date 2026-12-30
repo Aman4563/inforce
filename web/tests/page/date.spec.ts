@@ -34,17 +34,21 @@ test("a page left open goes on with the new day, unless another date was chosen"
 
 /** Types a day into a date field with the keys, in the order that its parts have in this browser. */
 async function type(page: Page, field: Locator, [d, m, y]: [string, string, string]): Promise<void> {
-  const keys = async (all: string) => {
+  const safari = page.context().browser()!.browserType().name() === "webkit"; // there a full part doesn't lead on to the next
+  const keys = async (parts: string[]) => {
     await field.focus();
     await field.press("Home").catch(() => {});
-    await page.keyboard.type(all, { delay: 30 });
+    for (const [n, part] of parts.entries()) {
+      if (safari && n > 0) await page.keyboard.press("ArrowRight");
+      await page.keyboard.type(part, { delay: 30 });
+    }
   };
   await field.fill("2025-11-20");
-  await keys("01122025");
+  await keys(["01", "12", "2025"]);
   const dayFirst = (await field.inputValue()) === "2025-12-01";
   await field.fill("2025-11-20");
   await field.blur();
-  await keys(dayFirst ? d + m + y : m + d + y);
+  await keys(dayFirst ? [d, m, y] : [m, d, y]);
 }
 
 for (const [where, id, shows] of [["chart", "date", "page"], ["card", "rule-date", "card"]] as const) {
@@ -75,9 +79,10 @@ for (const [where, id, shows] of [["chart", "date", "page"], ["card", "rule-date
     await right("27 November 2025");
     await type(page, field, ["30", "02", "2025"]);
     await expect(said).toContainText("There is no such day");
-    // with the day typed first the 30th of November was a day, with the month first the 20th of February
+    // with the day typed first the 30th of November was a day, with the month first the 20th of February,
+    // and Safari takes no day before the rest
     const last = (await day(page).textContent())!;
-    expect(["30 November 2025", "20 February 2025"]).toContain(last);
+    expect(["30 November 2025", "20 February 2025", "20 November 2025"]).toContain(last);
     await wrong("There is no such day, or a part of it is missing.", last);
     // another way to a date takes it back
     await slider(page).press("ArrowRight");

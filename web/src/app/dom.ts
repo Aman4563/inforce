@@ -62,17 +62,19 @@ export class DateField {
   readonly said: HTMLElement;
   readonly #span: string;
   readonly #what: string;
+  readonly #go: (day: string) => void;
   #day = "";
   #rest: ReturnType<typeof setTimeout> | undefined;
 
   constructor(id: string, first: string, last: string, what: string, go: (day: string) => void) {
     this.#span = `This page goes from ${longDate(first)} to ${longDate(last)}.`;
     this.#what = what;
+    this.#go = go;
     this.said = h("p", { id: `${id}-said`, class: "wrong-day", role: "status" });
     // a browser tells of a change with each figure of a year, so a wrong day may only be on its way to a right one
     const wait = () => {
       clearTimeout(this.#rest);
-      this.#rest = setTimeout(() => this.#check(), TYPED);
+      this.#rest = setTimeout(() => this.#rested(), TYPED);
     };
     this.input = h("input", {
       type: "date", id, min: first, max: last, "aria-describedby": this.said.id,
@@ -94,6 +96,12 @@ export class DateField {
 
   #right(): boolean {
     return this.input.value !== "" && this.input.validity.valid;
+  }
+
+  /** Safari tells of a change only when the field is left: a day that was typed there counts after a rest too. */
+  #rested(): void {
+    if (this.#right() && this.input.value !== this.#day) this.#go(this.input.value);
+    this.#check();
   }
 
   #check(): void {
