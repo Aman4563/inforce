@@ -196,7 +196,7 @@ The notice of November 28, 2025 says that it withdraws 9,445 circulars. Its Anne
 | The same row twice: same day, title and number | -1 |
 | **Told apart** | **9,207** |
 
-Of these, 9,191 ended on November 28, 2025. The other 16 ended on January 1, 2026: the list marks them, and its footnote gives that day. `inforce graph build` prints all these numbers, and the page takes both counts, RBI's and ours, from `timeline.json`.
+Of these, 9,181 ended on November 28, 2025. 16 ended on January 1, 2026: the list marks them, and its footnote gives that day. The other 10 are pages held here on which RBI prints a circular with the notifications that it encloses. The Annex names only a notification of each, and the list of the Department of Supervision, which gives no day, has the same page by another number. So the notice did not withdraw what the page is about, and doesn't end it here. For nine of the ten it is not known from when they no longer applied; RBI had repealed the tenth in 2016. `inforce graph build` prints all these numbers, and the page takes both counts, RBI's and ours, from `timeline.json`.
 
 **A circular's number is part of what it is.** RBI issued many texts to several kinds of lenders on one day, each time under another number, and most of these have no page. At first a row without a page was known by its list, day and title only. That made 780 circulars of this list disappear into another one, and 23 of the Department of Supervision's. The gap was then put down to rows for several versions of one circular, which was wrong.
 

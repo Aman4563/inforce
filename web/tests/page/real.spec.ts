@@ -21,13 +21,13 @@ test("five of the cases are held", () => expect(HELD).toHaveLength(5));
  * those of which it is open from a day on whether they still applied, and for three days the chart and
  * the tiles in the order of their key. Other files need numbers of their own. */
 const COUNTED = {
-  hash: "24452ee6",
+  hash: "f3a15843",
   editions: 51,
   late: 55,
   days: [
     ["2025-11-27", "27 November 2025", ["9,128", "1,476"], [19, 0, 48, 24, 51, 93, 21], "Nothing that we know of changes on this day."],
-    ["2025-11-28", "28 November 2025", ["103", "1,383"], [39, 0, 3, 11, 4, 57, 142],
-      "RBI withdraws 9,445 circulars by its own count, and 9,191 by ours. Of the rules held here, 36 begin and 121 end."],
+    ["2025-11-28", "28 November 2025", ["103", "1,392"], [39, 0, 3, 20, 4, 57, 133],
+      "RBI withdraws 9,445 circulars by its own count, and 9,181 by ours. Of the rules held here, 36 begin and 112 end."],
     ["2026-12-25", "25 December 2026", ["96", "74"], [86, 0, 3, 0, 0, 8, 159], "Nothing that we know of changes on this day."],
   ],
 } as const;

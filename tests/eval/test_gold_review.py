@@ -1842,6 +1842,7 @@ def on_a_terminal(body: str, *steps: tuple[str, float, bytes], rows: int = 24,
         for name in ("COLUMNS", "LINES", "NO_COLOR"):
             os.environ.pop(name, None)
         os.environ["TERM"] = "xterm-256color"
+        signal.signal(signal.SIGINT, signal.SIG_DFL)  # as in a window; a job in the background ignores Ctrl-C
         os.chdir(ROOT)
         os.execv(sys.executable, [sys.executable, "-c", body])
     out, steps, done, due, moved = b"", list(steps), 0, None, time.monotonic()
