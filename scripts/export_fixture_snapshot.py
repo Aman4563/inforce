@@ -59,6 +59,7 @@ def _cut(lst: ListSnapshot, keep: set[str]) -> ListSnapshot:
         row_titles=[lst.row_titles[i] for i in rows],
         stub_ids=[lst.stub_ids[i] for i in rows],
         row_dates=[lst.row_dates[i] for i in rows],
+        row_refs=[lst.row_refs[i] for i in rows],
         superseded_by=[lst.superseded_by[i] for i in rows] if lst.superseded_by else [],
     )
 

@@ -76,7 +76,7 @@ from inforce import models_lock
 from inforce.graph import stamp
 from inforce.graph.amend_clauses import leading_number
 from inforce.graph.changes import ParagraphChange, is_rule
-from inforce.graph.cover import is_cover
+from inforce.graph.cover import encloses
 from inforce.graph.later import Early, First, Later, Wait
 from inforce.graph.signpost import SUPERVISION_LIST, signpost
 from inforce.graph.status import DocumentAmendment, Graph, is_possible, qualifies
@@ -105,7 +105,8 @@ if TYPE_CHECKING:
 # 1 had the keyword counts, 2 no dates from the endnotes, 3 no numbers over the years, 4 did not say
 # from when it is open if a rule still applied, 5 not that one known by number may have begun later,
 # and 6 neither where to look for what took the place of a rule, nor which subjects a rule has, nor by
-# which other number RBI's lists have it, nor that a page is only a cover note
+# which other number RBI's lists have it, nor that the text a page gives isn't on it, nor that a rule ended
+# at most in part, or was taken in only in part
 SCHEMA = 7
 CAP_BYTES = 6_000_000  # of all files, as a browser downloads them
 MANIFEST = "manifest.json"
@@ -168,16 +169,17 @@ def _beginning(doc_id: str, graph: Graph) -> dict[str, Any]:
 
 
 def _doc_row(d: Doc, graph: Graph, links: bool, changed: Iterable[date], words: Sequence[str]) -> dict[str, Any]:
-    url = _URL[d.kind].format(id=d.rbi_id)
+    url, gives = _URL[d.kind].format(id=d.rbi_id), encloses(d)
     row = {
         "id": d.doc_id, "kind": d.kind, "title": d.title, "refs": list(d.refs),
         "issued": _iso(d.issued), "effective": _iso(d.effective),
         "version_date": _iso(d.version_date), "wording_date": _iso(graph.wording_date(d.doc_id)),
         "entity_types": list(d.entity_types), "listed_status": d.listed_status,
         "address": url.removeprefix("https://"), **_beginning(d.doc_id, graph),
-        "updates": [x.isoformat() for x in changed], "search_words": list(words), "cover": is_cover(d),
+        "updates": [x.isoformat() for x in changed], "search_words": list(words),
+        "cover": gives == "cover", "encloses": gives == "letter",
     }
-    row = {k: v for k, v in row.items() if v or k not in ("updates", "search_words", "cover")}
+    row = {k: v for k, v in row.items() if v or k not in ("updates", "search_words", "cover", "encloses")}
     return {**row, **_question(d.doc_id, graph), **({"url": url} if links else {})}
 
 
@@ -248,7 +250,7 @@ class _Facts:
             "evidence": self._evidence(e),
         }
         if e.type != "AMENDS":
-            return row
+            return row | {"in_part": True} if self.graph.maybe_in_part(e) else row
         return row | {"only_adds": self.graph.only_adds(e)} | _said(ends=self.graph.part_ended(e))
 
     def _signpost(self) -> dict[str, Any] | None:
@@ -278,6 +280,7 @@ class _Facts:
             "wait": asdict(g.wait),
             "signpost": self._signpost(),
             "listed_as": self._listed_as(),
+            "taken_in_part": {i: by for i, by in sorted(g.partly_taken_in.items()) if i in self.nodes},
             "edges": [self._edge_row(e) for e in self.edges],
             "paragraph_changes": [
                 {"para_id": c.para_id, "named": c.named, "effect": c.effect, "by": c.by,
@@ -474,6 +477,7 @@ class BundleGraph(Graph):
         self._wording = wording
         self.adds = {e["id"]: e.get("only_adds", False) for e in data["edges"]}
         self.ends = {e["id"]: e["ends"] for e in data["edges"] if "ends" in e}
+        self.in_part = {e["id"] for e in data["edges"] if e.get("in_part")}
         self._warnings: dict[str, list[DocumentAmendment]] = {}
         for x in data["document_amendments"]:
             self._warnings.setdefault(x["doc_id"], []).append(DocumentAmendment(
@@ -490,7 +494,8 @@ class BundleGraph(Graph):
         self.last_endnote = {k: date.fromisoformat(v) for k, v in data["last_endnote"].items()}
         self.wait = Wait(**data["wait"])
         self.listed_as = {(source, i): refs for source, x in data["listed_as"].items() for i, refs in x.items()}
-        self.covers = {x["id"] for x in rows if x.get("cover")}
+        self.partly_taken_in = data["taken_in_part"]
+        self.covers = {x["id"]: kind for x in rows for field, kind in (("cover", "cover"), ("encloses", "letter")) if x.get(field)}
         self.question_from, self.firsts, self.later, self.early = {}, {}, {}, {}
         for x in rows:
             if "question_from" in x:

@@ -89,7 +89,7 @@ export function noteLine(data: Known, note: Note): Line {
       ];
     case "exception":
       return [
-        "A later document repeals it with an exception, or from a later day. Whether it still holds, or " +
+        "A later document repeals it in part, with an exception, or from a later day. Whether it still holds, or " +
           "holds in part, is for a reader of that document to judge.",
       ];
     case "several":
@@ -125,14 +125,16 @@ function listedLines(data: Listed, id: string, src: string): Line[] {
   return [[`It stands there under ${refs.length === 1 ? "another number" : "other numbers"}: ${list(refs)}.`]];
 }
 
-/** What RBI's notice withdraws of a rule of which it names only a part, once it is issued. */
+/** What RBI's notice withdraws of a page of which it names only a part, once it is issued: a notification that is
+ * printed there. That may be the most of the page, so no word here says how much it is. */
 function partLines(data: Listed, seen: Seen): Line[] {
   return Object.entries(data.files.graph.listed_as).flatMap(([src, named]): Line[] => {
     const refs = named[seen.id];
     const day = data.docs.get(src)?.issued;
     if (refs === undefined || day === undefined || day > seen.on) return [];
     if (data.graph.endsOf(seen.id).some((e) => e.src === src)) return []; // it withdraws all of it
-    return [startLine([source(data, src), ` withdraws only a part of it from ${longDate(day)}: ${list(refs)}.`])];
+    return [startLine([source(data, src), ` withdraws from ${longDate(day)} the ${refs.length === 1 ? "text" : "texts"} ` +
+      `that this page has as ${list(refs)}. It doesn't name the rest of the page.`])];
   });
 }
 
@@ -200,8 +202,9 @@ function openLines(data: Listed, seen: Seen): Line[] {
         .filter((e) => e.type === "MAY_REPEAL" && !onlyAsks(e))
         .map((e) => startLine([
           source(data, e.src),
-          " repeals it with an exception, or from a later day. Whether it still holds, in whole or in " +
-            "part, is for a reader of that document to judge.",
+          e.in_part ? `${unsaidPart(e)} Whether a part of it still holds is for a reader of the two texts to judge.`
+            : " repeals it with an exception, or from a later day. Whether it still holds, in whole or in " +
+              "part, is for a reader of that document to judge.",
         ]));
     }
     if (n.kind === "several") return questionLines(n.kind, edges, (id) => source(data, id)).map(startLine);
@@ -255,8 +258,8 @@ function aheadLines(data: Known, seen: Seen): Line[] {
   const out: Line[] = [];
   if (may && (!end || may.effective! < end.effective!)) {
     out.push([
-      `From ${longDate(may.effective!)} it may no longer hold: `, source(data, may.src),
-      " repeals it with an exception, or from a later day.",
+      `From ${longDate(may.effective!)} it may ${may.in_part ? "hold only in part, if at all" : "no longer hold"}: `, source(data, may.src),
+      may.in_part ? " repeals it, in whole or in part." : " repeals it with an exception, or from a later day.",
     ]);
   }
   if (end && !isLate(seen.status)) {
@@ -362,14 +365,28 @@ export function foundText(total: number, bySubject: number, scope: string, later
   return [found, later, bySubject === 0 ? null : scope].filter((s) => s !== null).join(" ");
 }
 
+/** What RBI says of a circular on a list of circulars "or part thereof repealed". */
+const unsaidPart = (e: Edge): string =>
+  ` repeals it from ${longDate(edgeDate(e))}, in whole or in part: RBI's list doesn't say which.`;
+
 /** What stands under "What replaced it" if nothing is known to have done so. */
 export function nothingLine(data: Known & Pick<Data, "timeline" | "files">, seen: Seen, edition: string | null): Line {
   if (seen.status.possible.length > 0) return ["Nothing that anyone has confirmed. What may have is named above."];
   if (edition !== null) return ["RBI doesn't say. A later edition of it exists: ", source(data, edition), "."];
   if (data.graph.endOf(seen.id) === null) {
     const [repeal] = data.graph.heldBackRepeals(seen.id);
-    if (repeal === undefined) return ["Nothing, as far as we know."];
-    return startLine([source(data, repeal.src), " repeals it, with an exception or from a later day."]);
+    if (repeal !== undefined) {
+      return startLine([source(data, repeal.src), repeal.in_part ? unsaidPart(repeal) : " repeals it, with an exception or from a later day."]);
+    }
+    const parts = [
+      ...data.graph.partEnds(seen.id).map((e) => startLine([source(data, e.src), ` repeals ${partText(e.ends!)} of it from ${longDate(edgeDate(e))}.`])),
+      ...(data.files.graph.taken_in_part[seen.id] ?? []).map((id) => {
+        const by = data.docs.get(id)!; // only a page that is held can say so
+        return startLine([source(data, id), ` takes in a part of it from ${longDate(by.effective ?? by.issued)}.`]);
+      }),
+    ];
+    if (parts.length === 0) return ["Nothing, as far as we know."];
+    return ["Nothing that replaces all of it, as far as we know.", ...parts.flatMap((line) => [" ", ...line])];
   }
   const known = "We don't know which rule took its place. That doesn't mean there is none";
   const places = placesOf(data, seen.id);
@@ -461,16 +478,22 @@ function textLines(data: Known, seen: Seen, updates: readonly string[]): Line[] 
   ];
 }
 
-/** How many of the pages held here are not the rule itself, or nothing if all are. */
+/** How many of the pages held here give a text that isn't on them, or nothing if none does. */
 export function coversText(data: Pick<Data, "docs">): string {
-  const covers = [...data.docs.values()].filter((d) => d.cover).length;
-  if (covers === 0) return "";
-  return `${many(covers, "page")} of these ${covers === 1 ? "is" : "are"} only a cover note: the text that ` +
+  const docs = [...data.docs.values()];
+  const covers = docs.filter((d) => d.cover).length, letters = docs.filter((d) => d.encloses).length;
+  const notes = `${many(covers, "page")} of these ${covers === 1 ? "is" : "are"} only a cover note: the text that ` +
     `${covers === 1 ? "it announces or encloses is" : "they announce or enclose is"} in a separate file, which is not in here. `;
+  const more = `${covers > 0 ? `${count(letters)} more` : `${many(letters, "page")} of these`} ${letters === 1 ? "says" : "say"} what changes, ` +
+    `but the notifications that ${letters === 1 ? "it encloses" : "they enclose"} are not in here. `;
+  return (covers === 0 ? "" : notes) + (letters === 0 ? "" : more);
 }
 
 /** Of a page that is not the rule itself. */
 const COVER = "RBI's page is only a cover note. The text that it announces or encloses is in a separate file, which is not in here: a program has read the page alone.";
+
+/** Of a page that is the rule, or most of it. */
+const LETTER = "RBI's page says what changes. The notifications that it encloses are not in here.";
 
 /** Why a rule has its status, and until when. The first line is the main reason. `updates` are the
  * days on which RBI changed its text and nothing here says how. */
@@ -488,7 +511,8 @@ export function why(data: Listed, seen: Seen, updates: readonly string[] = []): 
   const before = main.length > 0; // the surest of what is known comes first
   return [
     ...(before ? some : []), ...lines, ...(look === "off" ? [] : aheadLines(data, seen)), ...(before ? [] : some),
-    ...textLines(data, seen, updates), ...(data.docs.get(seen.id)?.cover ? [[COVER]] : []),
+    ...textLines(data, seen, updates),
+    ...(data.docs.get(seen.id)?.cover ? [[COVER]] : []), ...(data.docs.get(seen.id)?.encloses ? [[LETTER]] : []),
   ];
 }
 
@@ -621,6 +645,10 @@ export function paragraphsText(numbers: readonly (string | null)[]): string {
   ]);
 }
 
+/** The part that a list names, "para 5 and 6", in the words of the other lines: "paragraphs 5 and 6". */
+const partText = (part: string): string =>
+  part.replace(/\bparas?(?= (\d+)(,| and \d| to \d)?)/i, (_, _number, more) => (more === undefined ? "paragraph" : "paragraphs"));
+
 /** What an amendment does: "replaces paragraphs 26 and 27, and adds new text". */
 export function amendingText(a: Amending): string {
   if (a.over) return "itself ends, and what applies since to what it changed is not known";
@@ -629,7 +657,7 @@ export function amendingText(a: Amending): string {
     const own = a.named.filter((n) => n.effect === effect).map((n) => n.number);
     return own.length > 0 ? [`${verb} ${paragraphsText(own)}`] : [];
   });
-  if (a.ends !== undefined) parts.push(`ends ${a.ends}`);
+  if (a.ends !== undefined) parts.push(`ends ${partText(a.ends)}`);
   else if (a.unplaced !== null) {
     parts.push(a.unplaced.names === null ? "changes something we could not identify" : `changes ${a.unplaced.names}`);
   }

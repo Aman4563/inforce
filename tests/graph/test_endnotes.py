@@ -216,7 +216,7 @@ def test_the_status_follows_the_endnote():
 
 FILES = {"twins": [], "edges": [], "document_amendments": [], "paragraph_changes": [],
          "added_later": {"rbi:md:1/0001": "2026-03-10"}, "last_endnote": {"rbi:md:1": "2026-04-10"},
-         "wait": {"held": 0, "later": 0, "days": 0, "years": 1}}
+         "wait": {"held": 0, "later": 0, "days": 0, "years": 1}, "listed_as": {}, "taken_in_part": {}}
 
 
 def test_the_bundle_s_graph_reads_the_same_dates_from_the_files():

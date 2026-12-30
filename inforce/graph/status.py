@@ -125,7 +125,7 @@ from inforce.graph.amendments import (
     not_noted,
 )
 from inforce.graph.changes import ParagraphChange, holds_annex, paragraph_changes
-from inforce.graph.clauses import same_title, wording_date
+from inforce.graph.clauses import consolidated_lists, in_effect, row_refs, same_title, wording_date
 from inforce.graph.endnotes import page_dates
 from inforce.graph.late_end import next_july, question_from
 from inforce.graph.later import (
@@ -139,7 +139,7 @@ from inforce.graph.later import (
     longest_wait,
     years_after,
 )
-from inforce.graph.repeal_lists import ENDS_PART, ended_part
+from inforce.graph.repeal_lists import ENDS_PART, ended_part, only_or_part, repeal_lists
 from inforce.graph.stubs import CITED
 from inforce.graph.subjects import BY_SUBJECT
 from inforce.graph.texts import BY_NUMBER, BY_TITLE, ONE_OF_SEVERAL, Texts
@@ -181,7 +181,7 @@ _LATER_NOTE = ("added or changed later: by the page's endnotes or a document it 
 _WORDING_NOTE = ("wording as updated on {}; we don't have the text that applied on {}; it may "
                  "differ")
 _PART_NOTE = "changed in part by {} from {}; the rest may still hold"
-_DOUBT_NOTE = "a repeal is stated with an exception or a later date; read the passage"
+_DOUBT_NOTE = "a repeal is stated in part, with an exception or from a later date; read the passage"
 _SEVERAL_NOTE = ("a repeal names a text that several documents hold, this one among them; it is not "
                  "known if this one still applies")
 _EDITION_NOTE = "a later edition exists: {}; RBI does not say when this one stopped applying"
@@ -417,6 +417,31 @@ class Graph:
     def part_ended(self, e: Edge) -> str | None:
         """What the amendment ``e`` ends, if it is a row that repeals a part of a document."""
         return ended_part(e.evidence.quote) if e.extractor == ENDS_PART else None
+
+    def maybe_in_part(self, e: Edge) -> bool:
+        """True if ``e`` leaves a rule open only because RBI's list is one of circulars "or part thereof": it has no
+        exception and no later day, and doesn't say which of them end in part."""
+        return e.type == "MAY_REPEAL" and (e.src, e.evidence.anchor) in self._or_part
+
+    @cached_property
+    def _or_part(self) -> set[tuple[str, str | None]]:
+        """The lists of circulars "or part thereof" that a document repeals: it, and the paragraph that does so."""
+        held = {e.src: self.docs[e.src] for e in self._by_id.values() if e.type == "MAY_REPEAL" and e.src in self.docs}
+        return {(i, x.intro.para_id) for i, doc in held.items() for x in repeal_lists(doc)
+                if only_or_part(x.sentence, in_effect(doc))}
+
+    @cached_property
+    def partly_taken_in(self) -> dict[str, list[str]]:
+        """By rule, the held documents that say they took in a part of it: "List of Circulars partially
+        consolidated". The rest still holds, so this is no link that ends it."""
+        out: dict[str, set[str]] = {}
+        for i, doc in self.docs.items():
+            for _, rows in consolidated_lists(doc, partly=True):
+                for ref in (r for p in rows for _, _, r in row_refs(p)):
+                    node = self.resolve(_REF + canonical_ref(ref))
+                    if node is not None and node != i:
+                        out.setdefault(node, set()).add(i)
+        return {node: sorted(by) for node, by in out.items()}
 
     def numbered_twice(self) -> list[tuple[str, str]]:
         """The distinct nodes that ``rbi:md:N`` and ``rbi:nt:N`` name, for each such N."""

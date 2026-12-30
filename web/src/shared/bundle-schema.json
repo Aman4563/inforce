@@ -489,6 +489,10 @@
             "description": "The page is only a cover note: the text that it announces or encloses is in a file of RBI's that is not held (inforce/graph/cover.py). Only if so.",
             "const": true
           },
+          "encloses": {
+            "description": "The page is a letter that says what changes, and the text that it encloses is in a file of RBI's that is not held (inforce/graph/cover.py). Only if so.",
+            "const": true
+          },
           "question_from": {
             "$ref": "#/$defs/question_from"
           },
@@ -614,6 +618,7 @@
         "wait",
         "signpost",
         "listed_as",
+        "taken_in_part",
         "edges",
         "paragraph_changes",
         "document_amendments"
@@ -747,6 +752,17 @@
               "items": {
                 "type": "string"
               }
+            }
+          }
+        },
+        "taken_in_part": {
+          "description": "By rule, the documents that say they took in a part of it. The rest of it still holds.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
             }
           }
         },
@@ -903,6 +919,10 @@
               "ends": {
                 "type": "string",
                 "description": "Of an AMENDS edge that is a row of a list of repeals: the part of the rule that ends, such as paragraph 60."
+              },
+              "in_part": {
+                "description": "Of a MAY_REPEAL edge: RBI repeals a list of circulars \"or part thereof\" on this day and doesn't say which of them end in part. There is no exception and no later day. Only if so.",
+                "const": true
               }
             }
           },

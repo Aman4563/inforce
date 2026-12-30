@@ -29,7 +29,7 @@ from inforce import browser_config
 from inforce.cli import app
 from inforce.config import load_sources
 from inforce.graph.clauses import sentences
-from inforce.graph.cover import is_cover
+from inforce.graph.cover import encloses
 from inforce.graph.signpost import SUPERVISION_LIST, signpost
 from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
@@ -272,13 +272,31 @@ def test_the_files_say_where_to_look_for_what_took_the_place_of_a_rule(source, b
         assert said["day"] == "2026-07-31" and len(set(said["only"].values())) == 2
 
 
-def test_the_files_say_which_pages_are_only_a_cover_note(source, built, read):
+def test_the_files_say_which_pages_give_a_text_that_is_not_on_them(source, built, read):
     rows = json.loads(raw_files(built)["docs.json"])
-    notes = {d.doc_id for d in source.snap().docs if is_cover(d)}
-    assert {d["id"] for d in rows if "cover" in d} == notes == read[1].covers
-    assert all(d["cover"] is True for d in rows if "cover" in d)
+    gives = {d.doc_id: kind for d in source.snap().docs if (kind := encloses(d)) is not None}
+    assert {d["id"] for d in rows if "cover" in d} == {i for i, kind in gives.items() if kind == "cover"}
+    assert {d["id"] for d in rows if "encloses" in d} == {i for i, kind in gives.items() if kind == "letter"}
+    assert read[1].covers == gives
+    assert all(d.get("cover", True) is True and d.get("encloses", True) is True for d in rows)
     if source.name == "corpus":
-        assert len(notes) == 7
+        assert Counter(gives.values()) == {"cover": 4, "letter": 3}
+
+
+def test_the_files_say_what_ended_or_was_taken_in_at_most_in_part(source, built, read):
+    graph, said = source.graph(), json.loads(raw_files(built)["graph.json"])
+    part = {e["id"] for e in said["edges"] if "in_part" in e}
+    assert part == {e.edge_id for e in source.snap().edges if graph.maybe_in_part(e)} == read[1].in_part
+    assert said["taken_in_part"] == graph.partly_taken_in == read[1].partly_taken_in
+    if source.name == "corpus":
+        assert Counter(e["src"] for e in said["edges"] if "in_part" in e) == {"rbi:nt:10622": 13, "rbi:nt:10621": 1}
+        assert len(said["taken_in_part"]) == 8 and {x for by in said["taken_in_part"].values() for x in by} == {"rbi:md:12156"}
+
+
+def test_a_number_that_a_list_gives_with_a_wrong_link_is_in_no_file(source, built):
+    if source.name == "corpus":
+        assert b"DBR.LEG.BC.25." not in raw_files(built)["refs.json"]
+        assert "DNBR(PD)CC.NO.045/03.10.119/2015-16" in json.loads(raw_files(built)["refs.json"])
 
 
 def test_the_files_say_by_which_number_a_list_has_a_rule(source, built, read):

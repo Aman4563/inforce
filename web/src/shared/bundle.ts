@@ -56,6 +56,8 @@ export interface DocRow extends Doc {
   search_words?: string[];
   /** RBI's page is only a cover note: the text that it announces or encloses is in a file that is not held. */
   cover?: true;
+  /** RBI's page is a letter that says what changes, and the text that it encloses is in a file that is not held. */
+  encloses?: true;
 }
 
 export interface StubRow extends Stub {
@@ -101,6 +103,8 @@ export interface Files {
     /** By a list of RBI's or its great notice, and by rule, the numbers by which it has the rule there, if none
      * of them is one of the rule's own. */
     listed_as: Record<string, Record<string, string[]>>;
+    /** By rule, the documents that say they took in a part of it. */
+    taken_in_part: Record<string, string[]>;
     edges: EdgeRow[];
     paragraph_changes: ParagraphChange[];
     document_amendments: (DocumentAmendment & { doc_id: string })[];

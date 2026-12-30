@@ -115,6 +115,10 @@ test("what an amendment does", () => {
   const by = day.changed.find((c) => c.doc === "rbi:md:12951")!.by[0]!;
   assert.match(amendingText(by), /^replaces paragraphs 26 and 27/);
   assert.equal(amendingText({ by: "x", named: [], adds: true, unplaced: null, over: false }), "adds new text");
+  for (const [ends, said] of [["para 5 and 6", "paragraphs 5 and 6"], ["Para 7", "paragraph 7"], ["para 7 and Annex II", "paragraph 7 and Annex II"],
+    ["paras 5, 6 and 9", "paragraphs 5, 6 and 9"], ["paragraph 60 and Annex XVII", "paragraph 60 and Annex XVII"]] as const) {
+    assert.equal(amendingText({ by: "x", named: [], adds: false, unplaced: null, over: false, ends }), `ends ${said}`);
+  }
   assert.equal(amendingText({ by: "x", named: [], adds: false, unplaced: null, over: false }), "amends it, we can't say where");
   assert.equal(
     amendingText({ by: "x", named: [], adds: false, unplaced: null, over: false, ends: "paragraph 60 and Annex XVII" }),
@@ -673,8 +677,13 @@ test("where nothing is known to have replaced a rule, that says what else is kno
 /** The document behind a link that says of this very rule that it repeals, replaces or takes it in. */
 const ENDING = new Set(["REPEALS", "RESCINDS_FOR", "WITHDRAWN_BY", "SUPERSEDES", "CONSOLIDATES", "MAY_REPEAL"]);
 
-test("nothing replaced a rule, as far as we know, only if no document here repeals or replaces it", () => {
-  let nothing = 0, named = 0;
+/** The documents that end or take in a part of a rule. */
+const inPart = (data: Data, id: string): string[] => [
+  ...[...data.graph.edges.values()].filter((e) => e.ends !== undefined && data.graph.resolve(e.dst) === id).map((e) => e.src),
+  ...(data.files.graph.taken_in_part[id] ?? [])];
+
+test("nothing replaced a rule, as far as we know, only if no document here repeals or replaces it, even in part", () => {
+  let nothing = 0, named = 0, partly = 0;
   for (const { name, data, days } of sets) {
     const { graph } = data;
     const families = new Families(data);
@@ -692,16 +701,19 @@ test("nothing replaced a rule, as far as we know, only if no document here repea
         const text = plain(line);
         if (text === "Nothing, as far as we know.") {
           nothing++;
-          assert.deepEqual(own.map((e) => e.src), [], `${name} ${id} ${on}`);
+          assert.deepEqual([...own.map((e) => e.src), ...inPart(data, id)], [], `${name} ${id} ${on}`);
         } else if (text.includes("repeals it")) {
           named++;
+          if (text.includes("in whole or in part")) partly++;
+          else assert.ok(text.endsWith("with an exception or from a later day."), text);
           assert.ok(own.some((e) => e.type === "MAY_REPEAL" && plain(line).startsWith(labelOf(data, graph.docOf(e.src)))), `${name} ${id}: ${text}`);
         }
       }
     }
   }
   assert.ok(nothing > 0);
-  if (sets.some((s) => s.name === "corpus")) assert.equal(named, 19 * 3);
+  // ten of the nineteen stand on a list of circulars "or part thereof", which has neither an exception nor a later day
+  if (sets.some((s) => s.name === "corpus")) assert.deepEqual([named, partly], [19 * 3, 10 * 3]);
 });
 
 test("a rule that a document repeals with an exception has that document under what replaced it", () => {
@@ -715,6 +727,48 @@ test("a rule that a document repeals with an exception has that document under w
     assert.equal(plain(line), `${labelOf(data, "rbi:nt:13778")} repeals it, with an exception or from a later day.`);
     assert.ok(line.some((p) => typeof p !== "string" && "id" in p && p.id === "rbi:nt:13778"));
   }
+});
+
+test("a rule on a list of circulars or part thereof is said to end at most in part, without an exception or a later day", () => {
+  const data = changed((files) => {
+    const e = files.graph.edges.find((x) => x.type === "WITHDRAWN_BY")!;
+    files.graph.edges.push({ ...e, id: "f".repeat(16), type: "MAY_REPEAL", src: "rbi:nt:13778", dst: "rbi:md:12957", effective: "2026-12-10", in_part: true });
+  });
+  const by = labelOf(data, "rbi:nt:13778");
+  const said = (on: string) => {
+    const seen = see(data.graph, "rbi:md:12957", on);
+    return [plain(nothingLine(data, seen, null)), ...why(data, seen).map(plain)];
+  };
+  assert.equal(said("2026-12-01")[0], `${by} repeals it from 10 December 2026, in whole or in part: RBI's list doesn't say which.`);
+  assert.ok(said("2026-12-01").some((l) => l.endsWith(`From 10 December 2026 it may hold only in part, if at all: ${by} repeals it, in whole or in part.`)));
+  assert.ok(said("2026-12-25").includes(
+    `${by} repeals it from 10 December 2026, in whole or in part: RBI's list doesn't say which. Whether a part of it still holds is for a reader of the two texts to judge.`));
+  for (const on of ["2026-12-01", "2026-12-25"]) assert.doesNotMatch(said(on).join(" "), /exception|later day/);
+});
+
+test("a document that ends or takes in a part of a rule is named under what replaced it", () => {
+  const id = "rbi:md:12957";
+  const began = (data: Data, by: string) => longDate(data.docs.get(by)!.effective ?? data.docs.get(by)!.issued);
+  const of = (ends: boolean, taken: string[]) => {
+    const data = changed((files) => {
+      const e = files.graph.edges.find((x) => x.type === "AMENDS")!;
+      if (ends) files.graph.edges.push({ ...e, id: "f".repeat(16), src: "rbi:nt:13778", dst: id, effective: "2027-01-10", ends: "para 5 and 6" });
+      files.graph.taken_in_part = taken.length === 0 ? {} : { [id]: taken };
+    });
+    const line = nothingLine(data, see(data.graph, id, "2026-12-25"), null);
+    return { text: plain(line), linked: line.flatMap((p) => (typeof p !== "string" && "id" in p ? [p.id] : [])), data };
+  };
+  assert.equal(of(false, []).text, "Nothing, as far as we know.");
+  const { text, linked, data } = of(true, ["rbi:md:12951"]);
+  assert.equal(text, "Nothing that replaces all of it, as far as we know. " +
+    `${labelOf(data, "rbi:nt:13778")} repeals paragraphs 5 and 6 of it from 10 January 2027. ${labelOf(data, "rbi:md:12951")} takes in a part of it from ${began(data, "rbi:md:12951")}.`);
+  assert.deepEqual(linked, ["rbi:nt:13778", "rbi:md:12951"]);
+  const later = changed((files) => {
+    files.docs.find((d) => d.id === "rbi:md:12951")!.effective = "2026-04-01"; // it begins later than it was issued
+    files.graph.taken_in_part = { [id]: ["rbi:md:12951"] };
+  });
+  assert.match(plain(nothingLine(later, see(later.graph, id, "2026-12-25"), null)), / takes in a part of it from 1 April 2026\.$/);
+  assert.equal(of(false, ["rbi:md:12951"]).text, `Nothing that replaces all of it, as far as we know. ${labelOf(data, "rbi:md:12951")} takes in a part of it from ${began(data, "rbi:md:12951")}.`);
 });
 
 test("a rule that RBI's list has under another number is shown with that number", () => {
@@ -742,8 +796,12 @@ test("of a rule of which RBI's notice names only a part, the card says which, fr
     if (!files.docs.some((d) => d.id === "rbi:nt:13170")) files.docs.push({ ...files.docs[0]!, id: "rbi:nt:13170", refs: ["RBI/2025-26/353"], issued: "2025-11-28" });
   });
   const said = (on: string) => why(data, see(data.graph, "rbi:nt:12836", on)).map(plain).join(" ");
-  assert.match(said("2026-12-25"), /It stands there under another number: No\. A\.2\. .*withdraws only a part of it from 28 November 2025: No\. A\.1\./);
-  assert.doesNotMatch(said("2025-11-27"), /only a part/);
+  const part = "withdraws from 28 November 2025 the text that this page has as No. A.1. It doesn't name the rest of the page.";
+  assert.ok(said("2026-12-25").includes("It stands there under another number: No. A.2.") && said("2026-12-25").includes(part));
+  assert.ok(!said("2025-11-27").includes("the text that this page has"));
+  // how much of the page that is, nobody has counted
+  data.files.graph.listed_as["rbi:nt:13170"]!["rbi:nt:12836"] = ["No. A.1", "No. A.3"];
+  assert.ok(said("2026-12-25").includes("the texts that this page has as No. A.1 and No. A.3. It doesn't name the rest of the page."));
 });
 
 test("the card of a page that is only a cover note says that its text was not read", () => {
@@ -751,6 +809,10 @@ test("the card of a page that is only a cover note says that its text was not re
   const said = (d: Data, id: string) => why(d, see(d.graph, id, "2026-12-25")).map(plain);
   assert.deepEqual(said(data, "rbi:md:12957"), [...said(small(), "rbi:md:12957"),
     "RBI's page is only a cover note. The text that it announces or encloses is in a separate file, which is not in here: a program has read the page alone."]);
+  // a letter that says what changes is the rule, or the most of it
+  const letter = changed((files) => { files.docs.find((d) => d.id === "rbi:md:12957")!.encloses = true; });
+  assert.deepEqual(said(letter, "rbi:md:12957"), [...said(small(), "rbi:md:12957"),
+    "RBI's page says what changes. The notifications that it encloses are not in here."]);
 });
 
 test("the Directions to look among are those held of the day on which RBI withdrew the most, and can be listed", () => {
@@ -1014,10 +1076,15 @@ test("a rule in force says from when it is not sure that it still applied, up to
 });
 
 test("how many pages held here are not the rule itself", () => {
-  const some = (covers: number) => new Map([...small().docs].map(([id, { cover: _, ...d }], i) => [id, i < covers ? { ...d, cover: true as const } : d]));
+  const some = (covers: number, letters = 0) => new Map([...small().docs].map(([id, { cover: _, encloses: __, ...d }], i) =>
+    [id, i < covers ? { ...d, cover: true as const } : i < covers + letters ? { ...d, encloses: true as const } : d]));
   assert.equal(coversText({ docs: some(0) }), "");
   assert.equal(coversText({ docs: some(1) }), "1 page of these is only a cover note: the text that it announces or encloses is in a separate file, which is not in here. ");
-  assert.equal(coversText({ docs: some(2) }), "2 pages of these are only a cover note: the text that they announce or enclose is in a separate file, which is not in here. ");
+  const two = "2 pages of these are only a cover note: the text that they announce or enclose is in a separate file, which is not in here. ";
+  assert.equal(coversText({ docs: some(2) }), two);
+  assert.equal(coversText({ docs: some(2, 2) }), `${two}2 more say what changes, but the notifications that they enclose are not in here. `);
+  assert.equal(coversText({ docs: some(2, 1) }), `${two}1 more says what changes, but the notifications that it encloses are not in here. `);
+  assert.equal(coversText({ docs: some(0, 1) }), "1 page of these says what changes, but the notifications that it encloses are not in here. ");
 });
 
 test("that rules without a title are found by number or date", () => {

@@ -14,6 +14,7 @@ from graph_fixtures import by, constructed_edge, parse
 
 from inforce.graph.edges import make_edge
 from inforce.graph.extract import extract
+from inforce.graph.repeal_lists import only_or_part
 from inforce.graph.review import _stopped
 from inforce.graph.status import Graph, page_pairs
 from inforce.graph.verify import Verifier, verify
@@ -78,7 +79,7 @@ def test_a_list_with_a_saving_in_its_sentence_is_unknown():
     assert [u["kind"] for u in x.unresolved] == ["repeals_list_conditional"]
     r = Graph(snap).status_on("rbi:nt:11822", date(2026, 12, 22))
     assert (r.status, r.since, len(r.by)) == ("unknown", None, 1)
-    assert r.notes == ["a repeal is stated with an exception or a later date; read the passage"]
+    assert r.notes == ["a repeal is stated in part, with an exception or from a later date; read the passage"]
 
 
 def test_repeals_with_an_exception_are_unknown():
@@ -108,8 +109,28 @@ def test_a_list_of_circulars_or_part_thereof_does_not_say_which():
         for p in doc.paragraphs])
     snap = Snapshot(docs=[doc])
     x = extract(snap, [])
-    assert not by(x.edges, type="REPEALS") and len(by(x.edges, type="MAY_REPEAL")) == 3
-    assert all(e.verified for e in by(x.edges, type="MAY_REPEAL"))
+    may = by(x.edges, type="MAY_REPEAL")
+    assert not by(x.edges, type="REPEALS") and len(may) == 3
+    assert all(e.verified for e in may)
+    # neither an exception nor a later day: only that some of them may be repealed in part
+    snap.edges = x.edges
+    assert all(Graph(snap).maybe_in_part(e) for e in may)
+
+
+@pytest.mark.parametrize("name", ["md12896", "md12898", "md13751"])
+def test_a_repeal_with_an_exception_or_from_a_later_day_is_not_one_of_or_part_thereof(name):
+    snap, x = built(name)
+    may = by(x.edges, type="MAY_REPEAL")
+    assert may and not any(Graph(snap).maybe_in_part(e) for e in may)
+
+
+@pytest.mark.parametrize(("sentence", "said"), [
+    ("The circulars or parts thereof in the Appendix stand repealed.", True),
+    ("The circulars or part thereof in the Appendix, except No. 3, stand repealed.", False),
+    ("The circulars or part thereof in the Appendix stand repealed with effect from April 1, 2032.", False),
+    ("The circulars in the Appendix stand repealed.", False)])
+def test_only_or_part_thereof_and_no_other_limit(sentence, said):
+    assert only_or_part(sentence, date(2031, 1, 1)) is said
 
 
 @pytest.mark.parametrize(("saving", "type"), [("", "REPEALS"), ("Save as provided, ", "MAY_REPEAL")])

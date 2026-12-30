@@ -10,6 +10,7 @@ import pytest
 from pipeline_fixtures import ROOT, SNAPSHOT, graph, snapshot
 from pipeline_fixtures import export_fixture_snapshot as export
 
+from inforce.refs import canonical_ref
 from inforce.store import SNAPSHOT_DIR, read_snapshot
 
 ON = date(2026, 12, 21)
@@ -27,6 +28,15 @@ def test_snapshot_is_small():
     assert len(snap.docs) == 8
     assert len(snap.stubs) == 20
     assert sum(p.stat().st_size for p in SNAPSHOT.iterdir()) < 150_000
+
+
+def test_the_number_beside_a_row_is_that_of_the_rule_it_names():
+    snap = snapshot()
+    ref = {s.doc_id: s.ref for s in snap.stubs if s.ref}
+    pairs = [(ref[node], number) for x in snap.lists for node, number in zip(x.stub_ids, x.row_refs, strict=True)
+             if node in ref and number is not None]
+    assert len(pairs) >= 5
+    assert [p for p in pairs if canonical_ref(p[0]) != canonical_ref(p[1])] == []
 
 
 def _letters(s: str) -> str:

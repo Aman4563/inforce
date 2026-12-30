@@ -14,14 +14,14 @@ Measured on 2026-12-30 on the 256 held documents. MB is 1,000,000 bytes.
 | File | Holds | As served | With gzip |
 |---|---|---|---|
 | `chunks.json` | of each of 4,807 passages: its id, its document, its first and last paragraph | 332,045 | 36,888 |
-| `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text, how it begins if its page alone does not say it, what begins later, earlier by a firm's choice or only in part, updates without a known amendment, from when it is open if it still applied, whether RBI's page is only a cover note (7 of them), and [search words](#search-words) for 98 of them | 137,120 | 19,733 |
+| `docs.json` | of each of 256 held documents: title, references, dates, kinds of firm, address as plain text, how it begins if its page alone does not say it, what begins later, earlier by a firm's choice or only in part, updates without a known amendment, from when it is open if it still applied, whether the text that RBI's page gives is not on it (7 pages: 4 are only a cover note, 3 say themselves what changes), and [search words](#search-words) for 98 of them | 137,129 | 19,746 |
 | `stubs.json` | of 3,612 documents we know of and do not hold: number, date, how a few of them began by another page, and from when it is open if they still applied | 727,836 | 56,819 |
-| `refs.json` | 4,226 references, each to the ids of its documents | 238,201 | 39,039 |
-| `graph.json` | paragraph numbers, 4,772 links between rules, what amendments change, how long after its issue a held rule began, among which Directions to look for what came after a rule, and by which other number a list of RBI's names a rule | 2,181,172 | 172,114 |
+| `refs.json` | 4,225 references, each to the ids of its documents | 238,150 | 39,030 |
+| `graph.json` | paragraph numbers, 4,772 links between rules, what amendments change, how long after its issue a held rule began, among which Directions to look for what came after a rule, by which other number a list of RBI's names a rule, and which rules ended or were taken in at most in part | 2,181,871 | 172,394 |
 | `timeline.json` | on 5,871 days: how many of all 10,934 documents we know of had begun and not been withdrawn, and for how many we don't know; how many RBI withdrew on a day, by our count and by its own | 129,372 | 29,417 |
 | `quotes.json` | short credited quotes; none yet | 2 | 22 |
 | `dense.bin` | a vector of 384 small numbers for each passage (1,865,124 bytes unpacked) | 1,472,423 | 1,472,423 |
-| **All** | with a manifest of 4,135 bytes besides | **5,218,171** | **1,826,923** |
+| **All** | with a manifest of 4,135 bytes besides | **5,218,828** | **1,826,739** |
 
 - `dense.bin` is gzip already and the app unpacks it, because a host may not compress it. If the host compresses nothing, the whole is 5.2 MB, under the cap of 6,000,000 bytes.
 - Two builds on one machine are byte for byte the same.

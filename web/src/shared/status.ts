@@ -39,6 +39,9 @@ export interface Edge {
   evidence?: { matched_by: string | null };
   /** The part of its rule that an amendment ends, if it does no more than that. */
   ends?: string;
+  /** Of a repeal that leaves a rule open: RBI ended a list of circulars "or part thereof" on that day and doesn't say
+   * which end in part. There is no exception and no later day. */
+  in_part?: true;
 }
 
 /** What a document has if only RBI's notice that withdrew thousands at once is known to have ended it:
@@ -206,7 +209,7 @@ export function noteText(note: Note): string {
         "is not known"
       );
     case "exception":
-      return "a repeal is stated with an exception or a later date; read the passage";
+      return "a repeal is stated in part, with an exception or from a later date; read the passage";
     case "several":
       return (
         "a repeal names a text that several documents hold, this one among them; it is not known if " +
@@ -509,6 +512,11 @@ export class Graph {
   heldBackRepeals(id: string): Edge[] {
     return this.#ids(this.docOf(id)).flatMap((i) => this.#into.get(i) ?? []).filter((e) => e.type === "MAY_REPEAL" && !onlyAsks(e))
       .filter((e, n, all) => all.indexOf(e) === n).sort(byDate);
+  }
+
+  /** The links by which a document ends a part of this very one and no more, the oldest first. Whatever the date. */
+  partEnds(id: string): Edge[] {
+    return (this.#into.get(this.docOf(id)) ?? []).filter((e) => e.ends !== undefined && qualifies(e)).sort(byDate);
   }
 
   /** The last day on which RBI is known to have changed the text of a held document, or that of its issue. */

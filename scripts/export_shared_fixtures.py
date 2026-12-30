@@ -146,7 +146,7 @@ CASES_DESCRIPTION = (
     "node, whose evidence's 'matched_by' is 'title', 'notification number' or 'subject', has effective no "
     "later than that observed: RBI itself says when the node ended. Or 'unknown' if a MAY_REPEAL or NEW_EDITION_OF edge is dated on or "
     "before 'on' (they decide nothing in step 2, and add notes in this order: for a MAY_REPEAL "
-    "edge 'a repeal is stated with an exception or a later date; read the passage', or, if its "
+    "edge 'a repeal is stated in part, with an exception or from a later date; read the passage', or, if its "
     "evidence's 'matched_by' is 'one of several', 'a repeal names a text that several documents "
     "hold, this one among them; it is not known if this one still applies'; for each "
     "NEW_EDITION_OF edge, by edge_id, 'a later edition exists: <source document>; RBI does not say "
@@ -457,7 +457,7 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
                 "it may differ")
 
     sec_note = wording("2026-07-01", "2026-01-15")
-    excepted = "a repeal is stated with an exception or a later date; read the passage"
+    excepted = "a repeal is stated in part, with an exception or from a later date; read the passage"
     shared_text = ("a repeal names a text that several documents hold, this one among them; it is not "
                    "known if this one still applies")
     def late(day: str) -> str:
@@ -688,7 +688,7 @@ def cases(snap: Snapshot) -> list[dict[str, Any]]:
         # a repeal with an exception, a page known only from a citation, two ids of one page
         _case("unknown: a repeal with an exception", "rbi:md:12938", d(2026, 12, 21),
               _expected("unknown", by=[may.edge_id], notes=[
-                  "a repeal is stated with an exception or a later date; read the passage"]),
+                  "a repeal is stated in part, with an exception or from a later date; read the passage"]),
               extra_edges=[may], constructed=True),
         _case("unknown: the day before a repeal with an exception", "rbi:md:12938",
               d(2026, 12, 3), _expected("in_force", sec_start, pending=[may.edge_id]),
