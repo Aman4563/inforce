@@ -79,10 +79,11 @@ for (const [where, id, shows] of [["chart", "date", "page"], ["card", "rule-date
     await right("27 November 2025");
     await type(page, field, ["30", "02", "2025"]);
     await expect(said).toContainText("There is no such day");
-    // The last day on the way that there is: with the day typed first the 30th of November, with the month first
-    // (Chromium on GitHub) the 3rd of February, after the first figure of 30. Safari takes no day before the rest.
+    // The last day on the way that there is. With the day typed first it is the 30th of November. With the month
+    // first it is the 20th of February in Firefox, which waits for all of the 30, and the 3rd in Chromium, which
+    // doesn't. Safari takes no day before the rest.
     const last = (await day(page).textContent())!;
-    expect(["30 November 2025", "3 February 2025", "20 November 2025"]).toContain(last);
+    expect(["30 November 2025", "20 February 2025", "3 February 2025", "20 November 2025"]).toContain(last);
     await wrong("There is no such day, or a part of it is missing.", last);
     // another way to a date takes it back
     await slider(page).press("ArrowRight");
