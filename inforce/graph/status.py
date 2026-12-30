@@ -143,6 +143,7 @@ from inforce.graph.repeal_lists import ENDS_PART, ended_part
 from inforce.graph.stubs import CITED
 from inforce.graph.subjects import BY_SUBJECT
 from inforce.graph.texts import BY_NUMBER, BY_TITLE, ONE_OF_SEVERAL, Texts
+from inforce.graph.withdrawal import Row, listed_as, named_in_part, rows_of
 from inforce.models import Doc, Edge, Stub
 from inforce.refs import canonical_ref, find_refs
 from inforce.store import Snapshot
@@ -372,6 +373,7 @@ class Graph:
         ids = [e.edge_id for e in snap.edges]
         if len(ids) != len(set(ids)):
             raise ValueError("duplicate edge ids")
+        self._lists = list(snap.lists)
         self._unsettled_list = [x for x in snap.lists if x.list_id == UNSETTLED_LIST]
         self._amendment_list = [x for x in snap.lists if x.list_id == AMENDMENT_LIST]
         self._by_id: dict[str, Edge] = {e.edge_id: e for e in snap.edges}
@@ -480,6 +482,30 @@ class Graph:
     def early(self) -> dict[str, Early]:
         """See inforce.graph.later: by held document, that a firm may begin with it before its first day."""
         return early_starts(self.docs.values())
+
+    def _listed(self) -> list[Row]:
+        return [(source, self.resolve(node) or node, day, ref) for source, node, day, ref in rows_of(self._lists)]
+
+    @cached_property
+    def withdrawn_part(self) -> dict[str, list[str]]:
+        """See inforce.graph.withdrawal, ``named_in_part``: by held document, what RBI's great notice withdrew of
+        it, by its numbers, if that was only a part."""
+        return named_in_part(self._listed(), self.docs)
+
+    @cached_property
+    def listed_as(self) -> dict[tuple[str, str], list[str]]:
+        """See inforce.graph.withdrawal: by the source of a withdrawal and its document, the numbers by which RBI's
+        list has it, if it has none of the document's own."""
+        return listed_as(self._listed(), self._numbers)
+
+    def _numbers(self, node: str) -> list[str]:
+        """The numbers by which a node is known here: those of its page, or that of its row and others with a year."""
+        if node in self.docs:
+            return self.docs[node].refs
+        stub = self.stubs.get(node)
+        if stub is None or not stub.ref:
+            return []
+        return [stub.ref, *(key for a in stub.aliases if a.startswith(_REF) for key in ref_keys(a.removeprefix(_REF)))]
 
     @cached_property
     def wait(self) -> Wait:

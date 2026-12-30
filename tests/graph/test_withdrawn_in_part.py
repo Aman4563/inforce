@@ -1,5 +1,6 @@
 """RBI's notice withdraws what its annex names. Of some pages that is only a part, and the list of another
-department names the rest: the notice then doesn't end the page. All pages and lists here are made up."""
+department names the rest: the notice then doesn't end the page. And by which number a list has a rule. All
+pages and lists here are made up."""
 
 from datetime import date
 
@@ -10,7 +11,7 @@ from inforce.graph.edges import make_edge
 from inforce.graph.extract import extract
 from inforce.graph.status import Graph
 from inforce.graph.verify import Verifier
-from inforce.graph.withdrawal import WITHDRAWAL_DATE, WITHDRAWAL_NOTICE, is_own_number
+from inforce.graph.withdrawal import WITHDRAWAL_DATE, WITHDRAWAL_NOTICE, is_one_of
 from inforce.ingest.rbi_listings import ListingRow
 from inforce.models import Evidence, ListSnapshot
 from inforce.store import Snapshot
@@ -64,6 +65,7 @@ def test_the_notice_does_not_end_a_page_of_which_it_names_only_a_part(supervisio
     assert result.notice["in_part"] == [PAGE]
     assert result.notice["rows"] == 1  # the row is one of the notice's all the same
     graph = Graph(snap)
+    assert graph.withdrawn_part == {PAGE: [FIRST]}
     on = graph.status_on(PAGE, WITHDRAWAL_DATE)
     assert on.status == "unknown"  # the other list gives no day
     assert graph.status_on(PAGE, LISTED_ON).status == "withdrawn"
@@ -79,7 +81,9 @@ def test_a_page_whose_own_number_is_in_the_annex_keeps_its_end(annex):
     snap, result = read(annex, [SECOND])
     assert ends(result) == ["rbi:list:wd_dos", WITHDRAWAL_NOTICE]
     assert result.notice["in_part"] == []
-    assert Graph(snap).status_on(PAGE, WITHDRAWAL_DATE).status == "withdrawn"
+    graph = Graph(snap)
+    assert graph.status_on(PAGE, WITHDRAWAL_DATE).status == "withdrawn"
+    assert graph.withdrawn_part == {}
 
 
 def test_a_page_that_no_other_list_names_keeps_its_end():
@@ -144,6 +148,27 @@ def test_the_lists_keep_the_number_of_each_row():
     assert ListSnapshot.from_dict(before).row_refs == []  # a graph of before can still be read, and built again
 
 
+def test_a_list_that_has_a_rule_by_another_number_says_which():
+    """The number on RBI's list is that of a notification printed on the page. Nobody finds the page's own there."""
+    hyphen = SECOND.replace("992/", "992/\u00ad")
+    snap, _ = read([FIRST, CIRCULAR], [hyphen, SECOND, FIRST, None])
+    assert Graph(snap).listed_as == {("rbi:list:wd_dos", PAGE): [SECOND, FIRST]}
+    # the notice has the rule by its own number, and the row without a number says nothing
+    snap, _ = read([FIRST], [])
+    assert Graph(snap).listed_as == {(WITHDRAWAL_NOTICE, PAGE): [FIRST]}
+    snap, _ = read([row("wd_dor", FIRST, day=date(2026, 2, 1))], [])
+    assert Graph(snap).listed_as == {("rbi:list:wd_dor", PAGE): [FIRST]}  # not by the notice
+    snap, _ = read([None], [CIRCULAR])
+    assert Graph(snap).listed_as == {}
+
+
+def test_a_rule_known_by_number_has_that_of_the_first_list():
+    snap, _ = read([CIRCULAR], [SECOND], docs=[])
+    (stub,) = [s for s in snap.stubs if s.doc_id == PAGE]
+    assert stub.ref == CIRCULAR
+    assert Graph(snap).listed_as == {("rbi:list:wd_dos", PAGE): [SECOND]}
+
+
 @pytest.mark.parametrize(("one", "other", "same"), [
     ("ABCD (EF) CC. No. 988 / 13.12.21 / 2006-07", "ABCD.(EF).CC.No.988/13.12.21/2006-2007", True),
     ("Notification No.ABCD. 954/CGM (XY) -2002", "Notification ABCD.954/CGM(XY)-2002", True),
@@ -154,5 +179,5 @@ def test_the_lists_keep_the_number_of_each_row():
     ("", "ABCD.955/CGM(XY)-2002", False),
 ])
 def test_the_number_of_a_page_in_another_spelling(one, other, same):
-    assert is_own_number(one, page(refs=(other,))) is same
-    assert is_own_number(other, page(refs=("RBI/2006-07/926", one))) is same
+    assert is_one_of(one, [other]) is same
+    assert is_one_of(other, ["RBI/2006-07/926", one]) is same

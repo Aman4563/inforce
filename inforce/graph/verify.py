@@ -225,7 +225,7 @@ class Verifier:
         return Texts(self.docs, self.stubs.values())
 
     @cached_property
-    def in_part(self) -> dict[str, list[str]]:
+    def withdrawn_part(self) -> dict[str, list[str]]:
         """The held pages of which the notice withdrew only a part (inforce.graph.withdrawal)."""
         return named_in_part(rows_of(self.lists.values()), self.docs)
 
@@ -841,9 +841,9 @@ class Verifier:
                 f"(\"{inside[0].subject}\")")]
 
     def _whole_page(self, dst: str) -> list[str]:
-        if dst not in self.in_part:
+        if dst not in self.withdrawn_part:
             return []
-        return [f"the notice names only a part of {dst} ({', '.join(self.in_part[dst])}), so it doesn't end it"]
+        return [f"the notice names only a part of {dst} ({', '.join(self.withdrawn_part[dst])}), so it doesn't end it"]
 
     def _notice_nodes(self) -> tuple[set[str], set[str]]:
         """The nodes named by Department of Regulation rows dated before the notice:

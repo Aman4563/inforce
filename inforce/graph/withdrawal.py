@@ -21,7 +21,7 @@ is about, and doesn't end it (``named_in_part``).
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import date
 
 from inforce.ingest.rbi_pages import DATE, parse_date
@@ -78,11 +78,11 @@ def plain_number(ref: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", _AROUND.sub("", canonical_ref(ref)))
 
 
-def is_own_number(ref: str, doc: Doc) -> bool:
-    """True if ``ref`` is one of the numbers at the top of ``doc``. One of the two may have more before it, as
-    in "Master Direction DNBR.PD.008/…" or in a number without its department."""
+def is_one_of(ref: str, numbers: Iterable[str]) -> bool:
+    """True if ``ref`` is one of ``numbers``. Either of the two may have more before it, as in "Master Direction
+    DNBR.PD.008/…" or in a number without its department."""
     given = plain_number(ref)
-    return any(own.endswith(given) or given.endswith(own) for own in map(plain_number, doc.refs) if own and given)
+    return any(own.endswith(given) or given.endswith(own) for own in map(plain_number, numbers) if own and given)
 
 
 Row = tuple[str, str, date, str | None]  # of a list of withdrawn circulars: the list, the node, the day, the number
@@ -112,9 +112,26 @@ def named_in_part(rows: Iterable[Row], docs: Mapping[str, Doc]) -> dict[str, lis
     for node, refs in annex.items():
         doc, given = docs.get(node), [r for r in refs if r]
         if node in supervision and doc is not None and doc.refs and len(given) == len(refs) and not any(
-                is_own_number(r, doc) for r in given):
-            out[node] = list(dict.fromkeys(given))
+                is_one_of(r, doc.refs) for r in given):
+            out[node] = _tidy(given)
     return out
+
+
+def _tidy(refs: Iterable[str]) -> list[str]:
+    """Each number once, without the soft hyphens and the blanks that RBI's lists have in some."""
+    return list(dict.fromkeys(" ".join(r.replace("\u00ad", "").split()) for r in refs))
+
+
+def listed_as(rows: Iterable[Row], numbers: Callable[[str], Sequence[str]]) -> dict[tuple[str, str], list[str]]:
+    """By which numbers RBI's lists have a node, if none of them is one of the ``numbers`` that the node has here: by
+    the list, or by the notice for its Annex, and the node. Most are notifications printed on its page."""
+    named: dict[tuple[str, str], list[str]] = {}
+    for list_id, node, day, ref in rows:
+        if ref:
+            source = WITHDRAWAL_NOTICE if under_notice(list_id, day) else list_id
+            named.setdefault((source, node), []).append(ref)
+    return {key: _tidy(refs) for key, refs in named.items() if (own := numbers(key[1]))
+            and not any(is_one_of(r, own) for r in refs)}
 
 
 def notice_sentence(notice: Doc | None) -> tuple[str, int | None]:
