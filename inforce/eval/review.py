@@ -96,8 +96,8 @@ REVIEW_KEYS = (("y", "accept; it counts once you have seen every page of the dra
                ("n", "reject, with a reason"), ("e", "edit the draft in your editor"),
                ("s", "skip; it comes last the next time"), ("u", "undo the last answer"),
                ("space", "next page; b goes back"))
-WHY = ("why?  1 unclear · 2 wrong or incomplete · 3 quote does not support it · 4 not in force · "
-       "5 wrong type · 6 trivial · 7 duplicate · 8 another word · Enter back > ")
+WHY = ("1 unclear", "2 wrong or incomplete", "3 quote does not support it", "4 not in force",
+       "5 wrong type", "6 trivial", "7 duplicate", "8 another word", "Enter back > ")
 AGAIN = "y yes · n no · u undo · q quit > "
 ABOUT_AGAIN = ("These questions were drawn by lot from those checked a while ago. What was said of them "
                "then is not shown. Is each a good question with a right answer?")
@@ -229,7 +229,23 @@ def _ask(ask: Callable[..., str], prompt: str) -> str:
         answer = ask(prompt)
         return ">" if answer == " " else answer.strip().lower()
     except (EOFError, KeyboardInterrupt, OSError):
+        with suppress(OSError):  # the window may be gone
+            print(flush=True)  # what follows doesn't stand behind the prompt
         return "q"
+
+
+def _in_lines(name: str, parts: Iterable[str], width: int) -> str:
+    """A prompt with a dot between its parts, in lines that end only between two of them. The last
+    place of a line stays free, as some terminals go on with the next line once it is taken."""
+    lines, first = [name + " "], True
+    for part in parts:
+        more = (" " if first else " · ") + part
+        if len(lines[-1]) + len(more) < width or first:
+            lines[-1] += more
+        else:
+            lines.append(" " * (len(name) + 2) + part)
+        first = False
+    return "\n".join(lines)
 
 
 # ------------------------------------------------------------------ editing
@@ -627,7 +643,7 @@ class _Review(_Sitting):
 
     def reject(self, c: Candidate, started: float) -> bool:
         minutes = self.minutes(started)
-        why = _ask(self.ask, WHY)
+        why = _ask(self.ask, _in_lines("why?", WHY, self.console.width))
         if why == "8":  # a word of the owner's own, typed on a line of its own
             with _as_it_was():
                 why = _ask(input if self.ask is read_key else self.ask, "in one word > ")

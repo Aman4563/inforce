@@ -262,8 +262,10 @@ def test_local_corpus_leaves_out_exactly_two_documents(tok):
     indexed = {c.doc_id for c in index_chunks(snap, tok)}
     assert held - indexed == {"rbi:nt:12030", "rbi:nt:12550"}
     assert indexed.isdisjoint(u.doc_id for u in snap.unread)
-    # they are still listed with a status, and no edge quotes them
+    # they are still listed with a status
     graph = Graph(snap)
     for doc_id in held - indexed:
         assert graph.status_on(doc_id, date(2026, 12, 22)).status == "withdrawn"
-    assert not [e for e in snap.edges if e.evidence.doc_id in held - indexed]
+    # two links quote one of them: the search names that page then, and has no passage of it to show
+    assert sorted((e.type, e.src, e.dst) for e in snap.edges if e.evidence.doc_id in held - indexed) == [
+        ("SUPERSEDES", "rbi:nt:12550", "rbi:md:10585"), ("SUPERSEDES", "rbi:nt:12550", "rbi:md:10586")]
