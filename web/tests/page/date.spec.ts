@@ -162,7 +162,9 @@ test("the days to go to, and any other", async ({ page }) => {
   await expect(go.getByRole("button", { name: /withdrawn/ })).toHaveAttribute("aria-pressed", "true");
   await go.getByRole("button", { name: /Before the big change/ }).click();
   await expect(day(page)).toHaveText("27 November 2025");
-  await go.getByRole("button", { name: /Next change/ }).click();
+  // with the keyboard, as Safari on a Mac gives a button no focus for a click: it says another day then, and keeps the focus
+  await go.getByRole("button", { name: /Next change/ }).focus();
+  await page.keyboard.press("Enter");
   await expect(day(page)).toHaveText("28 November 2025");
   await expect(go.getByRole("button", { name: /Next change/ })).toContainText("1 Jan 2026");
   await expect(go.getByRole("button", { name: /Next change/ })).toBeFocused();

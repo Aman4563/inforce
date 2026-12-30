@@ -46,11 +46,15 @@ for (const [width, height] of SIZES) {
     await open(page, "small");
     await slider(page).press("Home"); // so that they stand right over the axis's own
     const { foot, below } = await page.evaluate(() => {
-      const words = document.createRange(); // the letters, without the room around them
-      words.selectNodeContents(document.querySelector(".flag")!);
+      const letters = (e: Element) => { // without the room around them, of which each browser gives a text another amount
+        const words = document.createRange();
+        words.selectNodeContents(e);
+        return [...words.getClientRects()];
+      };
       return {
-        foot: Math.max(...[...words.getClientRects()].map((r) => r.bottom)),
-        below: [...document.querySelectorAll(".handle, .plot .tick")].map((e) => e.getBoundingClientRect().top),
+        foot: Math.max(...letters(document.querySelector(".flag")!).map((r) => r.bottom)),
+        below: [document.querySelector(".handle")!.getBoundingClientRect().top,
+          ...[...document.querySelectorAll(".plot .tick")].flatMap(letters).map((r) => r.top)],
       };
     });
     expect(below.length).toBeGreaterThan(1);
