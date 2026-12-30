@@ -2159,6 +2159,21 @@ def test_what_closes_a_session_stands_on_lines_of_its_own(tmp_path, key):
     assert shown[0] in ("", "q") and shown[1].startswith("──"), shown[:3]
 
 
+@pytest.mark.parametrize("settle", [0.0, 0.3])
+def test_no_ctrl_c_is_lost_while_it_waits_for_a_key(settle):
+    # Python sees a Ctrl-C that comes just before a read that blocks only once the read is over, which takes another key
+    out = on_a_terminal(f"""import os, select
+real = os.read
+def read(fd, n):
+    if not select.select([fd], [], [], 0)[0]:
+        print("BLOCKS")
+    return real(fd, n)
+os.read = read
+from inforce.eval.review import read_key
+print("got", read_key("key > ", settle={settle}))""", ("key > ", 1.0, b"x"))
+    assert "got x" in out and "BLOCKS" not in out
+
+
 @pytest.mark.parametrize("columns", [80, 120, 200])
 def test_no_reason_is_broken_over_two_lines(tmp_path, columns):
     files = Files(tmp_path, [cand("How large is the reserve?")])

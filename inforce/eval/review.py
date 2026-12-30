@@ -83,6 +83,7 @@ from inforce.store import Snapshot, read_snapshot
 SNAPSHOT_DIR = "data/snapshot/rbi"
 SETTLE = 1.0  # seconds the last page of a question is on the screen before a key can answer it
 QUIET = 0.3  # and a key held down until then must have been let go for this long
+WAKE = 0.2  # the longest wait for a key in one piece
 GOAL = sum(QUOTAS.values())
 REASONS = {"1": "unclear", "2": "wrong", "3": "quote", "4": "status", "5": "type",
            "6": "trivial", "7": "duplicate"}
@@ -205,6 +206,8 @@ def read_key(prompt: str, *, settle: float = 0.0) -> str:
                 if not os.read(fd, 1024):
                     raise EOFError
                 until = max(until, time.monotonic() + QUIET)
+        while not select.select([fd], [], [], WAKE)[0]:
+            pass  # Python sees a Ctrl-C now that came just before the wait, not only with the next key
         key, rest = os.read(fd, 1), b""
         while key and (key == b"\x1b" or key[0] >= 0x80) and select.select([fd], [], [], 0.02)[0]:
             rest += os.read(fd, 32)  # the rest of an arrow key or an accented letter
