@@ -400,6 +400,7 @@ def test_what_else_the_marked_trap_needs_to_be_let_off():
         assert (got["did_not_apply"], got["unknown"]) == (wrong, apart)
     # each rule in a quote is looked for by itself
     both, loose = f"{TRAP}\n8. {KNOT}", KNOT.replace("tied", "made")
+    assert beside(trapped(KNOT, TRAP, quote=both)) == (0, 0, 0, 0)  # each to the letter, though not next to each other
     assert beside(trapped(comma, loose, quote=both)) == (0, 1, 1, 0)
     assert beside(trapped(comma, loose, quote=both, marked=1)) == (1, 1, 0, 1)
 
