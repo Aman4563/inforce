@@ -1409,3 +1409,82 @@ def gold_precheck_cmd(
         raise stop(exc) from None
     for n in notes:
         typer.echo(n)
+
+
+measure_app = typer.Typer(help="Measure the search and the answers, by the rule in docs/evaluation.md.",
+                          no_args_is_help=True)
+app.add_typer(measure_app, name="measure")
+
+
+@contextmanager
+def _measuring():
+    """Say in one line why a measurement cannot start or go on, and stop there."""
+    from inforce.eval.files import BadFile, Busy
+    from inforce.index.bundle import BundleError
+    from inforce.llm import LLMConfigError
+    from inforce.measure.model import Stopped
+    from inforce.measure.questions import Unconfirmed
+    from inforce.measure.run import OtherState
+
+    try:
+        yield
+    except (BadFile, BundleError, Busy, LLMConfigError, OSError, OtherState, Stopped, Unconfirmed) as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+
+
+@measure_app.command("run")
+def measure_run(
+    part: str = typer.Option("dev", "--part", help="Which questions: dev, those for development, or "
+                             "test. Test questions are for the end, when nothing is changed any more."),
+    invented: bool = typer.Option(False, "--invented", help="Rehearse on invented pages and questions."),
+    minutes: float | None = typer.Option(None, "--minutes", help="Do not begin a question that would end "
+                                         "later than this. The same command goes on from there."),
+    config: str | None = typer.Option(None, "--config", help="The file that names the model that answers, "
+                                      "in place of config/measure.json."),
+    items_path: str = GOLD_ITEMS_OPT,
+    accepted_path: str = ACCEPTED_OPT,
+    rejected_path: str = REJECTED_OPT,
+    snapshot: str = typer.Option("data/snapshot/rbi", "--snapshot", help="Snapshot folder."),
+) -> None:
+    """Let the plain system and ours answer the confirmed questions with one small model on this machine,
+    and write the figures to eval/out. The answers in words stay in data/cache/measure. A run that was
+    stopped goes on where it was. Exit 1 if it cannot start or go on."""
+    import json
+    from pathlib import Path
+
+    from inforce.measure import material, model, questions, run
+
+    if part not in ("dev", "test"):
+        typer.echo("--part must be dev or test", err=True)
+        raise typer.Exit(1)
+    with _measuring():
+        settings = model.load(config or model.CONFIG_PATH)  # a hosted model ends here, before all else
+        run.commit()  # and changes that are not committed here, before the pages, which take a while
+        if invented:
+            m = material.invented_material(Path(run.KEPT_DIR) / "invented-set")
+        else:
+            questions.published(items_path, accepted_path)
+            snap, graph = _snap_and_graph(snapshot)
+            m = material.confirmed_material(items_path, accepted_path, rejected_path, snap, graph)
+        asked = model.LocalModel(settings, json.loads(model.REPLY_PATH.read_text(encoding="utf-8")))
+        try:
+            run.run(m, asked, part, minutes=minutes, say=typer.echo)
+        finally:
+            asked.unload()
+
+
+@measure_app.command("report")
+def measure_report(
+    result: str = typer.Argument(..., help="A result file of `inforce measure run`."),
+) -> None:
+    """Print a result as Markdown: the main comparison in the words laid down for it, the tables, and what
+    the result was made from."""
+    from inforce.measure.report import read, render
+
+    try:
+        got = read(result)
+    except (OSError, ValueError) as exc:
+        typer.echo(f"stopped: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(render(got), nl=False)
