@@ -3,7 +3,7 @@ import type { Data } from "../shared/bundle.ts";
 import type { Changes, Day } from "../shared/changes.ts";
 import { longDate } from "../shared/dates.ts";
 import { labelOf, nameOf, numberOf } from "../shared/names.ts";
-import { amendingText, count, dayLines, inDays, many } from "../shared/words.ts";
+import { amendingText, count, dayLines, inDays, many, plain } from "../shared/words.ts";
 import { h, line } from "./dom.ts";
 
 const DAYS = 4;
@@ -17,6 +17,8 @@ export class Next {
   readonly #open: (id: string) => void;
   readonly #go: (day: string) => void;
   #days = DAYS;
+  /** The later days that a visitor has opened. */
+  readonly #opened = new Set<string>();
   #on = "";
 
   constructor(root: HTMLElement, data: Data, changes: Changes, open: (id: string) => void, go: (day: string) => void) {
@@ -28,6 +30,8 @@ export class Next {
   }
 
   update(on: string): void {
+    // read here, as a browser tells of an opened part only a moment later
+    for (const { open, dataset } of this.#root.querySelectorAll("details")) this.#opened[open ? "add" : "delete"](dataset.day!);
     this.#on = on;
     const all = this.#changes.count(on);
     const days = this.#changes.after(on, this.#days);
@@ -41,7 +45,7 @@ export class Next {
           : `Nothing that we know of changes after ${longDate(on)}.`,
         asOf === null ? "" : ` RBI may have announced more since ${longDate(asOf)}, when its site was read.`,
       ),
-      h("ol", { class: "days-ahead" }, ...days.map((d) => this.#day(d))),
+      h("ol", { class: "days-ahead" }, ...days.map((d, i) => (i === 0 ? this.#day(d) : this.#later(d)))),
       rest > 0
         ? h(
             "button",
@@ -51,7 +55,7 @@ export class Next {
                 const before = days.length;
                 this.#days += DAYS * 2;
                 this.update(this.#on);
-                this.#root.querySelectorAll<HTMLElement>(".days-ahead > li h3 button")[before]?.focus();
+                this.#root.querySelectorAll<HTMLElement>(".days-ahead summary")[before - 1]?.focus(); // the first day has none
               },
             },
             `Show later days (${count(rest)})`,
@@ -89,7 +93,38 @@ export class Next {
     return h("div", { class: "group" }, h("h4", {}, title), list, more);
   }
 
+  /** The first day, open. */
   #day(d: Day): HTMLElement {
+    return h(
+      "li", {},
+      h(
+        "div", { class: "ahead" },
+        h("h3", {}, h("button", { type: "button", onclick: () => this.#go(d.day), title: "Show this day above" }, longDate(d.day))),
+        h("p", { class: "small" }, inDays(this.#on, d.day)),
+      ),
+      h("div", { class: "what" }, ...dayLines(d).map((l) => h("p", {}, ...line(l, this.#open))), ...this.#groups(d)),
+    );
+  }
+
+  /** A day after it: one row that says what it brings, and opens to which rules. */
+  #later(d: Day): HTMLElement {
+    return h("li", { class: "later" }, h(
+      "details", { "data-day": d.day, open: this.#opened.has(d.day) },
+      h(
+        "summary", {},
+        h("h3", {}, longDate(d.day)), " ", h("span", { class: "small" }, inDays(this.#on, d.day)), " ",
+        h("span", { class: "brings" }, dayLines(d).map(plain).join(" ")),
+      ),
+      h(
+        "div", { class: "what" },
+        h("button", { type: "button", class: "more", onclick: () => this.#go(d.day) }, `Show ${longDate(d.day)} above`),
+        ...this.#groups(d),
+      ),
+    ));
+  }
+
+  /** The rules of a day, by what happens to them. */
+  #groups(d: Day): (HTMLElement | null)[] {
     const data = this.#data;
     const changed = d.changed.map(({ doc, by }) =>
       h(
@@ -102,24 +137,14 @@ export class Next {
         }),
       ),
     );
-    return h(
-      "li", {},
-      h(
-        "div", { class: "ahead" },
-        h("h3", {}, h("button", { type: "button", onclick: () => this.#go(d.day), title: "Show this day above" }, longDate(d.day))),
-        h("p", { class: "small" }, inDays(this.#on, d.day)),
-      ),
-      h(
-        "div", { class: "what" },
-        ...dayLines(d).map((l) => h("p", {}, ...line(l, this.#open))),
-        changed.length > 0 ? h("div", { class: "group" }, h("h4", {}, "Changed"), h("ul", {}, ...changed)) : null,
-        this.#names("Begins", d.begin),
-        this.#names("Ends", d.end),
-        this.#names("Applies more widely", d.wider),
-        this.#names("No longer certain", d.unsettled),
-        this.#names("Text updated by RBI, what changed isn't known here", d.updated),
-        this.#names("Ends, known by number only", d.endOthers),
-      ),
-    );
+    return [
+      changed.length > 0 ? h("div", { class: "group" }, h("h4", {}, "Changed"), h("ul", {}, ...changed)) : null,
+      this.#names("Begins", d.begin),
+      this.#names("Ends", d.end),
+      this.#names("Applies more widely", d.wider),
+      this.#names("No longer certain", d.unsettled),
+      this.#names("Text updated by RBI, what changed isn't known here", d.updated),
+      this.#names("Ends, known by number only", d.endOthers),
+    ];
   }
 }

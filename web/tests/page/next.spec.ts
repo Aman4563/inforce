@@ -33,5 +33,5 @@ test("later days and longer lists are there when asked for", async ({ page }) =>
   await expect(days).toHaveCount(4);
   await page.getByRole("button", { name: /^Show later days/ }).click();
   expect(await days.count()).toBeGreaterThan(8);
-  await expect(days.nth(4).getByRole("button").first()).toBeFocused();
+  await expect(days.nth(4).locator("summary")).toBeFocused();
 });

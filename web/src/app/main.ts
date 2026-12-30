@@ -127,7 +127,7 @@ class Page {
     for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href^='#']")) {
       a.addEventListener("click", (e) => {
         e.preventDefault(); // the address holds the date and the rule
-        goTo(byId(a.hash.slice(1)));
+        goTo(byId(a.hash.slice(1)), a.hash === "#find" ? byId("query") : undefined);
       });
     }
     this.#draw();

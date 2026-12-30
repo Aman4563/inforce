@@ -4,13 +4,13 @@ import type { Changes } from "../shared/changes.ts";
 import { daysBetween, longDate } from "../shared/dates.ts";
 import { biggestDay } from "../shared/timeline.ts";
 import { type Line, count, coversText, many, missingLine, withWords } from "../shared/words.ts";
-import { h, line } from "./dom.ts";
+import { fold, h, line, more } from "./dom.ts";
 
 export function about(root: HTMLElement, data: Data, changes: Changes, open: (id: string) => void): void {
   const { counts, timeline } = data;
   const { wait } = data.files.graph;
   // the longest time that some firms, or a part of a rule held here, got after its issue
-  const more = Math.max(0, ...[...data.docs.values()].flatMap(({ issued, later = [] }) => later.map((l) => daysBetween(issued, l.from))));
+  const longest = Math.max(0, ...[...data.docs.values()].flatMap(({ issued, later = [] }) => later.map((l) => daysBetween(issued, l.from))));
   const read = timeline.as_of === null ? "" : ` on ${longDate(timeline.as_of)}`;
   const left = counts.stubs_left_out ?? 0;
   const bare = [...data.stubs.values()].filter((s) => s.ref === null).length;
@@ -30,6 +30,12 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
   ].filter((r) => r !== "");
   const big = biggestDay(timeline);
   const part = (title: string, ...text: Line) => h("section", {}, h("h3", {}, title), h("p", {}, ...line(text, open)));
+  // what is no doubt can wait until somebody asks
+  const folded = (title: string, point: string, rest: string) => {
+    const own = part(title, point);
+    own.append(fold(more(title), h("p", {}, rest)));
+    return own;
+  };
   const unsure = part(
     "Where it is not sure",
     `A program read these pages, not a lawyer. ${many(doubtful, "page")} held here ${doubtful === 1 ? "has" : "have"} an amendment that it ` +
@@ -42,6 +48,7 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
         `${undated === 1 ? "It is" : "They are"} “Not known” from the first 1 July after ${undated === 1 ? "its" : "their"} issue on, or after ` +
         `the last amendment to ${undated === 1 ? "it" : "them"} that is linked here.`),
   );
+  unsure.className = "long";
   if (readings.length > 0) {
     unsure.append(h("p", {}, `What the program could not read, a language model did: ${readings.join(", and ")}. ` +
       `Nobody has confirmed ${ends + begin === 1 ? "this reading" : "these readings"} yet.`));
@@ -57,20 +64,21 @@ export function about(root: HTMLElement, data: Data, changes: Changes, open: (id
     ));
   }
   root.replaceChildren(
-    part(
+    folded(
       `${many(data.docs.size, "page")} of RBI's, held here`,
-      `Directions, circulars and notifications for NBFCs and payment firms. A program read them from RBI's site${read}. ${coversText(data)}` +
+      `Directions, circulars and notifications for NBFCs and payment firms. ${coversText(data)}`.trim(),
+      `A program read them from RBI's site${read}. ` +
         "Of each you see its title and numbers, its dates, what ended it and every amendment that we found. " +
         "One that RBI's site has at two addresses counts twice, here and in the chart.",
     ),
-    part(
+    folded(
       `${many(data.stubs.size, "circular")} known by number`,
-      "These pages or RBI's lists name them, and we have not read their own pages. Of each you see its number, its " +
-        "date and whether it still holds. " +
+      "These pages or RBI's lists name them, and we have not read their own pages.",
+      "Of each you see its number, its date and whether it still holds. " +
         `Only a rule's own page says when it begins. Of the ${many(wait.held, "page")} held here ${count(wait.later)} name a first day ` +
         `after their issue, the last of them ${many(wait.days, "day")} after it. So a circular known by number has the sign of an open ` +
         `question for the first ${wait.years === 1 ? "year" : `${count(wait.years)} years`} after its issue. ` +
-        (more > 0 ? `Some firms, or a part of a rule, get more time, here up to ${many(more, "day")}. ` : "") +
+        (longest > 0 ? `Some firms, or a part of a rule, get more time, here up to ${many(longest, "day")}. ` : "") +
         "So its card says for good that it may have begun later." +
         (bare > 0 ? ` ${count(bare)} of them ${bare === 1 ? "has" : "have"} no number there, only a date.` : "") +
         (left > 0 ? ` Another ${count(left)} from RBI's lists of withdrawn circulars are only counted in the chart.` : ""),
@@ -111,23 +119,27 @@ const DRAWN = { on: "2026-12-25", pairs: 40, right: 32 };
 const SURE = { before: "2025-11-28", pairs: 20, begin: 2 };
 
 export function checked(root: HTMLElement, { counts }: Data): void {
-  const part = (title: string, text: string) => h("section", {}, h("h3", {}, title), h("p", {}, text));
+  const part = (title: string, point: string, rest?: string) =>
+    h("section", {}, h("h3", {}, title), h("p", {}, point), rest === undefined ? null : fold(more(title), h("p", {}, rest)));
   root.replaceChildren(
     part(
       "What was hard",
-      "RBI's page of a rule doesn't say when the rule ended. Another document does, or a list, often years later and " +
+      "RBI's page of a rule doesn't say when the rule ended.",
+      "Another document does, or a list, often years later and " +
         `sometimes without a day. So a program keeps ${count(counts.edges!)} links between the documents, each with the ` +
         "place where RBI says it, and works out how every rule stood on every date.",
     ),
     part(
       "How it was compared",
+      `A language model compared ${count(DRAWN.pairs + SURE.pairs)} pairs of a rule and a date with RBI's own pages. ` +
+        `Something was wrong for ${count(DRAWN.pairs - DRAWN.right + SURE.begin)} of them, and has been corrected since. ` +
+        "No person has repeated this yet, and no lawyer has checked any of it.",
       `${count(DRAWN.pairs)} pairs of a rule and a date were drawn by lot on ${longDate(DRAWN.on)}, half of them where a status had ` +
         "just been corrected. A language model compared what the page said of each with RBI's own pages, sentence by sentence. " +
         `For ${count(DRAWN.right)} nothing was false. What was false for the other ${count(DRAWN.pairs - DRAWN.right)} has been corrected since. ` +
         `Then ${count(SURE.pairs)} more were drawn, only of rules that the page has in force without an open question on a day before ` +
         `${longDate(SURE.before)}. Nothing on RBI's pages speaks against any of the ${count(SURE.pairs)}. For ${count(SURE.begin)} of them the ` +
-        "page gave the day of issue as the first day, though RBI's text names another beginning, and their cards say so now. " +
-        "No person has repeated this yet, and no lawyer has checked any of it.",
+        "page gave the day of issue as the first day, though RBI's text names another beginning, and their cards say so now.",
     ),
     part(
       "What is still open",

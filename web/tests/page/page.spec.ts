@@ -96,7 +96,7 @@ test("without a net it works on, once it is loaded", async ({ page, context }) =
 test("what is not in here is said at the chart, near the end, and where nothing is found", async ({ page }) => {
   await open(page, "small");
   const lack = "Circulars in force that are not Master Directions are not in here";
-  await expect(page.locator(".chart .counted").nth(2)).toContainText(lack);
+  await expect(page.locator(".chart .counted").filter({ hasText: lack })).toHaveCount(1);
   await expect(page.locator("#about section", { has: page.getByRole("heading", { name: "Not in here" }) })).toContainText(lack);
   await page.getByRole("searchbox").fill("zebra crossing");
   await expect(page.locator("#query-said")).toContainText(`held here. The circular may still exist. ${lack}`);
@@ -108,7 +108,7 @@ test("what the page means by its words stands where they are first used", async 
     "“Not yet withdrawn” means begun, and not ended by anything that we found. Such a circular may not have applied any more. " +
       "RBI withdrew 7 of them only on 28 November 2025: its new Directions have taken in what they said, or they had become obsolete.");
   await expect(page.locator(".chart .keys")).toHaveText("Not yet withdrawnNot known");
-  await expect(page.locator(".chart .counted").nth(1)).toContainText("held here, which means that a program read them. ");
+  await expect(page.locator(".chart .counted").filter({ hasText: "held here, which means that a program read them. " })).toHaveCount(1);
   await expect(page.locator("label[for=query]")).toContainText("known only by their number or date, because other documents name them");
 });
 
@@ -158,6 +158,8 @@ test("near the end it says how it was checked, and what is still open", async ({
   await expect(own).toContainText("For 32 nothing was false. What was false for the other 8 has been corrected since.");
   await expect(own).toContainText("Then 20 more were drawn, only of rules that the page has in force without an open question on a day before " +
     "28 November 2025. Nothing on RBI's pages speaks against any of the 20. For 2 of them the page gave the day of issue as the first day, though " +
-    "RBI's text names another beginning, and their cards say so now. No person has repeated this yet, and no lawyer has checked any of it.");
+    "RBI's text names another beginning, and their cards say so now.");
+  await expect(own).toContainText("A language model compared 60 pairs of a rule and a date with RBI's own pages. Something was wrong for 10 of them, " +
+    "and has been corrected since. No person has repeated this yet, and no lawyer has checked any of it.");
   await expect(own).toContainText("We don't know which of the rules with the sign of an open question still applied.");
 });

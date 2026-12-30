@@ -5,7 +5,7 @@ import type { Data } from "../shared/bundle.ts";
 import { addDays, dayNumber, fromDayNumber, longDate, monthsIn, shortDate } from "../shared/dates.ts";
 import { biggestDay, heldOn } from "../shared/timeline.ts";
 import { apartLine, count, many, missingLine, withdrawal } from "../shared/words.ts";
-import { h, line, s } from "./dom.ts";
+import { fold, h, line, s } from "./dom.ts";
 import { type Span, TimeScale } from "./scale.ts";
 
 /** Room below the plot for the years. That above it, for the numbers at the line, is `--room` in page.css. */
@@ -85,18 +85,16 @@ export class Chart {
       ),
       this.#plot,
       h("p", { class: "counted meaning" }, meaning),
-      counted(
+      counted("Rules in force for banks and other firms are not counted, so the fall looks deeper than it was."),
+      fold(["What is counted here"], counted(
         `This counts RBI's lists of withdrawn circulars and the ${many(data.docs.size, "page")} held here, which means ` +
           `that a program read them. ${apartLine(t.withdrawn)}`,
       ),
-      counted(
-        "Rules in force for banks and other firms are not in it, so the fall looks deeper than it was. ",
-        ...line(missingLine(data), open),
-      ),
+      counted(...line(missingLine(data), open)),
       counted(
         "“Not known” are mostly circulars that RBI lists as withdrawn without giving the day. " +
           `The years from ${span.split.slice(0, 4)} on are drawn wider.`,
-      ),
+      )),
       this.#table(big?.day ?? null),
     );
     this.#listen();

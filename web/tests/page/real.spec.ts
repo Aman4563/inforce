@@ -98,6 +98,18 @@ test("where nothing is known in the place of a rule, the card lists the Directio
   for (const text of await found.allInnerTexts()) expect(text).toMatch(/Directions, 2025[\s\S]*issued 28 Nov 2025/);
 });
 
+test("what is counted opens below the chart, and the rule that it names opens from there", async ({ page }) => {
+  await open(page, "corpus");
+  const named = page.locator(".chart .fold").getByRole("button");
+  await expect(named).toBeHidden();
+  await page.getByText("What is counted here").click();
+  const name = (await named.textContent())!;
+  expect(name).toContain("on storing payment data");
+  await named.click();
+  await expect(page.locator(".numbers")).toContainText(name.match(/\d{4}/)![0]);
+  await expect(page.locator("#rule-name")).toBeInViewport();
+});
+
 test("a supervision rule points to the Directions that RBI's text shows, or to both sets with who issued them", async ({ page }) => {
   await open(page, "corpus", "#date=2022-05-05&rule=rbi:nt:10999");
   const after = page.locator(".part", { hasText: "What replaced it" });

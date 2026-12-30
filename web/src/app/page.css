@@ -122,9 +122,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mark { display: inline-flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 700; font-size: 20px; letter-spacing: -0.02em; text-decoration: none; }
 .logo { width: 22px; height: 22px; fill: var(--on-ground); }
 .logo .dim { opacity: 0.28; }
-.top nav { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.top nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; }
 .top nav a { color: var(--soft); font-size: 16px; text-decoration: none; padding-block: 4px; }
 .top nav a:hover { color: var(--link); text-decoration: underline; }
+.top nav a.to-find {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px 7px 11px; margin-block: -2px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); color: var(--link); font-weight: 600; line-height: 1.3; text-decoration: none;
+}
+.top nav a.to-find:hover { border-color: var(--link); }
+.to-find svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
 .hero { padding-block: 20px 30px; }
 h1 { font-size: clamp(34px, 5vw, 54px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.06; }
@@ -175,6 +182,9 @@ h1 { font-size: clamp(34px, 5vw, 54px); font-weight: 700; letter-spacing: -0.03e
 .days > button[aria-disabled]:hover { border-color: var(--line); }
 .days > button[aria-pressed="true"] { background: #f2f5fd; border-color: #f2f5fd; color: #0c1836; }
 .days > button[aria-pressed="true"] span { color: #45516f; }
+/* :focus, as WebKit doesn't count a field for a date as :focus-visible, not even when reached by key */
+.field-date:focus-within, .ask-day input:focus { outline: 3px solid var(--focus); outline-offset: 3px; }
+.field-date input:focus { outline: none; }
 .field-date input {
   font: 600 16px/1.3 "Hanken Grotesk", system-ui, sans-serif; color: var(--ink); background: none; border: 0; padding: 0; margin: 0; min-width: 118px; border-radius: 4px;
 }
@@ -231,7 +241,8 @@ figcaption, .board-head { display: flex; flex-wrap: wrap; justify-content: space
 .counted { font-size: 15px; line-height: 1.45; color: var(--soft); text-wrap: pretty; }
 
 .as-table { font-size: 15px; }
-.as-table summary { width: fit-content; cursor: pointer; font-weight: 600; color: var(--link); padding-block: 3px; }
+.as-table summary, .fold summary { width: fit-content; cursor: pointer; font-weight: 600; font-size: 15px; color: var(--link); padding-block: 3px; }
+.chart .fold[open] .counted { margin-top: 6px; }
 .scroll { margin-top: 10px; max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 7px 12px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); font-weight: 400; }
@@ -401,10 +412,29 @@ section.find, section.next, section.about, section.checked { padding-block: clam
 .group { margin-top: 10px; display: grid; gap: 6px; justify-items: start; }
 .group ul { display: grid; gap: 9px; }
 .next .more { margin-top: 8px; }
+/* a later day: one row that says what it brings, and opens */
+.days-ahead > li.later { display: block; padding-block: 0; }
+.days-ahead > li:last-child { border-bottom: 1px solid var(--line); }
+.later summary {
+  display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr) 14px; gap: 2px 40px; align-items: start; padding-block: 18px; cursor: pointer; list-style: none;
+}
+.later summary::-webkit-details-marker { display: none; }
+.later summary::after {
+  content: ""; grid-area: 1 / 3; width: 9px; height: 9px; margin: 6px 2px 0; border: solid var(--link); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.later [open] summary::after { margin-top: 11px; transform: rotate(-135deg); }
+.later h3 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.later summary:hover h3 { color: var(--link); }
+.later summary .small { grid-area: 2 / 1; }
+.brings { grid-area: 1 / 2 / span 2; text-wrap: pretty; }
+.later .what { padding: 0 0 24px 300px; justify-items: start; }
+.later .what > .more { margin: 0; }
 .about-text { margin-top: 22px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px clamp(28px, 5vw, 64px); }
 .about-text.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px clamp(28px, 4vw, 48px); }
 .about-text h3 { font-size: 19px; font-weight: 700; }
 .about-text p { margin-top: 6px; color: var(--soft); text-wrap: pretty; }
+.about-text .fold { margin-top: 4px; }
+.about-text > .long { grid-column: 1 / -1; columns: 2; column-gap: clamp(28px, 5vw, 64px); }
 .foot { margin-top: clamp(48px, 7vw, 84px); padding-block: 26px 44px; font-size: 15px; color: var(--soft); }
 .foot p + p { margin-top: 4px; }
 
@@ -423,8 +453,8 @@ section.find, section.next, section.about, section.checked { padding-block: clam
 @media (max-width: 720px) {
   body { font-size: 16px; }
   .top { padding-block: 14px; gap: 12px 16px; }
-  .top nav { gap: 2px 16px; }
   .top nav a { font-size: 15px; }
+  .top nav { gap: 2px 14px; }
   .top nav a:nth-child(n + 3) { display: none; } /* one row; both are further down too */
   .hero { padding-block: 8px 20px; }
   .fine .source { display: none; } /* the line below the date says it, and from which day */
@@ -452,12 +482,17 @@ section.find, section.next, section.about, section.checked { padding-block: clam
   .life { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .life .track { margin-top: 3px; }
   .days-ahead > li { grid-template-columns: minmax(0, 1fr); }
+  .later summary { grid-template-columns: minmax(0, 1fr) 14px; gap: 2px 16px; padding-block: 15px; }
+  .later summary::after { grid-area: 1 / 2; }
+  .brings { grid-area: 3 / 1; }
+  .later .what { padding-inline-start: 0; }
   .about-text { grid-template-columns: minmax(0, 1fr); }
+  .about-text > .long { columns: 1; }
   .amendments li { grid-template-columns: minmax(0, 1fr); }
 }
 
-@media (max-width: 350px) {
-  .top nav a:nth-child(n + 2) { display: none; }
+@media (max-width: 413px) {
+  .top nav a:nth-child(n + 2) { display: none; } /* one row with the button, so that the chart stays on the first screen */
 }
 
 @media (prefers-reduced-motion: reduce) {
