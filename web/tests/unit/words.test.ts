@@ -4,10 +4,10 @@ import { before, test } from "node:test";
 import { type Data, graphOf, readData } from "../../src/shared/bundle.ts";
 import { type Amending, Changes, type Day } from "../../src/shared/changes.ts";
 import { addDays, longDate, shortDate } from "../../src/shared/dates.ts";
-import type { Relative } from "../../src/shared/family.ts";
+import { Families, type Relative } from "../../src/shared/family.ts";
 import { type Seen, see } from "../../src/shared/look.ts";
 import { labelOf } from "../../src/shared/names.ts";
-import { type Note, noteText } from "../../src/shared/status.ts";
+import { type Edge, type Note, noteText, onlyAsks } from "../../src/shared/status.ts";
 import {
   type Line, amendingText, apartLine, dayLines, doubts, foundText, inDays, laterLine, lifeText, listsLine, noteLine, nothingLine, openFrom, paragraphsText,
   pastLine, plain, readLine, relativeText, stepLine, subjectScope, why, withdrawal, withdrewLine,
@@ -667,6 +667,89 @@ test("where nothing is known to have replaced a rule, that says what else is kno
   const doubt = sets[1]!.data;
   assert.equal(plain(nothingLine(doubt, see(doubt.graph, "rbi:ref:RBI/2010-11/904", "2025-11-28"), null)),
     "Nothing that anyone has confirmed. What may have is named above.");
+});
+
+/** The document behind a link that says of this very rule that it repeals, replaces or takes it in. */
+const ENDING = new Set(["REPEALS", "RESCINDS_FOR", "WITHDRAWN_BY", "SUPERSEDES", "CONSOLIDATES", "MAY_REPEAL"]);
+
+test("nothing replaced a rule, as far as we know, only if no document here repeals or replaces it", () => {
+  let nothing = 0, named = 0;
+  for (const { name, data, days } of sets) {
+    const { graph } = data;
+    const families = new Families(data);
+    const into = new Map<string, Edge[]>();
+    for (const e of graph.edges.values()) {
+      const dst = graph.resolve(e.dst);
+      if (dst !== null && ENDING.has(e.type) && !onlyAsks(e)) into.set(dst, [...(into.get(dst) ?? []), e]);
+    }
+    for (const id of [...data.docs.keys(), ...data.stubs.keys()]) {
+      const family = families.of(id);
+      if (family.after.length > 0) continue; // the card has a list of them then
+      const own = [id, graph.twinOf(id) ?? ""].flatMap((i) => into.get(i) ?? []);
+      for (const on of [days[0]!, "2025-11-27", days.at(-1)!]) {
+        const line = nothingLine(data, see(graph, id, on), family.edition);
+        const text = plain(line);
+        if (text === "Nothing, as far as we know.") {
+          nothing++;
+          assert.deepEqual(own.map((e) => e.src), [], `${name} ${id} ${on}`);
+        } else if (text.includes("repeals it")) {
+          named++;
+          assert.ok(own.some((e) => e.type === "MAY_REPEAL" && plain(line).startsWith(labelOf(data, graph.docOf(e.src)))), `${name} ${id}: ${text}`);
+        }
+      }
+    }
+  }
+  assert.ok(nothing > 0);
+  if (sets.some((s) => s.name === "corpus")) assert.equal(named, 19 * 3);
+});
+
+test("a rule that a document repeals with an exception has that document under what replaced it", () => {
+  const data = changed((files) => {
+    const e = files.graph.edges.find((x) => x.type === "WITHDRAWN_BY")!;
+    files.graph.edges.push({ ...e, id: "f".repeat(16), type: "MAY_REPEAL", src: "rbi:nt:13778", dst: "rbi:md:12957", effective: "2026-12-10" });
+  });
+  // before the day of the repeal the card names it too
+  for (const on of ["2026-12-01", "2026-12-25"]) {
+    const line = nothingLine(data, see(data.graph, "rbi:md:12957", on), null);
+    assert.equal(plain(line), `${labelOf(data, "rbi:nt:13778")} repeals it, with an exception or from a later day.`);
+    assert.ok(line.some((p) => typeof p !== "string" && "id" in p && p.id === "rbi:nt:13778"));
+  }
+});
+
+test("a rule that RBI's list has under another number is shown with that number", () => {
+  const of = (refs: Record<string, Record<string, string[]>>, on: string, id = "rbi:nt:12836") => {
+    const data = changed((files) => { files.graph.listed_as = refs; });
+    return why(data, see(data.graph, id, on)).map(plain);
+  };
+  const notice = [...small().graph.edges.values()].find((e) => e.type === "WITHDRAWN_BY" && e.dst === "rbi:nt:12836")!.src;
+  const plainly = of({}, "2026-12-25");
+  const [first] = plainly;
+  assert.ok(plainly.every((l) => !l.includes("number")));
+  assert.deepEqual(of({ [notice]: { "rbi:nt:12836": ["No. A.1"] } }, "2026-12-25"),
+    [first, "It stands there under another number: No. A.1.", ...plainly.slice(1)]);
+  assert.equal(of({ [notice]: { "rbi:nt:12836": ["No. A.1", "No. A.2", "No. A.3"] } }, "2026-12-25")[1],
+    "It stands there under other numbers: No. A.1, No. A.2 and No. A.3.");
+  assert.deepEqual(of({ [notice]: { "rbi:nt:12836": ["No. A.1"] } }, "2025-01-15"), of({}, "2025-01-15")); // before its end
+  assert.deepEqual(of({ "rbi:list:wd_dos": { "rbi:nt:12836": ["No. A.1"] } }, "2026-12-25"), plainly); // it was not that list
+});
+
+test("of a rule of which RBI's notice names only a part, the card says which, from that day on", () => {
+  const data = changed((files) => {
+    const e = files.graph.edges.find((x) => x.type === "WITHDRAWN_BY" && x.dst === "rbi:nt:12836")!;
+    files.graph.listed_as = { "rbi:nt:13170": { "rbi:nt:12836": ["No. A.1"] }, "rbi:list:wd_dos": { "rbi:nt:12836": ["No. A.2"] } };
+    Object.assign(e, { src: "rbi:list:wd_dos", effective: null, observed: "2026-12-22" });
+    if (!files.docs.some((d) => d.id === "rbi:nt:13170")) files.docs.push({ ...files.docs[0]!, id: "rbi:nt:13170", refs: ["RBI/2025-26/353"], issued: "2025-11-28" });
+  });
+  const said = (on: string) => why(data, see(data.graph, "rbi:nt:12836", on)).map(plain).join(" ");
+  assert.match(said("2026-12-25"), /It stands there under another number: No\. A\.2\. .*withdraws only a part of it from 28 November 2025: No\. A\.1\./);
+  assert.doesNotMatch(said("2025-11-27"), /only a part/);
+});
+
+test("the card of a page that is only a cover note says that its text was not read", () => {
+  const data = changed((files) => { files.docs.find((d) => d.id === "rbi:md:12957")!.cover = true; });
+  const said = (d: Data, id: string) => why(d, see(d.graph, id, "2026-12-25")).map(plain);
+  assert.deepEqual(said(data, "rbi:md:12957"), [...said(small(), "rbi:md:12957"),
+    "RBI's page is only a cover note. The text that it announces or encloses is in a separate file, which is not in here: a program has read the page alone."]);
 });
 
 test("the Directions to look among are those held of the day on which RBI withdrew the most, and can be listed", () => {

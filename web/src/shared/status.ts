@@ -504,6 +504,13 @@ export class Graph {
     return this.#deciding(doc, doc).filter(([e, status]) => qualifies(e) && status in RANK).map(([e]) => e).sort(byDate);
   }
 
+  /** The links by which a document repeals this very one, but with an exception or from a day that is not
+   * certain, the oldest first. Whatever the date. */
+  heldBackRepeals(id: string): Edge[] {
+    return this.#ids(this.docOf(id)).flatMap((i) => this.#into.get(i) ?? []).filter((e) => e.type === "MAY_REPEAL" && !onlyAsks(e))
+      .filter((e, n, all) => all.indexOf(e) === n).sort(byDate);
+  }
+
   /** The last day on which RBI is known to have changed the text of a held document, or that of its issue. */
   updatedOn(doc: string): string | null {
     const held = this.docs.get(doc);

@@ -2,6 +2,7 @@
 // number and date (docs/decisions/0005-web-files.md says why).
 import type { Data } from "./bundle.ts";
 import { longDate } from "./dates.ts";
+import { given, others } from "./numbers.ts";
 
 const LISTS: Record<string, string> = {
   "rbi:list:wd_dor": "its Department of Regulation",
@@ -18,11 +19,20 @@ export function shortName(title: string): string {
   return `${m[1]!.replace(/^Non-Banking Financial Companies\s*[-–]\s*/, "")} ${m[2]}`;
 }
 
-type Known = Pick<Data, "docs" | "stubs">;
+export type Known = Pick<Data, "docs" | "stubs"> & { files: Pick<Data["files"], "refs"> };
+
+/** The numbers of a rule: its `own`, from its page or its row in a list, and those `given` to it elsewhere, by
+ * which a search finds it too. */
+export function numbersOf(data: Known, id: string): { own: string[]; given: string[] } {
+  const ref = data.stubs.get(id)?.ref ?? null;
+  const own = data.docs.get(id)?.refs ?? (ref === null ? [] : [ref]);
+  return { own, given: others(own, given(data.files.refs, id)) };
+}
 
 /** RBI's number for a rule, the first if it has more, or null. */
 export function numberOf(data: Known, id: string): string | null {
-  return data.docs.get(id)?.refs[0] ?? data.stubs.get(id)?.ref ?? null;
+  const { own, given } = numbersOf(data, id);
+  return own[0] ?? given[0] ?? null;
 }
 
 export function nameOf(data: Known, id: string): string {
@@ -30,7 +40,8 @@ export function nameOf(data: Known, id: string): string {
   if (doc) return shortName(doc.title);
   const stub = data.stubs.get(id);
   if (!stub) return id;
-  if (stub.ref !== null) return stub.ref;
+  const number = numberOf(data, id);
+  if (number !== null) return number;
   return stub.date === null
     ? "A circular (number and date not known)"
     : `A circular of ${longDate(stub.date)} (number not known)`;

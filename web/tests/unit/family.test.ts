@@ -44,6 +44,30 @@ test("the two sides of a link agree", () => {
   }
 });
 
+test("one notification that RBI writes in several ways is in the family once, and the held page of it before the others", () => {
+  const files = structuredClone(sets[0]!.files);
+  const e = files.graph.edges.find((x) => x.type === "WITHDRAWN_BY")!;
+  const add = (id: string, ref: string, date: string | null, n: number) => {
+    files.stubs.push({ ...files.stubs[0]!, id, ref, date });
+    files.graph.edges.push({ ...e, id: `${n}`.repeat(16), type: "REPEALS", src: "rbi:md:12957", dst: id, effective: "2025-11-28" });
+  };
+  add("rbi:wd:a", "Notification DFC.119/DG(SPT)-98", "1998-01-31", 1);
+  add("rbi:wd:b", "Notification No. DFC.119/\u00ad\u00adDG(SPT)-98", "1998-01-31", 2);
+  add("rbi:wd:c", "Notification No. DFC. 119/DG(SPT)-98", "1998-02-28", 3); // another day: not the same one for sure
+  add("rbi:wd:d", "Notification No. DFC. 118/DG(SPT)-98", "1998-01-31", 4);
+  add("rbi:wd:e", "Notification No. DFC. 118/DG(SPT)-98", null, 5);
+  const of = () => {
+    const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
+    const data = { ...sets[0]!, files, graph: graphOf(files), docs: byId(files.docs), stubs: byId(files.stubs) };
+    return new Families(data).of("rbi:md:12957").before.map((r) => r.id).filter((i) => i.startsWith("rbi:wd:") || i === "rbi:nt:1113");
+  };
+  assert.deepEqual(of(), ["rbi:wd:a", "rbi:wd:c", "rbi:wd:d", "rbi:wd:e"]);
+  files.docs.push({ ...files.docs[0]!, id: "rbi:nt:1113", refs: ["Notification No. DFC. 119 /DG(SPT)-98"], issued: "1998-01-31" });
+  files.graph.paragraphs["rbi:nt:1113"] = files.graph.paragraphs[files.docs[0]!.id]!;
+  files.graph.edges.push({ ...e, id: "9".repeat(16), type: "REPEALS", src: "rbi:md:12957", dst: "rbi:nt:1113", effective: "2025-11-28" });
+  assert.deepEqual(of(), ["rbi:nt:1113", "rbi:wd:c", "rbi:wd:d", "rbi:wd:e"]);
+});
+
 test("a rule that withdrew others says how many and when, with the numbers that those days have", () => {
   const families = new Families(sets[0]!);
   const own = families.of("rbi:nt:13170");

@@ -54,6 +54,8 @@ export interface DocRow extends Doc {
   updates?: string[];
   /** What somebody may type who looks for it by its subject: words of ours, not of RBI's. */
   search_words?: string[];
+  /** RBI's page is only a cover note: the text that it announces or encloses is in a file that is not held. */
+  cover?: true;
 }
 
 export interface StubRow extends Stub {
@@ -96,6 +98,9 @@ export interface Files {
     last_endnote: Record<string, string>;
     wait: Wait;
     signpost: Signpost | null;
+    /** By a list of RBI's or its great notice, and by rule, the numbers by which it has the rule there, if none
+     * of them is one of the rule's own. */
+    listed_as: Record<string, Record<string, string[]>>;
     edges: EdgeRow[];
     paragraph_changes: ParagraphChange[];
     document_amendments: (DocumentAmendment & { doc_id: string })[];

@@ -1,5 +1,7 @@
 // What a rule replaced and what replaced it, whatever the date, for the drawing beside it.
 import type { Data } from "./bundle.ts";
+import { type Known, numberOf } from "./names.ts";
+import { numbered } from "./numbers.ts";
 import { type Edge, type EdgeType, edgeDate, qualifies } from "./status.ts";
 import type { Withdrawal } from "./timeline.ts";
 
@@ -37,13 +39,15 @@ export function printedOn(data: Pick<Data, "graph" | "docs">, e: Edge): string |
   return issued !== undefined && e.effective !== null && issued > e.effective ? issued : null;
 }
 
+type Given = Pick<Data, "graph" | "timeline"> & Known;
+
 export class Families {
-  readonly #data: Pick<Data, "graph" | "timeline" | "docs">;
+  readonly #data: Given;
   readonly #out = new Map<string, Edge[]>();
   readonly #into = new Map<string, Edge[]>();
   readonly #editions = new Map<string, Edge[]>();
 
-  constructor(data: Pick<Data, "graph" | "timeline" | "docs">) {
+  constructor(data: Given) {
     this.#data = data;
     const { graph } = data;
     const put = (map: Map<string, Edge[]>, id: string, e: Edge) => {
@@ -75,6 +79,19 @@ export class Families {
     return [...out.values()];
   }
 
+  /** Each notification once. RBI's lists write some in several ways, and each is a rule of its own in the files. */
+  #once(all: Relative[]): Relative[] {
+    const out = new Map<string, Relative>();
+    for (const r of all) {
+      const number = numberOf(this.#data, r.id);
+      const held = this.#data.docs.get(r.id);
+      const date = held?.issued ?? this.#data.stubs.get(r.id)?.date ?? null;
+      const key = number === null || date === null ? r.id : `${date} ${numbered(number).plain}`;
+      if (!out.has(key) || held !== undefined) out.set(key, r);
+    }
+    return [...out.values()];
+  }
+
   of(id: string): Family {
     const { graph, timeline } = this.#data;
     const out = this.#out.get(id) ?? [];
@@ -83,7 +100,7 @@ export class Families {
     const two = graph.statusOn(id, "9999-12-31").notes.some((n) => n.kind === "two_dates");
     const next = [...(this.#editions.get(id) ?? [])].sort((a, b) => (edgeDate(a) + a.src < edgeDate(b) + b.src ? -1 : 1))[0];
     return {
-      before: this.#relatives(out, (e) => graph.docOf(e.dst)),
+      before: this.#once(this.#relatives(out, (e) => graph.docOf(e.dst))),
       after: two ? [] : this.#relatives(this.#into.get(id) ?? [], (e) => graph.docOf(e.src)),
       edition: next === undefined ? null : graph.docOf(graph.resolve(next.src) ?? next.src),
       withdrew: timeline.withdrawn.filter((w) => days.has(w.day)),

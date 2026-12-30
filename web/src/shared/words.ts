@@ -5,7 +5,7 @@ import type { Amending, Day, Named } from "./changes.ts";
 import { addDays, daysBetween, longDate, shortDate } from "./dates.ts";
 import { type Relative, printedOn } from "./family.ts";
 import { type Seen, changesIn, firmsText, isLate, laterOn, see } from "./look.ts";
-import { labelOf } from "./names.ts";
+import { type Known as Named, labelOf } from "./names.ts";
 import { lateEndLine, questionLines } from "./reasons.ts";
 import { type AmendmentOn, type Edge, type EdgeType, type Graph, type Note, edgeDate, onlyAsks } from "./status.ts";
 import { type Withdrawal, biggestDay } from "./timeline.ts";
@@ -26,7 +26,8 @@ function list(parts: readonly string[]): string {
   return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 }
 
-type Known = Pick<Data, "docs" | "stubs" | "graph">;
+type Known = Pick<Data, "graph"> & Named;
+type Listed = Known & Pick<Data, "files">;
 
 /** The document that a link comes from, to open if it is a rule, or one of RBI's lists by name. */
 function source(data: Known, id: string): Part {
@@ -117,6 +118,24 @@ export function noteLine(data: Known, note: Note): Line {
   }
 }
 
+/** By which number RBI's list or notice has a rule, if by none that stands on the card. */
+function listedLines(data: Listed, id: string, src: string): Line[] {
+  const refs = data.files.graph.listed_as[src]?.[id] ?? [];
+  if (refs.length === 0) return [];
+  return [[`It stands there under ${refs.length === 1 ? "another number" : "other numbers"}: ${list(refs)}.`]];
+}
+
+/** What RBI's notice withdraws of a rule of which it names only a part, once it is issued. */
+function partLines(data: Listed, seen: Seen): Line[] {
+  return Object.entries(data.files.graph.listed_as).flatMap(([src, named]): Line[] => {
+    const refs = named[seen.id];
+    const day = data.docs.get(src)?.issued;
+    if (refs === undefined || day === undefined || day > seen.on) return [];
+    if (data.graph.endsOf(seen.id).some((e) => e.src === src)) return []; // it withdraws all of it
+    return [startLine([source(data, src), ` withdraws only a part of it from ${longDate(day)}: ${list(refs)}.`])];
+  });
+}
+
 /** "…names it and gives no day", for a link without a date. */
 function undatedLine(data: Known, e: Edge, rest = `That was so by ${longDate(e.observed)}, and may have been earlier.`): Line {
   const says = isList(e.src) ? "names it" : `has ${VERB[e.type]} it`;
@@ -149,7 +168,7 @@ function someLines(data: Known, seen: Seen): Line[] {
 }
 
 /** What ended a rule, and how we know. */
-function endLines(data: Known, seen: Seen, e: Edge): Line[] {
+function endLines(data: Listed, seen: Seen, e: Edge): Line[] {
   const early = endOf(data.graph, seen.id)?.early === true;
   const since = `${longDate(seen.status.since!)}${early ? " at the latest" : ""}`;
   const out: Line[] =
@@ -158,6 +177,7 @@ function endLines(data: Known, seen: Seen, e: Edge): Line[] {
       : isList(e.src)
         ? [[`${seen.label} from ${since}: it is on `, source(data, e.src), "."]]
         : [[`${seen.label} from ${since}${early ? "," : ""} `, ...byLine(data, e)]];
+  if (e.type === "WITHDRAWN_BY") out.push(...listedLines(data, seen.id, e.src));
   if (e.effective !== null && e.effective === data.graph.startOf(seen.id).start) {
     out.push(["It is dated that day itself, so one of the two dates may be wrong."]);
   }
@@ -167,11 +187,13 @@ function endLines(data: Known, seen: Seen, e: Edge): Line[] {
 }
 
 /** What leaves it open whether a rule still holds. */
-function openLines(data: Known, seen: Seen): Line[] {
+function openLines(data: Listed, seen: Seen): Line[] {
   const edges = seen.status.by.map((id) => data.graph.edges.get(id)!);
   return seen.status.notes.flatMap((n): Line[] => {
     if (n.kind === "undated") {
-      return edges.filter((e) => e.effective === null && e.observed === n.observed && e.type === n.type).map((e) => undatedLine(data, e));
+      return edges
+        .filter((e) => e.effective === null && e.observed === n.observed && e.type === n.type)
+        .flatMap((e) => [undatedLine(data, e), ...listedLines(data, seen.id, e.src)]);
     }
     if (n.kind === "exception") {
       return edges
@@ -338,7 +360,11 @@ export function foundText(total: number, bySubject: number, scope: string, later
 export function nothingLine(data: Known & Pick<Data, "timeline" | "files">, seen: Seen, edition: string | null): Line {
   if (seen.status.possible.length > 0) return ["Nothing that anyone has confirmed. What may have is named above."];
   if (edition !== null) return ["RBI doesn't say. A later edition of it exists: ", source(data, edition), "."];
-  if (data.graph.endOf(seen.id) === null) return ["Nothing, as far as we know."];
+  if (data.graph.endOf(seen.id) === null) {
+    const [repeal] = data.graph.heldBackRepeals(seen.id);
+    if (repeal === undefined) return ["Nothing, as far as we know."];
+    return startLine([source(data, repeal.src), " repeals it, with an exception or from a later day."]);
+  }
   const known = "We don't know which rule took its place. That doesn't mean there is none";
   const places = placesOf(data, seen.id);
   if (places.length === 0) return [`${known}.`];
@@ -429,9 +455,12 @@ function textLines(data: Known, seen: Seen, updates: readonly string[]): Line[] 
   ];
 }
 
+/** Of a page that is not the rule itself. */
+const COVER = "RBI's page is only a cover note. The text that it announces or encloses is in a separate file, which is not in here: a program has read the page alone.";
+
 /** Why a rule has its status, and until when. The first line is the main reason. `updates` are the
  * days on which RBI changed its text and nothing here says how. */
-export function why(data: Known, seen: Seen, updates: readonly string[] = []): Line[] {
+export function why(data: Listed, seen: Seen, updates: readonly string[] = []): Line[] {
   const { graph } = data;
   const { status, look } = seen;
   const notes = (...kinds: Note["kind"][]) =>
@@ -440,12 +469,12 @@ export function why(data: Known, seen: Seen, updates: readonly string[] = []): L
     look === "off" ? endLines(data, seen, graph.edges.get(status.by[0]!)!)
     : status.status === "unknown" ? openLines(data, seen)
     : [];
-  const lines = [...main, ...beganLines(data, seen, main.length === 0), ...(main.length === 0 ? notes("deemed") : [])];
+  const lines = [...main, ...partLines(data, seen), ...beganLines(data, seen, main.length === 0), ...(main.length === 0 ? notes("deemed") : [])];
   const some = someLines(data, seen);
   const before = main.length > 0; // the surest of what is known comes first
   return [
     ...(before ? some : []), ...lines, ...(look === "off" ? [] : aheadLines(data, seen)), ...(before ? [] : some),
-    ...textLines(data, seen, updates),
+    ...textLines(data, seen, updates), ...(data.docs.get(seen.id)?.cover ? [[COVER]] : []),
   ];
 }
 

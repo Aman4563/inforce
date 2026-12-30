@@ -2,6 +2,7 @@
 import type { Data } from "./bundle.ts";
 import { parseDate } from "./dates.ts";
 import { shortName } from "./names.ts";
+import { type Numbered, given, numbered } from "./numbers.ts";
 
 export interface Hit {
   id: string;
@@ -11,12 +12,6 @@ export interface Hit {
   number: string | null;
   /** By subject: the search words that fit. */
   words: string[];
-}
-
-interface Numbered {
-  text: string;
-  tokens: string[];
-  plain: string;
 }
 
 /** One of the search words of a rule: "gold loan". */
@@ -36,24 +31,6 @@ interface Entry {
   subjects: Subject[];
   /** It changes another rule, by its title. */
   changes: boolean;
-}
-
-/** The parts of a number: runs of letters and runs of figures. Without the "No." and the "Master
- * Direction" that are there in one place and not in another, without leading zeros, and with
- * "2026-2027" as "2026-27", so that "DNBR (PD) CC.No.008" and "dnbr.pd.cc 8" have the same ones. */
-const tokensOf = (ref: string): string[] =>
-  (
-    ref
-      .toUpperCase()
-      .replace(/\b((?:19|20)\d\d)-(?:19|20)(\d\d)\b/g, "$1-$2")
-      .replace(/\b(?:MASTER DIRECTIONS?|NOTIFICATION(?: NO\b)?)/g, " ")
-      .replace(/NO(?=[^A-Z\d]*\d)/g, " ")
-      .match(/[A-Z]+|\d+/g) ?? []
-  ).map((t) => t.replace(/^0+(?=\d)/, ""));
-
-function numbered(text: string): Numbered {
-  const tokens = tokensOf(text);
-  return { text, tokens, plain: tokens.join("") };
 }
 
 /** The words of a text, as titles and questions have them: letters or figures. One that is spelled with an s
@@ -186,14 +163,9 @@ export class Finder {
   readonly #entries: Entry[];
 
   constructor(data: Pick<Data, "docs" | "stubs"> & { files: Pick<Data["files"], "refs"> }) {
-    // the numbers that other documents and lists give a rule, besides its own
-    const given = new Map<string, string[]>();
-    for (const [ref, ids] of Object.entries(data.files.refs)) {
-      for (const id of ids) given.set(id, [...(given.get(id) ?? []), ref]);
-    }
     const numbers = (id: string, own: readonly string[]) => {
       const out = new Map<string, Numbered>();
-      for (const n of [...own, ...(given.get(id) ?? [])].map(numbered)) if (!out.has(n.plain)) out.set(n.plain, n);
+      for (const n of [...own, ...given(data.files.refs, id)].map(numbered)) if (!out.has(n.plain)) out.set(n.plain, n);
       return [...out.values()];
     };
     this.#entries = [
