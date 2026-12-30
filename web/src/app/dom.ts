@@ -38,6 +38,12 @@ export function setSign(el: SVGSVGElement, look: Look): void {
   el.firstElementChild!.setAttribute("href", `#sign-${look}`);
 }
 
+/** A part that a visitor can open. What stands beside it has to be true without it. */
+export const fold = (name: Child[], ...children: Child[]) => h("details", { class: "fold" }, h("summary", {}, ...name), ...children);
+
+/** The name of such a part under a heading, which a screen reader hears with it. */
+export const more = (title: string): Child[] => ["More", h("span", { class: "hidden" }, `: ${title}`)];
+
 /** Shows the first `most` rules that a search for `query` finds. */
 export type List = (query: string, most: number) => void;
 
@@ -118,8 +124,8 @@ export class DateField {
 export const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Brings a part of the page into view, unless its top is there already, and the keyboard with it. */
-export function goTo(el: HTMLElement): void {
-  el.focus({ preventScroll: true });
+export function goTo(el: HTMLElement, cursor = el): void {
+  cursor.focus({ preventScroll: true });
   const { top } = el.getBoundingClientRect();
   if (top >= 0 && top < innerHeight / 2) return;
   el.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });

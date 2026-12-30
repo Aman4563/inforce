@@ -158,6 +158,8 @@ test("near the end it says how it was checked, and what is still open", async ({
   await expect(own).toContainText("For 32 nothing was false. What was false for the other 8 has been corrected since.");
   await expect(own).toContainText("Then 20 more were drawn, only of rules that the page has in force without an open question on a day before " +
     "28 November 2025. Nothing on RBI's pages speaks against any of the 20. For 2 of them the page gave the day of issue as the first day, though " +
-    "RBI's text names another beginning, and their cards say so now. No person has repeated this yet, and no lawyer has checked any of it.");
+    "RBI's text names another beginning, and their cards say so now.");
+  await expect(own).toContainText("A language model compared 60 pairs of a rule and a date with RBI's own pages. No person has repeated this yet, " +
+    "and no lawyer has checked any of it.");
   await expect(own).toContainText("We don't know which of the rules with the sign of an open question still applied.");
 });
