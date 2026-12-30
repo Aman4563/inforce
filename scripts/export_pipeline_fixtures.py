@@ -191,6 +191,14 @@ def _case(row, idx: IndexBundle, held: dict[str, Any] | None) -> dict[str, Any]:
     return case
 
 
+def _config() -> dict:
+    """The settings of the search, less ``issued_by``: only the measurement has a search without the
+    graph that goes by the date of issue (inforce.measure.search), and the web app none."""
+    out = dataclasses.asdict(browser_retrieval_config(browser_config.load()))
+    del out["issued_by"]
+    return out
+
+
 def render(record: bool = False) -> dict[Path, bytes]:
     idx = index()
     lock = models_lock.load_lock()
@@ -220,7 +228,7 @@ def render(record: bool = False) -> dict[Path, bytes]:
             "snapshot": str(SNAPSHOT.relative_to(ROOT)),
             "models": {role: {k: lock[role][k] for k in ("repo", "revision", "onnx")}
                        for role in (idx.embedder.role, idx.reranker.role)},
-            "config": dataclasses.asdict(browser_retrieval_config(browser_config.load())),
+            "config": _config(),
             "chunks": [c.chunk_id for c in idx.chunks],
             "dense_bin": base64.b64encode(dense_bytes(idx.codes, idx.scales)).decode("ascii"),
             "rrf": fused,

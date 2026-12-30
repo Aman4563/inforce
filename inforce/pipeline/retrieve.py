@@ -10,7 +10,9 @@
 2. **Status**, if ``graph`` is on. Each document's status on ``q.as_of``, for ``q.entity`` as the
    audience, puts its passages in one of three lists: ``in_force``, ``upcoming``
    (``not_yet_effective``), or ``superseded`` for anything else. With ``graph`` off, everything
-   is in the in-force list, whatever its status.
+   is in the in-force list, whatever its status. ``issued_by`` then leaves out each document that
+   was issued after ``q.as_of``, before a ranking is cut: the least that a search without a graph
+   can do for a date (inforce.measure).
 
    A paragraph can go before its document does (inforce.graph.changes). A passage of a document
    in force whose rule paragraphs have **all** been replaced or deleted by ``q.as_of`` is in
@@ -104,6 +106,7 @@ class RetrievalConfig:
     final_k: int = 8
     eval_k: int = 10
     superseded_k: int = 3
+    issued_by: bool = False  # without the graph: leave out what was issued after the date
 
 
 def browser_retrieval_config(cfg: BrowserConfig) -> RetrievalConfig:
@@ -265,6 +268,9 @@ def _check(cfg: RetrievalConfig, idx: IndexBundle) -> None:
     if cfg.fusion != (cfg.bm25 and cfg.dense) or not (cfg.bm25 or cfg.dense):
         raise ValueError("fusion joins two rankings: turn it on with both bm25 and dense, and "
                          "off with exactly one of them")
+    if cfg.issued_by and cfg.graph:
+        raise ValueError("issued_by is for a search without the graph, which knows more than the "
+                         "date of issue")
     if cfg.bm25 and idx.bm25 is None:
         raise ValueError("the configuration asks for keyword search, and this index has no counts")
     if cfg.variant != idx.variant:
@@ -378,6 +384,12 @@ class _Search:
     def list_of(self, doc_id: str, at: int | None = None) -> str:
         """The name of the list a document's passages belong to, or its passage ``at``."""
         return _LIST.get(self.passage_status(doc_id, at).status, "superseded")
+
+    def issued_later(self, doc_id: str) -> bool:
+        """Whether a document or stub was issued after the date asked about, as far as is known."""
+        doc, stub = self.graph.docs.get(doc_id), self.graph.stubs.get(doc_id)
+        issued = doc.issued if doc is not None else stub.date if stub is not None else None
+        return issued is not None and issued > self.q.as_of
 
     def for_entity(self, doc_id: str) -> bool:
         kinds = self.graph.docs[doc_id].entity_types
@@ -523,7 +535,9 @@ def retrieve(
 
     with trace.span("fuse") as span:
         def name_of(doc_id: str, at: int | None) -> str:
-            return s.list_of(doc_id, at) if cfg.graph else "in_force"
+            if cfg.graph:
+                return s.list_of(doc_id, at)
+            return "none" if cfg.issued_by and s.issued_later(doc_id) else "in_force"
 
         of_doc = {d: name_of(d, None) for d in idx.doc_chunks}
         list_at = [name_of(c.doc_id, i) if i in s.gone else of_doc[c.doc_id]
