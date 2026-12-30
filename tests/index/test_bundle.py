@@ -29,6 +29,7 @@ from inforce import browser_config
 from inforce.cli import app
 from inforce.config import load_sources
 from inforce.graph.clauses import sentences
+from inforce.graph.cover import is_cover
 from inforce.graph.signpost import SUPERVISION_LIST, signpost
 from inforce.graph.stamp import parsed, stamp
 from inforce.graph.status import Graph
@@ -269,6 +270,28 @@ def test_the_files_say_where_to_look_for_what_took_the_place_of_a_rule(source, b
                     "only": {i: day.isoformat() for i, day in sorted(sign.only.items()) if i in rows}}
     if source.name == "corpus":
         assert said["day"] == "2026-07-31" and len(set(said["only"].values())) == 2
+
+
+def test_the_files_say_which_pages_are_only_a_cover_note(source, built, read):
+    rows = json.loads(raw_files(built)["docs.json"])
+    notes = {d.doc_id for d in source.snap().docs if is_cover(d)}
+    assert {d["id"] for d in rows if "cover" in d} == notes == read[1].covers
+    assert all(d["cover"] is True for d in rows if "cover" in d)
+    if source.name == "corpus":
+        assert len(notes) == 7
+
+
+def test_the_files_say_by_which_number_a_list_has_a_rule(source, built, read):
+    """Only of rules that the files have, and only where the list has none of the rule's own numbers."""
+    raw, graph = raw_files(built), source.graph()
+    rows = {d["id"] for name in ("docs.json", "stubs.json") for d in json.loads(raw[name])}
+    named = {k: v for k, v in graph.listed_as.items() if k[1] in rows}
+    said = json.loads(raw["graph.json"])["listed_as"]
+    assert {(source_id, i): refs for source_id, x in said.items() for i, refs in x.items()} == named == read[1].listed_as
+    if source.name == "corpus":
+        # one more is known by number only, and no file has it
+        assert {k: len(v) for k, v in said.items()} == {"rbi:list:wd_dos": 14, "rbi:nt:13170": 47}
+        assert said["rbi:list:wd_dos"]["rbi:nt:9180"] == ["DNBS(PD).277/PCGM(KKV)/2014-15"]
 
 
 def test_the_files_say_from_when_it_is_open_if_a_rule_still_applied(source, built, read):

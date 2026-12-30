@@ -29,7 +29,9 @@ import argparse
 import hashlib
 import json
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from datetime import date, timedelta
+from functools import partial
 from itertools import batched
 from pathlib import Path
 from types import SimpleNamespace
@@ -55,6 +57,7 @@ OTHERS = tuple(date.fromisoformat(d) for d in (
     "1943-02-28", "1956-06-15", "1969-07-19", "1978-02-03", "1988-02-29", "1996-08-14",
     "2004-02-29", "2013-05-05", "2021-09-09", "2035-12-31"))
 DAY = timedelta(1)
+WORKERS = 2  # processes at a time: the corpus takes minutes with one
 
 
 def _around(days: set[date]) -> set[date]:
@@ -111,6 +114,12 @@ def line(value: dict[str, Any]) -> bytes:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
 
 
+def _hashes(name: str, group: tuple[list[str], list[date]]) -> list[str]:
+    """Of each day of a group, the hash of all that is said of its nodes."""
+    graph, (nodes, days) = NAMES[name].graph(), group
+    return [hashlib.sha256(b"\n".join(line(result(graph, n, on)) for n in nodes)).hexdigest()[:16] for on in days]
+
+
 def write(name: str) -> dict[str, Any]:
     source, folder = NAMES[name], OUT / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -125,9 +134,11 @@ def write(name: str) -> dict[str, Any]:
     files = {k: json.loads(v) for k, v in raw.items() if k in ("docs", "stubs", "graph")}
     graph = source.graph()
     said = {"index_hash": manifest["index_hash"], "results": 0, "groups": []}
-    for nodes, days in _groups(graph, files):
-        hashes = [hashlib.sha256(b"\n".join(line(result(graph, n, on)) for n in nodes)).hexdigest()[:16]
-                  for on in days]
+    groups = _groups(graph, files)
+    # no group needs another, and each process builds the graph once for itself
+    with ProcessPoolExecutor(WORKERS) as pool:
+        found = list(pool.map(partial(_hashes, name), groups))
+    for (nodes, days), hashes in zip(groups, found, strict=True):
         said["groups"].append({"nodes": nodes, "days": [d.isoformat() for d in days],
                                "sha256": hashes})
         said["results"] += len(nodes) * len(days)

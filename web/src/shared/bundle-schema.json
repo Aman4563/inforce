@@ -485,6 +485,10 @@
               "type": "string"
             }
           },
+          "cover": {
+            "description": "The page is only a cover note: the text that it announces or encloses is in a file of RBI's that is not held (inforce/graph/cover.py). Only if so.",
+            "const": true
+          },
           "question_from": {
             "$ref": "#/$defs/question_from"
           },
@@ -609,6 +613,7 @@
         "last_endnote",
         "wait",
         "signpost",
+        "listed_as",
         "edges",
         "paragraph_changes",
         "document_amendments"
@@ -730,6 +735,20 @@
               }
             }
           ]
+        },
+        "listed_as": {
+          "description": "By the source of a withdrawal (one of RBI's lists, or the notice for its annex) and the rule, the numbers by which RBI has it there, if none of them is one of the rule's own. Most are notifications printed on the rule's page (inforce/graph/withdrawal.py).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
         },
         "edges": {
           "type": "array",
